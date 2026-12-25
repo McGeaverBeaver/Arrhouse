@@ -57,10 +57,14 @@ async function numbersOf(host: string): Promise<string[]> {
 	return all.map((a) => a.address).filter((ip) => isLasting(ip));
 }
 
-const known = () => [...new Set((['plex', 'jellyfin', ...FINDABLE] as const).flatMap((id) => connection(id)?.url ?? []).map(hostOf))];
-
 /** With HTTPS, the name belongs to the certificate. Localhost only ever means this very machine. */
 const isInside = (url: URL) => url.protocol === 'http:' && !isPublicHost(url) && !/^(localhost|127\..*|\[.*\])$/.test(url.hostname);
+/** Whether something is in the house for certain. A name on the internet is out, also when it comes with a port. */
+export function isAtHome(address: string): boolean {
+	const url = new URL(address);
+	url.port = '';
+	return url.protocol === 'http:' && (isIPv4(url.hostname) ? home.check(url.hostname) || url.hostname.startsWith('127.') : !isPublicHost(url) && !url.hostname.startsWith('['));
+}
 /** Whether an address is a name that only some networks may know. */
 export function goesByName(address: string): boolean {
 	const url = new URL(address);
@@ -68,16 +72,17 @@ export function goesByName(address: string): boolean {
 }
 
 /**
- * The same app at an address on the home network, or null. That is the container's own, or the server's with the port
- * that is open there. The key goes along last, once the right kind of app answered.
+ * The same app at an address on the home network, or null. That is the container's own, or one on a machine in `also`
+ * with the port that is open there. The key goes to the first one where the right kind of app answers, and any machine
+ * can say it is that. So only machines that know the key already belong in `also`, never one from another connection.
  */
-export async function lastingAddress(id: ServiceId, address: string, key: string): Promise<string | null> {
+export async function lastingAddress(id: ServiceId, address: string, key: string, also: string[] = []): Promise<string | null> {
 	const from = new URL(address);
 	if (!isInside(from) || isLasting(from.hostname)) return null;
 	const at = (host: string, port = from.port) => `http://${host}${port && `:${port}`}${from.pathname}`.replace(/\/+$/, '');
 	const app = FINDABLE.find((f) => f === id);
 	const urls = (await numbersOf(from.hostname)).map((ip) => at(ip));
-	if (app) urls.push(...(await Promise.all(known().map(numbersOf))).flat().flatMap((ip) => [at(ip), at(ip, usualPort(app))]));
+	if (app) urls.push(...(await Promise.all(also.map(numbersOf))).flat().flatMap((ip) => [at(ip), at(ip, usualPort(app))]));
 	for (const url of new Set(urls)) if ((!app || (await answers(app, url))) && (await testConnection(id, url, key)).ok) return url;
 	return null;
 }
@@ -101,7 +106,7 @@ async function sabFrom(id: 'sonarr' | 'radarr'): Promise<string[]> {
 
 /** The address of each app that answered. One on the home network goes before a name, which only some networks know. */
 export async function lookAround(): Promise<Partial<Record<Findable, string>>> {
-	const hosts = known();
+	const hosts = [...new Set((['plex', 'jellyfin', ...FINDABLE] as const).flatMap((id) => connection(id)?.url ?? []).map(hostOf))];
 	const wanted = FINDABLE.filter((id) => !connection(id));
 	const found = await Promise.all(
 		wanted.map(async (id) => {

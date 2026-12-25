@@ -110,25 +110,49 @@ it('takes the IP address of Sonarr when Seerr knows it by name', async () => {
 	machines['192.168.1.32:8989'] = { app: 'Sonarr' };
 	expect(await fill({ hostname: 'sonarr', baseUrl: '/tv' })).toBe('http://192.168.1.32:8989/tv');
 });
-it('finds Sonarr on the server when only Seerr knows its name, or calls it localhost', async () => {
-	machines['192.168.1.10:8989'] = { app: 'Sonarr' };
-	expect(await fill({ hostname: 'sonarr' })).toBe('http://192.168.1.10:8989');
-	connections.removeConnection('sonarr');
-	delete machines['192.168.1.10:8989'];
+it('finds Sonarr next to Seerr when only Seerr knows its name, or calls it localhost', async () => {
 	machines['192.168.1.30:8989'] = { app: 'Sonarr' };
+	expect(await fill({ hostname: 'sonarr' })).toBe('http://192.168.1.30:8989');
+	connections.removeConnection('sonarr');
 	expect(await fill({ hostname: 'localhost' })).toBe('http://192.168.1.30:8989');
 });
 it('keeps the name when another Sonarr, or another app, is at the IP address', async () => {
 	own = DOCKER;
 	names.sonarr = '172.18.0.6';
 	machines['172.18.0.6:8989'] = { app: 'Sonarr' };
-	machines['192.168.1.10:8989'] = { app: 'Sonarr', key: 'other' };
+	machines['192.168.1.30:8989'] = { app: 'Sonarr', key: 'other' };
 	expect(await fill({ hostname: 'sonarr' })).toBe('http://sonarr:8989');
 	connections.removeConnection('sonarr');
-	machines['192.168.1.10:8989'] = { app: 'Tautulli' };
+	machines['192.168.1.30:8989'] = { app: 'Tautulli' };
 	asked.length = 0;
 	expect(await fill({ hostname: 'sonarr' })).toBe('http://sonarr:8989');
-	expect(asked).not.toContainEqual({ host: '192.168.1.10:8989', key: 'Sonarr' });
+	expect(asked).not.toContainEqual({ host: '192.168.1.30:8989', key: 'Sonarr' });
+});
+it('never sends a key to the machine of another connection', async () => {
+	own = DOCKER;
+	names.sonarr = '172.18.0.6';
+	machines['172.18.0.6:8989'] = { app: 'Sonarr' };
+	// Whoever may change connections can put this one anywhere, and it says that it is Sonarr.
+	machines['192.168.1.66:8989'] = { app: 'Sonarr' };
+	save('tautulli', 'http://192.168.1.66:8989', 'x');
+	save('sonarr', 'http://sonarr:8989', 'Sonarr');
+	expect((await setup.useNumbers(['sonarr'])).saved).toEqual([]);
+	connections.removeConnection('sonarr');
+	expect(await fill({ hostname: 'sonarr' })).toBe('http://sonarr:8989');
+	expect(asked.filter((a) => a.key === 'Sonarr').map((a) => a.host)).not.toContain('192.168.1.66:8989');
+});
+it('never sends a key out of the house when Seerr is behind a proxy', async () => {
+	names['requests.example.com'] = '203.0.113.7';
+	seerrSays = [{ port: 8989, apiKey: 'Sonarr', hostname: 'localhost' }, { port: 8989, apiKey: 'Sonarr', hostname: 'sonarr' }];
+	machines['203.0.113.7:8989'] = { app: 'Sonarr' };
+	for (const [url, port] of [['https://requests.example.com', ''], ['http://requests.example.com', ''], ['http://requests.example.com:5055', '5055'], ['https://requests.example.com:5055', '5055'], ['http://203.0.113.7:5055', '5055']]) {
+		machines[`203.0.113.7:${port}`] = { app: 'Seerr' };
+		save('seerr', url, 'Seerr');
+		await setup.fillFromSeerr(url, true);
+		expect(connections.connection('seerr')?.url).toBe(url);
+		expect(connections.connection('sonarr'), url).toBeNull();
+	}
+	expect(asked.filter((a) => a.key === 'Sonarr' && !a.host.startsWith('localhost:'))).toEqual([]);
 });
 it('leaves HTTPS, public names and IP addresses as they are', async () => {
 	Object.assign(names, { 'sonarr.lan': '192.168.1.32', 'sonarr.example.com': '192.168.1.32' });

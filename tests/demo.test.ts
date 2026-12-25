@@ -58,7 +58,7 @@ it('uses its own domain in every example', async () => {
 	expect((await v.go('/manage/sign-in')).html).toContain('https://auth.arrhouse.app/');
 	// Looking up a name is a way out too.
 	await v.post('/manage?/save', { id: 'sonarr', url: 'http://sonarr:8989', key: 'demo' });
-	expect((await v.post('/manage?/numbers', {})).html).toContain('Sonarr is at http://192.168.1.10:8989 now');
+	expect((await v.post('/manage?/numbers', {})).html).toContain('Sonarr stays at http://sonarr:8989');
 	await leave(v);
 });
 

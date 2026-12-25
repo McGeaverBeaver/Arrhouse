@@ -4,7 +4,7 @@ import { refreshCalendar } from './calendar.js';
 import { forgetActivity } from './activity.js';
 import { connection, mediaServer, saveConnection, SERVICES, testConnection, type MediaServer, type ServiceId } from './connections.js';
 import { getJson, join, request, ServiceError } from './http.js';
-import { lastingAddress } from './look.js';
+import { isAtHome, lastingAddress } from './look.js';
 import { refreshRecordings } from './opendvr.js';
 import { forgetLibrary, forgetServer, syncLibrary } from './media.js';
 import { finishPin, plexHeaders, plexTv, startPin } from './plextv.js';
@@ -206,9 +206,11 @@ export async function fillFromSeerr(url: string, owner: boolean): Promise<{ ok: 
 			continue;
 		}
 		// Seerr calls its own machine localhost, and may know the others by a name that only works on its own network.
-		const host = ['localhost', '127.0.0.1'].includes(one.hostname) ? new URL(url).hostname : one.hostname;
+		// Its machine knows the key already. Behind a proxy it is somewhere else, and the key would leave the house.
+		const its = isAtHome(url) ? [new URL(url).hostname] : [];
+		const host = ['localhost', '127.0.0.1'].includes(one.hostname) ? (its[0] ?? one.hostname) : one.hostname;
 		const theirs = `${one.useSsl ? 'https' : 'http'}://${host}:${one.port}${one.baseUrl ?? ''}`.replace(/\/+$/, '');
-		const address = (URL.canParse(theirs) && (await lastingAddress(id, theirs, one.apiKey))) || theirs;
+		const address = (URL.canParse(theirs) && (await lastingAddress(id, theirs, one.apiKey, its))) || theirs;
 		const result = URL.canParse(address) ? await testConnection(id, address, one.apiKey) : { ok: false, message: 'Its address in Seerr is not usable.' };
 		if (result.ok) keep(id, address, one.apiKey);
 		else ok = false;
