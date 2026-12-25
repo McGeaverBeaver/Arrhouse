@@ -161,6 +161,19 @@ class Copy {
 
 async function furnish(): Promise<{ folder: string; jar: Jar }> {
 	const first = new Copy();
+	const folder = join(root, `house-${count}`);
+	try {
+		return { folder, jar: await fillHouse(first, folder) };
+	} catch (error) {
+		rmSync(folder, { recursive: true, force: true });
+		throw error;
+	} finally {
+		// Also when it went wrong, or it would stay in memory.
+		await first.end();
+	}
+}
+
+async function fillHouse(first: Copy, folder: string): Promise<Jar> {
 	await first.ready;
 	const code = first.log.match(/(?:[A-Z0-9]{4}-){3}[A-Z0-9]{4}/)?.[0] ?? '';
 	await first.fill('/auth/local', { code });
@@ -178,7 +191,6 @@ async function furnish(): Promise<{ folder: string; jar: Jar }> {
 	}
 	await first.open('/');
 	const jar = new Map(first.jar);
-	const folder = join(root, `house-${count}`);
 	// The database is still in use there, so it is copied by itself, as it is at one moment.
 	cpSync(first.folder, folder, { recursive: true, filter: (from) => !from.includes('home.db') });
 	const db = new DatabaseSync(join(first.folder, 'home.db'));
@@ -186,10 +198,9 @@ async function furnish(): Promise<{ folder: string; jar: Jar }> {
 	const apart = db.prepare("SELECT name FROM users WHERE plex_id = '' AND id NOT LIKE 'plex:%'").all();
 	db.close();
 	if (apart.length) throw new Error(`The demo could not connect the Plex account of ${apart.map((p) => p.name).join(', ')}`);
-	await first.end();
 	rmSync(join(folder, 'cache'), { recursive: true, force: true });
 	liveIn(join(folder, 'home.db'));
-	return { folder, jar };
+	return jar;
 }
 
 const HISTORY: [hoursAgo: number, who: string, what: string][] = [
@@ -216,7 +227,14 @@ const visitors = new Map<string, Copy>();
 /** Now and then everything is made again, because "yesterday" and "tonight" move on. */
 async function refresh() {
 	const next = await furnish();
-	const [hall, fresh] = await Promise.all([new Copy(next).warm(), new Copy(next).warm()]);
+	const [hall, fresh] = [new Copy(next), new Copy(next)];
+	try {
+		await Promise.all([hall.warm(), fresh.warm()]);
+	} catch (error) {
+		await Promise.all([hall.end(), fresh.end()]);
+		rmSync(next.folder, { recursive: true, force: true });
+		throw error;
+	}
 	const old = [house?.folder, lobby, spare] as const;
 	[house, lobby, spare] = [next, hall, fresh];
 	if (old[0]) rmSync(old[0], { recursive: true, force: true });
