@@ -23,6 +23,7 @@ globalThis.fetch = (async (input, init) => {
 parentPort!.on('message', (m: { begin?: true; as?: string }) => {
 	if (m.begin) begin();
 	if (m.as) comeAs(m.as);
+	parentPort!.postMessage('heard');
 });
 
 const { server } = (await import(new URL('../build/index.js', import.meta.url).href)) as { server: net.Server };

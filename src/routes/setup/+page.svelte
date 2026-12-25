@@ -36,7 +36,7 @@
 	{#if s?.message}<p class={s.ok ? 'good' : 'warn'} role="status">{s.message}</p>{/if}
 {/snippet}
 
-<main class="pad">
+<main>
 	{#if data.step !== 'ready' && data.step !== 'restore'}
 		<ol aria-label="Steps">
 			{#each STEPS as [id, name], i (id)}
@@ -191,7 +191,8 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 18px;
-		max-width: 680px;
+		/* Not --side: that grows with the window, and would leave no room for the words on a wide one. */
+		width: min(584px, 100% - 2 * max(20px, var(--edge)));
 		margin: 28px auto 0;
 	}
 	.lead {

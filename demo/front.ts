@@ -65,18 +65,25 @@ class Copy {
 		// Only what it says at first matters: the code for the first setup, or why it didn't start.
 		for (const s of [this.worker.stdout, this.worker.stderr]) s.on('data', (d) => void (this.log.length < 20_000 && (this.log += d)));
 		this.ready = new Promise((done, failed) => {
-			this.worker.on('message', () => done());
+			this.worker.on('message', (said) => (said === 'heard' ? this.waiting.shift()?.() : done()));
 			this.worker.on('error', (error) => (console.error('A copy of the demo stopped:', error), failed(error)));
 			this.worker.on('exit', () => (this.end(), failed(new Error(`A copy of the demo ended early.\n${this.log}`))));
 		});
 		this.ready.catch(() => {});
 	}
 
-	tell = (message: { begin?: true; as?: string }) => this.worker.postMessage(message);
+	private waiting: (() => void)[] = [];
+	/** Done once the copy has heard it. What is asked after that could otherwise get there first. */
+	tell(message: { begin?: true; as?: string }): Promise<void> {
+		if (this.ended) return Promise.resolve();
+		this.worker.postMessage(message);
+		return new Promise((done) => this.waiting.push(done));
+	}
 
 	async end() {
 		if (this.ended) return;
 		this.ended = true;
+		for (const done of this.waiting.splice(0)) done();
 		await this.worker.terminate();
 		rmSync(this.folder, { recursive: true, force: true });
 		rmSync(this.socket, { force: true });
@@ -99,12 +106,12 @@ class Copy {
 			else this.jar.set(name, value);
 		}
 		delete answer.headers['set-cookie'];
-		if (answer.headers.location) answer.headers.location = this.inside(answer.headers.location);
+		if (answer.headers.location) answer.headers.location = await this.inside(answer.headers.location);
 		return answer;
 	}
 
 	/** Where a redirect goes instead of leaving the demo. The pages of Plex and the sign-in provider agree at once. */
-	private inside(location: string): string {
+	private async inside(location: string): Promise<string> {
 		const to = new URL(location, ORIGIN);
 		if (to.origin === new URL(SIGN_IN).origin) {
 			const state = to.searchParams.get('state') ?? '';
@@ -113,7 +120,7 @@ class Copy {
 			return `/auth/callback?${new URLSearchParams({ ...said, state })}`;
 		}
 		if (to.hostname === 'app.plex.tv') {
-			this.tell({ as: this.who });
+			await this.tell({ as: this.who });
 			const back = URL.parse(new URLSearchParams(to.hash.replace(/^#\?/, '')).get('forwardUrl') ?? '');
 			return back?.origin === ORIGIN ? back.pathname + back.search : '/';
 		}
@@ -172,7 +179,13 @@ async function furnish(): Promise<{ folder: string; jar: Jar }> {
 	await first.open('/');
 	const jar = new Map(first.jar);
 	const folder = join(root, `house-${count}`);
-	cpSync(first.folder, folder, { recursive: true });
+	// The database is still in use there, so it is copied by itself, as it is at one moment.
+	cpSync(first.folder, folder, { recursive: true, filter: (from) => !from.includes('home.db') });
+	const db = new DatabaseSync(join(first.folder, 'home.db'));
+	db.prepare('VACUUM INTO ?').run(join(folder, 'home.db'));
+	const apart = db.prepare("SELECT name FROM users WHERE plex_id = '' AND id NOT LIKE 'plex:%'").all();
+	db.close();
+	if (apart.length) throw new Error(`The demo could not connect the Plex account of ${apart.map((p) => p.name).join(', ')}`);
 	await first.end();
 	rmSync(join(folder, 'cache'), { recursive: true, force: true });
 	liveIn(join(folder, 'home.db'));
@@ -227,7 +240,7 @@ function copyFor(id: string, address: string): Copy | null {
 	spare = new Copy(house);
 	spare.warm().catch(() => {});
 	mine.address = address;
-	mine.tell({ begin: true });
+	void mine.tell({ begin: true });
 	visitors.set(id, mine);
 	return mine;
 }

@@ -130,6 +130,12 @@ it.skipIf(!CHROME)('works with real buttons, from the code to Home', async () =>
 			const seen = async (name: string) => {
 				await page.waitForLoadState('networkidle');
 				expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+				// The side margins grow with the window. On a wide one they once left no room for the words.
+				for (const wide of width > 900 ? [1920, 2560, 3840] : []) {
+					await page.setViewportSize({ width: wide, height });
+					expect(await page.evaluate(() => Math.min(...[...document.querySelectorAll('main > p, main > form, main > ul')].map((e) => e.getBoundingClientRect().width))), `${name} at ${wide}`).toBeGreaterThan(400);
+				}
+				await page.setViewportSize({ width, height });
 				if (PICTURES) await page.screenshot({ path: `${PICTURES}/${name}-${width > 900 ? 'computer' : 'phone'}.png`, fullPage: true });
 			};
 			const press = (name: string | RegExp) => page.getByRole('button', { name }).click();
