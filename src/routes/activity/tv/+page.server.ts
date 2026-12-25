@@ -1,0 +1,51 @@
+import { fail, type RequestEvent } from '@sveltejs/kit';
+import { audit } from '#lib/server/db.ts';
+import { text } from '#lib/server/form.ts';
+import type { Done } from '#lib/server/services/activity.ts';
+import { connection } from '#lib/server/services/connections.ts';
+import { ServiceError } from '#lib/server/services/http.ts';
+import { cancelOne, findOnTv, recordOne, recordSeries, stopSeries, tvPlan } from '#lib/server/services/tv.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+const or = <T>(work: Promise<T>) =>
+	work.then((value) => ({ value, error: '' }), (error) => {
+		if (!(error instanceof ServiceError)) throw error;
+		return { value: null, error: error.message };
+	});
+
+export const load: PageServerLoad = async ({ url }) => {
+	const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
+	const connected = connection('opendvr') !== null;
+	return {
+		q, connected,
+		plan: connected ? await or(tvPlan()) : null,
+		// Can take a while, so the rest of the page doesn't wait for it.
+		found: connected && q.length > 1 ? or(findOnTv(q)) : null
+	};
+};
+
+const act = (work: (data: FormData) => Promise<Done> | null) => async ({ request, locals }: RequestEvent) => {
+	const done = work(await request.formData());
+	if (!done) return fail(400, { ok: false, message: 'That didn’t work. Reload the page and try again.' });
+	try {
+		const { message, log } = await done;
+		audit(locals.user!.name, log);
+		return { ok: true, message };
+	} catch (error) {
+		if (!(error instanceof ServiceError)) throw error;
+		return fail(400, { ok: false, message: error.message });
+	}
+};
+
+export const actions: Actions = {
+	record: act((d) => {
+		const [channel, airing] = [text(d, 'channel'), Number(text(d, 'airing'))];
+		return /^[\w.-]{1,20}$/.test(channel) && Number.isInteger(airing) && airing > 0 ? recordOne(channel, airing) : null;
+	}),
+	series: act((d) => {
+		const [title, series] = [text(d, 'title'), text(d, 'series')];
+		return title && title.length < 300 && series.length < 100 ? recordSeries(title, series) : null;
+	}),
+	cancel: act((d) => (text(d, 'id') ? cancelOne(text(d, 'id')) : null)),
+	stop: act((d) => (text(d, 'id') ? stopSeries(text(d, 'id')) : null))
+};

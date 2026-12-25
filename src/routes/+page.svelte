@@ -1,0 +1,455 @@
+<script lang="ts">
+	import type { Coming, Found, Peek } from '#lib/types.ts';
+	import Ask from '#lib/Ask.svelte';
+	import { arrived, live } from '#lib/live.svelte.ts';
+	import NoLibrary from '#lib/NoLibrary.svelte';
+	import Play from '#lib/Play.svelte';
+	import Preview from '#lib/Preview.svelte';
+	import RequestRow from '#lib/RequestRow.svelte';
+	import Reported from '#lib/Reported.svelte';
+	import Row from '#lib/Row.svelte';
+	import { SHORT } from '#lib/short.ts';
+	import Toast from '#lib/Toast.svelte';
+	let { data, form } = $props();
+	const popular = arrived(() => data.popular, () => 'popular');
+	const forYou = arrived(() => data.forYou, () => 'forYou');
+	const moving = $derived(data.asked.some((r) => r.status.step > 0 && r.status.step < 4));
+	live(() => moving);
+	// A new report shows up by itself.
+	live(() => data.admin && !moving, 60);
+	const f = $derived(data.feature);
+	const empty = $derived(!f && !data.movies.length && !data.episodes.length);
+
+	let coming = $state.raw<Coming | null>(null);
+	/** Only the key is kept, so the preview follows along when a request goes in. */
+	let pickedKey = $state('');
+	const found = $derived([...(forYou.value ?? []), ...(popular.value ?? [])].find((c) => c.key === pickedKey));
+	const more = (kind: string) => (kind === 'show' ? 'Go to the show' : 'Go to the movie');
+
+	/** A phone shows one day of the week at a time: the one picked, or else the first with something on it. */
+	const FEW = 5;
+	let picked = $state('');
+	let allOfDay = $state(false);
+	const shown = $derived((data.week.find((d) => d.date === picked) ?? data.week.find((d) => d.items.length))?.date);
+
+	const fromComing = (u: Coming): Peek => ({ ...u, more: more(u.kind) });
+	const fromFound = (c: Found): Peek => ({
+		title: c.title, line: c.meta, episode: '', text: c.summary, poster: c.poster, backdrop: c.backdrop,
+		href: c.href, more: more(c.meta.startsWith('Show') ? 'show' : 'movie'), status: c.status, play: c.play, request: c.request
+	});
+</script>
+
+{#snippet alert()}
+	{#if data.alert}<div class="pad alert"><Reported {...data.alert} /></div>{/if}
+{/snippet}
+
+{#snippet toAsk(title: string, cards: Found[] | null)}
+	<section>
+		<Row {title} {cards} pick={(c) => (pickedKey = c.key)}>
+			{#snippet under(c)}
+				{#if c.request}<Ask title={c.request} name={c.title} kind="plus" />
+				{:else if SHORT[c.status.state]}<span class={['state', c.status.state]}>{SHORT[c.status.state]}</span>
+				{:else}<button class="state" aria-haspopup="dialog" onclick={() => (pickedKey = c.key)}>{c.meta.startsWith('Show') ? 'Choose seasons' : 'See details'}</button>{/if}
+			{/snippet}
+		</Row>
+	</section>
+{/snippet}
+
+{#if f}
+	<div class="hero">
+		<img src={f.backdrop} alt="" fetchpriority="high" />
+		<div class="shade"></div>
+		{@render alert()}
+		<section class="pad words" aria-label="Newest movie">
+			<h2>{f.title}</h2>
+			<p class="meta">{f.meta}</p>
+			<p class="text">{f.summary}</p>
+			<div class="acts"><Play href={f.play} /><a class="btn sec" href="/title/{f.key}">More about it</a></div>
+		</section>
+	</div>
+{:else}
+	{@render alert()}
+{/if}
+
+<main class={{ low: !f }}>
+	<h1 class="hidden">{data.site.name}</h1>
+	{#if empty || !data.matched}
+		<section class="pad"><NoLibrary admin={data.admin} connected={data.connected} known={data.known} email={data.user?.email ?? ''} /></section>
+	{/if}
+	{#each data.order as id (id)}
+		{#if id === 'requests' && data.asked.length}
+			<section class="pad">
+				<div class="top"><h2>Your requests</h2><a class="txt" href="/requests">See all</a></div>
+				<div class="asked">{#each data.asked as r (r.id)}<RequestRow {r} />{/each}</div>
+			</section>
+		{:else if id === 'movies' && data.movies.length}
+			<section><Row title="New movies" cards={data.movies} /></section>
+		{:else if id === 'episodes' && data.episodes.length}
+			<section><Row title="New episodes" cards={data.episodes} /></section>
+		{:else if id === 'watched' && data.watched.length > 2}
+			<section><Row title="Popular here" cards={data.watched} /></section>
+		{:else if id === 'tv' && data.tv.length}
+			<section>
+				<Row title="Recorded from TV" cards={data.tv} wide />
+				{#if data.admin}<div class="pad"><a class="txt" href="/activity/tv">Record or cancel</a></div>{/if}
+			</section>
+		{:else if id === 'week' && (data.week.length || data.weekProblem)}
+			<section class="pad">
+				<h2 class="line">Coming this week</h2>
+				{#if data.weekProblem}<p class="soft">{data.weekProblem}</p>{/if}
+				{#if data.week.length}<div class="strip phone-only" role="group" aria-label="Days">
+					{#each data.week as d (d.date)}
+						<button class={{ some: d.items.length }} aria-pressed={d.date === shown} aria-label="{d.name}, {d.date}, {d.items.length || 'nothing'} new" onclick={() => { picked = d.date; allOfDay = false; }}>
+							{d.short}<strong>{d.number}</strong>
+						</button>
+					{/each}
+				</div>
+				<div class="days">
+					{#each data.week as d (d.date)}
+						<div class={['day', d.date === shown && 'shown', !d.items.length && 'none', allOfDay && 'all']}>
+							<h3>{d.name}<span>{d.date}</span></h3>
+							<ul>
+								{#each d.items as u, i (i)}
+									<li>
+										<button class={u.kind} aria-haspopup="dialog" onclick={() => (coming = u)}>
+											<span class="when">{u.time}{#if u.channel}<span>{u.channel}</span>{/if}</span>
+											<span class="what">
+												<strong>{u.title}</strong>
+												{#if u.number}<span class="ep">{u.number}{u.episode ? ` · ${u.episode}` : ''}</span>{/if}
+												<span class="kind">{u.kind === 'movie' ? 'Movie' : 'TV series'}</span>
+												<span class="brief phone-only">{[u.kind === 'movie' && 'Movie', u.time, u.channel, u.number].filter(Boolean).join(' · ')}</span>
+											</span>
+											<svg class="phone-only" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+										</button>
+									</li>
+								{:else}<li class="phone-only soft">Nothing new on this day.</li>
+								{/each}
+							</ul>
+							{#if d.items.length > FEW && !allOfDay}<button class="btn sec more phone-only" onclick={() => (allOfDay = true)}>Show all {d.items.length}</button>{/if}
+						</div>
+					{/each}
+				</div>{/if}
+			</section>
+		{:else if id === 'forYou' && forYou.value?.length}
+			{@render toAsk('For you', forYou.value)}
+		{:else if id === 'popular' && data.requests && (!popular.value || popular.value.length)}
+			{@render toAsk('Popular right now', popular.value)}
+		{/if}
+	{/each}
+</main>
+
+<Preview bind:peek={() => (coming ? fromComing(coming) : found ? fromFound(found) : null), () => { coming = null; pickedKey = ''; }} />
+<Toast {form} />
+
+<style>
+	.hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	/* The picture starts behind the header. */
+	.hero {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+		min-height: min(78svh, 620px);
+		margin-top: calc(-1 * var(--head));
+		overflow: hidden;
+	}
+	.hero img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: 50% 20%;
+	}
+	.shade {
+		position: absolute;
+		inset: 0 0 -1px;
+		background:
+			linear-gradient(to top, var(--bg) 4%, rgb(17 17 19 / 0.82) 30%, transparent 68%),
+			var(--under-menu);
+	}
+	.alert {
+		position: relative;
+		padding-top: 8px;
+	}
+	/* The picture grows with it, so the words stay clear of it. */
+	.hero .alert {
+		margin-bottom: auto;
+		padding-block: calc(var(--head) + 8px) 28px;
+	}
+	.words {
+		position: relative;
+		width: 100%;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding-bottom: 12px;
+	}
+	.hero h2 {
+		max-width: 14ch;
+		font-size: clamp(40px, 5.4vw, 76px);
+		line-height: 0.98;
+		letter-spacing: -0.035em;
+		overflow-wrap: anywhere;
+	}
+	.meta {
+		font-size: 15px;
+		font-weight: 500;
+	}
+	.text {
+		max-width: 56ch;
+		color: #d9d9d6;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
+		overflow: hidden;
+	}
+	.hero .acts {
+		margin-top: 8px;
+	}
+	main {
+		display: flex;
+		flex-direction: column;
+		gap: 36px;
+		padding-top: 28px;
+	}
+	.top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.asked {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+		gap: 0 32px;
+	}
+	.line {
+		padding-bottom: 18px;
+	}
+	.days {
+		display: grid;
+		gap: 22px;
+	}
+	.day h3 {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 8px;
+		padding-bottom: 10px;
+		font-size: 16px;
+	}
+	.day h3 span {
+		font-weight: 400;
+		color: var(--soft);
+	}
+	.day ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 2px;
+		border-radius: 8px;
+		overflow: hidden;
+	}
+	.day li button {
+		width: 100%;
+		height: 100%;
+		display: grid;
+		grid-template-columns: 92px minmax(0, 1fr);
+		gap: 4px 14px;
+		align-content: start;
+		padding: 13px 14px;
+		text-align: left;
+		line-height: 1.3;
+		overflow-wrap: anywhere;
+		background: var(--card);
+	}
+	.day li button:focus-visible {
+		outline-offset: -3px;
+	}
+	.day .movie {
+		background: var(--card2);
+	}
+	.when {
+		font-size: 14px;
+		font-weight: 600;
+	}
+	.when span,
+	.ep,
+	.kind {
+		display: block;
+		font-size: 14px;
+		font-weight: 400;
+		color: var(--soft);
+	}
+	.what strong {
+		font-weight: 600;
+	}
+	.ep {
+		margin-top: 2px;
+		color: #d0d0cd;
+	}
+	.kind {
+		margin-top: 2px;
+	}
+	@media (max-width: 899px) {
+		.strip {
+			display: grid;
+			grid-template-columns: repeat(7, minmax(0, 1fr));
+			gap: 5px;
+			padding-bottom: 20px;
+		}
+		.strip button {
+			position: relative;
+			min-height: 68px;
+			padding-bottom: 8px;
+			border-radius: 10px;
+			font-size: 13px;
+			font-weight: 500;
+			color: var(--soft);
+		}
+		.strip strong {
+			display: block;
+			font-size: 19px;
+			line-height: 1.2;
+			font-weight: 600;
+		}
+		.strip .some {
+			background: var(--card2);
+			color: var(--ink);
+		}
+		.strip .some::after {
+			content: '';
+			position: absolute;
+			bottom: 7px;
+			left: calc(50% - 3px);
+			width: 6px;
+			height: 6px;
+			border-radius: 50%;
+			background: var(--acc);
+		}
+		.strip [aria-pressed='true'] {
+			background: var(--ink);
+			color: var(--bg);
+		}
+		.day:not(.shown),
+		.day:not(.all) li:nth-child(n + 6),
+		.when,
+		.ep,
+		.kind {
+			display: none;
+		}
+		.day h3 {
+			font-size: 17px;
+		}
+		.day li button {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			min-height: 64px;
+			padding: 10px 12px 10px 14px;
+		}
+		.what {
+			flex: 1;
+			min-width: 0;
+		}
+		.what strong {
+			font-size: 17px;
+		}
+		.brief {
+			display: block;
+			margin-top: 2px;
+			font-size: 15px;
+			color: #d0d0cd;
+		}
+		.day svg {
+			flex: none;
+			color: var(--soft);
+		}
+		.more {
+			width: 100%;
+			margin-top: 10px;
+		}
+	}
+	.state {
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+		font-size: 14px;
+		font-weight: 500;
+		color: var(--soft);
+	}
+	.ready,
+	.partial {
+		color: var(--good);
+	}
+	@media (min-width: 900px) {
+		.none {
+			display: none;
+		}
+		.hero {
+			min-height: clamp(520px, 80vh, 860px);
+		}
+		.shade {
+			background:
+				linear-gradient(to top, var(--bg) 0, transparent 42%), var(--under-menu),
+				linear-gradient(to right, rgb(17 17 19 / 0.86), rgb(17 17 19 / 0.4) 38%, rgb(17 17 19 / 0.29) 44%, rgb(17 17 19 / 0.17) 51%, rgb(17 17 19 / 0.07) 58%, rgb(17 17 19 / 0.02) 65%, transparent 72%);
+		}
+		.words {
+			gap: 14px;
+			padding-bottom: 28px;
+		}
+		.text {
+			font-size: 18px;
+		}
+		main {
+			gap: 52px;
+			padding-top: 32px;
+		}
+		.days {
+			grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+			gap: 28px 12px;
+		}
+		.day li button {
+			display: flex;
+			flex-direction: column;
+			gap: 8px;
+		}
+		.when {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: space-between;
+			gap: 0 10px;
+			width: 100%;
+		}
+	}
+	@media (hover: hover) {
+		.day li button:hover {
+			background: var(--line);
+		}
+		button.state:hover {
+			color: var(--ink);
+			text-decoration: underline;
+			text-decoration-color: var(--acc);
+			text-decoration-thickness: 2px;
+			text-underline-offset: 5px;
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.hero img {
+			animation: settle 1.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+		}
+		@keyframes settle {
+			from {
+				opacity: 0;
+				transform: scale(1.04);
+			}
+		}
+	}
+</style>

@@ -1,0 +1,259 @@
+import { error, fail, type RequestEvent } from '@sveltejs/kit';
+import type { Found, RequestCard, SessionUser, Status } from '#lib/types.ts';
+import { toCard } from './cards.js';
+import { audit } from './db.js';
+import { agreeWithSeerr, rulesFor, takeRoom } from './rules.js';
+import { ruleOf } from './services/permissions.js';
+import { text } from './form.js';
+import { plural } from './text.js';
+import {
+	accountFor, accountName, allRequests, ask, decide, describe, furthest, inLibrary, isOpen, isPending, isReady, mayRequest, qualitiesFor, notOutYet, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
+	type Account, type Details, type Kind, type Request, type Title
+} from './services/seerr.js';
+import { details, playUrl, sectionsFor, type Item } from './services/media.js';
+
+/** Who a person is to Seerr, and why not when they can't request. */
+export interface Asker { account: Account | null; problem: '' | 'off' | 'down' | 'unmatched'; may: Record<Kind, boolean> }
+
+export async function askerFor(user: SessionUser): Promise<Asker> {
+	if (!seerrReady()) return { account: null, problem: 'off', may: { movie: false, tv: false } };
+	try {
+		const account = await accountFor(user);
+		const rules = rulesFor(user);
+		// Seerr may not have been told yet, or can't be for its own admins, so it is checked here as well.
+		const may = (kind: Kind) => {
+			const { leave } = ruleOf(rules, kind);
+			return leave === 'seerr' ? mayRequest(account, kind) : account !== null && leave !== 'no';
+		};
+		return { account, problem: account ? '' : 'unmatched', may: { movie: may('movie'), tv: may('tv') } };
+	} catch {
+		return { account: null, problem: 'down', may: { movie: false, tv: false } };
+	}
+}
+
+const READY: Status = { state: 'ready', step: 4, text: 'Ready to watch', percent: null };
+
+export const fromLibrary = (item: Item): Found => ({ ...toCard(item), href: `/title/${item.key}`, status: READY, play: playUrl(item.key), request: '' });
+
+/** Seerr falls back to an email address for whoever has no name there, and that is not for everyone to see. */
+const nameOf = (r: Request) => (r.requestedBy.displayName ?? '').split('@')[0] || 'someone';
+
+/** "Dana (season 1) and you (season 3)". Whoever asked first comes first. */
+function whoAsked(all: Request[], asker: Asker, always = false): string {
+	const people = new Map<number, Request[]>();
+	for (const r of [...all].sort((a, b) => a.id - b.id)) people.set(r.requestedBy.id, [...(people.get(r.requestedBy.id) ?? []), r]);
+	const names = [...people].map(([id, theirs]) => {
+		const which = part(seasonsOf(theirs)).toLowerCase();
+		return `${id === asker.account?.id ? 'you' : nameOf(theirs[0])}${(always || people.size > 1) && which ? ` (${which})` : ''}`;
+	});
+	return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
+}
+export const askedBy = (kind: Kind, id: number | null, asker: Asker) => (id === null ? '' : whoAsked(requestsFor(kind, id).filter(isActive), asker, true));
+
+export function fromTitle(t: Title, asker: Asker, sections: string[]): Found {
+	const item = inLibrary(t.kind, t.id, sections);
+	if (item) return fromLibrary(item);
+	const status = titleStatus(t);
+	const slug = `${t.kind}-${t.id}`;
+	return {
+		key: slug, title: t.title, note: '', summary: t.summary, poster: t.poster, backdrop: t.backdrop,
+		meta: [t.kind === 'movie' ? 'Movie' : 'Show', t.year].filter(Boolean).join(' · '),
+		href: `/title/${slug}`, status, play: '',
+		// Shows go to their own page, where seasons can be picked.
+		request: t.kind === 'movie' && status.state === 'none' && asker.may.movie ? slug : '',
+		asked: askedBy(t.kind, t.id, asker)
+	};
+}
+
+// ---- Seasons.
+
+export interface SeasonRow {
+	number: number;
+	name: string;
+	episodes: number;
+	url: string;
+	status: Status | null;
+	canRequest: boolean;
+}
+
+/** What Plex has, joined with what exists and what is on its way. */
+export function joinSeasons(have: { number: number; name: string; episodes: number; url: string }[], known: Details | null, onTheWay: Map<number, Status>, may: boolean): SeasonRow[] {
+	const states = new Map(known?.mediaInfo?.seasons?.map((s) => [s.seasonNumber, s.status]));
+	const rows: SeasonRow[] = have.map((s) => ({ ...s, status: null, canRequest: false }));
+	for (const s of known?.seasons ?? []) {
+		if (s.seasonNumber < 1 || s.episodeCount < 1 || have.some((h) => h.number === s.seasonNumber)) continue;
+		const coming = onTheWay.get(s.seasonNumber);
+		const elsewhere = states.get(s.seasonNumber) === 5 || states.get(s.seasonNumber) === 4;
+		const busy = states.get(s.seasonNumber) === 3 || states.get(s.seasonNumber) === 2;
+		const status: Status =
+			coming ??
+			(elsewhere
+				? { state: 'elsewhere', step: 0, text: 'Not shared with you', percent: null }
+				: busy
+					? { state: 'approved', step: 2, text: 'On its way', percent: null }
+					: { state: 'none', step: 0, text: s.airDate && notOutYet(s.airDate) ? 'Not out yet' : 'Not in the library', percent: null });
+		rows.push({ number: s.seasonNumber, name: `Season ${s.seasonNumber}`, episodes: s.episodeCount, url: '', status, canRequest: may && status.state === 'none' });
+	}
+	return rows.sort((a, b) => (a.number < 1 ? 1e6 : a.number) - (b.number < 1 ? 1e6 : b.number));
+}
+
+export interface More {
+	/** Who asked for what is still on its way. */
+	asked: string;
+	cast: { name: string; role: string }[];
+	seasons: SeasonRow[];
+	trailer: string;
+	/** The number to request more seasons with, empty when that isn't possible. */
+	request: string;
+}
+
+const trailerOf = (d: Details | null) => {
+	const v = d?.relatedVideos?.find((v) => v.site === 'YouTube' && v.type === 'Trailer' && /^[\w-]+$/.test(v.key ?? ''));
+	return v ? `https://www.youtube.com/watch?v=${v.key}` : '';
+};
+
+/** The slower parts of a library title. Each source may fail without taking the others down. */
+export async function moreAbout(item: Item, asker: Asker): Promise<More> {
+	const kind: Kind = item.type === 'movie' ? 'movie' : 'tv';
+	const id = tmdbId(item.guids);
+	const [own, known] = await Promise.all([
+		details(item).catch(() => null),
+		id && seerrReady() ? titleDetails(kind, id).catch(() => null) : null
+	]);
+	// Without Plex's own list every season would look missing, so nothing is offered then.
+	const seasons = kind === 'tv' && own ? joinSeasons(own.seasons, known, id ? seasonsRequested(id) : new Map(), asker.may.tv) : [];
+	return { asked: askedBy(kind, id, asker), cast: own?.cast ?? [], seasons, trailer: trailerOf(known), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '' };
+}
+
+export async function outside(kind: Kind, id: number, asker: Asker): Promise<{ title: Title; details: Details; more: More }> {
+	const d = await titleDetails(kind, id).catch(() => error(502, 'We can’t look that title up right now. Please try again in a few minutes.'));
+	const seasons = kind === 'tv' ? joinSeasons([], d, seasonsRequested(id), asker.may.tv) : [];
+	return {
+		title: toTitle(d, kind), details: d,
+		more: {
+			asked: askedBy(kind, id, asker),
+			cast: (d.credits?.cast ?? []).slice(0, 8).map((c) => ({ name: c.name, role: c.character ?? '' })),
+			seasons, trailer: trailerOf(d), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : ''
+		}
+	};
+}
+
+// ---- Request cards.
+
+const seasonsOf = (list: Request[]) => [...new Set(list.flatMap((r) => (r.seasons ?? []).map((s) => s.seasonNumber)))].sort((a, b) => a - b);
+function part(n: number[]): string {
+	if (!n.length) return '';
+	return n.length === 1 ? `Season ${n[0]}` : n.length < 4 ? `Seasons ${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : `${n.length} seasons`;
+}
+
+export async function cards(list: Request[], asker: Asker, sections: string[], admin: boolean): Promise<RequestCard[]> {
+	const made = await Promise.all(
+		list.map(async (r) => {
+			const d = await titleDetails(r.type, r.media.tmdbId).catch(() => null);
+			if (!d) return null;
+			const t = toTitle(d, r.type);
+			const item = inLibrary(r.type, t.id, sections);
+			const deciding = admin && isPending(r);
+			const q = deciding ? await qualitiesFor(r).catch(() => null) : null;
+			return {
+				id: r.id, href: `/title/${item?.key ?? `${r.type}-${t.id}`}`, title: t.title, poster: t.poster, part: part(seasonsOf([r])),
+				who: r.requestedBy.id === asker.account?.id ? 'you' : nameOf(r),
+				// It may be in a part of the library that isn't shared with this person.
+				status: isReady(r) && !item && r.requestedBy.id !== asker.account?.id ? { ...describe(r), text: 'In the library' } : describe(r, t.date),
+				canCancel: isPending(r) && r.requestedBy.id === asker.account?.id,
+				canDecide: deciding, qualities: q?.list ?? [], usual: q?.list.find((x) => x.id === (r.profileId || q.usual))?.name ?? '',
+				canRetry: admin && r.status === 4
+			};
+		})
+	);
+	return made.filter((c) => c !== null);
+}
+
+export const isActive = (r: Request) => isOpen(r) && !isReady(r);
+
+/** One card per title that someone is still waiting for, with everyone who asked for it. */
+export async function activeCards(asker: Asker, sections: string[], admin: boolean, most: number): Promise<{ list: RequestCard[]; total: number }> {
+	const titles = new Map<string, Request[]>();
+	for (const r of allRequests().filter(isActive)) titles.set(`${r.type}-${r.media.tmdbId}`, [...(titles.get(`${r.type}-${r.media.tmdbId}`) ?? []), r]);
+	const groups = [...titles.values()]
+		// Those are right above, with their buttons.
+		.filter((all) => !admin || !all.every(isPending))
+		.map((all) => all.map((r) => ({ r, status: describe(r) })).sort((a, b) => furthest(a.status, b.status)))
+		.sort((a, b) => furthest(a[0].status, b[0].status) || b[0].r.id - a[0].r.id);
+	const made = await cards(groups.slice(0, most).map((g) => g[0].r), asker, sections, admin);
+	const list = made.map((card) => {
+		const all = groups.find((g) => g[0].r.id === card.id)!.map((g) => g.r);
+		const alone = new Set(all.map((r) => r.requestedBy.id)).size === 1;
+		return { ...card, part: alone ? part(seasonsOf(all)) : '', who: whoAsked(all, asker), canCancel: false, canDecide: false };
+	});
+	return { list, total: groups.length };
+}
+
+export const own = (asker: Asker) => (asker.account ? allRequests().filter((r) => r.requestedBy.id === asker.account!.id) : []);
+
+// ---- Actions, shared by every page with a button.
+
+const readTitle = (value: string): { kind: Kind; id: number } | null => {
+	const m = value.match(/^(movie|tv)-(\d{1,9})$/);
+	return m ? { kind: m[1] as Kind, id: Number(m[2]) } : null;
+};
+export const parseSlug = readTitle;
+
+export const requestActions = {
+	request: async ({ request, locals }: RequestEvent) => {
+		const data = await request.formData();
+		const slug = text(data, 'title');
+		const t = readTitle(slug);
+		const no = (message: string) => fail(400, { slug, ok: false, message });
+		if (!t) return no('That didn’t work. Reload the page and try again.');
+		const asker = await askerFor(locals.user!);
+		if (!asker.account) return no(asker.problem === 'unmatched' ? 'Requests aren’t set up for your account yet.' : 'Requests aren’t working right now. Please try again in a few minutes.');
+		if (!asker.may[t.kind]) return no(`Your account isn’t allowed to request ${t.kind === 'movie' ? 'movies' : 'shows'}.`);
+		let seasons: number[] = [];
+		if (t.kind === 'tv') {
+			// Worked out here again, so a stale page can't ask for seasons that are already here.
+			const { sections } = await sectionsFor(locals.user!);
+			const item = inLibrary('tv', t.id, sections);
+			const more = item ? await moreAbout(item, asker) : (await outside('tv', t.id, asker)).more;
+			const open = more.seasons.filter((s) => s.canRequest).map((s) => s.number);
+			const picked = data.getAll('season').map(Number);
+			seasons = picked.length ? open.filter((n) => picked.includes(n)) : open;
+			if (!seasons.length) return no('There’s nothing left to request here.');
+		}
+		const { leave, most } = ruleOf(rulesFor(locals.user!), t.kind);
+		// Seerr decides for itself unless it was told otherwise, so without this a limit could be passed.
+		if (leave !== 'seerr' && (await agreeWithSeerr(asker.account.id).catch(() => ({ failed: 1 }))).failed) return no('Requests aren’t working right now. Please try again in a few minutes.');
+		const room = takeRoom(locals.user!, t.kind, t.kind === 'tv' ? seasons.length : 1);
+		const result = await ask(asker.account, t.kind, t.id, seasons, room !== null);
+		if (!result.approved) room?.release();
+		else if (room) audit(locals.user!.name, `Got ${t.kind === 'tv' ? plural(seasons.length, 'season') : 'a movie'} approved automatically`);
+		if (result.ok && !result.approved && leave === 'auto' && most) result.message = 'Requested. It’s more than can be approved automatically right now, so it’s waiting for approval.';
+		return result.ok ? { slug, ...result } : fail(400, { slug, ...result });
+	},
+	cancel: async ({ request, locals }: RequestEvent) => {
+		const id = Number(text(await request.formData(), 'id'));
+		const { account } = await askerFor(locals.user!);
+		const result = account ? await takeBack(account, id) : { ok: false, message: 'Requests aren’t working right now.' };
+		return result.ok ? { slug: String(id), ...result } : fail(400, { slug: String(id), ...result });
+	},
+	decide: async ({ request, locals }: RequestEvent) => {
+		if (locals.user?.role !== 'admin') error(403, 'This is for admins.');
+		const data = await request.formData();
+		const id = Number(text(data, 'id'));
+		const choice = text(data, 'choice');
+		if (!Number.isInteger(id) || (choice !== 'approve' && choice !== 'decline' && choice !== 'retry')) return fail(400, { slug: '', ok: false, message: 'That didn’t work.' });
+		const r = allRequests().find((x) => x.id === id);
+		const profile = Number(text(data, 'quality') || 0);
+		if (!Number.isInteger(profile) || profile < 0) return fail(400, { slug: '', ok: false, message: 'That didn’t work.' });
+		const result = await decide(id, choice, profile);
+		if (result.ok) {
+			const d = r && (await titleDetails(r.type, r.media.tmdbId).catch(() => null));
+			audit(locals.user.name, `${{ approve: 'Approved', decline: 'Declined', retry: 'Retried' }[choice]} the request for ${d ? (d.title ?? d.name) : `number ${id}`}${r?.requestedBy.displayName ? ` by ${r.requestedBy.displayName}` : ''}`);
+		}
+		return result.ok ? { slug: String(id), ...result } : fail(400, { slug: String(id), ...result });
+	}
+};
+
+/** The person's own waiting request for a title, which they may still cancel. */
+export const cancellable = (kind: Kind, id: number, asker: Asker) => requestsFor(kind, id).find((r) => isPending(r) && r.requestedBy.id === asker.account?.id)?.id ?? 0;
+

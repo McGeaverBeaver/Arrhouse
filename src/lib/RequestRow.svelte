@@ -1,0 +1,80 @@
+<script lang="ts">
+	import type { RequestCard } from './types.js';
+	import { keep } from './keep.ts';
+	import Poster from './Poster.svelte';
+	import StatusLine from './StatusLine.svelte';
+	let { r, who = false, actions = false }: { r: RequestCard; who?: boolean; actions?: boolean } = $props();
+</script>
+
+<article>
+	<a href={r.href}>
+		<span class="pic"><Poster src={r.poster} title={r.title} /></span>
+		<span class="words">
+			<strong>{r.title}</strong>
+			{#if r.part || (who && r.who)}<span class="soft">{[r.part, who && r.who ? `Asked for by ${r.who}` : ''].filter(Boolean).join(' · ')}</span>{/if}
+			<StatusLine status={r.status} />
+		</span>
+	</a>
+	{#if actions && (r.canDecide || r.canRetry)}
+		<form method="POST" action="/requests?/decide" class="acts" {@attach keep}>
+			<input type="hidden" name="id" value={r.id} />
+			{#if r.canDecide}
+				{#if r.qualities.length > 1}
+					<select name="quality" aria-label="Quality for {r.title}">
+						<option value="">{r.usual || 'Usual quality'}</option>
+						{#each r.qualities.filter((q) => q.name !== r.usual) as q (q.id)}<option value={q.id}>{q.name}</option>{/each}
+					</select>
+				{/if}
+				<button class="btn pri" name="choice" value="approve" aria-label="Approve {r.title}">Approve</button>
+				<button class="btn sec" name="choice" value="decline" aria-label="Decline {r.title}">Decline</button>
+			{:else}
+				<button class="btn pri" name="choice" value="retry" aria-label="Try {r.title} again">Try again</button>
+			{/if}
+		</form>
+	{:else if actions && r.canCancel}
+		<form method="POST" action="/requests?/cancel" {@attach keep}>
+			<input type="hidden" name="id" value={r.id} />
+			<button class="txt" aria-label="Cancel the request for {r.title}">Cancel request</button>
+		</form>
+	{/if}
+</article>
+
+<style>
+	article {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px 16px;
+		padding: 14px 0;
+		border-top: 1px solid var(--line);
+	}
+	a {
+		flex: 1 1 260px;
+		min-width: 0;
+		display: grid;
+		grid-template-columns: 52px minmax(0, 1fr);
+		gap: 14px;
+		align-items: center;
+		border-radius: 10px;
+	}
+	select {
+		max-width: 100%;
+		min-height: 46px;
+		padding: 0 12px;
+		border: 1px solid #55555b;
+		border-radius: 8px;
+		background: var(--bg);
+	}
+	.words {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		font-size: 15px;
+		overflow-wrap: anywhere;
+	}
+	strong {
+		font-size: 17px;
+		font-weight: 600;
+		line-height: 1.2;
+	}
+</style>

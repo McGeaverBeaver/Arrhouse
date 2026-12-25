@@ -1,0 +1,282 @@
+import { chunkFor, MOST_SEARCHES, type Added, type Bulk, type LibraryItem, type NewTitle } from '#lib/types.ts';
+import { gigabytes, normalise, plural } from '../text.js';
+import { distance } from '../typos.js';
+import { read, send, type Arr } from './arr.js';
+import { connection } from './connections.js';
+import { ServiceError } from './http.js';
+import { told } from './told.js';
+import { fromTmdb, nearTitles, seerrReady } from './seerr.js';
+
+/**
+ * Every movie in Radarr and every show in Sonarr, for the Library. hooks.server.ts lets only library managers through.
+ * The whole list is kept here in a short form, so searching and filtering thousands of titles doesn't ask anybody.
+ */
+
+export type Kind = 'movie' | 'tv';
+export const ARR: Record<Kind, Arr> = { movie: 'radarr', tv: 'sonarr' };
+export const APP: Record<Kind, 'Radarr' | 'Sonarr'> = { movie: 'Radarr', tv: 'Sonarr' };
+
+interface Picture { coverType: string; url?: string; remoteUrl?: string }
+interface Raw {
+	id: number;
+	title: string;
+	sortTitle?: string;
+	year?: number;
+	tmdbId?: number;
+	tvdbId?: number;
+	monitored: boolean;
+	qualityProfileId: number;
+	genres?: string[];
+	added?: string;
+	sizeOnDisk?: number;
+	images?: Picture[];
+	/** Movies. */
+	hasFile?: boolean;
+	isAvailable?: boolean;
+	movieFile?: { quality?: { quality?: { name?: string } } };
+	/** Shows. An episode only counts here when it is monitored and has aired. */
+	statistics?: { episodeFileCount?: number; episodeCount?: number; sizeOnDisk?: number };
+	/** Only in what a lookup finds. */
+	overview?: string;
+	remotePoster?: string;
+	folder?: string;
+	titleSlug?: string;
+}
+export interface Kept {
+	id: number; title: string; sort: string; words: string; year: number; ids: number; monitored: boolean; profile: number; genres: string[]; added: number;
+	size: number; have: number; want: number; missing: boolean; copy: string; picture: string;
+}
+
+function shorten(kind: Kind, r: Raw): Kept {
+	const movie = kind === 'movie';
+	const have = movie ? Number(r.hasFile ?? false) : (r.statistics?.episodeFileCount ?? 0);
+	const want = movie ? 1 : (r.statistics?.episodeCount ?? 0);
+	const size = r.sizeOnDisk ?? r.statistics?.sizeOnDisk ?? 0;
+	const missing = movie ? !have && r.isAvailable !== false : have < want;
+	const quality = r.movieFile?.quality?.quality?.name ?? '';
+	const state = movie ? (have ? quality : missing ? 'Missing' : 'Not out yet') : missing ? `${have} of ${plural(want, 'episode')}` : have ? plural(have, 'episode') : 'No episodes yet';
+	return {
+		id: r.id, title: r.title, sort: r.sortTitle || r.title.toLowerCase(), words: normalise(r.title), year: r.year ?? 0, ids: (movie ? r.tmdbId : r.tvdbId) ?? 0,
+		monitored: r.monitored, profile: r.qualityProfileId, genres: r.genres ?? [], added: Date.parse(r.added ?? '') || 0, size, have, want, missing,
+		copy: [state, size ? gigabytes(size) : ''].filter(Boolean).join(' · '),
+		// Changes when the service gets another poster, so an old one isn't kept.
+		picture: r.images?.find((i) => i.coverType === 'poster')?.url?.replace(/^.*\?/, '') ?? ''
+	};
+}
+
+// ---- The list, read again in the background.
+
+const FRESH = 60_000;
+interface Shelf { at: number; list: Map<number, Kept>; profiles: { id: number; name: string }[]; from: string }
+const shelves: Record<Kind, { kept: Shelf | null; running: Promise<Shelf> | null; again: boolean }> = { movie: { kept: null, running: null, again: false }, tv: { kept: null, running: null, again: false } };
+
+function load(kind: Kind): Promise<Shelf> {
+	const mine = shelves[kind];
+	return (mine.running ??= (async () => {
+		const arr = ARR[kind];
+		const from = connection(arr)?.url ?? '';
+		const [all, profiles] = await Promise.all([
+			told(read<Raw[]>(arr, kind === 'movie' ? '/movie' : '/series', {}, 60_000)),
+			told(read<{ id: number; name: string }[]>(arr, '/qualityprofile'))
+		]);
+		const list = new Map(all.map((r) => [r.id, shorten(kind, r)]));
+		const now = { at: Date.now(), list, profiles: profiles.map(({ id, name }) => ({ id, name })), from };
+		// Something was changed while this was read, so it may show how it was before. What is kept knows better.
+		if (mine.again && mine.kept?.from === from) return mine.kept;
+		return (mine.kept = now);
+	})().finally(() => {
+		mine.running = null;
+		if (mine.again) {
+			mine.again = false;
+			void load(kind).catch(() => {});
+		}
+	}));
+}
+
+/** What is known, right away. Only the very first time does someone wait for it. */
+async function shelf(kind: Kind): Promise<Shelf> {
+	const c = connection(ARR[kind]);
+	if (!c) throw new ServiceError(`${APP[kind]} isn’t connected.`);
+	const { kept } = shelves[kind];
+	if (!kept || kept.from !== c.url) return load(kind);
+	if (Date.now() - kept.at > FRESH) {
+		// The page looks again by itself, and then shows what is new.
+		void load(kind).catch(() => {});
+	}
+	return kept;
+}
+/** After a change. A reading that has already begun may be from before it, so another one follows. */
+export function readAgain(kind: Kind) {
+	if (shelves[kind].running) shelves[kind].again = true;
+	else if (shelves[kind].kept) void load(kind).catch(() => {});
+}
+
+/** After a start, so the first one to open the Library doesn't wait for a long list. */
+export const prepareLibrary = async () => void (await Promise.allSettled((['movie', 'tv'] as const).filter((k) => connection(ARR[k])).map(load)));
+
+export const libraryOn = () => ({ movie: connection('radarr') !== null, tv: connection('sonarr') !== null });
+
+/** For its poster. Only what is really on the list has one. */
+export const keptTitle = async (kind: Kind, id: number) => (await shelf(kind)).list.get(id);
+
+// ---- Searching, filtering and sorting.
+
+export const SHOW = { all: 'Everything', missing: 'Missing', monitored: 'Monitored', off: 'Not monitored' } as const;
+export const SORT = { title: 'By title', added: 'Added last', year: 'Newest', size: 'Largest' } as const;
+const PAGE = 60;
+
+export interface Filters { kind: Kind; q: string; show: keyof typeof SHOW; quality: number; genre: string; year: number; sort: keyof typeof SORT; page: number }
+export function readFilters(url: URL): Filters {
+	const on = libraryOn();
+	const get = (name: string) => (url.searchParams.get(name) ?? '').trim().slice(0, 100);
+	const number = (name: string) => (/^\d{1,9}$/.test(get(name)) ? Number(get(name)) : 0);
+	const one = <T extends object>(all: T, name: string, usual: keyof T) => (Object.hasOwn(all, get(name)) ? (get(name) as keyof T) : usual);
+	const kind = get('kind') === 'tv' || (!on.movie && on.tv && get('kind') !== 'movie') ? 'tv' : 'movie';
+	return { kind, q: get('q'), show: one(SHOW, 'show', 'all'), quality: number('quality'), genre: get('genre'), year: number('year'), sort: one(SORT, 'sort', 'title'), page: Math.max(1, number('page')) };
+}
+
+const byTitle = (a: Kept, b: Kept) => (a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : a.year - b.year);
+const SORTS: Record<Filters['sort'], (a: Kept, b: Kept) => number> = {
+	title: byTitle, added: (a, b) => b.added - a.added || byTitle(a, b), year: (a, b) => b.year - a.year || byTitle(a, b), size: (a, b) => b.size - a.size || byTitle(a, b)
+};
+
+function matching(all: Iterable<Kept>, f: Filters): { list: Kept[]; guessed: boolean } {
+	const fits = [...all].filter((t) =>
+		(f.show === 'all' || (f.show === 'missing' ? t.missing : t.monitored === (f.show === 'monitored'))) && (!f.quality || t.profile === f.quality) && (!f.genre || t.genres.includes(f.genre)) && (!f.year || t.year === f.year));
+	const query = normalise(f.q);
+	if (!query) return { list: fits.sort(SORTS[f.sort]), guessed: false };
+	const words = query.split(' ');
+	// Every word at the start of a word of the title. Only without that are typing mistakes looked for.
+	const right = fits.filter((t) => words.every((w) => ` ${t.words}`.includes(` ${w}`)));
+	const first = (t: Kept) => Number(!t.words.startsWith(query));
+	if (right.length) return { list: right.sort((a, b) => (f.sort === 'title' ? first(a) - first(b) : 0) || SORTS[f.sort](a, b)), guessed: false };
+	const near = fits.map((t) => ({ t, far: distance(query, t.words) })).filter((x) => x.far !== Infinity).sort((a, b) => a.far - b.far || SORTS[f.sort](a.t, b.t));
+	return { list: near.map((x) => x.t), guessed: near.length > 0 };
+}
+
+const item = (kind: Kind, t: Kept): LibraryItem => ({
+	id: t.id, at: `${ARR[kind]}-${t.id}`, title: t.title, year: t.year ? String(t.year) : '', copy: t.copy, missing: t.missing, monitored: t.monitored, size: t.size,
+	poster: t.picture ? `/img/library/${kind}/${t.id}?${new URLSearchParams({ v: t.picture })}` : ''
+});
+
+export async function look(f: Filters) {
+	const { list: all, profiles } = await shelf(f.kind);
+	const { list, guessed } = matching(all.values(), f);
+	const pages = Math.max(1, Math.ceil(list.length / PAGE));
+	const page = Math.min(f.page, pages);
+	const kept = [...all.values()];
+	return {
+		total: all.size, found: list.length, guessed, page, pages, profiles,
+		size: gigabytesOf(list), items: list.slice((page - 1) * PAGE, page * PAGE).map((t) => item(f.kind, t)),
+		genres: [...new Set(kept.flatMap((t) => t.genres))].sort((a, b) => a.localeCompare(b)),
+		years: [...new Set(kept.map((t) => t.year).filter(Boolean))].sort((a, b) => b - a)
+	};
+}
+function gigabytesOf(list: Kept[]): string {
+	const bytes = list.reduce((n, t) => n + t.size, 0);
+	return bytes ? gigabytes(bytes) : '';
+}
+/** All of them with their sizes, also the ones on other pages, for "Select all". */
+export const idsOf = async (f: Filters) => matching((await shelf(f.kind)).list.values(), f).list.map((t): [number, number] => [t.id, t.size]);
+
+// ---- Changing several at once.
+
+const names = (list: Kept[]) => (list.length < 4 ? list.map((t) => t.title).join(', ') : `${list.slice(0, 3).map((t) => t.title).join(', ')} and ${list.length - 3} more`);
+
+export async function changeSeveral(kind: Kind, ids: number[], c: Bulk): Promise<{ done: number; log: string }> {
+	if (!ids.length || ids.length > chunkFor(kind, c.do) || (c.do === 'search' && ids.length > MOST_SEARCHES)) throw new ServiceError('That is too much at once.');
+	const { list, profiles } = await shelf(kind);
+	const some = ids.flatMap((id) => list.get(id) ?? []);
+	// Nothing is done to a part of them without saying so.
+	if (some.length !== ids.length) throw new ServiceError('Some of these titles are gone by now. Reload the page and select them again.');
+	const [arr, app, movie] = [ARR[kind], APP[kind], kind === 'movie'];
+	const what = plural(ids.length, kind === 'movie' ? 'movie' : 'show');
+	const which = `${what}: ${names(some)}`;
+	const set = { [movie ? 'movieIds' : 'seriesIds']: ids };
+	// The list may have been read again in the meantime.
+	const patch = (work: (t: Kept, now: Map<number, Kept>) => unknown) => {
+		const now = shelves[kind].kept?.list ?? list;
+		for (const id of ids) if (now.has(id)) work(now.get(id)!, now);
+	};
+	const command = (name: string) => told(send(arr, 'POST', '/command', {}, { name, ...set }));
+	try {
+		switch (c.do) {
+			case 'monitor':
+				await told(send(arr, 'PUT', movie ? '/movie/editor' : '/series/editor', {}, { ...set, monitored: c.on }, 60_000));
+				patch((t) => (t.monitored = c.on));
+				return { done: ids.length, log: `${c.on ? 'Started' : 'Stopped'} monitoring ${which}` };
+			case 'profile': {
+				const profile = profiles.find((p) => p.id === c.profile);
+				if (!profile) throw new ServiceError('That quality isn’t there anymore. Reload the page.');
+				await told(send(arr, 'PUT', movie ? '/movie/editor' : '/series/editor', {}, { ...set, qualityProfileId: profile.id }, 60_000));
+				patch((t) => (t.profile = profile.id));
+				return { done: ids.length, log: `Changed the quality to ${profile.name} for ${which}` };
+			}
+			case 'search':
+				if (movie) await command('MoviesSearch');
+				else for (const id of ids) await told(send(arr, 'POST', '/command', {}, { name: 'SeriesSearch', seriesId: id }));
+				return { done: ids.length, log: `Searched for ${which}` };
+			case 'rescan':
+				await command(movie ? 'RefreshMovie' : 'RefreshSeries');
+				return { done: ids.length, log: `Looked at the disk again for ${which}` };
+			case 'rename':
+				await command(movie ? 'RenameMovie' : 'RenameSeries');
+				return { done: ids.length, log: `Renamed the files of ${which}` };
+			case 'remove':
+				await told(send(arr, 'DELETE', movie ? '/movie/editor' : '/series/editor', {}, { ...set, deleteFiles: c.files, [movie ? 'addImportExclusion' : 'addImportListExclusion']: false }, 90_000));
+				patch((t, now) => now.delete(t.id));
+				return { done: ids.length, log: c.files ? `Deleted ${which}, with their files` : `Took ${which} out of ${app} and kept their files` };
+		}
+	} finally {
+		readAgain(kind);
+	}
+}
+
+// ---- Adding a title.
+
+const fromTvdb = (url = '') => {
+	const path = url.match(/^https:\/\/artworks\.thetvdb\.com\/([\w./-]+\.(?:jpg|png))$/)?.[1];
+	return path && !path.includes('..') ? `/img/tvdb/${path}` : '';
+};
+const poster = (r: Raw) => {
+	const url = r.remotePoster || r.images?.find((i) => i.coverType === 'poster')?.remoteUrl;
+	return fromTmdb('poster', url) || fromTvdb(url);
+};
+const lookup = (kind: Kind, term: string) => told(read<Raw[]>(ARR[kind], kind === 'movie' ? '/movie/lookup' : '/series/lookup', { term }, 30_000));
+
+export async function findNew(kind: Kind, q: string): Promise<{ titles: NewTitle[]; meant: string[] }> {
+	const [found, { list }] = await Promise.all([lookup(kind, q), shelf(kind)]);
+	const here = new Map([...list.values()].map((t) => [t.ids, t.id]));
+	const titles = found.slice(0, 30).flatMap((r) => {
+		const id = kind === 'movie' ? r.tmdbId : r.tvdbId;
+		return id ? [{ id, title: r.title, year: r.year ? String(r.year) : '', summary: r.overview ?? '', poster: poster(r), at: here.has(id) ? `${ARR[kind]}-${here.get(id)}` : '' }] : [];
+	});
+	const meant = titles.length || !seerrReady() ? [] : (await nearTitles(q).catch(() => [])).filter((t) => t.kind === kind).map((t) => t.title);
+	return { titles, meant: [...new Set(meant)].slice(0, 4) };
+}
+
+export interface Choices { profiles: { id: number; name: string }[]; folders: { path: string; free: string }[] }
+export async function choices(kind: Kind): Promise<Choices> {
+	const [{ profiles }, roots] = await Promise.all([shelf(kind), told(read<{ path: string; freeSpace?: number }[]>(ARR[kind], '/rootfolder'))]);
+	return { profiles, folders: roots.map((r) => ({ path: r.path, free: r.freeSpace ? `${gigabytes(r.freeSpace)} free` : '' })) };
+}
+
+/** Which episodes of a new show Sonarr should get. Its own words for them. */
+export const EPISODES = { all: 'All episodes', future: 'Only new episodes', firstSeason: 'The first season', lastSeason: 'The latest season', none: 'None yet' } as const;
+
+export async function add(kind: Kind, id: number, wish: { profile: number; folder: string; episodes: keyof typeof EPISODES; search: boolean }): Promise<Added> {
+	const { profiles, folders } = await choices(kind);
+	const profile = profiles.find((p) => p.id === wish.profile);
+	if (!profile || !folders.some((f) => f.path === wish.folder)) throw new ServiceError('That didn’t work. Reload the page and try again.');
+	// Asked again here, so nothing but the number comes from the page.
+	const found = (await lookup(kind, `${kind === 'movie' ? 'tmdb' : 'tvdb'}:${id}`)).find((r) => (kind === 'movie' ? r.tmdbId : r.tvdbId) === id);
+	if (!found) throw new ServiceError(`${APP[kind]} can’t find that title anymore.`);
+	const usual = { ...found, id: 0, qualityProfileId: profile.id, rootFolderPath: wish.folder, folder: undefined, path: undefined };
+	await told(send(ARR[kind], 'POST', kind === 'movie' ? '/movie' : '/series', {}, kind === 'movie'
+		? { ...usual, monitored: true, minimumAvailability: 'released', addOptions: { searchForMovie: wish.search } }
+		: { ...usual, monitored: wish.episodes !== 'none', seasonFolder: true, addOptions: { monitor: wish.episodes, searchForMissingEpisodes: wish.search && wish.episodes !== 'none' } }, 60_000));
+	// One that had already begun doesn't have it yet.
+	await shelves[kind].running?.catch(() => {});
+	await load(kind).catch(() => {});
+	return { message: `${found.title} was added.${wish.search ? ` ${APP[kind]} is looking for it.` : ''}`, log: `Added ${found.title} to ${APP[kind]}, in ${profile.name}` };
+}

@@ -1,0 +1,118 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import type { Peek } from './types.js';
+	import Ask from './Ask.svelte';
+	import Manage from './Manage.svelte';
+	import Play from './Play.svelte';
+	import StatusLine from './StatusLine.svelte';
+	let { peek = $bindable() }: { peek: Peek | null } = $props();
+	let dialog = $state<HTMLDialogElement>();
+	$effect(() => {
+		if (peek) dialog?.showModal();
+		else dialog?.close();
+	});
+</script>
+
+<!-- A click on the dimmed page around the dialog lands on the dialog itself. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<dialog class="sheet" bind:this={dialog} aria-labelledby="peek" onclose={() => (peek = null)} onclick={(e) => e.target === dialog && dialog?.close()}>
+	{#if peek}
+		<div class="all">
+			<button class="close" aria-label="Close" onclick={() => dialog?.close()}>
+				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+			</button>
+			{#if peek.backdrop}<div class="art"><img src={peek.backdrop} alt="" /></div>{/if}
+			<div class={['words', !peek.backdrop && 'bare']}>
+				{#if peek.poster && !peek.backdrop}<img class="poster" src={peek.poster} alt="" width="110" height="165" />{/if}
+				<h2 id="peek">{peek.title}</h2>
+				<p class="soft">{peek.line}</p>
+				{#if peek.status}<StatusLine status={peek.status} />{/if}
+				{#if peek.episode}<h3>{peek.episode}</h3>{/if}
+				<p class="text">{peek.text || 'There’s no description yet.'}</p>
+				<div class="acts">
+					{#if peek.play}<Play href={peek.play} />{/if}
+					{#if peek.request}<Ask title={peek.request} name={peek.title} />{/if}
+					{#if peek.href}<a class={['btn', peek.play || peek.request ? 'sec' : 'pri']} href={peek.href}>{peek.more}</a>{/if}
+					{#if page.data.library && !peek.request && peek.href.startsWith('/title/')}<Manage at={peek.href.slice(7)} title={peek.title} />{/if}
+				</div>
+				{#if peek.play && peek.href.startsWith('/title/')}<a class="txt" href="{peek.href}#report">Report a problem</a>{/if}
+			</div>
+		</div>
+	{/if}
+</dialog>
+
+<style>
+	.all {
+		position: relative;
+	}
+	.close {
+		position: absolute;
+		z-index: 1;
+		top: 12px;
+		right: 12px;
+		width: 44px;
+		height: 44px;
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+		background: rgb(0 0 0 / 0.6);
+	}
+	.art {
+		position: relative;
+	}
+	.art img {
+		width: 100%;
+		aspect-ratio: 16 / 9;
+		object-fit: cover;
+		background: var(--card2);
+	}
+	.art::after {
+		content: '';
+		position: absolute;
+		inset: 45% 0 -1px;
+		background: linear-gradient(to top, var(--card), transparent);
+	}
+	.words {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 10px;
+		margin-top: -36px;
+		padding: 0 20px calc(24px + env(safe-area-inset-bottom));
+	}
+	.bare {
+		margin-top: 0;
+		padding-top: 28px;
+	}
+	.poster {
+		border-radius: 8px;
+		object-fit: cover;
+	}
+	h2 {
+		font-size: 30px;
+		overflow-wrap: anywhere;
+	}
+	.bare h2 {
+		padding-right: 48px;
+	}
+	h3 {
+		margin-top: 6px;
+	}
+	.text {
+		max-width: 62ch;
+		line-height: 1.55;
+	}
+	.acts {
+		margin-top: 10px;
+	}
+	@media (min-width: 700px) {
+		.words {
+			padding-inline: 32px;
+			padding-bottom: 32px;
+		}
+		h2 {
+			font-size: 36px;
+		}
+	}
+</style>

@@ -1,0 +1,86 @@
+# Features in detail
+
+[← Back to the README](../README.md)
+
+How things behave, for when you want to know exactly.
+
+- [Requests](#requests)
+- [Suggestions and what's popular](#suggestions-and-whats-popular)
+- [Apps and the menu](#apps-and-the-menu)
+- [On a phone](#on-a-phone)
+- [Notifications](#notifications)
+- [Activity](#activity)
+- [The Library](#the-library)
+- [What admins can see](#what-admins-can-see)
+
+## Plex or Jellyfin
+
+A site uses one of the two. You choose it in the setup, and the owner can change it later in **Settings > Connections**. People, roles and settings stay, but anyone who signs in with the old one has to sign in another way.
+
+Most things work the same with both. These differ:
+
+| | Plex | Jellyfin |
+| :-- | :-- | :-- |
+| **What you connect** | Your Plex account | An address, and an API key from **Dashboard > API Keys** |
+| **What people see** | The libraries you share with them | Exactly what Jellyfin shows them, with its age limits and blocked tags |
+| **What was watched** | From Tautulli | From Jellyfin, which only keeps the last time for each title |
+| **Stopping a stream** | With a message | With a message, when the app they watch with allows it |
+| **Play** | Opens the Plex app or website | Opens Jellyfin's website, at the address you enter for people |
+| **Seerr** | Set up with Plex | Set up with the same Jellyfin server |
+
+Jellyfin has to be version 10.10 or later. If people also watch away from home, enter the address they use there under **Address that people open**.
+
+## Requests
+
+![Searching, with suggestions while typing](images/search.webp)
+
+- Requests go through Seerr with one key, kept on the server. Nobody signs in to Seerr.
+- Each request is made as the person's own Seerr account, so Seerr's limits and approval rules apply. You can set other limits per person in **Settings > People**.
+- Accounts are matched by email, or by Jellyfin account. You can also pick one by hand. Someone without a Seerr account can't request. Arrhouse never uses the owner's account instead.
+- **Your requests** on Home shows how far each one is. A finished one leaves once that person has watched it, or after two days. With Plex, knowing what they watched needs Tautulli.
+- Everyone can see the full list in **Settings > Requests**. Only admins approve, decline or retry.
+
+## Suggestions and what's popular
+
+- **For you** suggests titles your server doesn't have, newest first, from what that person watched and asked for. It's kept in memory only, and never shown to anyone else.
+- **Popular here** shows what at least two people watched in the last 30 days, without who or how many.
+- With Plex, both need Tautulli to know what was watched. Jellyfin keeps that itself.
+- **Coming this week** comes from Sonarr and Radarr.
+
+## Apps and the menu
+
+![Choosing and ordering apps](images/settings-my-apps.webp)
+
+- **Apps** shows every app someone may open, in groups. With **Arrange**, they make their own groups and order.
+- **Settings > My apps** decides the menu. It shows as many apps as fit on the screen.
+- You choose what everyone starts with, and who may see which app, in **Settings > App list**.
+
+## On a phone
+
+- Arrhouse can be installed from the browser on Android and iPhone. On an iPhone it shows the steps, because a page there can't install an app.
+- Links can open an installed app, such as Plex, instead of its website. You can change that per app in **Settings > App list**. Jellyfin always opens as a website, because its app can't open a chosen title.
+- Without a connection, it shows a page kept on the phone. No personal page is ever kept.
+
+## Notifications
+
+They tell someone when their request is ready, and go only to the person who asked. They need HTTPS. On an iPhone, the site has to be on the Home Screen first.
+
+## Activity
+
+- It shows downloads, problems, who's watching and what leaves the library soon.
+- Removing a download only removes what was still on its way.
+- **Keep it** protects a title in PrunerrXT.
+- TV recordings from OpenDVR have their own tab. On Home, their row follows one of your apps: the same people see it.
+
+## The Library
+
+- It lists every movie in Radarr and every show in Sonarr. You can add titles, change several at once, rename files and see the history.
+- Admins have it, and the owner can give it to anyone else in **Settings > People**.
+- Deleting files is possible here and on a title's own page. It always asks first.
+
+## What admins can see
+
+![Connections to other apps](images/settings-connections.webp)
+
+- Only admins see who is watching, what someone watched lately, and when a title was last watched.
+- What admins change is written to **Settings > Recent changes**.

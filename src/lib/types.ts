@@ -1,0 +1,290 @@
+export type Role = 'viewer' | 'family' | 'admin';
+export const ROLES: Role[] = ['viewer', 'family', 'admin'];
+
+export interface SessionUser {
+	id: string;
+	name: string;
+	email: string;
+	role: Role;
+	/** 'local' is the emergency sign-in, 'oidc' is authentik. The others are an account on the media server. */
+	kind: 'local' | 'oidc' | 'plex' | 'jellyfin';
+	/** The person's authentik groups. None when they came in another way. */
+	groups: string[];
+}
+
+export interface Card {
+	key: string;
+	title: string;
+	/** Second line under the poster, such as "3 new episodes". */
+	note: string;
+	meta: string;
+	summary: string;
+	/** Picture addresses, empty when the server has none. */
+	poster: string;
+	backdrop: string;
+}
+
+export interface Day {
+	name: string;
+	/** "Fri", for the row of days on a phone. */
+	short: string;
+	number: number;
+	date: string;
+	items: Coming[];
+}
+
+/** Something that arrives this week: a line in the guide, and a preview. */
+export interface Coming {
+	kind: 'movie' | 'show';
+	title: string;
+	/** What the guide says next to the title, such as "9:00 PM", "FX" and "S2 E4". */
+	time: string;
+	channel: string;
+	number: string;
+	/** Which episode, and when, in full. */
+	line: string;
+	/** The name of the episode. */
+	episode: string;
+	text: string;
+	poster: string;
+	backdrop: string;
+	/** Its own page, empty when it has none yet. */
+	href: string;
+}
+
+/** What the preview shows before someone goes to the whole page. */
+export interface Peek extends Omit<Coming, 'kind' | 'time' | 'channel' | 'number'> {
+	more: string;
+	status?: Status;
+	play?: string;
+	request?: string;
+}
+
+/** Apps for phones that can be opened from a link. */
+export const NATIVES = ['plex', 'immich', 'nextcloud', 'homeassistant', 'bitwarden'] as const;
+export type Native = (typeof NATIVES)[number];
+
+export interface Tile {
+	id: number;
+	name: string;
+	description: string;
+	url: string;
+	group: string;
+	minRole: Role;
+	/** Only these authentik groups see it. Empty means everyone with the role. */
+	only: string[];
+	/**
+	 * Only these people see it, not even other admins, and then the role and groups don't count.
+	 * Each is `id:` and a person who has signed in, or `email:` and someone who still has to. Empty means no such limit.
+	 */
+	people: string[];
+	hidden: boolean;
+	/** The phone app that opens instead of the website, or empty. */
+	/** What an admin picked for phones. Empty lets the app go by what the site turned out to be. */
+	native: Native | 'web' | '';
+	/** The known app this site turned out to be. */
+	seems: Native | '';
+	/** Where its icon is, or empty for the first letter. */
+	icon: string;
+	/** Another address to take the icon from, for apps behind a sign-in page. */
+	iconFrom: string;
+	/** An admin added the icon as a file. */
+	iconSet: boolean;
+}
+
+/** An app as someone sees it. */
+export interface MyTile extends Pick<Tile, 'id' | 'name' | 'description' | 'url' | 'group' | 'icon'> { native: Native | ''; /** They turned it off, so it is in neither their menu nor their Apps page. */ away: boolean }
+/** A group of apps, in order. */
+export interface AppGroup<T> { name: string; tiles: T[] }
+
+/** Where a title or request stands. */
+export interface Status {
+	state: 'ready' | 'partial' | 'none' | 'waiting' | 'approved' | 'downloading' | 'stuck' | 'declined' | 'blocked' | 'elsewhere';
+	/** 1 requested, 2 approved, 3 downloading, 4 ready, 0 when the progress line doesn't apply. */
+	step: number;
+	text: string;
+	percent: number | null;
+}
+
+/** A title that drops down under the search box. */
+export interface Suggestion {
+	key: string;
+	title: string;
+	line: string;
+	poster: string;
+	href: string;
+	state: Status['state'];
+	status: string;
+	/** It only comes close to what was typed. */
+	near: boolean;
+}
+
+/** A title from the library or from outside it, ready to show in a list. */
+export interface Found extends Card {
+	href: string;
+	status: Status;
+	/** Set when it can be played. */
+	play: string;
+	/** Set when a movie can be requested straight from the list. */
+	request: string;
+	/** Who asked for it, while it is on its way. */
+	asked?: string;
+}
+
+export interface RequestCard {
+	id: number;
+	href: string;
+	title: string;
+	poster: string;
+	/** Which seasons, such as "Seasons 2 and 3". */
+	part: string;
+	who: string;
+	status: Status;
+	canCancel: boolean;
+	canDecide: boolean;
+	canRetry: boolean;
+	/** For approving with another quality. Empty when nothing can be picked. */
+	qualities: { id: number; name: string }[];
+	usual: string;
+}
+
+/** What is planned for tonight. */
+
+// ---- Activity.
+
+/** One line with a poster. */
+export interface Line { id: string; title: string; poster: string; href: string }
+export interface Problem extends Line {
+	/** Who asked for it, or where it is in the process. */
+	note: string;
+	reason: string;
+	/** Downloaded, but not added to the library. */
+	waiting: boolean;
+	canRetry: boolean;
+}
+export interface Download extends Line { note: string; percent: number; paused: boolean; canPause: boolean; canMove: boolean; canRetry: boolean }
+export interface Watching extends Line {
+	/** Who, on what, and how long it still takes. */
+	note: string;
+	/** Not known for live TV. */
+	percent: number | null;
+	facts: { name: string; value: string }[];
+	canStop: boolean;
+	warn: string;
+}
+export interface LeavingSoon extends Line { note: string }
+
+// ---- Managing a title, for admins only.
+
+/** A whole title, one of its seasons, or one episode. */
+export interface Part { season?: number; episode?: number }
+
+export interface ManagedSeason { number: number; name: string; monitored: boolean; have: number; total: number; size: string }
+export interface ManagedEpisode { id: number; number: number; title: string; monitored: boolean; note: string; hasFile: boolean }
+export interface Managed {
+	id: number;
+	kind: 'movie' | 'show';
+	app: 'Radarr' | 'Sonarr';
+	title: string;
+	year: number | null;
+	monitored: boolean;
+	profile: number;
+	profiles: { id: number; name: string }[];
+	/** What is on the disk, in words. */
+	copy: string;
+	files: number;
+	size: string;
+	downloads: Download[];
+	problems: Problem[];
+	seasons: ManagedSeason[];
+}
+export interface Release {
+	/** Its place in the list the server keeps. */
+	n: number;
+	name: string;
+	quality: string;
+	/** How good the service finds that quality. */
+	rank: number;
+	hours: number;
+	age: string;
+	bytes: number;
+	size: string;
+	indexer: string;
+	language: string;
+	/** Only for torrents. */
+	seeders: number | null;
+	/** Why the service itself would skip it. Empty when it wouldn't. */
+	against: string;
+}
+export type Step = 'pause' | 'resume' | 'up' | 'again' | 'remove';
+export type Change =
+	| { do: 'profile'; profile: number }
+	| ({ do: 'monitor'; on: boolean } & Part)
+	| ({ do: 'search' } & Part)
+	/** Turns down the copy that is there now, and looks for another one. */
+	| ({ do: 'fix' } & Part)
+	| { do: 'download'; id: string; what: Step }
+	| { do: 'get'; list: string; n: number }
+	/** `files` deletes files and keeps the title. `remove` takes the title out, with or without its files. */
+	| ({ do: 'files' } & Part)
+	| { do: 'remove'; id: number; files: boolean }
+	/** Gives the files the names that are set in the service. */
+	| { do: 'rename' }
+	/** Looks at the disk again, and gets the latest about the title. */
+	| { do: 'rescan' }
+	/** PrunerrXT's list of what leaves the library. Nothing goes at once. */
+	| { do: 'protect'; on: boolean }
+	| { do: 'leave'; days: number }
+	| { do: 'stay' };
+
+/** A file that gets another name, and something that happened to a title. */
+export interface Rename { from: string; to: string }
+export interface Past { what: string; when: string; name: string }
+
+// ---- The Library, for library managers.
+
+export interface LibraryItem { id: number; /** For the Manage panel. */ at: string; title: string; year: string; copy: string; missing: boolean; monitored: boolean; poster: string; /** In bytes. */ size: number }
+export type Bulk = { do: 'monitor'; on: boolean } | { do: 'profile'; profile: number } | { do: 'search' } | { do: 'rename' } | { do: 'rescan' } | { do: 'remove'; files: boolean };
+/** How many titles go in one call. Deleting takes long, and Cloudflare gives up after 100 seconds. */
+export const chunkFor = (kind: 'movie' | 'tv', c: Bulk['do']) => (c === 'remove' || (c === 'search' && kind === 'tv') ? 25 : 200);
+/** A search asks every indexer for each title, and those shut people out who ask too much. */
+export const MOST_SEARCHES = 100;
+/** A title that can be added. `at` is set when it is there already. */
+export interface NewTitle { id: number; title: string; year: string; summary: string; poster: string; at: string }
+export interface Added { message: string; log: string }
+
+/** After how many days PrunerrXT may delete a title. */
+export const WAITS = [7, 14, 30, 90];
+/** What PrunerrXT is going to do with a title. */
+export interface Cleanup { state: 'free' | 'protected' | 'queued'; note: string; /** A protected collection holds it, so it can't be let go here. */ fixed: boolean }
+
+/** Something a person watched, for admins. */
+export interface Watched { title: string; note: string }
+
+// ---- Problems people report.
+
+export const TROUBLES = {
+	play: 'It won’t play, or it stops', sound: 'Wrong language or bad sound', subtitles: 'Subtitles are missing or wrong',
+	picture: 'The picture looks bad', wrong: 'It’s the wrong movie or episode', other: 'Something else'
+} as const;
+export interface Report extends Omit<Line, 'id'> { id: number; key: string; reason: string; note: string; season?: number; episode?: number }
+
+// ---- What people may do.
+
+/** "seerr" leaves it to what is set in Seerr. */
+export const LEAVES = ['seerr', 'no', 'ask', 'auto'] as const;
+export type Leave = (typeof LEAVES)[number];
+export interface Rules {
+	/** The Apps page and apps in the menu. */
+	apps: boolean;
+	movies: Leave;
+	shows: Leave;
+	/** The most that is approved by itself in so many days. 0 is no limit. Shows count by season. */
+	movieMax: number;
+	seasonMax: number;
+	days: number;
+}
+
+/** The parts of the site's settings that an owner can let others manage. */
+export const SITE_PARTS = ['people', 'apps', 'connections', 'sign-in', 'appearance'] as const;
+export type SitePart = (typeof SITE_PARTS)[number];

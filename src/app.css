@@ -1,0 +1,463 @@
+:root {
+	--bg: #111113;
+	--card: #1c1c1f;
+	--card2: #2c2c30;
+	--line: #323237;
+	--ink: #f6f6f4;
+	--soft: #a8a8a8;
+	--warn: #f2c879;
+	--good: #8fd3a5;
+	/* The status bar or notch, when the site runs as an app. */
+	--top: env(safe-area-inset-top, 0px);
+	--edge: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+	--side: max(20px, var(--edge));
+	--head: calc(62px + var(--top));
+	/* Over the top of a big picture, so the menu is easy to read on a bright one. */
+	--under-menu: linear-gradient(
+		rgb(17 17 19 / 0.76) calc(var(--head) * 0),
+		rgb(17 17 19 / 0.72) calc(var(--head) * 0.62),
+		rgb(17 17 19 / 0.714) calc(var(--head) * 0.848),
+		rgb(17 17 19 / 0.678) calc(var(--head) * 1.076),
+		rgb(17 17 19 / 0.603) calc(var(--head) * 1.304),
+		rgb(17 17 19 / 0.491) calc(var(--head) * 1.532),
+		rgb(17 17 19 / 0.36) calc(var(--head) * 1.76),
+		rgb(17 17 19 / 0.229) calc(var(--head) * 1.988),
+		rgb(17 17 19 / 0.117) calc(var(--head) * 2.216),
+		rgb(17 17 19 / 0.042) calc(var(--head) * 2.444),
+		rgb(17 17 19 / 0.006) calc(var(--head) * 2.672),
+		transparent calc(var(--head) * 2.9)
+	);
+}
+@media (min-width: 900px) {
+	:root {
+		--side: max(48px, calc(50% - 760px), var(--edge));
+		--head: calc(84px + var(--top));
+	}
+}
+*,
+::before,
+::after {
+	box-sizing: border-box;
+}
+html {
+	background: var(--bg);
+	color-scheme: dark;
+	scrollbar-color: #55555b transparent;
+	-webkit-text-size-adjust: 100%;
+}
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--ink);
+	font: 16px/1.5 'Hanken Grotesk Variable', system-ui, sans-serif;
+}
+h1, h2, h3, p {
+	margin: 0;
+}
+h1, h2 {
+	font-weight: 600;
+	letter-spacing: -0.02em;
+	text-wrap: balance;
+}
+h1 {
+	font-size: 34px;
+	line-height: 1.1;
+}
+h2 {
+	font-size: 21px;
+	line-height: 1.15;
+}
+h3 {
+	font-size: 16px;
+	line-height: 1.25;
+	font-weight: 600;
+}
+a {
+	color: inherit;
+	text-decoration: none;
+}
+img {
+	display: block;
+}
+button, input, select {
+	font: inherit;
+	color: inherit;
+}
+button {
+	background: none;
+	border: 0;
+	padding: 0;
+	cursor: pointer;
+}
+:focus-visible {
+	outline: 3px solid var(--ink);
+	outline-offset: 3px;
+}
+code {
+	font-size: 0.95em;
+	background: var(--card2);
+	border-radius: 6px;
+	padding: 2px 6px;
+	overflow-wrap: anywhere;
+}
+
+.pad {
+	padding-inline: var(--side);
+}
+.soft {
+	color: var(--soft);
+}
+.warn {
+	color: var(--warn);
+	font-weight: 600;
+}
+.good {
+	color: var(--good);
+	font-weight: 600;
+}
+.btn {
+	min-height: 46px;
+	padding: 0 20px;
+	border-radius: 8px;
+	font-weight: 600;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 9px;
+	white-space: nowrap;
+}
+.pri {
+	background: var(--ink);
+	color: var(--bg);
+}
+.sec {
+	background: rgb(255 255 255 / 0.13);
+}
+.txt {
+	min-height: 44px;
+	display: inline-flex;
+	align-items: center;
+	font-weight: 600;
+	color: var(--soft);
+	text-decoration: underline;
+	text-decoration-color: var(--line);
+	text-underline-offset: 5px;
+}
+.big {
+	min-height: 52px;
+}
+/* The wheel was clicked, and scrolls the page until the next click. */
+.paging,
+.paging * {
+	cursor: all-scroll !important;
+}
+.acts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+.stack {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+.st {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	font-weight: 600;
+	font-size: 17px;
+	color: var(--good);
+}
+.sec-gap {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	margin-top: 36px;
+}
+.wide-only {
+	display: none;
+}
+
+/* Messages that stand alone, such as sign-in problems. */
+.center {
+	max-width: 520px;
+	margin: 0 auto;
+	padding: calc(12vh + var(--top)) 20px 40px;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 16px;
+	font-size: 18px;
+	overflow-wrap: anywhere;
+}
+.center form {
+	width: 100%;
+}
+
+/* Forms, mostly in Manage. */
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	font-weight: 600;
+}
+.field small {
+	font-size: 15px;
+	font-weight: 400;
+	color: var(--soft);
+}
+input[type='file'] {
+	max-width: 100%;
+	min-height: 44px;
+	font-weight: 400;
+}
+input[type='file']::file-selector-button {
+	min-height: 44px;
+	margin-right: 12px;
+	padding: 0 16px;
+	border: 0;
+	border-radius: 8px;
+	background: var(--card2);
+	color: var(--ink);
+	font: inherit;
+	font-weight: 600;
+}
+.field input:not([type='color'], [type='file']),
+.field select {
+	width: 100%;
+	min-height: 48px;
+	border: 1px solid #55555b;
+	border-radius: 8px;
+	background: var(--bg);
+	padding: 0 14px;
+	font-weight: 500;
+}
+.field input::placeholder {
+	color: #929296;
+	opacity: 1;
+}
+.panel {
+	border-top: 1px solid var(--line);
+	padding: 24px 0;
+}
+details.panel {
+	padding: 8px 0;
+}
+
+@media (min-width: 900px) {
+	h2 {
+		font-size: 25px;
+	}
+	.sec-gap {
+		margin-top: 52px;
+		gap: 18px;
+	}
+	.wide-only {
+		display: block;
+	}
+	.phone-only {
+		display: none;
+	}
+}
+@media (prefers-reduced-motion: no-preference) {
+	.switch input,
+	.switch input::before,
+	button.toggle,
+	button.toggle::before {
+		transition: background-color 0.16s, translate 0.16s;
+	}
+	.btn {
+		transition: opacity 0.15s, background-color 0.15s;
+	}
+	.pri:hover {
+		opacity: 0.86;
+	}
+	.sec:hover {
+		background: rgb(255 255 255 / 0.22);
+	}
+	::view-transition-old(root),
+	::view-transition-new(root) {
+		animation-duration: 0.18s;
+	}
+}
+
+/* A popup: from the bottom on a phone, in the middle on a larger screen. */
+.check {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 48px;
+	align-self: end;
+	font-weight: 600;
+}
+.check small {
+	display: block;
+	color: var(--soft);
+	font-size: 14px;
+	font-weight: 400;
+}
+.check input {
+	flex: none;
+	width: 24px;
+	height: 24px;
+	accent-color: var(--acc);
+}
+/* On or off. */
+.switch {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	min-height: 48px;
+	font-weight: 600;
+	cursor: pointer;
+}
+.switch small {
+	display: block;
+	color: var(--soft);
+	font-size: 14px;
+	font-weight: 400;
+	line-height: 1.4;
+}
+.switch input,
+button.toggle {
+	appearance: none;
+	flex: none;
+	position: relative;
+	width: 48px;
+	height: 28px;
+	margin: 0;
+	border-radius: 99px;
+	background: #5d5d64;
+	cursor: pointer;
+}
+.switch input::before,
+button.toggle::before {
+	content: '';
+	position: absolute;
+	top: 4px;
+	left: 4px;
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	background: #fff;
+}
+.switch input:checked,
+button.toggle[aria-checked='true'] {
+	background: var(--acc);
+}
+.switch input:checked::before,
+button.toggle[aria-checked='true']::before {
+	translate: 20px 0;
+	background: var(--on-acc);
+}
+/* Bigger than it looks, for a thumb. */
+button.toggle::after {
+	content: '';
+	position: absolute;
+	inset: -10px;
+}
+/* A list whose rows open. */
+.rows {
+	margin: 0 0 16px;
+	padding: 0;
+	list-style: none;
+	border-radius: 16px;
+	background: var(--card);
+	overflow: hidden;
+}
+.rows > li + li {
+	border-top: 1px solid var(--line);
+}
+.rows a.row,
+.rows .still {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-height: 68px;
+	padding: 11px 18px;
+}
+.rows a.row:hover {
+	background: #232327;
+}
+.rows a.row:focus-visible {
+	outline-offset: -3px;
+	border-radius: 16px;
+}
+.rows .main {
+	flex: 1;
+	min-width: 0;
+	display: grid;
+	gap: 1px;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+}
+.rows .main strong {
+	font-size: 17px;
+	font-weight: 600;
+}
+.rows .soft,
+.rows .main .warn {
+	font-size: 15px;
+}
+.rows .next {
+	flex: none;
+	color: var(--soft);
+}
+.tag {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	min-height: 26px;
+	padding: 0 11px;
+	border-radius: 99px;
+	background: var(--card2);
+	font-size: 14px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.tag.good {
+	background: rgb(143 211 165 / 0.14);
+}
+.tag.warn {
+	background: rgb(242 200 121 / 0.14);
+}
+.sheet {
+	scrollbar-width: thin;
+	width: 100%;
+	max-width: 100%;
+	max-height: min(88dvh, calc(100dvh - var(--top) - 12px));
+	margin: auto 0 0;
+	padding: 0;
+	border: 0;
+	border-radius: 18px 18px 0 0;
+	background: var(--card);
+	color: var(--ink);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+.sheet::backdrop {
+	background: rgb(0 0 0 / 0.72);
+}
+html:has(dialog[open]) {
+	overflow: hidden;
+}
+@media (min-width: 700px) {
+	.sheet {
+		width: 640px;
+		margin: auto;
+		border-radius: 16px;
+	}
+}
+@media (prefers-reduced-motion: no-preference) {
+	.sheet[open] {
+		animation: rise 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	@keyframes rise {
+		from {
+			opacity: 0;
+			transform: translateY(28px);
+		}
+	}
+}

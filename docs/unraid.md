@@ -1,0 +1,56 @@
+# Arrhouse on Unraid
+
+[← Back to the README](../README.md)
+
+You need one of these two:
+
+- **Plex:** a Plex server, and the Plex account that owns it.
+- **Jellyfin:** a Jellyfin server, version 10.10 or later, and an API key. You make one in Jellyfin under **Dashboard > API Keys**.
+
+Seerr, Sonarr, Radarr, SABnzbd, PrunerrXT and OpenDVR are optional. So is Tautulli, which only works with Plex.
+
+## Install
+
+1. In the **Apps** tab, search for **Arrhouse** and select **Install**.
+2. Set **Site address** to the exact address you will open, such as `http://192.168.1.10:3010`. Use `http` or `https`, include the port, and leave out the slash at the end.
+3. Select **Apply**.
+
+The other settings can stay as they are. **Show more settings** has the ones few people need.
+
+## Set it up
+
+1. On the **Docker** tab, select the Arrhouse icon, then **Logs**. Copy the one-time code.
+2. Open your site address and enter the code. It proves that this is your server.
+3. Connect your media server.
+   - **Plex:** sign in with the account that owns the server.
+   - **Jellyfin:** select **I use Jellyfin instead**. Enter its address, the API key, and the address people open Jellyfin at.
+4. Connect the apps the site finds. Seerr brings Sonarr and Radarr along, and has to use the same Plex or Jellyfin server. Tautulli and SABnzbd need their API key. Skip what you don't have.
+5. Choose how people sign in: with Plex or Jellyfin, or with authentik or another OpenID Connect provider. [Signing in](sign-in.md) explains both.
+
+The first person to sign in at the end is the admin. The code stops working then.
+
+## Open it from outside your home
+
+Notifications and installing the site as an app on phones need HTTPS, so put a reverse proxy such as SWAG or Nginx Proxy Manager in front.
+
+1. Send your domain to `http://YOUR-SERVER-IP:3010`. For SWAG or plain nginx, the README has a [complete site file](../README.md#open-it-from-outside-your-home). For anything else, see [Reverse proxy](configuration.md#reverse-proxy).
+2. Change **Site address** to the new address, such as `https://home.example.com`, and select **Apply**. The old address can't be used to sign in after this.
+3. If you use authentik or another provider, add `https://home.example.com/auth/callback` to its redirect addresses.
+
+Don't put another sign-in page in front of it. The app signs people in itself.
+
+## Back up and update
+
+- **Back up** in the site itself, under **Settings > Backup**. It makes one file, locked with a password, and can send it to Nextcloud by itself. See [Backup and restore](backup.md). You can also copy the whole `appdata/arrhouse` folder with the container stopped. That copy isn't locked and holds your saved keys, so keep it private.
+- **Update** from the Docker tab, like any other container. Settings are kept.
+
+## When something is wrong
+
+| What you see | What to do |
+| --- | --- |
+| The container stops right away | Look at its log. If it says `ORIGIN is not set`, fill in **Site address** with `http://` or `https://` in front. |
+| Signing in fails or goes to the wrong address | **Site address** has to match the browser's address exactly, port included. |
+| "Permission denied" in the log | The appdata folder has to belong to Unraid's usual user: `chown -R 99:100 /mnt/user/appdata/arrhouse` |
+| Nobody can sign in | Set **Local login** to `true`, open `/auth/local` on your site and enter the code from the log. Set it back to `false` afterwards. |
+
+Still stuck? [Open an issue](https://github.com/McGeaverBeaver/Arrhouse/issues). Leave out keys, addresses and names you want to keep private.

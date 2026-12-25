@@ -1,0 +1,222 @@
+<script lang="ts" generics="T extends Card & { href?: string; badge?: string }">
+	import type { Snippet } from 'svelte';
+	import type { Card } from './types.js';
+	import { glide, step } from './glide.ts';
+	import Poster from './Poster.svelte';
+	let { title, cards, under, pick, wide = false }: { title: string; cards: T[] | null; under?: Snippet<[T]>; pick?: (card: T) => void; wide?: boolean } = $props();
+
+	let list = $state<HTMLUListElement>();
+	let ends = $state({ start: true, end: true });
+	const measure = () => {
+		if (list) ends = { start: list.scrollLeft < 8, end: list.scrollLeft + list.clientWidth > list.scrollWidth - 8 };
+	};
+	$effect(() => {
+		void cards;
+		measure();
+	});
+
+	/** A plain click opens the preview. Opening in a new tab still goes to the page. */
+	function open(e: MouseEvent, card: T) {
+		if (!pick || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+		e.preventDefault();
+		pick(card);
+	}
+</script>
+
+<svelte:window onresize={measure} />
+
+<div class="pad head">
+	<h2>{title}</h2>
+	{#if !ends.start || !ends.end}
+		<div class="arrows">
+			<button aria-label="Back in {title}" disabled={ends.start} onclick={() => list && step(list, -1)}><svg width="20" height="20" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" /></svg></button>
+			<button aria-label="More {title}" disabled={ends.end} onclick={() => list && step(list, 1)}><svg width="20" height="20" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg></button>
+		</div>
+	{/if}
+</div>
+<ul bind:this={list} class={['row', wide && 'wide', !ends.start && 'before', !ends.end && 'after']} onscroll={measure} {@attach glide}>
+	{#each cards ?? [] as c (c.key)}
+		<li>
+			<a href={c.href ?? `/title/${c.key}`} onclick={(e) => open(e, c)} aria-haspopup={pick ? 'dialog' : undefined} {...c.href?.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {}}>
+				<span class="pic"><Poster src={wide ? c.backdrop : c.poster} title={c.title} {wide} />{#if c.badge}<span class="badge">{c.badge}</span>{/if}</span>
+				<h3>{c.title}</h3>
+				{#if c.note}<span class="note">{c.note}</span>{/if}
+			</a>
+			{#if under}<div class="under">{@render under(c)}</div>{/if}
+		</li>
+	{:else}
+		{#each { length: 10 }}<li aria-hidden="true"><span class="blank"></span></li>{/each}
+	{/each}
+</ul>
+
+<style>
+	@property --before {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
+	@property --after {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
+	.head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		min-height: 44px;
+	}
+	ul {
+		list-style: none;
+		margin: 0;
+		display: flex;
+		gap: 12px;
+		overflow-x: auto;
+		scroll-snap-type: x proximity;
+		padding: 6px var(--side) 12px;
+		scroll-padding-left: var(--side);
+		scrollbar-width: none;
+		--fade: 56px;
+		mask-image: linear-gradient(to right, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent);
+		transition: --before 0.2s, --after 0.2s;
+	}
+	.before {
+		--before: var(--fade);
+	}
+	.after {
+		--after: var(--fade);
+	}
+	.row:global(.dragging) {
+		cursor: grabbing;
+		user-select: none;
+	}
+	.row:global(.dragging) a {
+		pointer-events: none;
+	}
+	li {
+		flex: none;
+		width: 128px;
+		scroll-snap-align: start;
+	}
+	a {
+		display: block;
+		border-radius: 8px;
+	}
+	.pic {
+		display: block;
+		border-radius: 8px;
+	}
+	.pic {
+		position: relative;
+	}
+	.badge {
+		position: absolute;
+		top: 8px;
+		left: 8px;
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		padding: 3px 9px;
+		border-radius: 6px;
+		background: rgb(17 17 19 / 0.82);
+		font-size: 13px;
+		font-weight: 600;
+	}
+	.badge::before {
+		content: '';
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: #ff5a4f;
+	}
+	.wide li {
+		width: 232px;
+	}
+	/* One line each, so whatever comes under the titles lines up. */
+	h3,
+	.note {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	h3 {
+		margin-top: 10px;
+	}
+	.note {
+		display: block;
+		font-size: 14px;
+		color: var(--soft);
+	}
+	.under {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+	}
+	.blank {
+		display: block;
+		aspect-ratio: 2 / 3;
+		margin-bottom: 78px;
+		border-radius: 8px;
+		background: var(--card);
+	}
+	.arrows {
+		display: none;
+	}
+	@media (min-width: 900px) {
+		/* Rows end where the header does. The 8px leave room for the focus outline. */
+		ul {
+			gap: 20px;
+			margin-inline: calc(var(--side) - 8px);
+			padding-inline: 8px;
+			scroll-padding-inline: 8px 150px;
+			--fade: 150px;
+		}
+		li {
+			width: 172px;
+		}
+		.wide li {
+			width: 300px;
+		}
+	}
+	@media (hover: hover) {
+		ul {
+			scroll-snap-type: none;
+		}
+	}
+	@media (min-width: 900px) and (hover: hover) {
+		.arrows {
+			display: flex;
+			gap: 4px;
+		}
+		.arrows button {
+			width: 44px;
+			height: 44px;
+			display: grid;
+			place-items: center;
+			border-radius: 50%;
+		}
+		.arrows button:not(:disabled):hover {
+			background: var(--card2);
+		}
+		.arrows button:disabled {
+			opacity: 0.25;
+			cursor: default;
+		}
+		.arrows path {
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 2;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+	}
+	@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+		.pic {
+			transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.3, 1), box-shadow 0.25s;
+		}
+		a:hover .pic {
+			transform: translateY(-4px);
+			box-shadow: 0 14px 28px -8px rgb(0 0 0 / 0.7);
+		}
+	}
+</style>

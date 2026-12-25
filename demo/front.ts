@@ -1,0 +1,341 @@
+import { randomBytes } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { createServer, request, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { Worker } from 'node:worker_threads';
+import { APPS, codeFor, keyFor, PEOPLE, PLACES, SIGN_IN } from './world.ts';
+
+/**
+ * The public demo at arrhouse.app. Every visitor gets a copy of the app of their own, in a thread of its own, with made-up
+ * services behind it (world.ts). What they change is theirs alone, and is gone a while after they leave.
+ *
+ * Nothing here uses CONFIG_DIR, no thread can connect to anything (visitor.ts), and no real address or key is known.
+ */
+
+const ORIGIN = 'https://arrhouse.app';
+const MINUTE = 60_000;
+/** Each takes about 45 MB of memory. */
+const MOST = Number(process.env.DEMO_MOST ?? 16);
+/** Of one address. A household or an office can share one. */
+const MOST_EACH = 6;
+const LEAVES_AFTER = 10 * MINUTE;
+/** With no room left, someone who did nothing for this long makes place. */
+const GIVES_WAY = 2 * MINUTE;
+const BIGGEST = 3_000_000;
+const [ADMIN, OTHER] = PEOPLE;
+
+const config = resolve(process.env.CONFIG_DIR || '/config');
+if (existsSync(join(config, 'home.db'))) {
+	console.error(`ORIGIN is the address of the public demo, but ${config} holds a real site. The demo won't start next to it. Set ORIGIN to your own address, or give the demo an empty folder.`);
+	process.exit(1);
+}
+
+const root = join(tmpdir(), `arrhouse-demo-${process.env.PORT || 3000}`);
+rmSync(root, { recursive: true, force: true });
+mkdirSync(root, { mode: 0o700 });
+
+type Jar = Map<string, string>;
+interface Answer { status: number; headers: IncomingHttpHeaders; body: Buffer }
+
+// ---- One running copy of the app.
+
+let count = 0;
+class Copy {
+	readonly folder = join(root, String(++count));
+	readonly socket = join(root, `${count}.sock`);
+	jar: Jar;
+	who = ADMIN.name;
+	seen = Date.now();
+	address = '';
+	ended = false;
+	log = '';
+	readonly ready: Promise<void>;
+	private readonly worker: Worker;
+
+	constructor(from?: { folder: string; jar: Jar }) {
+		this.jar = new Map(from?.jar);
+		if (from) cpSync(from.folder, this.folder, { recursive: true });
+		else mkdirSync(this.folder);
+		this.worker = new Worker(new URL('visitor.ts', import.meta.url), {
+			env: { NODE_ENV: 'production', ARRHOUSE_DEMO: 'true', ORIGIN, OWNER: ADMIN.email, CONFIG_DIR: this.folder, SOCKET_PATH: this.socket, PICTURE_CACHE_MB: '20' },
+			stdout: true, stderr: true, resourceLimits: { maxOldGenerationSizeMb: 160 }
+		});
+		// Only what it says at first matters: the code for the first setup, or why it didn't start.
+		for (const s of [this.worker.stdout, this.worker.stderr]) s.on('data', (d) => void (this.log.length < 20_000 && (this.log += d)));
+		this.ready = new Promise((done, failed) => {
+			this.worker.on('message', () => done());
+			this.worker.on('error', (error) => (console.error('A copy of the demo stopped:', error), failed(error)));
+			this.worker.on('exit', () => (this.end(), failed(new Error(`A copy of the demo ended early.\n${this.log}`))));
+		});
+		this.ready.catch(() => {});
+	}
+
+	tell = (message: { begin?: true; as?: string }) => this.worker.postMessage(message);
+
+	async end() {
+		if (this.ended) return;
+		this.ended = true;
+		await this.worker.terminate();
+		rmSync(this.folder, { recursive: true, force: true });
+		rmSync(this.socket, { force: true });
+	}
+
+	/** Asks this copy something as its visitor, and keeps the cookies here. The browser never gets them. */
+	async ask(method: string, path: string, headers: IncomingHttpHeaders = {}, body?: Buffer): Promise<Answer> {
+		await this.ready;
+		const { host: _, connection: __, 'transfer-encoding': ___, 'content-length': ____, ...rest } = headers;
+		const answer = await new Promise<Answer>((done, failed) => {
+			const on = request({ socketPath: this.socket, method, path, headers: { ...rest, host: 'arrhouse.app', 'cf-connecting-ip': '192.0.2.1', cookie: [...this.jar].map(([k, v]) => `${k}=${v}`).join('; '), ...(body ? { 'content-length': body.length } : {}) } }, (r) => {
+				const parts: Buffer[] = [];
+				r.on('data', (d) => parts.push(d)).on('error', failed).on('end', () => done({ status: r.statusCode!, headers: r.headers, body: Buffer.concat(parts) }));
+			});
+			on.setTimeout(30_000, () => on.destroy(new Error('The demo took too long'))).on('error', failed).end(body);
+		});
+		for (const c of answer.headers['set-cookie'] ?? []) {
+			const [, name, value] = c.match(/^([^=]+)=([^;]*)/)!;
+			if (/max-age=0/i.test(c)) this.jar.delete(name);
+			else this.jar.set(name, value);
+		}
+		delete answer.headers['set-cookie'];
+		if (answer.headers.location) answer.headers.location = this.inside(answer.headers.location);
+		return answer;
+	}
+
+	/** Where a redirect goes instead of leaving the demo. The pages of Plex and the sign-in provider agree at once. */
+	private inside(location: string): string {
+		const to = new URL(location, ORIGIN);
+		if (to.origin === new URL(SIGN_IN).origin) {
+			const state = to.searchParams.get('state') ?? '';
+			const person = PEOPLE.find((p) => p.name === this.who)!;
+			const said: Record<string, string> = to.searchParams.get('prompt') === 'none' ? { error: 'login_required' } : { code: codeFor(person.sub, to.searchParams.get('nonce') ?? '') };
+			return `/auth/callback?${new URLSearchParams({ ...said, state })}`;
+		}
+		if (to.hostname === 'app.plex.tv') {
+			this.tell({ as: this.who });
+			const back = URL.parse(new URLSearchParams(to.hash.replace(/^#\?/, '')).get('forwardUrl') ?? '');
+			return back?.origin === ORIGIN ? back.pathname + back.search : '/';
+		}
+		return to.origin === ORIGIN ? to.pathname + to.search + to.hash : '/';
+	}
+
+	/** Looks at everything once, so the first visitor doesn't see numbers change. */
+	async warm() {
+		await this.ask('GET', '/activity', { accept: 'text/html' });
+		return this;
+	}
+
+	/** Follows redirects, as a browser does. */
+	async open(path: string): Promise<Answer> {
+		for (let i = 0; i < 10; i++) {
+			const answer = await this.ask('GET', path, { accept: 'text/html' });
+			if (!answer.headers.location) return answer;
+			path = answer.headers.location;
+		}
+		throw new Error(`The demo goes round in circles at ${path}`);
+	}
+
+	async fill(path: string, fields: Record<string, string>) {
+		const answer = await this.ask('POST', path, { origin: ORIGIN, accept: 'application/json', 'x-sveltekit-action': 'true', 'content-type': 'application/x-www-form-urlencoded' }, Buffer.from(new URLSearchParams(fields).toString()));
+		const said = answer.body.toString();
+		if (answer.status >= 400 || /"type":"(failure|error)"/.test(said)) throw new Error(`The demo could not be set up at ${path}: ${answer.status} ${said.slice(0, 300)}`);
+	}
+
+	/** Lets somebody else use this copy, signed in with the house account. */
+	async become(name: string) {
+		this.who = name;
+		this.jar.clear();
+		await this.open('/auth/login?with=authentik');
+	}
+}
+
+// ---- The house everyone starts with. It is set up through the app's own pages, like a real one.
+
+async function furnish(): Promise<{ folder: string; jar: Jar }> {
+	const first = new Copy();
+	await first.ready;
+	const code = first.log.match(/(?:[A-Z0-9]{4}-){3}[A-Z0-9]{4}/)?.[0] ?? '';
+	await first.fill('/auth/local', { code });
+	for (const [id, url] of Object.entries(PLACES)) await first.fill('/manage?/save', { id, url, key: keyFor(id) });
+	for (const a of APPS) await first.fill('/manage/apps?/save', { id: '0', name: a.name, url: `https://${a.site}.example.com/`, minRole: 'viewer', description: a.about, group: a.group });
+	await first.fill('/manage/sign-in?/save', { issuer: SIGN_IN, clientId: 'arrhouse', secret: 'demo', viewerGroups: 'friends', familyGroups: 'family', adminGroups: 'admins' });
+	await first.become(ADMIN.name);
+	await first.fill('/manage/sign-in?/ways', { way: 'server', on: '1' });
+	// Everyone has used both ways in, so either button on the sign-in page leads to the same person.
+	for (const p of PEOPLE.toReversed()) {
+		if (p.sub) await first.become(p.name);
+		else first.jar.clear();
+		first.who = p.name;
+		await first.open(`/auth/login?with=plex${p.sub ? '&join' : ''}`);
+	}
+	await first.open('/');
+	const jar = new Map(first.jar);
+	const folder = join(root, `house-${count}`);
+	cpSync(first.folder, folder, { recursive: true });
+	await first.end();
+	rmSync(join(folder, 'cache'), { recursive: true, force: true });
+	liveIn(join(folder, 'home.db'));
+	return { folder, jar };
+}
+
+const HISTORY: [hoursAgo: number, who: string, what: string][] = [
+	[26, ADMIN.name, 'Approved the request for The Whale Choir by Dana Reed'], [31, ADMIN.name, 'Added the app House rules'], [40, ADMIN.name, 'Approved the request for Saltwater Road by Sam Ellis'], [52, 'Nina Park', 'Signed in with Plex for the first time'],
+	[75, ADMIN.name, 'Declined the request for Uphill Both Ways by Jo Winters'], [98, ADMIN.name, 'Arranged the Apps page people start with'], [122, 'Jo Winters', 'Signed in with Plex for the first time'], [170, ADMIN.name, 'Changed the appearance'],
+	[171, ADMIN.name, 'Turned signing in with Plex on'], [172, ADMIN.name, 'Finished setting up the site']
+];
+/** Everything was set up a moment ago. This makes it look like people have been here for a while. */
+function liveIn(file: string) {
+	const db = new DatabaseSync(file);
+	db.exec('DELETE FROM audit');
+	for (const [hours, who, what] of HISTORY.toReversed()) db.prepare('INSERT INTO audit (at, who, action) VALUES (?, ?, ?)').run(Date.now() - hours * 60 * MINUTE, who, what);
+	for (const [i, p] of PEOPLE.entries()) if (i) db.prepare('UPDATE users SET last_seen = ?, signed_in = ? WHERE name = ?').run(Date.now() - [0, 0.7, 5, 28, 74][i] * 60 * MINUTE, Date.now() - i * 50 * 60 * MINUTE, p.name);
+	db.close();
+}
+
+let house: { folder: string; jar: Jar };
+/** Shows the first page and the pictures to everyone. Nobody can change anything in it. */
+let lobby: Copy;
+/** Started already, so the next visitor doesn't have to wait. */
+let spare: Copy;
+const visitors = new Map<string, Copy>();
+
+/** Now and then everything is made again, because "yesterday" and "tonight" move on. */
+async function refresh() {
+	const next = await furnish();
+	const [hall, fresh] = await Promise.all([new Copy(next).warm(), new Copy(next).warm()]);
+	const old = [house?.folder, lobby, spare] as const;
+	[house, lobby, spare] = [next, hall, fresh];
+	if (old[0]) rmSync(old[0], { recursive: true, force: true });
+	setTimeout(() => (old[1]?.end(), old[2] && ![...visitors.values()].includes(old[2]) && old[2].end()), MINUTE).unref();
+}
+
+/** The copy of this visitor. Nothing when there is no room at the moment. */
+function copyFor(id: string, address: string): Copy | null {
+	const known = visitors.get(id);
+	if (known && !known.ended) return known;
+	visitors.delete(id);
+	const here = [...visitors].filter(([, c]) => c.address === address);
+	const crowd = here.length >= MOST_EACH ? here : visitors.size >= MOST ? [...visitors] : null;
+	if (crowd) {
+		const [last, idle] = crowd.reduce((a, b) => (b[1].seen < a[1].seen ? b : a));
+		if (Date.now() - idle.seen < GIVES_WAY) return null;
+		visitors.delete(last);
+		void idle.end();
+	}
+	const mine = spare.ended ? new Copy(house) : spare;
+	spare = new Copy(house);
+	spare.warm().catch(() => {});
+	mine.address = address;
+	mine.tell({ begin: true });
+	visitors.set(id, mine);
+	return mine;
+}
+
+setInterval(() => {
+	for (const [id, c] of visitors)
+		if (c.ended || Date.now() - c.seen > LEAVES_AFTER) {
+			visitors.delete(id);
+			void c.end();
+		}
+}, MINUTE).unref();
+setInterval(() => void refresh().catch((error) => console.error('The demo could not be made again:', error)), 60 * MINUTE).unref();
+
+// ---- What browsers talk to.
+
+const text = (res: ServerResponse, status: number, body: string, type = 'text/plain; charset=utf-8') => res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).end(body);
+/** An answer to a form that the app shows as a message under it. */
+const refuse = (res: ServerResponse, message: string, id = '') => text(res, 200, JSON.stringify({ type: 'failure', status: 400, data: JSON.stringify([{ ok: 1, message: 2, restore: 3, id: 4 }, false, message, true, id]) }), 'application/json');
+const FULL = 'Many people are trying the demo right now, so this one can only be looked at. Try again in a few minutes.';
+const NO_FILES = 'The demo doesn’t take files. On your own site this works.';
+
+/** Nothing when it is too big. It is still read to its end, so the browser gets to see the answer, unless it is far too big. */
+async function bodyOf(req: IncomingMessage): Promise<Buffer | null> {
+	const parts: Buffer[] = [];
+	let size = 0;
+	for await (const part of req as AsyncIterable<Buffer>) {
+		if ((size += part.length) > 8 * BIGGEST) break;
+		if (size <= BIGGEST) parts.push(part);
+	}
+	return size > BIGGEST ? null : Buffer.concat(parts);
+}
+
+const busy = new Map<string, number>();
+async function serve(req: IncomingMessage, res: ServerResponse) {
+	const said = (name: string) => String(req.headers[name] ?? '').split(',').at(-1)!.trim();
+	const address = (said('cf-connecting-ip') || said('x-real-ip') || said('x-forwarded-for') || req.socket.remoteAddress || '').slice(0, 45);
+	const method = req.method!;
+	const reading = method === 'GET' || method === 'HEAD';
+	const path = req.url!;
+	if (path === '/robots.txt') return text(res, 200, 'User-agent: *\nAllow: /$\nDisallow: /\n');
+	if (path === '/health') return text(res, 200, 'ok');
+	if (path === '/service-worker.js' || path.startsWith('/service-worker.js?')) return text(res, 404, 'Not in the demo');
+
+	const id = /(?:^|;\s*)demo=([0-9a-f]{32})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];
+	const headers: IncomingHttpHeaders = { ...req.headers };
+	// Forms are only taken from the site itself, whatever address this runs at.
+	const from = URL.parse(String(headers.origin ?? ''));
+	const own = from !== null && from.host === headers.host;
+	if (own) headers.origin = ORIGIN;
+	for (const name of ['x-forwarded-for', 'x-real-ip', 'x-forwarded-host', 'x-forwarded-proto', 'forwarded']) delete headers[name];
+
+	const send = (answer: Answer, extra: Record<string, string> = {}) => {
+		const { connection: _, 'keep-alive': __, 'transfer-encoding': ___, ...rest } = answer.headers;
+		res.writeHead(answer.status, { ...rest, 'content-length': answer.body.length, ...extra }).end(answer.body);
+	};
+
+	// Files of the app and pictures are the same for everyone.
+	if (reading && path.startsWith('/_app/')) return send(await lobby.ask(method, path, headers));
+	if (reading && path.startsWith('/img/')) {
+		const answer = await lobby.ask(method, path, headers);
+		const mine = id && visitors.get(id);
+		return send(answer.status < 400 || !mine ? answer : await mine.ask(method, path, headers));
+	}
+	// A first look needs no copy, so whatever only passes by, such as a search engine, doesn't start one.
+	if (!id && reading) return send(await lobby.ask(method, path, headers), { 'set-cookie': cookie(req, randomBytes(16).toString('hex')) });
+
+	const body = reading ? undefined : await bodyOf(req);
+	if (body === null) return text(res, 413, 'That is too big for the demo.');
+	const visitor = id ?? randomBytes(16).toString('hex');
+	const extra: Record<string, string> = id ? {} : { 'set-cookie': cookie(req, visitor) };
+	const action = headers['x-sveltekit-action'] === 'true';
+	if (path.startsWith('/demo/')) {
+		if (method !== 'POST' || !own) return text(res, 404, 'Not found');
+		if (path === '/demo/again') {
+			void visitors.get(visitor)?.end();
+			visitors.delete(visitor);
+		}
+		const mine = copyFor(visitor, address);
+		if (path === '/demo/admin' || path === '/demo/person') await mine?.become(path === '/demo/admin' ? ADMIN.name : OTHER.name);
+		return res.writeHead(303, { location: '/', 'cache-control': 'no-store', ...extra }).end();
+	}
+	const mine = copyFor(visitor, address);
+	if (!mine) {
+		if (reading) return send(await lobby.ask(method, path, headers));
+		return action ? refuse(res, FULL) : text(res, 503, FULL);
+	}
+	mine.seen = Date.now();
+	if (body?.length && /^multipart\/form-data/i.test(headers['content-type'] ?? '') && /filename="[^"]/.test(body.toString('latin1'))) return action ? refuse(res, NO_FILES, body.toString('latin1').match(/name="id"\r\n\r\n([^\r]*)/)?.[1]) : text(res, 400, NO_FILES);
+	send(await mine.ask(method, path, headers, body), extra);
+}
+const cookie = (req: IncomingMessage, id: string) => `demo=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`;
+
+await refresh();
+const server = createServer((req, res) => {
+	const who = String(req.headers['cf-connecting-ip'] ?? req.headers['x-forwarded-for'] ?? req.socket.remoteAddress);
+	const now = (busy.get(who) ?? 0) + 1;
+	if (now > 60) return void text(res, 429, 'That is a lot at once. Try again in a moment.');
+	busy.set(who, now);
+	res.on('close', () => (busy.get(who)! > 1 ? busy.set(who, busy.get(who)! - 1) : busy.delete(who)));
+	serve(req, res).catch((error) => {
+		if (res.headersSent || res.destroyed) return void res.destroy();
+		console.error('The demo could not answer:', error instanceof Error ? error.message : error);
+		text(res, 503, 'The demo is starting again. Reload the page in a moment.');
+	});
+});
+server.listen(Number(process.env.PORT || 3000), process.env.HOST || '0.0.0.0', () => console.log('The demo is ready.'));
+for (const signal of ['SIGTERM', 'SIGINT'] as const)
+	process.on(signal, () => {
+		rmSync(root, { recursive: true, force: true });
+		process.exit(0);
+	});

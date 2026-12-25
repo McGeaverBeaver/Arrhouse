@@ -1,0 +1,418 @@
+import type { Download, LeavingSoon, Line, Problem, SessionUser, Step, Watching } from '#lib/types.ts';
+import { toCard } from '../cards.js';
+import { about, gigabytes, plural } from '../text.js';
+import { addFiles, ARRS, disks, drop, filesOf, isArr, lookAgain, queues, type Arr, type File, type Pick as Choice, type Queued } from './arr.js';
+import { connection, SERVICES, mediaServer, type ServiceId } from './connections.js';
+import { ServiceError } from './http.js';
+import { findByGuid, getItem, mediaReady, sectionsFor, type Item } from './media.js';
+import { keepIt, leaving, type Goodbye } from './prunerrxt.js';
+import { moveTo, pauseAll, pauseOne, removeOne, sabQueue, type Slot } from './sabnzbd.js';
+import { requestsFor, titleDetails, toTitle, type Kind } from './seerr.js';
+import { forgetStreams, watching } from './streams.js';
+
+/** What the services are doing right now, in words, and the few things an admin can do about it. */
+
+const sources = [queues.sonarr, queues.radarr, disks.sonarr, disks.radarr, sabQueue, { forget: forgetStreams }, leaving];
+export const forgetActivity = () => (sources.forEach((s) => s.forget()), (looked = 0));
+
+const LOW = 250e9;
+const HOLD_MOST = 50;
+
+// ---- Naming things.
+
+/** One download. A season that comes as one download is one entry per episode in Sonarr's list. */
+export interface Job { id: string; arr: Arr; all: Queued[]; first: Queued }
+
+function jobs(arr: Arr, list: Queued[]): Job[] {
+	const groups = new Map<string, Queued[]>();
+	for (const q of list) {
+		const key = q.downloadId || `one-${q.id}`;
+		groups.set(key, [...(groups.get(key) ?? []), q]);
+	}
+	return [...groups.values()].map((all) => {
+		const first = all.reduce((a, b) => (b.id < a.id ? b : a));
+		return { id: `${arr}-${first.id}`, arr, all, first };
+	});
+}
+
+export function nameOf({ first, all }: Job): string {
+	const work = first.series ?? first.movie;
+	if (!work) return first.title ?? 'Unknown download';
+	const episodes = all.flatMap((q) => (q.episode ? [q.episode] : [])).sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber);
+	if (!episodes.length) return work.title;
+	const [a, z] = [episodes[0], episodes.at(-1)!];
+	if (a.seasonNumber !== z.seasonNumber) return `${work.title}, ${plural(episodes.length, 'episode')}`;
+	const season = a.seasonNumber ? `season ${a.seasonNumber}` : 'special';
+	if (episodes.length === 1) return `${work.title}, ${season}, episode ${a.episodeNumber}`;
+	return `${work.title}, ${season}, episodes ${a.episodeNumber} to ${z.episodeNumber}`;
+}
+
+type Look = Pick<Line, 'poster' | 'href'>;
+const fromItem = (item: Item): Look => ({ poster: toCard(item).poster, href: `/title/${item.key}` });
+
+/** The poster from the library, or from Seerr for a title that isn't here yet. */
+async function lookOf(kind: Kind, ids: { tmdb?: number | null; tvdb?: number | null }, sections: string[]): Promise<Look> {
+	const type = kind === 'tv' ? 'show' : 'movie';
+	for (const guid of [ids.tmdb && `tmdb://${ids.tmdb}`, ids.tvdb && `tvdb://${ids.tvdb}`]) {
+		const item = guid && findByGuid(type, guid, sections);
+		if (item) return fromItem(item);
+	}
+	const known = ids.tmdb && connection('seerr') ? await titleDetails(kind, ids.tmdb).catch(() => null) : null;
+	return known ? { poster: toTitle(known, kind).poster, href: `/title/${kind}-${ids.tmdb}` } : { poster: '', href: '' };
+}
+async function lookOfJob({ arr, first }: Job, sections: string[]): Promise<Look> {
+	const work = first.series ?? first.movie;
+	return work ? lookOf(arr === 'sonarr' ? 'tv' : 'movie', { tmdb: work.tmdbId, tvdb: work.tvdbId }, sections) : { poster: '', href: '' };
+}
+
+/** Whose request this download answers, if anyone asked. */
+function askedBy({ arr, first, all }: Job): { who: string; when: string } | null {
+	const work = first.series ?? first.movie;
+	if (!work?.tmdbId) return null;
+	const seasons = all.map((q) => q.episode?.seasonNumber);
+	const r = requestsFor(arr === 'sonarr' ? 'tv' : 'movie', work.tmdbId).find((r) => r.type === 'movie' || !r.seasons?.length || r.seasons.some((s) => seasons.includes(s.seasonNumber)));
+	if (!r?.requestedBy.displayName) return null;
+	const days = Math.floor((Date.now() - Date.parse(r.createdAt)) / 864e5);
+	return { who: r.requestedBy.displayName, when: days < 1 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago` };
+}
+
+// ---- Problems.
+
+type Trouble = 'failed' | 'waiting' | null;
+
+export function troubleWith({ all }: Job): Trouble {
+	const is = (test: (q: Queued) => boolean) => all.some(test);
+	if (is((q) => q.status === 'failed' || q.trackedDownloadState === 'failed' || q.trackedDownloadState === 'failedPending')) return 'failed';
+	const upset = (q: Queued) => q.trackedDownloadStatus === 'warning' || q.trackedDownloadStatus === 'error';
+	if (is((q) => q.trackedDownloadState === 'importBlocked' || (upset(q) && (q.status === 'completed' || q.trackedDownloadState === 'importPending')))) return 'waiting';
+	return is((q) => upset(q) || q.status === 'warning') ? 'failed' : null;
+}
+
+const REASONS: [RegExp, string][] = [
+	[/not enough|free space|disk full/i, 'There isn’t enough space on the disk.'],
+	[/sample/i, 'The download only had a short sample in it.'],
+	[/not an? (custom format )?upgrade|already (exists|imported)/i, 'The copy you already have is just as good, or better.'],
+	[/no files? (were )?found|no video files|no audio/i, 'There was nothing in the download that can be played.'],
+	[/executable|dangerous/i, 'The download has a file in it that isn’t safe.'],
+	[/password|encrypted/i, 'The copy is locked with a password.'],
+	[/grab history|matched to \w+ by id/i, 'The file name is unusual, so it needs your yes first.'],
+	[/unpack|repair|damaged|corrupt|aborted|cannot be completed|incomplete|par2|crc/i, 'The copy was damaged.'],
+	[/stalled|no connections/i, 'The download has stopped moving.'],
+	[/unable to (parse|identify|determine)|unknown (series|movie|episode)|doesn.t match|not found in|unexpected/i, 'The file name doesn’t match a title.'],
+	[/permission|access to the path|denied/i, 'The library folder can’t be written to.'],
+	[/path.*(exist|access)|remote path/i, 'The downloaded files can’t be found.']
+];
+
+export function reasonOf({ all }: Job, trouble: Trouble): string {
+	const said = all.flatMap((q) => [...(q.statusMessages ?? []).flatMap((m) => (m.messages?.length ? m.messages : [m.title ?? ''])), q.errorMessage ?? '']).filter(Boolean);
+	for (const [test, words] of REASONS) if (said.some((s) => test.test(s))) return words;
+	return said[0]?.slice(0, 200) ?? (trouble === 'waiting' ? 'It could not be added by itself.' : 'The download failed.');
+}
+
+const wanted = ({ arr, all }: Job) => [...new Set(all.map((q) => (arr === 'sonarr' ? q.episode?.id : q.movie?.id)).filter((n) => n !== undefined))];
+
+// ---- Downloads.
+
+/** "1:02:03", and with days in front "1:02:03:04" or "1.02:03:04". */
+export function minutes(time = ''): number {
+	const m = time.match(/^(?:(\d+)[.:])?(\d+):(\d+):(\d+)(?:\.\d+)?$/);
+	return m ? Number(m[1] ?? 0) * 1440 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4]) / 60 : NaN;
+}
+
+function sizes(left: number, size: number): string {
+	if (left <= 0 || left >= size) return gigabytes(size);
+	const [done, all] = [gigabytes(size - left), gigabytes(size)];
+	return done.slice(-2) === all.slice(-2) ? `${done.slice(0, -3)} of ${all}` : `${done} of ${all}`;
+}
+const words = (...parts: string[]) => parts.filter(Boolean).join(' · ');
+const capital = (s: string) => s.slice(0, 1).toUpperCase() + s.slice(1);
+const clamp = (n: number) => (Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 0);
+
+function slotNote(slot: Slot, place: number, stopped: boolean, who: string): string {
+	const [size, left] = [Number(slot.mb) * 1048576, Number(slot.mbleft) * 1048576];
+	const time = about(minutes(slot.timeleft));
+	const state = stopped || slot.status === 'Paused' ? 'Paused' : slot.status === 'Downloading' || place === 0 ? (time ? `${capital(time)} left` : 'Starting') : place === 1 ? 'Next up' : 'Waiting';
+	return words(state, size > 0 ? sizes(left, size) : '', who);
+}
+function jobNote({ first, all }: Job, who: string): string {
+	const size = all[0].size ?? 0;
+	const left = first.sizeleft ?? 0;
+	const time = about(minutes(first.timeleft));
+	const state =
+		first.status === 'paused' ? 'Paused'
+		: first.status === 'delay' ? 'Waiting for a better copy'
+		: first.status === 'downloadClientUnavailable' ? 'The download app isn’t answering'
+		: size > 0 && left === 0 ? 'Downloaded. Almost ready'
+		: first.status === 'queued' ? 'Waiting'
+		: time ? `${capital(time)} left` : 'Downloading';
+	return words(state, size > 0 ? sizes(left, size) : '', who);
+}
+
+// ---- The page.
+
+async function everything() {
+	const [sonarr, radarr, sab] = await Promise.all([queues.sonarr.get(), queues.radarr.get(), sabQueue.get()]);
+	return { sonarr, radarr, sab, list: [...jobs('radarr', radarr.value ?? []), ...jobs('sonarr', sonarr.value ?? [])] };
+}
+type Everything = Awaited<ReturnType<typeof everything>>;
+
+/** Downloads in the order they come in. SABnzbd's own list comes first, because only that one can be reordered. */
+function inOrder({ list, sab }: Everything): { slot: Slot | null; job: Job | null }[] {
+	const slots = (sab.value?.slots ?? []).map((slot) => ({ slot, job: list.find((j) => j.first.downloadId === slot.nzo_id) ?? null }));
+	const taken = new Set(slots.map((s) => s.job));
+	return [...list.filter((j) => !taken.has(j) && !troubleWith(j)).map((job) => ({ slot: null, job })), ...slots].sort((a, b) => Number(!a.slot) - Number(!b.slot));
+}
+const inQueue = (all: Everything, job: Job) => (all.sab.value?.slots ?? []).some((s) => s.nzo_id === job.first.downloadId);
+const problems = (all: Everything) => all.list.filter((j) => troubleWith(j) && !inQueue(all, j));
+
+async function lowSpace(): Promise<{ title: string; note: string } | null> {
+	const found = await Promise.all(ARRS.map(async (arr) => ({ arr, disks: (await disks[arr].get()).value ?? [] })));
+	const low = found.flatMap(({ arr, disks }) => disks.filter((d) => d.freeSpace < (d.totalSpace ? Math.min(LOW, d.totalSpace / 10) : LOW)).map((d) => ({ what: arr === 'sonarr' ? 'Shows' : 'Movies', free: d.freeSpace })));
+	if (!low.length) return null;
+	// Movies and shows are often on the same disk, and then it is said once.
+	const said = new Map<string, Set<string>>();
+	for (const { what, free } of low) said.set(gigabytes(free), (said.get(gigabytes(free)) ?? new Set()).add(what));
+	const lines = [...said].map(([free, what]) => (what.size > 1 ? `Movies and shows have ${free} left` : `${[...what][0]} have ${free} left`));
+	return { title: 'Disk space is low', note: lines.join(' · ') };
+}
+
+function ago(date?: string | null): string {
+	if (!date || !Number.isFinite(Date.parse(date))) return 'never watched';
+	const days = Math.max(0, Math.floor((Date.now() - Date.parse(date)) / 864e5));
+	const [n, unit] = days < 60 ? [days, 'day'] : days < 730 ? [Math.round(days / 30.4), 'month'] : [Math.round(days / 365), 'year'];
+	return n === 0 ? 'last watched today' : `last watched ${plural(n, unit)} ago`;
+}
+function goodbyeNote(g: Goodbye): string {
+	const when = g.held ? 'On hold in PrunerrXT' : g.daysRemaining < 1 ? 'Leaves today' : `Leaves in ${plural(g.daysRemaining, 'day')}`;
+	return words(when, g.known ? ago(g.known.lastWatched) : '', g.size ? gigabytes(g.size) : '');
+}
+const goodbyeName = (g: Goodbye) => (g.kind === 'episode' && g.episodeNumber !== undefined && !/episode|s\d+\s*e\d+/i.test(g.title) ? `${g.title}, season ${g.seasonNumber}, episode ${g.episodeNumber}` : g.title);
+
+const asProblems = (list: Job[], sections: string[]) =>
+	Promise.all(list.map(async (job): Promise<Problem> => {
+		const trouble = troubleWith(job);
+		const asked = askedBy(job);
+		return {
+			id: job.id, title: nameOf(job), ...(await lookOfJob(job, sections)),
+			note: words(trouble === 'waiting' ? 'Downloaded, but not in the library yet' : '', asked ? `Asked for by ${asked.who}, ${asked.when}` : ''),
+			reason: reasonOf(job, trouble), waiting: trouble === 'waiting' && Boolean(job.first.downloadId), canRetry: wanted(job).length > 0
+		};
+	}));
+
+function asDownloads(all: Everything, sections: string[], only: (job: Job | null) => boolean = () => true) {
+	const sab = all.sab.value;
+	const paused = sab?.paused ?? false;
+	let place = 0;
+	const placed = inOrder(all).map((row) => ({ ...row, at: row.slot && row.slot.status !== 'Paused' ? place++ : -1 }));
+	return Promise.all(placed.filter(({ job }) => only(job)).map(async ({ slot, job, at }): Promise<Download> => {
+		const asked = job && askedBy(job);
+		const who = asked ? `for ${asked.who}` : '';
+		const size = job?.all[0].size ?? 0;
+		return {
+			id: slot ? `sab-${slot.nzo_id}` : job!.id, title: job ? nameOf(job) : slot!.filename,
+			...(job ? await lookOfJob(job, sections) : { poster: '', href: '' }),
+			note: slot ? slotNote(slot, at, paused, who) : jobNote(job!, who),
+			percent: clamp(slot ? Number(slot.percentage) : size > 0 ? (1 - (job!.first.sizeleft ?? 0) / size) * 100 : 0),
+			paused: slot?.status === 'Paused',
+			canPause: slot !== null && !paused,
+			canMove: slot !== null && slot !== sab!.slots[0] && at !== 0,
+			canRetry: job !== null && wanted(job).length > 0
+		};
+	}));
+}
+
+/** What is going on with one title, for its Manage panel. */
+export async function activityOf(arr: Arr, work: number, sections: string[]): Promise<{ downloads: Download[]; problems: Problem[] }> {
+	const all = await everything();
+	const mine = (job: Job | null) => job?.arr === arr && (job.first.series ?? job.first.movie)?.id === work;
+	const [downloads, troubles] = await Promise.all([asDownloads(all, sections, mine), asProblems(problems(all).filter(mine), sections)]);
+	return { downloads, problems: troubles };
+}
+
+let [stuck, looked] = [0, 0];
+/** How many problems there were at the last look. It never waits for a service, so every page can ask. */
+export function problemCount(): number {
+	if (Date.now() - looked > 60_000) {
+		looked = Date.now();
+		void everything().then((all) => (stuck = problems(all).length));
+	}
+	return stuck;
+}
+
+export interface Activity {
+	connected: Record<'downloads' | 'sab' | 'watching' | 'cleanup', boolean>;
+	/** Services that didn't answer, in a sentence each. */
+	errors: Record<'downloads' | 'watching' | 'cleanup', string[]>;
+	space: { title: string; note: string } | null;
+	problems: Problem[];
+	speed: string;
+	paused: boolean;
+	downloads: Download[];
+	watching: Watching[];
+	leaving: LeavingSoon[];
+	moreLeaving: number;
+}
+
+export async function activity(user: Pick<SessionUser, 'id' | 'email' | 'role'>): Promise<Activity> {
+	const [all, watched, goodbyes, space, { sections }] = await Promise.all([everything(), watching(user), leaving.get(), lowSpace(), sectionsFor(user)]);
+	const on = (id: ServiceId) => connection(id) !== null;
+	const down = (id: ServiceId, error: string) => (error ? [`${SERVICES[id].name} can’t be read. ${error}`] : []);
+	const sab = all.sab.value;
+	const paused = sab?.paused ?? false;
+	const speed = Number(sab?.kbpersec ?? 0) * 1024;
+
+	const [troubles, downloads] = await Promise.all([asProblems(problems(all), sections), asDownloads(all, sections)]);
+
+	[stuck, looked] = [troubles.length, Date.now()];
+	return {
+		connected: { downloads: on('sonarr') || on('radarr') || on('sabnzbd'), sab: sab !== null, watching: mediaReady(), cleanup: on('prunerrxt') },
+		errors: {
+			downloads: [...down('sonarr', all.sonarr.error), ...down('radarr', all.radarr.error), ...down('sabnzbd', all.sab.error)],
+			watching: down(mediaServer(), watched.error), cleanup: down('prunerrxt', goodbyes.error)
+		},
+		space, problems: troubles, downloads, paused,
+		speed: speed >= 1e5 && !paused ? `${speed >= 1e6 ? Math.round(speed / 1e6) : (speed / 1e6).toFixed(1)} MB per second` : '',
+		watching: watched.list,
+		leaving: await Promise.all((goodbyes.value ?? []).slice(0, HOLD_MOST).map(async (g) => {
+			const item = g.known?.plexId ? getItem(String(g.known.plexId), sections) : undefined;
+			const look = item ? fromItem(item) : g.known ? await lookOf(g.known.type === 'movie' ? 'movie' : 'tv', { tmdb: g.known.tmdbId, tvdb: g.known.tvdbId }, sections) : { poster: '', href: '' };
+			return { id: g.id, title: goodbyeName(g), note: goodbyeNote(g), ...look };
+		})),
+		moreLeaving: Math.max(0, (goodbyes.value?.length ?? 0) - HOLD_MOST)
+	};
+}
+
+// ---- What an admin can do. Every action looks the download up again first, so a page that was left open can't hit the wrong one.
+
+export type Done = { message: string; log: string };
+const GONE = 'That one isn’t on the list anymore.';
+
+async function fresh() {
+	for (const s of [queues.sonarr, queues.radarr, sabQueue]) s.forget();
+	return everything();
+}
+
+export async function findJob(id: string): Promise<Job> {
+	const arr = id.split('-')[0];
+	if (!isArr(arr)) throw new ServiceError(GONE);
+	queues[arr].forget();
+	const answer = await queues[arr].get();
+	if (answer.error) throw new ServiceError(answer.error);
+	const job = jobs(arr, answer.value ?? []).find((j) => j.all.some((q) => `${arr}-${q.id}` === id));
+	if (!job) throw new ServiceError(GONE);
+	return job;
+}
+
+export async function setPaused(paused: boolean): Promise<Done> {
+	await pauseAll(paused);
+	return paused ? { message: 'All downloads are paused.', log: 'Paused all downloads' } : { message: 'Downloads are running again.', log: 'Resumed all downloads' };
+}
+
+export async function changeDownload(id: string, what: Step): Promise<Done> {
+	const all = await fresh();
+	const row = inOrder(all).find(({ slot, job }) => (slot ? `sab-${slot.nzo_id}` : job!.id) === id);
+	if (!row) throw new ServiceError(all.sab.error || GONE);
+	const { slot, job } = row;
+	const name = job ? nameOf(job) : slot!.filename;
+	if (what === 'remove') {
+		// Sonarr and Radarr take it out of the download app as well, and stop waiting for it.
+		if (job) await drop(job.arr, job.first.id, false);
+		else await removeOne(slot!.nzo_id);
+		return { message: `${name} was removed.`, log: `Removed the download of ${name}` };
+	}
+	if (what === 'again') {
+		if (!job) throw new ServiceError('It isn’t clear which title this is, so there is nothing to look for. Remove it instead.');
+		return anotherCopy(job);
+	}
+	if (!slot) throw new ServiceError('Only downloads in SABnzbd can be paused or moved.');
+	if (what === 'up') {
+		const slots = all.sab.value!.slots;
+		const above = slots[slots.indexOf(slot) - 1];
+		if (above) await moveTo(slot.nzo_id, above.nzo_id);
+		return { message: `${name} moved up.`, log: `Moved up the download of ${name}` };
+	}
+	await pauseOne(slot.nzo_id, what === 'pause');
+	return what === 'pause' ? { message: `${name} is paused.`, log: `Paused the download of ${name}` } : { message: `${name} is running again.`, log: `Resumed the download of ${name}` };
+}
+
+/** Takes this copy away for good and looks for a different one. */
+async function anotherCopy(job: Job): Promise<Done> {
+	const name = nameOf(job);
+	const ids = wanted(job);
+	if (!ids.length) throw new ServiceError('It isn’t clear which title this is, so there is nothing to look for. Remove it instead.');
+	await drop(job.arr, job.first.id, true);
+	await lookAgain(job.arr, ids);
+	return { message: `Looking for another copy of ${name}.`, log: `Asked for another copy of ${name}` };
+}
+
+export async function fixProblem(id: string, what: 'again' | 'remove'): Promise<Done> {
+	const job = await findJob(id);
+	if (what === 'again') return anotherCopy(job);
+	const name = nameOf(job);
+	await drop(job.arr, job.first.id, false);
+	return { message: `${name} was removed.`, log: `Removed the failed download of ${name}` };
+}
+
+/** Clears every failed download at once. What is downloaded and only waits to be added stays, because that is still good. */
+export async function clearStuck(): Promise<Done> {
+	const stuck = problems(await fresh()).filter((j) => troubleWith(j) === 'failed');
+	if (!stuck.length) throw new ServiceError('Nothing is stuck anymore.');
+	let [cleared, again] = [0, 0];
+	let last: unknown;
+	for (const job of stuck) {
+		try {
+			if (wanted(job).length) {
+				await anotherCopy(job);
+				again++;
+			} else await drop(job.arr, job.first.id, false);
+			cleared++;
+		} catch (error) {
+			last = error;
+		}
+	}
+	if (!cleared) throw last;
+	const missed = stuck.length - cleared;
+	return {
+		message: `${plural(cleared, 'stuck download')} cleared.${again ? ` Looking for ${again === 1 ? 'another copy of one' : `other copies of ${again}`}.` : ''}${missed ? ` ${missed} could not be cleared.` : ''}`,
+		log: `Cleared ${plural(cleared, 'stuck download')}`
+	};
+}
+
+// ---- Adding a finished download by hand.
+
+/** What each file is, as far as Sonarr or Radarr can tell. Work and episodes are empty where they can't. */
+export async function filesIn(job: Job): Promise<Choice[]> {
+	if (!job.first.downloadId) throw new ServiceError('There is nothing downloaded to add yet.');
+	const files = (await filesOf(job.arr, job.first.downloadId)).filter((f) => f.path).sort((a, b) => (b.size ?? 0) - (a.size ?? 0));
+	if (!files.length) throw new ServiceError('There was nothing in the download that can be played.');
+	const known = wanted(job);
+	const guess = (f: File): Choice =>
+		job.arr === 'sonarr'
+			? { file: f, work: f.series?.id ?? job.first.series?.id ?? 0, episodes: f.episodes?.length ? f.episodes.map((e) => e.id) : files.length === 1 && known.length === 1 ? known : [] }
+			: { file: f, work: f.movie?.id ?? job.first.movie?.id ?? 0, episodes: [] };
+	return (job.arr === 'radarr' ? files.slice(0, 1) : files).map(guess);
+}
+
+export async function addNow(id: string): Promise<Done> {
+	const job = await findJob(id);
+	const clear = (await filesIn(job)).filter((c) => c.work && (job.arr === 'radarr' || c.episodes.length));
+	if (!clear.length) throw new ServiceError(`It isn’t clear which ${job.arr === 'sonarr' ? 'episode' : 'movie'} this is. Use “Pick the right ${job.arr === 'sonarr' ? 'show' : 'movie'}”.`);
+	return add(job, clear);
+}
+
+export async function add(job: Job, choices: Choice[]): Promise<Done> {
+	await addFiles(job.arr, job.first.downloadId!, choices);
+	return { message: `${nameOf(job)} is being added to the library.`, log: `Added ${nameOf(job)} to the library by hand` };
+}
+
+// ---- Cleanup.
+
+export async function keepTitle(id: string, who: string): Promise<Done> {
+	leaving.forget();
+	const answer = await leaving.get();
+	if (answer.error) throw new ServiceError(answer.error);
+	const item = answer.value?.find((g) => g.id === id);
+	if (!item) throw new ServiceError(GONE);
+	await keepIt(item, who);
+	return { message: `${goodbyeName(item)} stays in the library.`, log: `Kept ${goodbyeName(item)} in the library` };
+}

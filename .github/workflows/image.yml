@@ -1,0 +1,70 @@
+name: Container image
+
+# A push to main only builds the image and checks that it starts.
+# A version tag, such as v1.0.0, also publishes it as 1.0.0 and latest.
+# Every Monday the newest version is built again, so fixes in Node and Alpine reach people between versions.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image-${{ github.event_name == 'schedule' && 'weekly' || github.ref }}
+
+jobs:
+  image:
+    # A copy of this repository elsewhere, such as on Gitea, doesn't publish.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      IMAGE: ghcr.io/mcgeaverbeaver/arrhouse
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Which version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag="$GITHUB_REF_NAME"
+          elif [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            tag="$(git tag --list 'v*' --sort=-v:refname | head -1)"
+            if [ -z "$tag" ]; then echo "No version yet"; exit 0; fi
+            git checkout --quiet "$tag"
+          fi
+          echo "VERSION=${tag#v}" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          docker build --pull \
+            --label org.opencontainers.image.title=Arrhouse \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.licenses=GPL-3.0-or-later \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            --label "org.opencontainers.image.version=${VERSION:-dev}" \
+            -t arrhouse .
+      - name: Check that it starts
+        run: |
+          id=$(docker run -d --user 99:100 --tmpfs /config:uid=99,gid=100 -e ORIGIN=http://localhost:3000 arrhouse)
+          trap 'docker logs "$id"; docker rm -f "$id" >/dev/null' EXIT
+          for i in $(seq 20); do
+            docker exec "$id" node -e "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" && exit 0
+            sleep 1
+          done
+          exit 1
+      - name: Publish
+        if: env.VERSION != ''
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for tag in "$VERSION" latest; do
+            docker tag arrhouse "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done

@@ -1,0 +1,267 @@
+import { existsSync } from 'node:fs';
+import { chromium, type Browser, type Page } from 'playwright-core';
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { App, Visitor } from './app.ts';
+import { arrShelf, GB, movie, show } from './arr-shelf.ts';
+import { control, KEYS, PEOPLE, startStandIns, type Persona } from './stand-ins.ts';
+
+/** The Library: who gets in, finding things among thousands of titles, and changing many at once. */
+const CHROME = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
+const see = it.skipIf(!CHROME);
+const SECOND: Persona = { sub: 'u-second', name: 'Robin Second', email: 'robin@example.com', groups: ['arrhouse-admins'] };
+const MANY = 4000;
+
+let services: Awaited<ReturnType<typeof startStandIns>>;
+let app: App;
+let browser: Browser | undefined;
+let [owner, friend, second]: Visitor[] = [];
+let movies: Awaited<ReturnType<typeof arrShelf>>;
+let shows: Awaited<ReturnType<typeof arrShelf>>;
+
+const as = async (person: Persona) => {
+	control.person = person;
+	const v = new Visitor(app.url);
+	await v.go('/');
+	return v;
+};
+const titles = (html: string) => [...html.matchAll(/<strong[^>]*>([^<]+)<\/strong> <span class="soft/g)].map((m) => m[1]);
+const list = async (query: string) => titles((await owner.go(`/library?${query}`)).html);
+const change = (v: Visitor, body: object) => v.go('/library/change', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const give = (id: string, on: boolean, more: Record<string, string> = {}) => owner.post('/manage/people', { id, giving: '1', givingLibrary: '1', ...(on && { library: 'on' }), ...more });
+const open = async (who: Visitor, path: string, viewport = { width: 1280, height: 800 }): Promise<Page> => {
+	const context = await browser!.newContext({ viewport });
+	await context.addCookies([...who.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
+	const page = await context.newPage();
+	page.setDefaultTimeout(8000);
+	await page.goto(app.url + path);
+	await page.waitForLoadState('networkidle');
+	return page;
+};
+
+beforeAll(async () => {
+	services = await startStandIns();
+	movies = await arrShelf('movie', KEYS.radarr, [
+		movie(1, 'The Long Tide', { genres: ['Drama', 'Mystery'], year: 2025, sizeOnDisk: 20 * GB }), movie(2, 'Harbour Lights', { hasFile: false, sizeOnDisk: 0, movieFile: undefined }),
+		movie(3, 'Copper Canyon', { hasFile: false, isAvailable: false, sizeOnDisk: 0 }), movie(4, 'Saltwater Road', { monitored: false, qualityProfileId: 6 }),
+		...Array.from({ length: MANY }, (_, i) => movie(100 + i, `Reel ${String(i).padStart(4, '0')}`, { year: 1980 + (i % 40), genres: ['Archive'] }))
+	], [{ title: 'Paper Moons', year: 2025, tmdbId: 777, overview: 'Two sisters fold a sky.', images: [], remotePoster: 'https://image.tmdb.org/t/p/original/moons.jpg' }, { title: 'Paper Tide', year: 2025, tmdbId: 10_001, images: [] }]);
+	shows = await arrShelf('tv', KEYS.sonarr, [show(12, 'Kitchen Rivals', 12, 14), show(13, 'Little Foxes', 8, 8)], [
+		{ title: 'Ferry Lane', year: 2026, tvdbId: 555, images: [{ coverType: 'poster', remoteUrl: 'https://artworks.thetvdb.com/banners/posters/555-1.jpg' }] },
+		{ title: 'Ferry Trick', year: 2026, tvdbId: 556, images: [{ coverType: 'poster', remoteUrl: 'https://artworks.thetvdb.com.evil.example/banners/x.jpg' }] }
+	]);
+	app = await new App({ PLEX_TV_URL: services.tv, TMDB_IMAGE_URL: services.seerr, OWNER: PEOPLE.admin.email }).start({ LOCAL_LOGIN: 'true' });
+	const local = new Visitor(app.url);
+	await local.post('/auth/local', { code: app.code() });
+	await local.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc });
+	for (const [id, url] of Object.entries({ plex: services.plex, seerr: services.seerr, radarr: movies.url, sonarr: shows.url })) expect((await local.post('/manage?/save', { id, url, key: KEYS[id as 'plex'] })).html).toContain('Saved. Connected');
+	[owner, friend, second] = [await as(PEOPLE.admin), await as(PEOPLE.friend), await as(SECOND)];
+	if (CHROME) browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+}, 60_000);
+afterAll(async () => {
+	await browser?.close();
+	await app.stop();
+	services.close();
+	movies.close();
+	shows.close();
+});
+beforeEach(() => {
+	movies.asked.length = shows.asked.length = 0;
+	movies.refuse = '';
+});
+
+it('is for the owner, for admins, and for whoever the owner gives it to', async () => {
+	const PLACES = ['/library', '/library/add', '/library/ids', '/img/library/movie/1', '/img/tvdb/banners/a.jpg', '/manage/title/radarr-1'];
+	const link = 'href="/library"';
+	for (const p of PLACES) expect((await friend.go(p)).status, p).toBe(403);
+	expect((await change(friend, { kind: 'movie', ids: [1], do: 'search' })).status).toBe(403);
+	expect((await friend.post('/library/add?/add', { kind: 'movie', id: '777' })).status).toBe(403);
+	expect(movies.asked).toEqual([]);
+	expect((await friend.go('/')).html).not.toContain(link);
+	for (const v of [owner, second]) expect((await v.go('/library')).status).toBe(200);
+
+	// To someone who isn't an admin: the Library, and nothing else.
+	expect((await give('u-friend', true)).status).toBe(200);
+	const home = (await friend.go('/')).html;
+	expect(home).toContain(link);
+	expect(home).not.toMatch(/href="\/(activity|requests)"/);
+	expect((await friend.go('/library')).html).toContain('The Long Tide');
+	expect((await friend.go('/manage/title/radarr-1')).html).toContain('The Long Tide');
+	for (const p of ['/activity', '/manage/people', '/manage', '/manage/streams', '/manage/changes']) expect((await friend.go(p)).status, p).toBe(403);
+	expect((await friend.go('/manage/title/radarr-1?get=watched')).html).toBe('{"watched":""}');
+
+	// Away from an admin, and a form that doesn't know about it changes nothing.
+	await give('u-second', false);
+	await owner.post('/manage/people', { id: 'u-second', giving: '1' });
+	expect((await second.go('/library')).status).toBe(403);
+	expect((await second.go('/')).html).not.toContain(link);
+	expect((await second.go('/activity')).status).toBe(200);
+	// Nobody else can give it.
+	expect((await friend.post('/manage/people', { id: 'u-second', giving: '1', givingLibrary: '1', library: 'on' })).status).toBe(403);
+	await give('u-second', true);
+	expect((await second.go('/library')).status).toBe(200);
+	const log = (await owner.go('/manage/changes')).html;
+	expect(log).toContain('Made Dana Friend a library manager');
+	expect(log).toContain('Robin Second is no longer a library manager');
+	await give('u-friend', false);
+	expect((await friend.go('/library')).status).toBe(403);
+});
+
+it('finds, filters and sorts among thousands of titles', async () => {
+	expect(await list('q=long tid')).toEqual(['The Long Tide']);
+	expect(await list('q=harbor ligths')).toEqual(['Harbour Lights']);
+	expect((await owner.go('/library?q=harbor ligths')).html).toContain('Did you mean one of these?');
+	expect(await list('q=zzzz')).toEqual([]);
+	expect(await list('show=missing')).toEqual(['Harbour Lights']);
+	expect(await list('show=off')).toEqual(['Saltwater Road']);
+	expect(await list('quality=6')).toEqual(['Saltwater Road']);
+	expect(await list('genre=Mystery')).toEqual(['The Long Tide']);
+	expect(await list('year=2025')).toEqual(['The Long Tide']);
+	expect((await list('sort=size'))[0]).toBe('The Long Tide');
+	expect((await list('sort=added'))[0]).toBe(`Reel ${MANY - 1}`);
+	expect((await list(''))[0]).toBe('Copper Canyon');
+	expect(await list('page=2')).toHaveLength(60);
+	expect((await list('page=99999')).length).toBeGreaterThan(0);
+	expect(await list('kind=tv')).toEqual(['Kitchen Rivals', 'Little Foxes']);
+	expect((await owner.go('/library?kind=tv')).html).toContain('12 of 14 episodes');
+	const { html } = await owner.go('/library?show=nonsense&quality=x&sort=constructor&kind=__proto__');
+	expect(titles(html)[0]).toBe('Copper Canyon');
+	expect(html).toContain('Not out yet');
+	// All of that comes from here, not from Radarr.
+	const before = movies.reads;
+	const started = Date.now();
+	for (let i = 0; i < 10; i++) await owner.go(`/library?q=rel ${i}`);
+	expect(Date.now() - started).toBeLessThan(3000);
+	expect(movies.reads).toBe(before);
+});
+
+it('changes many at once, and checks each call itself', async () => {
+	const { ids } = JSON.parse((await owner.go('/library/ids?genre=Archive')).html) as { ids: [number, number][] };
+	expect(ids).toHaveLength(MANY);
+	const some = ids.slice(0, 3).map(([id]) => id);
+	const ok = async (body: object) => expect((await change(owner, { kind: 'movie', ids: some, ...body })).html).toBe(`{"done":3}`);
+	await ok({ do: 'monitor', on: false });
+	expect(await list('show=off')).toEqual(['Reel 0000', 'Reel 0001', 'Reel 0002', 'Saltwater Road']);
+	await ok({ do: 'profile', profile: 6 });
+	await ok({ do: 'search' });
+	await ok({ do: 'rename' });
+	await ok({ do: 'rescan' });
+	await ok({ do: 'remove', files: false });
+	expect(movies.asked.map((a) => a.what)).toEqual(['PUT /movie/editor', 'PUT /movie/editor', 'POST /command MoviesSearch', 'POST /command RenameMovie', 'POST /command RefreshMovie', 'DELETE /movie/editor']);
+	for (const a of movies.asked) expect(a.body.movieIds).toEqual(some);
+	expect(movies.asked.at(-1)!.body).toMatchObject({ deleteFiles: false, addImportExclusion: false });
+	expect(await list('q=reel 0001')).toEqual([]);
+	await change(owner, { kind: 'tv', ids: [12, 13], do: 'search' });
+	expect(shows.asked.map((a) => a.body)).toEqual([{ name: 'SeriesSearch', seriesId: 12 }, { name: 'SeriesSearch', seriesId: 13 }]);
+	const log = (await owner.go('/manage/changes')).html;
+	expect(log).toContain('Took 3 movies: Reel 0000, Reel 0001, Reel 0002 out of Radarr and kept their files');
+
+	// Nothing is done with a list that isn't right.
+	movies.asked.length = 0;
+	const rest = ids.slice(3).map(([id]) => id);
+	for (const bad of [
+		{ ids: some, do: 'search' }, { ids: [], do: 'search' }, { ids: [1, 1], do: 'search' }, { ids: ['1'], do: 'search' }, { ids: [1], do: 'explode' }, { ids: [1], do: 'remove' }, { ids: [1], do: 'profile', profile: 99 },
+		{ ids: rest.slice(0, 101), do: 'search' }, { ids: rest.slice(0, 26), do: 'remove', files: true }, { ids: rest.slice(0, 201), do: 'rename' }
+	]) expect((await change(owner, { kind: 'movie', ...bad })).status, JSON.stringify(bad).slice(0, 60)).toBe(400);
+	expect((await owner.go('/library/change', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ kind: 'movie', ids: [1], do: 'search' }) })).status).toBeGreaterThanOrEqual(400);
+	expect(movies.asked).toEqual([]);
+	movies.refuse = 'The disk is read only';
+	expect((await change(owner, { kind: 'movie', ids: [1], do: 'rename' })).html).toContain('The disk is read only');
+});
+
+it('adds a movie or a show', async () => {
+	const page = (await owner.go('/library/add?q=paper')).html;
+	expect(page).toContain('Paper Moons');
+	expect(page).toContain('/img/new/poster/moons.jpg');
+	// This one is there already.
+	expect(page.match(/In the library/g)).toHaveLength(1);
+	const tv = (await owner.go('/library/add?kind=tv&q=ferry')).html;
+	expect(tv).toContain('/img/tvdb/banners/posters/555-1.jpg');
+	expect(tv).not.toContain('evil');
+
+	const wish = { kind: 'movie', id: '777', profile: '6', folder: '/data/movie', search: 'on' };
+	for (const bad of [{ folder: '/etc' }, { profile: '99' }, { id: '123456' }, { id: 'x' }, { kind: 'music' }]) expect((await owner.post('/library/add?/add', { ...wish, ...bad })).status).toBe(400);
+	expect(movies.asked).toEqual([]);
+	expect((await owner.post('/library/add?/add', wish)).html).toContain('Paper Moons was added. Radarr is looking for it.');
+	expect(movies.asked[0].body).toMatchObject({ title: 'Paper Moons', tmdbId: 777, qualityProfileId: 6, rootFolderPath: '/data/movie', monitored: true, addOptions: { searchForMovie: true } });
+	expect(await list('q=paper moons')).toEqual(['Paper Moons']);
+	await owner.post('/library/add?/add', { kind: 'tv', id: '555', profile: '4', folder: '/data/tv', episodes: 'future' });
+	expect(shows.asked[0].body).toMatchObject({ tvdbId: 555, seasonFolder: true, monitored: true, addOptions: { monitor: 'future', searchForMissingEpisodes: false } });
+});
+
+it('renames, rescans and shows the history of one title', async () => {
+	const at = '/manage/title/radarr-1';
+	const ask = async (body: object) => (await owner.go(at, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).html;
+	expect((await owner.go(`${at}?get=renames`)).html).toContain('New Name (2024).mkv');
+	expect((await owner.go(`${at}?get=past`)).html).toMatch(/Added to the library · Bluray-1080p.*Download started/);
+	expect(await ask({ do: 'rename' })).toContain('is renaming the files of The Long Tide');
+	expect(await ask({ do: 'rescan' })).toContain('looking at the disk again');
+	expect(movies.asked.map((a) => a.body)).toEqual([{ name: 'RenameMovie', movieIds: [1] }, { name: 'RefreshMovie', movieIds: [1] }]);
+	expect((await owner.go('/manage/title/radarr-99999')).html).toContain('isn’t in Radarr anymore');
+	expect((await owner.go('/manage/title/plex-1')).status).toBe(400);
+	// Someone else's download can't be touched by going through a title.
+	await give('u-friend', true);
+	const mine = await friend.go(at, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ do: 'download', id: 'sab-SABnzbd_nzo_1', what: 'remove' }) });
+	expect(mine.html).toContain('That download isn’t there anymore');
+	await give('u-friend', false);
+});
+
+it('keeps requests within reach, and tells admins that some wait', async () => {
+	expect((await friend.go('/')).html).not.toMatch(/class="tab[^"]*" href="\/requests"/);
+	expect((await friend.go('/settings')).html).toContain('href="/requests"');
+	const before = Number((await owner.go('/manage/streams')).html.match(/"attention":(\d+)/)![1]);
+	expect((await friend.post('/title/movie-501?/request', { title: 'movie-501' })).html).toContain('Waiting for approval');
+	expect((await owner.go('/manage/streams')).html).toContain(`"attention":${before + 1}`);
+	expect((await owner.go('/activity')).html).toMatch(/requests? waits? for approval/);
+});
+
+see('selects, asks with the number, and goes through a long list in parts', async () => {
+	const page = await open(owner, '/library?genre=Archive');
+	const left = movies.titles.filter((t) => t.genres?.[0] === 'Archive').length;
+	await page.getByRole('searchbox', { name: 'Find in the library' }).fill('reel 00');
+	await page.waitForURL(/q=reel/);
+	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	await page.getByRole('button', { name: /^Reel 0003/ }).click();
+	await page.getByText('1 selected').waitFor();
+	await page.getByRole('button', { name: /^Select all/ }).click();
+	const many = movies.titles.filter((t) => t.title.startsWith('Reel 00')).length;
+	await page.getByText(`${many} selected`).waitFor();
+	await page.getByRole('button', { name: 'Change them' }).click();
+	const popup = page.getByRole('dialog');
+	await popup.getByRole('button', { name: /^Remove/ }).click();
+	const go = popup.getByRole('button', { name: /^Take|^Delete \d/ });
+	expect(await go.isDisabled()).toBe(true);
+	await popup.getByRole('radio', { name: /^Delete the files too/ }).check();
+	expect(await go.isDisabled()).toBe(true);
+	expect(await go.innerText()).toBe(`Delete ${many} movies and their files`);
+	await popup.getByRole('checkbox', { name: `Yes, delete ${many} movies, ${many * 8} GB` }).check();
+	await go.click();
+	await popup.getByText(`${many} movies and their files were deleted.`).waitFor();
+	expect(movies.asked.map((a) => (a.body.movieIds as number[]).length)).toEqual([25, 25, 25, many - 75]);
+	await popup.getByRole('button', { name: 'Done' }).click();
+	await page.getByText('0 selected').waitFor();
+	expect(movies.titles.filter((t) => t.genres?.[0] === 'Archive')).toHaveLength(left - many);
+	await page.context().close();
+}, 40_000);
+
+see('filters, opens a title and adds one, on a phone too', async () => {
+	const page = await open(owner, '/library', { width: 390, height: 800 });
+	expect(await page.getByRole('combobox', { name: 'Genre' }).isVisible()).toBe(false);
+	await page.getByRole('button', { name: 'Filters' }).click();
+	await page.getByRole('combobox', { name: 'Genre' }).selectOption('Mystery');
+	await page.waitForURL(/genre=Mystery/);
+	await page.getByRole('button', { name: /^The Long Tide/ }).click();
+	await page.getByRole('button', { name: 'Rename files' }).click();
+	await page.getByText('New Name (2024).mkv').waitFor();
+	await page.getByRole('button', { name: 'Rename the file' }).click();
+	await page.getByText('is renaming').waitFor();
+	await page.getByRole('button', { name: 'Close' }).click();
+
+	await page.goto(app.url + '/library/add?kind=tv');
+	await page.getByRole('searchbox', { name: 'Name of the show' }).fill('ferry tr');
+	await page.getByRole('button', { name: 'Add Ferry Trick, 2026' }).click();
+	await page.getByRole('button', { name: 'Add this show' }).click();
+	await page.getByText('Ferry Trick was added').waitFor();
+	expect(shows.titles.some((t) => t.title === 'Ferry Trick')).toBe(true);
+	await page.getByText('In the library').first().waitFor();
+	await page.context().close();
+}, 40_000);

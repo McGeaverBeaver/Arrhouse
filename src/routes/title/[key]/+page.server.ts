@@ -1,0 +1,54 @@
+import { error, fail, redirect } from '@sveltejs/kit';
+import { toCard } from '#lib/server/cards.ts';
+import { askerFor, cancellable, moreAbout, outside, parseSlug, requestActions } from '#lib/server/requests.ts';
+import { report, reportedBy } from '#lib/server/reports.ts';
+import { getItem, playUrl, sectionsFor } from '#lib/server/services/media.ts';
+import { inLibrary, seerrReady, titleStatus } from '#lib/server/services/seerr.ts';
+import { plural, runtime } from '#lib/server/text.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+const findTrailer = (title: string, year: string | number) => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${title} ${year} trailer`)}`;
+const ready = { state: 'ready' as const, step: 0, text: 'Ready to watch', percent: null };
+
+export const load: PageServerLoad = async ({ params, locals }) => {
+	const user = locals.user!;
+	const [{ sections }, asker] = await Promise.all([sectionsFor(user), askerFor(user)]);
+	const slug = parseSlug(params.key);
+	if (!slug) {
+		const item = getItem(params.key, sections);
+		if (!item) error(404, 'We couldn’t find that title. It may have been removed.');
+		return {
+			item: toCard(item), play: playUrl(item.key), trailer: findTrailer(item.title, item.year ?? ''), status: ready, asked: '', show: item.type === 'show', canReport: true, reported: reportedBy(user.id, item.key), request: '', cancel: 0, note: '',
+			// Arrives after the page itself, so a slow Plex doesn't hold it up.
+			more: moreAbout(item, asker)
+		};
+	}
+	if (!seerrReady()) error(404, 'We couldn’t find that title. It may have been removed.');
+	const here = inLibrary(slug.kind, slug.id, sections);
+	if (here) redirect(303, `/title/${here.key}`);
+	const { title: t, details: d, more } = await outside(slug.kind, slug.id, asker);
+	const status = titleStatus(t);
+	const open = slug.kind === 'movie' ? status.state === 'none' : more.request !== '';
+	return {
+		item: {
+			key: params.key, title: t.title, note: '', summary: t.summary, poster: t.poster, backdrop: t.backdrop,
+			meta: [slug.kind === 'movie' ? 'Movie' : 'Show', t.year, d.genres?.[0]?.name, slug.kind === 'movie' ? runtime((d.runtime ?? 0) * 60_000) : d.numberOfSeasons ? plural(d.numberOfSeasons, 'season') : ''].filter(Boolean).join(' · ')
+		},
+		play: '', trailer: findTrailer(t.title, t.year), status,
+		request: open && asker.may[slug.kind] ? params.key : '',
+		asked: more.asked, show: slug.kind === 'tv', canReport: false, reported: false,
+		cancel: cancellable(slug.kind, slug.id, asker),
+		note: status.state !== 'none' ? '' : asker.problem === 'unmatched' ? 'Requests aren’t set up for your account yet. Ask the person who runs this site to link it.' : asker.problem === 'down' ? 'Requests aren’t working right now. Please try again in a few minutes.' : asker.may[slug.kind] ? '' : 'Your account isn’t allowed to request this.',
+		more: Promise.resolve(more)
+	};
+};
+
+export const actions: Actions = {
+	request: requestActions.request,
+	cancel: requestActions.cancel,
+	report: async ({ request, params, locals }) => {
+		const [data, { sections }] = await Promise.all([request.formData(), sectionsFor(locals.user!)]);
+		const said = { about: 'report', ...report(locals.user!, params.key, sections, data) };
+		return said.ok ? said : fail(400, said);
+	}
+};

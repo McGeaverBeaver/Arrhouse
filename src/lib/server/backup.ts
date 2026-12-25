@@ -1,0 +1,264 @@
+import { createCipheriv, createDecipheriv, randomBytes, scrypt, type ScryptOptions } from 'node:crypto';
+import { promisify } from 'node:util';
+import { gunzip, gzip } from 'node:zlib';
+import { isDay } from '#lib/schedule.ts';
+import { LEAVES, NATIVES, ROLES, SITE_PARTS, TROUBLES } from '#lib/types.ts';
+import { atomically, db, getSecret, getSetting, setSecret, setSetting } from './db.js';
+import { iconType, MAX_ICON } from './icons.js';
+import { imageType, MAX_LOGO, prepareLogo, readLogo } from './logo.js';
+import { cleanUrl, SERVICES } from './services/connections.js';
+import { appearance } from './settings.js';
+
+/**
+ * A backup is one file with everything that can't be found again: settings, saved keys, people and what they chose,
+ * apps, and the history. It is locked with a password and holds the keys themselves, so it doesn't need the key file
+ * of the site it came from. Who is signed in where is left out, and so is what the site reads from Plex or Jellyfin.
+ *
+ * The file is MAGIC, the format, a salt, an iv and a tag, and then compressed JSON.
+ */
+
+/** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
+export const FORMAT = 3;
+const MAGIC = Buffer.from('ARRHOUSE');
+const HEAD = MAGIC.length + 1 + 16 + 12;
+const TAG = 16;
+export const MAX_FILE = 20_000_000;
+const MAX_CONTENTS = 200_000_000;
+export const MIN_PASSWORD = 10;
+
+/** A failure with a sentence for whoever is making or restoring a backup. */
+export class BackupError extends Error {}
+const DAMAGED = 'This file is damaged, so nothing was changed. Try another backup.';
+
+// ---- What belongs in it. Everything that comes back in is checked as strictly as a form.
+
+type Check = (value: unknown) => boolean;
+const text = (most = 10_000): Check => (v) => typeof v === 'string' && v.length <= most;
+const whole: Check = (v) => Number.isSafeInteger(v);
+const id: Check = (v) => Number.isSafeInteger(v) && (v as number) > 0;
+const flag: Check = (v) => v === 0 || v === 1;
+const oneOf = (list: readonly unknown[]): Check => (v) => list.includes(v);
+const like = (pattern: RegExp): Check => (v) => typeof v === 'string' && v.length <= 10_000 && pattern.test(v);
+const orNull = (check: Check): Check => (v) => v === null || check(v);
+const orEmpty = (check: Check): Check => (v) => v === '' || check(v);
+const webAddress: Check = (v) => typeof v === 'string' && v.length <= 5000 && /^https?:$/.test(URL.parse(v)?.protocol ?? '');
+const listOf = (check: Check): Check => (v) => Array.isArray(v) && v.every(check);
+const json = (check: Check): Check => (v) => {
+	if (typeof v !== 'string') return false;
+	try {
+		return check(JSON.parse(v));
+	} catch {
+		return false;
+	}
+};
+const picture = (kind: (bytes: Uint8Array) => string | null, most: number): Check => (v) => {
+	if (typeof v !== 'string' || v.length > most * 1.4 || !/^[A-Za-z0-9+/]+=*$/.test(v)) return false;
+	const bytes = Buffer.from(v, 'base64');
+	return bytes.length <= most && kind(bytes) !== null;
+};
+
+const limits: Check = (v) => {
+	if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+	const known: Record<string, Check> = { apps: (x) => typeof x === 'boolean', movies: oneOf(LEAVES), shows: oneOf(LEAVES), movieMax: whole, seasonMax: whole, days: id };
+	return Object.entries(v).every(([name, value]) => Object.hasOwn(known, name) && known[name](value));
+};
+const appGroups = listOf((g) => typeof g === 'object' && g !== null && text()((g as { name?: unknown }).name) && listOf(whole)((g as { ids?: unknown }).ids));
+
+/** The tables, in the order they go back in. A column that is missing in an older backup gets its usual value. */
+export const TABLES: Record<string, Record<string, Check>> = {
+	users: {
+		id: (v) => text(500)(v) && v !== '', name: text(), email: text(), role: oneOf(ROLES), plex_account: text(), last_seen: whole, seerr_user: whole, home_order: text(), rules: orEmpty(json(limits)), signed_in: whole,
+		parts: orEmpty(json(listOf(oneOf([...SITE_PARTS, 'library', '-library'])))), plex_id: like(/^(\d*|[\da-f]{32})$/), plex_role: oneOf(ROLES), app_groups: orEmpty(json(appGroups)), app_order: orEmpty(json(listOf(whole)))
+	},
+	tiles: {
+		id, name: text(), description: text(), url: webAddress, grp: text(), min_role: oneOf(ROLES), hidden: flag, position: whole, only_groups: json(listOf(text())), only_people: json(listOf(like(/^(id|email):./))),
+		in_menu: flag, native: oneOf([...NATIVES, 'web', '']), seems: oneOf([...NATIVES, '']), icon_from: orEmpty(webAddress), menu_position: whole
+	},
+	icons: { tile_id: id, uploaded: oneOf([1]), asked: text(), bytes: picture(iconType, MAX_ICON), at: whole },
+	choices: { user_id: text(500), tile_id: id, choice: text(20), at: whole },
+	put_away: { user_id: text(500), tile_id: id },
+	ready: { request_id: whole },
+	reports: { id, user_id: text(500), who: text(), key: text(), title: text(), what: oneOf(Object.keys(TROUBLES)), note: text(), season: orNull(whole), episode: orNull(whole), at: whole, done: flag },
+	approvals: { id, user_id: text(500), kind: text(20), n: whole, at: whole },
+	seerr_before: { account: id, permissions: whole },
+	audit: { id, at: whole, who: text(), action: text() }
+};
+/** Left out on purpose: who is signed in where, their devices, and the copy of the library. */
+export const LEFT_OUT = ['sessions', 'pushes', 'items', 'sees', 'settings'];
+/** Pictures the site found by itself are found again. */
+const ONLY: Record<string, string> = { icons: 'WHERE uploaded = 1 AND bytes IS NOT NULL' };
+
+const services = Object.keys(SERVICES);
+const SETTINGS: [RegExp, Check][] = [
+	[/^site_name$/, text(40)],
+	[/^accent$/, like(/^#[0-9a-f]{6}$/)],
+	[/^home_order$/, text(300)],
+	[/^rules$/, json(limits)],
+	[/^oidc_issuer$/, webAddress],
+	[/^oidc_(client_id|(viewer|family|admin)_groups)$/, text()],
+	[/^login_oidc$/, oneOf(['off'])],
+	[/^login_plex$/, like(/^\S+ \d+$/)],
+	[/^plex_app$/, oneOf(['off'])],
+	[/^media_server$/, oneOf(['jellyfin'])],
+	[/^login_jellyfin$/, like(/^[\da-f]{32} [\da-f]{32}$/)],
+	[/^jellyfin_public$/, webAddress],
+	[/^push_public$/, like(/^[\w-]{80,100}$/)],
+	[/^ready_seeded$/, oneOf(['1'])],
+	[new RegExp(`^url:(${services.join('|')})$`), webAddress],
+	[new RegExp(`^app:(${services.join('|')})$`), like(/^\d+$/)],
+	[/^reports_aside:.{1,500}$/s, like(/^\d+$/)],
+	[/^backup_to$/, oneOf(['folder', 'nextcloud', 'webdav'])],
+	[/^backup_every$/, oneOf(['day', 'week', 'month'])],
+	[/^backup_step$/, like(/^[1-9]\d?$/)],
+	[/^backup_days$/, like(/^[1-7](,[1-7]){0,6}$/)],
+	[/^backup_date$/, like(/^([1-9]|[12]\d|3[01])$/)],
+	[/^backup_time$/, like(/^([01]\d|2[0-3]):[0-5]\d$/)],
+	[/^backup_from$/, (v) => typeof v === 'string' && isDay(v)],
+	[/^backup_keep$/, like(/^[1-9]\d{0,2}$/)],
+	[/^backup_url$/, (v) => typeof v === 'string' && cleanUrl(v) === v],
+	[/^backup_(user|path)$/, text(200)]
+];
+const SECRETS = [...services, 'oidc', 'push', 'backup', 'webdav'];
+const settingOk = (name: string, value: unknown) => SETTINGS.find(([which]) => which.test(name))?.[1](value) ?? false;
+
+type Row = Record<string, unknown>;
+export interface Contents { made: number; site: string; logo: string | null; settings: Record<string, string>; secrets: Record<string, string>; tables: Record<string, Row[]> }
+
+/** Null when all of it is as it should be, or else where it isn't. */
+function wrong(c: Contents): string | null {
+	const plain = (v: unknown): v is Row => typeof v === 'object' && v !== null && !Array.isArray(v);
+	if (!plain(c) || !whole(c.made) || !text()(c.site) || !plain(c.settings) || !plain(c.secrets) || !plain(c.tables)) return 'its outline';
+	if (c.logo !== null && !picture(imageType, MAX_LOGO)(c.logo)) return 'the logo';
+	for (const [name, value] of Object.entries(c.settings)) if (!settingOk(name, value)) return `the setting ${name.slice(0, 40)}`;
+	for (const [name, value] of Object.entries(c.secrets)) if (!SECRETS.includes(name) || !text()(value)) return `the key ${name.slice(0, 40)}`;
+	for (const [name, rows] of Object.entries(c.tables)) {
+		if (!Object.hasOwn(TABLES, name) || !Array.isArray(rows)) return `the table ${name.slice(0, 40)}`;
+		const columns = TABLES[name];
+		for (const row of rows) {
+			if (!plain(row)) return `a row of ${name}`;
+			for (const [column, value] of Object.entries(row)) if (!Object.hasOwn(columns, column) || !columns[column](value)) return `${name}, ${column.slice(0, 40)}`;
+		}
+	}
+	return null;
+}
+
+/** `anyway` also takes a site with something wrong in it, for when it is about to be replaced. */
+function collect(anyway: boolean): Contents {
+	const settings: Record<string, string> = {};
+	for (const { name, value } of db.prepare('SELECT name, value FROM settings').all() as { name: string; value: string }[]) if (SETTINGS.some(([which]) => which.test(name))) settings[name] = value;
+	const secrets: Record<string, string> = {};
+	for (const name of SECRETS) {
+		const value = getSecret(name);
+		if (value) secrets[name] = value;
+		else if (getSetting(`secret:${name}`) && !anyway) throw new BackupError(`The saved key for ${Object.hasOwn(SERVICES, name) ? SERVICES[name as keyof typeof SERVICES].name : name} can’t be read, so it can’t be backed up. Enter it again first.`);
+	}
+	const tables: Record<string, Row[]> = {};
+	for (const [table, columns] of Object.entries(TABLES))
+		tables[table] = (db.prepare(`SELECT ${Object.keys(columns).join(', ')} FROM ${table} ${ONLY[table] ?? ''}`).all() as Row[]).map((row) => ({ ...row, ...(row.bytes instanceof Uint8Array ? { bytes: Buffer.from(row.bytes).toString('base64') } : {}) }));
+	return { made: Date.now(), site: appearance().name, logo: getSetting('logo_version') ? (readLogo()?.toString('base64') ?? null) : null, settings, secrets, tables };
+}
+
+// ---- Locking and opening it.
+
+const derive = promisify<string, Buffer, number, ScryptOptions, Buffer>(scrypt);
+const [zip, unzip] = [promisify(gzip), promisify(gunzip)];
+/** Slow on purpose, and it takes 128 MB for a moment. So only one runs at a time. */
+let last: Promise<unknown> = Promise.resolve();
+function keyFrom(password: string, salt: Buffer): Promise<Buffer> {
+	const next = last.then(() => derive(password.normalize('NFC'), salt, 32, { N: 2 ** 17, r: 8, p: 1, maxmem: 2 ** 28 }));
+	last = next.catch(() => {});
+	return next;
+}
+
+export async function makeBackup(password: string, anyway = false): Promise<Buffer> {
+	const contents = collect(anyway);
+	// A backup nobody can put back is worse than none, so it goes through the same checks as when it is restored.
+	const bad = wrong(contents);
+	if (bad && !anyway) {
+		console.error('No backup was made, because it could not be restored:', bad);
+		throw new BackupError('Something in this site’s data isn’t as expected, so no backup was made. The container’s log says what.');
+	}
+	const head = Buffer.concat([MAGIC, Buffer.from([FORMAT]), randomBytes(16), randomBytes(12)]);
+	const cipher = createCipheriv('aes-256-gcm', await keyFrom(password, head.subarray(9, 25)), head.subarray(25, HEAD));
+	cipher.setAAD(head);
+	const body = Buffer.concat([cipher.update(await zip(JSON.stringify(contents))), cipher.final()]);
+	const file = Buffer.concat([head, cipher.getAuthTag(), body]);
+	if (file.length > MAX_FILE && !anyway) throw new BackupError('The backup would be over 20 MB, which is too big to restore. Use smaller pictures for the logo and the apps.');
+	return file;
+}
+
+/** Opens a backup and checks everything in it. Nothing on this site changes yet. */
+export async function openBackup(file: Buffer, password: string): Promise<Contents> {
+	if (file.length <= HEAD + TAG || !file.subarray(0, MAGIC.length).equals(MAGIC)) throw new BackupError('This isn’t a backup of this app.');
+	const format = file[MAGIC.length];
+	if (format > FORMAT) throw new BackupError('This backup was made by a newer version of this app. Update this site first, then restore it.');
+	const decipher = createDecipheriv('aes-256-gcm', await keyFrom(password, file.subarray(9, 25)), file.subarray(25, HEAD));
+	decipher.setAAD(file.subarray(0, HEAD));
+	decipher.setAuthTag(file.subarray(HEAD, HEAD + TAG));
+	let packed;
+	try {
+		packed = Buffer.concat([decipher.update(file.subarray(HEAD + TAG)), decipher.final()]);
+	} catch {
+		throw new BackupError('That password doesn’t open this file, or the file is damaged.');
+	}
+	let contents: Contents;
+	try {
+		contents = JSON.parse((await unzip(packed, { maxOutputLength: MAX_CONTENTS })).toString('utf8'));
+	} catch {
+		throw new BackupError(DAMAGED);
+	}
+	const bad = wrong(contents);
+	if (bad) {
+		console.error('A backup was refused because of', bad);
+		throw new BackupError(DAMAGED);
+	}
+	return contents;
+}
+
+// ---- Putting it back.
+
+/** What is in it, for whoever has to decide. */
+export const summary = (c: Contents) => {
+	const people = c.tables.users ?? [];
+	return {
+		site: c.site, made: new Date(c.made).toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' }), people: people.length,
+		admins: people.filter((p) => p.role === 'admin' || p.plex_role === 'admin').map((p) => String(p.name)).slice(0, 20),
+		apps: c.tables.tiles?.length ?? 0, connections: Object.keys(SERVICES).filter((s) => c.secrets[s]).map((s) => SERVICES[s as keyof typeof SERVICES].name),
+		signIn: [...(c.settings.media_server === 'jellyfin' ? (c.settings.login_jellyfin ? ['Jellyfin'] : []) : c.settings.login_plex ? ['Plex'] : []), ...(c.settings.oidc_issuer && c.settings.oidc_client_id && c.settings.login_oidc !== 'off' ? ['authentik or another provider'] : [])]
+	};
+};
+export type Summary = ReturnType<typeof summary>;
+
+/** Replaces everything on this site, or nothing when something goes wrong. Everyone has to sign in again after it. */
+export function putBack(c: Contents, also: () => void) {
+	let logo;
+	try {
+		logo = prepareLogo(c.logo ? Buffer.from(c.logo, 'base64') : null);
+	} catch (error) {
+		console.error('The logo from the backup could not be written, and nothing was changed:', error instanceof Error ? error.message : error);
+		throw new BackupError('The config folder can’t be written to, so nothing was changed. Check that there is room.');
+	}
+	try {
+		atomically(() => {
+			const pushKey = getSetting('push_public');
+			for (const table of [...Object.keys(TABLES).reverse(), 'sessions', 'items', 'sees']) db.exec(`DELETE FROM ${table}`);
+			const names = (db.prepare('SELECT name FROM settings').all() as { name: string }[]).map((s) => s.name);
+			for (const name of names) if (SETTINGS.some(([which]) => which.test(name)) || name.startsWith('secret:')) setSetting(name, '');
+			for (const [name, value] of Object.entries(c.settings)) setSetting(name, value);
+			for (const [name, value] of Object.entries(c.secrets)) setSecret(name, value);
+			for (const table of Object.keys(TABLES))
+				for (const row of c.tables[table] ?? []) {
+					const columns = Object.keys(row);
+					db.prepare(`INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`).run(...columns.map((name) => (name === 'bytes' ? Buffer.from(row[name] as string, 'base64') : (row[name] as string | number | null))));
+				}
+			// A device that has notifications here goes on with them once the same person has signed in on it again.
+			db.exec(getSetting('push_public') === pushKey ? "UPDATE pushes SET session = ''" : 'DELETE FROM pushes');
+			also();
+		});
+	} catch (error) {
+		logo.drop();
+		console.error('A backup could not be restored, and nothing was changed:', error instanceof Error ? error.message : error);
+		throw new BackupError(DAMAGED);
+	}
+	logo.use();
+}

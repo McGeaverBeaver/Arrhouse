@@ -1,0 +1,98 @@
+import { error, redirect } from '@sveltejs/kit';
+import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import { building } from '$app/env';
+import { justSetUp, localOn, settingUp, settleSetup } from '#lib/server/first.ts';
+import { accessOf, settleOwner } from '#lib/server/owner.ts';
+import { startJobs } from '#lib/server/jobs.ts';
+import { oidcOrigins } from '#lib/server/oidc.ts';
+import { announceLocalLogin } from '#lib/server/local-login.ts';
+import { oidcOn, serverOn } from '#lib/server/server-login.ts';
+import type { SitePart } from '#lib/types.ts';
+import { endLocalSessions, readSession } from '#lib/server/sessions.ts';
+
+export const init: ServerInit = () => {
+	if (building) return;
+	if (!URL.canParse(process.env.ORIGIN ?? '')) {
+		console.error('ORIGIN is not set, or isn’t an address. Set it to the exact address people open, such as https://home.example.com, and start again.');
+		process.exit(1);
+	}
+	settleSetup();
+	if (!localOn()) endLocalSessions();
+	announceLocalLogin();
+	settleOwner();
+	startJobs();
+};
+
+/** The pages about the site itself. Everything else under /manage is for all admins. */
+const PART_AT: Record<string, SitePart> = { '/manage': 'connections', '/manage/people': 'people', '/manage/changes': 'people', '/manage/apps': 'apps', '/manage/apps/arrange': 'apps', '/manage/sign-in': 'sign-in', '/manage/appearance': 'appearance' };
+
+/** Only a backup is bigger than this. The server itself would take more, so the rest is stopped here, before it is read. */
+const BIGGEST = 3_000_000;
+const TAKES_BACKUP = ['/manage/backup', '/setup'];
+
+/** Managing titles, for which someone doesn't have to be an admin. */
+const LIBRARY = /^\/(library|manage\/title|img\/(library|tvdb))(\/|$)/;
+
+const OPEN = ['/health', '/logo', '/manifest.webmanifest', '/offline'];
+const isOpen = (page: string) => page.startsWith('/auth/') || page.startsWith('/app-icon/') || OPEN.includes(page);
+
+/** Most requests say how big they are. Some proxies leave that out, and then it is counted. */
+async function notTooBig(request: Request): Promise<Request> {
+	const said = request.headers.get('content-length');
+	if (Number(said) > BIGGEST) error(413, 'That is too big.');
+	if (said !== null) return request;
+	const parts: Uint8Array[] = [];
+	let size = 0;
+	for await (const part of request.body!) {
+		if ((size += part.length) > BIGGEST) error(413, 'That is too big.');
+		parts.push(part);
+	}
+	return new Request(request.url, { method: request.method, headers: request.headers, body: new Uint8Array(Buffer.concat(parts)) });
+}
+
+export const handle: Handle = async ({ event, resolve }) => {
+	const { url, cookies, request } = event;
+	const secure = url.protocol === 'https:';
+	// The page that will really answer. The address can't be trusted for this: /%6danage opens /manage too.
+	const page = event.route.id?.replace(/\/\([^/]+\)/g, '') || url.pathname;
+	event.locals.user = url.pathname === '/health' ? null : await readSession(cookies, secure);
+
+	Object.assign(event.locals, accessOf(event.locals.user));
+
+	if (request.body && !(event.locals.owner && TAKES_BACKUP.includes(page))) Object.assign(event, { request: await notTooBig(request) });
+
+	if (!event.locals.user && !isOpen(page)) {
+		if (request.method !== 'GET' && request.method !== 'HEAD') error(401, 'Please sign in again.');
+		if (page.startsWith('/img/')) error(401, 'Please sign in again.');
+		const next = encodeURIComponent(url.pathname + url.search);
+		redirect(303, oidcOn() || serverOn() ? `/auth/login?next=${next}` : localOn() ? '/auth/local' : '/auth/setup');
+	}
+	// The first setup is for whoever has the code, and is gone once there is an admin.
+	if (page === '/setup' && !(settingUp() && event.locals.user?.kind === 'local')) {
+		if (request.method !== 'GET' || settingUp()) error(403, 'Only the person who sets up this site can do that.');
+		if (event.locals.user?.role !== 'admin' || !justSetUp()) redirect(303, '/');
+	}
+	// Every page and action for admins passes through here, so these checks cover them all.
+	if (page.startsWith('/manage/backup')) {
+		if (!event.locals.owner) error(403, 'Only the owner of this site can make and restore backups.');
+	} else if (Object.hasOwn(PART_AT, page)) {
+		if (!event.locals.manages.includes(PART_AT[page])) error(403, event.locals.user?.role === 'admin' ? 'The owner of this site hasn’t given you this part.' : 'This page is for admins.');
+	} else if (LIBRARY.test(page)) {
+		if (!event.locals.library) error(403, 'This is for library managers. The owner of this site can make you one.');
+	} else if (/^\/(manage|activity)(\/|$)/.test(page) && event.locals.user?.role !== 'admin') error(403, 'This page is for admins.');
+	// Activity used to be under Manage. Older notifications and bookmarks still point there.
+	const moved = url.pathname.replace(/^\/manage\/(activity|tv)(?=\/|$)/, (_, was) => (was === 'tv' ? '/activity/tv' : '/activity'));
+	if (moved !== url.pathname) redirect(308, moved + url.search);
+
+	const response = await resolve(event);
+	// The sign-in page asks authentik in a frame whether someone is signed in there.
+	const policy = page === '/auth/choose' && response.headers.get('content-security-policy');
+	if (policy) response.headers.set('content-security-policy', `${policy}; frame-src 'self' ${oidcOrigins().join(' ')}`);
+	// Tells the app on a phone that an answer comes from here, and not from a server in between.
+	response.headers.set('x-home', '1');
+	response.headers.set('x-content-type-options', 'nosniff');
+	response.headers.set('referrer-policy', 'same-origin');
+	if (secure) response.headers.set('strict-transport-security', 'max-age=31536000');
+	if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'private, no-cache');
+	return response;
+};

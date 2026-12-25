@@ -1,0 +1,485 @@
+import type { SessionUser, Status } from '#lib/types.ts';
+import { db } from '../db.js';
+import { isServerOnly } from '../roles.js';
+import { connection, mediaServer } from './connections.js';
+import { linkedTo } from './linked.js';
+import { join, request, ServiceError } from './http.js';
+import type { Rules } from '#lib/types.ts';
+import { givenBack, isAboveRules, permissionsFor } from './permissions.js';
+import { findByGuid, onServer, accountNames } from './media.js';
+import { normalise } from '../text.js';
+import { nearest } from '../typos.js';
+
+export type Kind = 'movie' | 'tv';
+
+// What Seerr sends, as far as it is used here. The numbers are its own status codes.
+const REQUEST = { pending: 1, approved: 2, declined: 3, failed: 4, completed: 5 } as const;
+const MEDIA = { pending: 2, processing: 3, partial: 4, available: 5, blocked: 6 } as const;
+
+interface Download { size: number; sizeLeft: number; status?: string; estimatedCompletionTime?: string }
+interface Media { tmdbId: number; status: number; seasons?: { seasonNumber: number; status: number }[]; downloadStatus?: Download[] }
+export interface Request {
+	id: number;
+	status: number;
+	type: Kind;
+	createdAt: string;
+	updatedAt: string;
+	is4k?: boolean;
+	media: Media;
+	seasons?: { seasonNumber: number; status: number }[];
+	requestedBy: { id: number; displayName?: string };
+	/** Only filled in when someone chose something other than usual. */
+	serverId?: number | null;
+	profileId?: number | null;
+	rootFolder?: string | null;
+	languageProfileId?: number | null;
+	tags?: number[] | null;
+}
+export interface Account { id: number; email: string; plexId?: number | null; plexUsername?: string | null; jellyfinUserId?: string | null; jellyfinUsername?: string | null; username?: string | null; displayName?: string; permissions: number }
+interface Result {
+	id: number;
+	mediaType: string;
+	title?: string;
+	name?: string;
+	overview?: string;
+	releaseDate?: string;
+	firstAirDate?: string;
+	posterPath?: string | null;
+	backdropPath?: string | null;
+	adult?: boolean;
+	voteAverage?: number;
+	voteCount?: number;
+	mediaInfo?: Media;
+}
+export interface Details extends Result {
+	runtime?: number;
+	numberOfSeasons?: number;
+	genres?: { name: string }[];
+	seasons?: { seasonNumber: number; name: string; episodeCount: number; airDate?: string | null }[];
+	credits?: { cast?: { name: string; character?: string }[] };
+	relatedVideos?: { site?: string; type?: string; key?: string }[];
+}
+export interface Title {
+	kind: Kind;
+	id: number;
+	title: string;
+	year: string;
+	date: string;
+	summary: string;
+	poster: string;
+	backdrop: string;
+	media?: Media;
+	/** What people at TMDB think, out of ten, and how many of them. */
+	rating: number;
+	votes: number;
+}
+
+/** When Seerr last didn't answer at all. For a while after that nobody waits long for it. */
+let silent = -Infinity;
+
+/**
+ * Seerr treats a call without a person as its owner, who may do anything. So everything a visitor
+ * asks for goes through `as`, and this key-only form is for reading and for admins.
+ */
+async function call<T>(path: string, query: Record<string, string> = {}, options: { method?: string; body?: unknown; as?: number; timeout?: number } = {}): Promise<T> {
+	const c = connection('seerr');
+	if (!c) throw new ServiceError('Seerr is not connected.');
+	const url = join(c.url, `/api/v1${path}`);
+	// Seerr refuses a space written as +, and some punctuation that browsers leave alone.
+	url.search = Object.entries(query).map(([k, v]) => `${k}=${encodeURIComponent(v).replace(/[!'()*]/g, (ch) => '%' + ch.charCodeAt(0).toString(16).toUpperCase())}`).join('&');
+	const reading = !options.method;
+	const usual = options.timeout ?? (reading && Date.now() - silent < 20_000 ? 2000 : 10_000);
+	const response = await request(
+		url,
+		{
+			accept: 'application/json',
+			'x-api-key': c.key,
+			...(options.as === undefined ? {} : { 'x-api-user': String(options.as) }),
+			...(options.body === undefined ? {} : { 'content-type': 'application/json' })
+		},
+		usual,
+		{ method: options.method ?? 'GET', body: options.body === undefined ? undefined : JSON.stringify(options.body) }
+	).catch((error) => {
+		if (error instanceof ServiceError && !error.status) silent = Date.now();
+		throw error;
+	});
+	silent = -Infinity;
+	const text = await response.text();
+	return (text ? JSON.parse(text) : undefined) as T;
+}
+
+/** Remembers answers for a while and lets simultaneous askers share one call. */
+function remembered<T>(minutes: number, limit = 500) {
+	const kept = new Map<string, { at: number; value: Promise<T> }>();
+	return {
+		get(key: string, load: () => Promise<T>): Promise<T> {
+			const old = kept.get(key);
+			if (old && Date.now() - old.at < minutes * 60_000) return old.value;
+			const value = load();
+			kept.delete(key);
+			kept.set(key, { at: Date.now(), value });
+			value.catch(() => kept.get(key)?.value === value && kept.delete(key));
+			if (kept.size > limit) kept.delete(kept.keys().next().value!);
+			return value;
+		},
+		clear: () => kept.clear()
+	};
+}
+
+const accountsKept = remembered<Account[]>(5);
+const detailsKept = remembered<Details>(10);
+const searchesKept = remembered<Title[]>(5);
+const qualitiesKept = remembered<Qualities>(5);
+const trendingKept = remembered<Title[]>(60);
+const knownKept = remembered<Title[]>(24 * 60);
+const alikeKept = remembered<Title[]>(24 * 60, 2000);
+
+export const seerrReady = () => connection('seerr') !== null;
+
+export function forgetSeerr() {
+	for (const kept of [accountsKept, detailsKept, searchesKept, trendingKept, knownKept, alikeKept, qualitiesKept]) kept.clear();
+	snapshot = { at: 0, list: [], error: '' };
+	lastAccounts = null;
+	slow.at = silent = -Infinity;
+}
+
+// ---- Who is who.
+
+let lastAccounts: Account[] | null = null;
+let slow: { at: number; error: unknown } = { at: -Infinity, error: null };
+/** Every page asks for these. While Seerr doesn't answer, the last list goes on, and only one page in a while waits for it. */
+export const accounts = async (): Promise<Account[]> => {
+	const begun = Date.now();
+	try {
+		if (begun - slow.at < 30_000) throw slow.error;
+		return (lastAccounts = await accountsKept.get('all', async () => (await call<{ results: Account[] }>('/user', { take: '1000', sort: 'displayname' })).results));
+	} catch (error) {
+		if (Date.now() - begun > 1000) slow = { at: Date.now(), error };
+		if (lastAccounts) return lastAccounts;
+		throw error;
+	}
+};
+
+export const forgetAccounts = () => {
+	accountsKept.clear();
+	slow.at = -Infinity;
+};
+export const accountName = (a: Account) => a.displayName || a.username || a.plexUsername || a.jellyfinUsername || a.email;
+
+/** The Seerr account this person's requests go under. Never guesses: without a match there is no account. */
+export async function accountFor(user: Pick<SessionUser, 'id' | 'email'>): Promise<Account | null> {
+	if (!seerrReady()) return null;
+	const list = await accounts();
+	const chosen = (db.prepare('SELECT seerr_user FROM users WHERE id = ?').get(user.id) as { seerr_user: number } | undefined)?.seerr_user;
+	if (chosen) return list.find((a) => a.id === chosen) ?? null;
+	const is = (name: string) => (a: Account) => name !== '' && a.email?.toLowerCase() === name;
+	const { own: id, picked } = linkedTo(user.id);
+	const jellyfin = mediaServer() === 'jellyfin';
+	const number = (a: Account) => (jellyfin ? (a.jellyfinUserId ?? '').replaceAll('-', '').toLowerCase() : String(a.plexId ?? ''));
+	// On Jellyfin an admin picks the account itself. On Plex they pick a name, which is looked at below.
+	const account = (jellyfin && picked) || id;
+	const own = (account && list.find((a) => number(a) === account)) || (!isServerOnly(user.id) && list.find(is(user.email.toLowerCase())));
+	if (own) return own;
+	const names = await accountNames(user);
+	return list.find((a) => names.some((n) => is(n)(a) || a.plexUsername?.toLowerCase() === n)) ?? null;
+}
+
+const MAY = { admin: 2, manage: 16, any: 32, movie: 262_144, tv: 524_288 };
+export const mayRequest = (a: Account | null, kind: Kind) => a !== null && (a.permissions & (MAY.admin | MAY.any | MAY[kind])) !== 0;
+
+// ---- Requests. One copy for everyone, refreshed every minute.
+
+let snapshot: { at: number; list: Request[]; error: string } = { at: 0, list: [], error: '' };
+let running: Promise<void> | null = null;
+
+export const requestsStatus = () => ({ at: snapshot.at, error: snapshot.error });
+
+export function refreshRequests(): Promise<void> {
+	running ??= load().finally(() => (running = null));
+	return running;
+}
+
+/** Every request that isn't finished, however many there are. */
+async function unfinished(): Promise<Request[]> {
+	const all: Request[] = [];
+	for (let page = 0; page < 10; page++) {
+		const { results } = await call<{ results: Request[] }>('/request', { take: '200', skip: String(page * 200), filter: 'unavailable' }, { timeout: 20_000 });
+		all.push(...results);
+		if (results.length < 200) break;
+	}
+	return all;
+}
+
+async function load() {
+	if (!seerrReady()) return;
+	try {
+		const [open, latest] = await Promise.all([
+			unfinished(),
+			call<{ results: Request[] }>('/request', { take: '100', filter: 'all', sort: 'modified' }, { timeout: 20_000 })
+		]);
+		const list = [...new Map([...open, ...latest.results].map((r) => [r.id, r])).values()].filter((r) => r.media && !r.is4k);
+		snapshot = { at: Date.now(), list: list.sort((a, b) => b.id - a.id), error: '' };
+	} catch (error) {
+		snapshot = { ...snapshot, error: error instanceof ServiceError ? error.message : 'Seerr answered in a way we did not expect.' };
+		console.error('Requests could not be updated:', error instanceof Error ? error.message : error);
+	}
+}
+
+/** After a change, a reading that began before it would be out of date, so wait for a new one. */
+export async function refreshAfterChange() {
+	if (running) await running;
+	await refreshRequests();
+}
+
+export const allRequests = () => snapshot.list;
+export const requestsFor = (kind: Kind, id: number) => snapshot.list.filter((r) => r.type === kind && r.media.tmdbId === id);
+
+export const isOpen = (r: Request) => r.status === REQUEST.pending || r.status === REQUEST.approved || r.status === REQUEST.failed;
+
+function seasonsReady(r: Request): boolean {
+	if (r.type === 'movie' || !r.seasons?.length) return false;
+	return r.seasons.every((s) => r.media.seasons?.find((m) => m.seasonNumber === s.seasonNumber)?.status === MEDIA.available);
+}
+export const isReady = (r: Request) => r.status === REQUEST.completed || (r.status === REQUEST.approved && (r.media.status === MEDIA.available || seasonsReady(r)));
+export const isPending = (r: Request) => r.status === REQUEST.pending;
+
+function left(minutes: number): string {
+	if (!Number.isFinite(minutes) || minutes <= 0) return '';
+	if (minutes < 60) return `, about ${Math.max(1, Math.round(minutes))} ${Math.round(minutes) <= 1 ? 'minute' : 'minutes'} left`;
+	const hours = Math.round(minutes / 60);
+	return hours < 48 ? `, about ${hours} ${hours === 1 ? 'hour' : 'hours'} left` : '';
+}
+
+export function longDate(date: string): string {
+	const d = new Date(`${date.slice(0, 10)}T12:00:00`);
+	const sameYear = d.getFullYear() === new Date().getFullYear();
+	return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) });
+}
+/** By the date here. In the evening it is already tomorrow in UTC. */
+export const notOutYet = (date: string) => date !== '' && date.slice(0, 10) > new Date().toLocaleDateString('en-CA');
+
+/** Where one request stands, in words anyone can follow. */
+export function describe(r: Request, date = ''): Status {
+	if (isReady(r)) return { state: 'ready', step: 4, text: 'Ready to watch', percent: null };
+	if (r.status === REQUEST.pending) return { state: 'waiting', step: 1, text: 'Waiting for approval', percent: null };
+	if (r.status === REQUEST.declined) return { state: 'declined', step: 0, text: 'This request was declined', percent: null };
+	if (r.status === REQUEST.failed) return { state: 'stuck', step: 2, text: 'Something went wrong after approval, and it needs a hand', percent: null };
+	const d = r.media.downloadStatus ?? [];
+	const size = d.reduce((n, i) => n + i.size, 0);
+	if (d.length && size > 0) {
+		const percent = Math.min(99, Math.max(0, Math.round((1 - d.reduce((n, i) => n + i.sizeLeft, 0) / size) * 100)));
+		if (d.some((i) => /warning|failed|error/i.test(i.status ?? ''))) return { state: 'stuck', step: 3, text: 'The download has a problem, and it needs a hand', percent };
+		if (d.every((i) => i.sizeLeft === 0)) return { state: 'downloading', step: 3, text: 'Downloaded. Almost ready', percent: 99 };
+		const end = Math.max(...d.map((i) => Date.parse(i.estimatedCompletionTime ?? '')).filter(Number.isFinite));
+		return { state: 'downloading', step: 3, text: `Downloading${left((end - Date.now()) / 60_000)}`, percent };
+	}
+	if (notOutYet(date)) return { state: 'approved', step: 2, text: `Approved. It comes out ${longDate(date)}`, percent: null };
+	return { state: 'approved', step: 2, text: 'Approved. Looking for a copy', percent: null };
+}
+
+const ORDER = ['stuck', 'downloading', 'approved', 'waiting'];
+export const furthest = (a: Status, b: Status) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state);
+
+/** One status for a title nobody can play here yet. */
+export function titleStatus(t: Title): Status {
+	const open = requestsFor(t.kind, t.id).filter((r) => isOpen(r) && !isReady(r)).map((r) => describe(r, t.date));
+	const best = open.sort(furthest)[0];
+	if (best) return best;
+	const s = t.media?.status;
+	if (s === MEDIA.available || s === MEDIA.partial) return { state: 'elsewhere', step: 0, text: 'In the library, but not shared with you', percent: null };
+	if (s === MEDIA.blocked) return { state: 'blocked', step: 0, text: 'Can’t be requested', percent: null };
+	if (s === MEDIA.processing) return { state: 'approved', step: 2, text: 'On its way', percent: null };
+	if (notOutYet(t.date)) return { state: 'none', step: 0, text: `Comes out ${longDate(t.date)}`, percent: null };
+	return { state: 'none', step: 0, text: 'Not in the library', percent: null };
+}
+
+/** Season numbers that are already on their way, from any person's request. */
+export function seasonsRequested(id: number): Map<number, Status> {
+	const map = new Map<number, Status>();
+	for (const r of requestsFor('tv', id).filter((r) => isOpen(r) && !isReady(r))) for (const s of r.seasons ?? []) map.set(s.seasonNumber, describe(r));
+	return map;
+}
+
+// ---- Finding titles.
+
+const picture = (kind: 'poster' | 'backdrop', path?: string | null) => (path && /^\/[\w-]+\.(jpg|png)$/.test(path) ? `/img/new/${kind}${path}` : '');
+/** The same picture through this server, from its address at TMDB. */
+export const fromTmdb = (kind: 'poster' | 'backdrop', url = '') => (/^https:\/\/image\.tmdb\.org\//.test(url) ? picture(kind, url.slice(url.lastIndexOf('/'))) : '');
+
+export function toTitle(r: Result, kind: Kind): Title {
+	const date = (kind === 'movie' ? r.releaseDate : r.firstAirDate) ?? '';
+	return {
+		kind, id: r.id, date, year: date.slice(0, 4),
+		title: r.title || r.name || 'Untitled',
+		summary: r.overview ?? '',
+		poster: picture('poster', r.posterPath),
+		backdrop: picture('backdrop', r.backdropPath),
+		media: r.mediaInfo,
+		rating: r.voteAverage ?? 0,
+		votes: r.voteCount ?? 0
+	};
+}
+const toTitles = (list: Result[]) => list.filter((r) => (r.mediaType === 'movie' || r.mediaType === 'tv') && !r.adult).map((r) => toTitle(r, r.mediaType as Kind));
+
+export const searchTitles = (q: string) =>
+	searchesKept.get(q.toLowerCase(), async () => toTitles((await call<{ results: Result[] }>('/search', { query: q, page: '1' })).results));
+
+export const trending = () => trendingKept.get('all', async () => toTitles((await call<{ results: Result[] }>('/discover/trending', { page: '1' })).results));
+
+/** What TMDB suggests to people who like a title, best first. */
+export const titlesLike = (kind: Kind, id: number) => alikeKept.get(`${kind}-${id}`, async () => toTitles((await call<{ results: Result[] }>(`/${kind}/${id}/recommendations`, { page: '1' })).results.map((r) => ({ ...r, mediaType: kind }))));
+
+const PAGES = 5;
+/** The titles most people look for, so a typing mistake in one of them can be recognized. TMDB only finds what is spelled right. */
+const wellKnown = () => knownKept.get('all', async () => {
+	const pages = (['movies', 'tv'] as const).flatMap((kind) => Array.from({ length: PAGES }, (_, i) =>
+		call<{ results: Result[] }>(`/discover/${kind}`, { page: String(i + 1) }).then((a) => toTitles(a.results.map((r) => ({ ...r, mediaType: kind === 'tv' ? 'tv' : 'movie' }))), () => [])));
+	const all = (await Promise.all(pages)).flat();
+	if (!all.length) throw new ServiceError('No titles arrived.');
+	return all;
+});
+
+/** Titles outside the library that were probably meant, when the words as typed find little or nothing. */
+export async function nearTitles(q: string): Promise<Title[]> {
+	const query = normalise(q);
+	if (query.length < 4) return [];
+	const near = (list: Title[], limit: number) => nearest(query, new Map(list.map((t) => [`${t.kind}-${t.id}`, t])).values(), (t) => normalise(t.title), limit);
+	const known = near([...await trending().catch(() => []), ...await wellKnown().catch(() => [])], 3);
+	// That list is a day old, so where they stand is asked again.
+	if (known.length) return Promise.all(known.map((t) => titleDetails(t.kind, t.id).then((d) => toTitle(d, t.kind), () => t)));
+	// The mistake is likely in one word, or near the end: look without it, and keep what comes close.
+	const words = query.split(' ');
+	const tries = words.length > 1 ? words.map((_, i) => words.toSpliced(i, 1).join(' ')).filter((t) => t.length > 2).slice(0, 4) : [query.slice(0, -2), query.slice(0, Math.ceil(query.length / 2))].filter((t) => t.length > 2);
+	return near((await Promise.all(tries.map((t) => searchTitles(t).catch(() => [])))).flat(), 5);
+}
+
+export const titleDetails = (kind: Kind, id: number) => detailsKept.get(`${kind}-${id}`, () => call<Details>(`/${kind}/${id}`));
+
+export const inLibrary = (kind: Kind, id: number, sections: string[]) => findByGuid(kind === 'movie' ? 'movie' : 'show', `tmdb://${id}`, sections);
+
+/** Whether the server has any of it, in a library this person may not even see. */
+export const isHere = (t: Title) => {
+	const s = t.media?.status;
+	return s === MEDIA.partial || s === MEDIA.available || onServer(t.kind === 'movie' ? 'movie' : 'show', t.id, t.title, Number(t.year));
+};
+/** Whether nothing stands in the way of asking for it: not here, not asked for, not blocked, and already out. */
+export const isUnclaimed = (t: Title) => !isHere(t) && ![MEDIA.pending, MEDIA.processing, MEDIA.blocked].some((s) => s === t.media?.status) && !requestsFor(t.kind, t.id).length && t.date !== '' && !notOutYet(t.date);
+
+export function tmdbId(guids: string): number | null {
+	const found = guids.match(/(?:^| )tmdb:\/\/(\d+)/);
+	return found ? Number(found[1]) : null;
+}
+
+// ---- Changing things.
+
+export type Outcome = { ok: boolean; message: string };
+
+/**
+ * Makes one account's permissions fit the rules, or gives back what it had when there are none. `keep` stores what was
+ * there before the first change. False when nothing had to change.
+ */
+export async function givePermissions(account: number, rules: Rules | null, before: number | undefined, keep: (was: number) => void): Promise<boolean> {
+	const at = `/user/${account}/settings/permissions`;
+	const { permissions: now } = await call<{ permissions: number }>(at);
+	if (isAboveRules(now)) return false;
+	const wanted = rules ? permissionsFor(now, before ?? now, rules) : givenBack(now, before!);
+	if (rules && before === undefined) keep(now);
+	if (wanted === now) return false;
+	await call(at, {}, { method: 'POST', body: { permissions: wanted } });
+	accountsKept.clear();
+	return true;
+}
+
+/**
+ * Asks for a title under the person's own account, so Seerr applies their limits and approval rules.
+ * `approve` is for a request that fits what an admin lets through by itself.
+ */
+export async function ask(account: Account, kind: Kind, id: number, seasons: number[], approve = false): Promise<Outcome & { approved?: boolean }> {
+	try {
+		const made = await call<Partial<Request>>('/request', {}, {
+			method: 'POST', as: account.id, timeout: 20_000,
+			body: { mediaType: kind, mediaId: id, ...(kind === 'tv' ? { seasons } : {}) }
+		});
+		if (!made?.id) return { ok: false, message: 'Those seasons are already on their way.' };
+		let waiting = made.status === REQUEST.pending;
+		let late = false;
+		if (waiting && approve)
+			try {
+				await call(`/request/${made.id}/approve`, {}, { method: 'POST', timeout: 30_000 });
+				waiting = false;
+			} catch (error) {
+				console.error('A request could not be approved by itself:', error instanceof Error ? error.message : error);
+				// Seerr goes on after we stop waiting. Unless it said no, this one still counts, or it would get round the limit.
+				late = !(error instanceof ServiceError && error.status);
+				const now = await call<Request>(`/request/${made.id}`).catch(() => null);
+				waiting = !now || now.status === REQUEST.pending;
+			}
+		detailsKept.clear();
+		await refreshAfterChange();
+		return { ok: true, approved: !waiting || late, message: waiting ? 'Requested. It’s waiting for approval.' : 'Requested. It’s on its way.' };
+	} catch (error) {
+		console.error('A request failed:', error instanceof Error ? error.message : error);
+		if (error instanceof ServiceError) {
+			if (error.status === 409) return { ok: false, message: 'Someone has already asked for this one.' };
+			if (error.status === 403 && /quota/i.test(error.detail)) return { ok: false, message: 'You’ve reached your request limit for now. Try again in a few days.' };
+			if (error.status === 403 && /block|blacklist/i.test(error.detail)) return { ok: false, message: 'This one can’t be requested.' };
+			if (error.status === 403) return { ok: false, message: 'Your account isn’t allowed to request this.' };
+		}
+		return { ok: false, message: 'Requests aren’t working right now. Please try again in a few minutes.' };
+	}
+}
+
+/** People can take back their own request until it is approved. Seerr checks this too. */
+export async function takeBack(account: Account, requestId: number): Promise<Outcome> {
+	const r = snapshot.list.find((x) => x.id === requestId);
+	if (!r || r.requestedBy.id !== account.id || !isPending(r)) return { ok: false, message: 'That request can’t be cancelled any more.' };
+	return change(() => call(`/request/${r.id}`, {}, { method: 'DELETE', as: account.id }), 'Request cancelled.');
+}
+
+interface Server { id: number; is4k: boolean; isDefault: boolean; activeProfileId: number }
+export interface Qualities { server: number; usual: number; list: { id: number; name: string }[] }
+
+/** The qualities a waiting request can get, from the server that will download it. */
+export function qualitiesFor(r: Request): Promise<Qualities> {
+	const at = `/service/${r.type === 'movie' ? 'radarr' : 'sonarr'}`;
+	return qualitiesKept.get(`${at} ${r.is4k ?? false} ${r.serverId ?? ''}`, async () => {
+		const servers = await call<Server[]>(at);
+		const server = servers.find((s) => s.id === r.serverId) ?? servers.find((s) => s.isDefault && s.is4k === (r.is4k ?? false));
+		if (!server) throw new ServiceError('Seerr has no server for this.');
+		const { profiles } = await call<{ profiles: { id: number; name: string }[] }>(`${at}/${server.id}`);
+		return { server: server.id, usual: server.activeProfileId, list: profiles };
+	});
+}
+
+/** Changes only the quality. Seerr empties whatever is left out, so the rest goes back as it came. */
+async function setQuality(requestId: number, profile: number) {
+	const r = await call<Request>(`/request/${requestId}`);
+	const { server, list } = await qualitiesFor(r);
+	if (!list.some((q) => q.id === profile)) throw new ServiceError('That quality isn’t there anymore.');
+	await call(`/request/${requestId}`, {}, {
+		method: 'PUT', timeout: 20_000,
+		body: {
+			mediaType: r.type, serverId: server, profileId: profile, rootFolder: r.rootFolder ?? undefined, languageProfileId: r.languageProfileId ?? undefined, tags: r.tags ?? undefined,
+			...(r.type === 'tv' ? { seasons: (r.seasons ?? []).map((s) => s.seasonNumber) } : {})
+		}
+	});
+}
+
+/** Admins only; the pages that call this check the role. */
+export const decide = (requestId: number, choice: 'approve' | 'decline' | 'retry', profile = 0): Promise<Outcome> =>
+	change(async () => {
+		if (choice === 'approve' && profile) await setQuality(requestId, profile);
+		await call(`/request/${requestId}/${choice}`, {}, { method: 'POST' });
+	}, { approve: 'Approved.', decline: 'Declined.', retry: 'Trying again.' }[choice]);
+
+async function change(work: () => Promise<unknown>, done: string): Promise<Outcome> {
+	try {
+		await work();
+		await refreshAfterChange();
+		return { ok: true, message: done };
+	} catch (error) {
+		console.error('A request could not be changed:', error instanceof Error ? error.message : error);
+		await refreshAfterChange();
+		return { ok: false, message: 'That didn’t work. It may have changed in the meantime.' };
+	}
+}

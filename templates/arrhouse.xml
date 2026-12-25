@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Community Applications listing. docs/unraid.md is the guide that goes with it. -->
+<Container version="2">
+  <Name>arrhouse</Name>
+  <Repository>ghcr.io/mcgeaverbeaver/arrhouse:latest</Repository>
+  <Registry>https://github.com/McGeaverBeaver/Arrhouse/pkgs/container/arrhouse</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/McGeaverBeaver/Arrhouse/issues</Support>
+  <Project>https://github.com/McGeaverBeaver/Arrhouse</Project>
+  <ReadMe>https://github.com/McGeaverBeaver/Arrhouse/blob/main/docs/unraid.md</ReadMe>
+  <Overview>One home page for everyone on your Plex or Jellyfin server. They see what's new and what's coming this week, search, ask for movies and shows, and open them in Plex or Jellyfin. They sign in with their Plex or Jellyfin account, or through authentik or another OpenID Connect provider.
+
+You get the other half: approve requests, watch downloads and streams, fix bad copies and manage the library, without opening Sonarr, Radarr and the rest one by one. Works with Seerr, Sonarr, Radarr, SABnzbd, PrunerrXT and OpenDVR, and with Tautulli if you use Plex. Connect the ones you have and skip the others.
+
+It installs as an app on phones and can send notifications. That needs an HTTPS address, for example through a reverse proxy.
+
+To set it up, open the page and enter the one-time code from the container's log. The steps after that connect Plex or Jellyfin and find your other apps.</Overview>
+  <Category>MediaServer:Video MediaApp:Video</Category>
+  <ExtraSearchTerms>plex jellyfin requests dashboard seerr overseerr jellyseerr sonarr radarr tautulli organizr homepage portal</ExtraSearchTerms>
+  <License>GPL-3.0-or-later</License>
+  <WebUI>http://[IP]:[PORT:3000]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/McGeaverBeaver/Arrhouse/main/docs/icon.png</Icon>
+  <Screenshot>https://raw.githubusercontent.com/McGeaverBeaver/Arrhouse/main/docs/store/home.jpg</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/McGeaverBeaver/Arrhouse/main/docs/store/phone-home.jpg</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/McGeaverBeaver/Arrhouse/main/docs/store/title.jpg</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/McGeaverBeaver/Arrhouse/main/docs/store/search.jpg</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/McGeaverBeaver/Arrhouse/main/docs/store/activity.jpg</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/McGeaverBeaver/Arrhouse/main/docs/store/setup-3-apps.jpg</Screenshot>
+  <ExtraParams>--user 99:100</ExtraParams>
+  <Requires>A Plex server and the account that owns it, or a Jellyfin server (10.10 or later) and an API key for it.</Requires>
+  <Config Name="Web port" Target="3000" Default="3010" Mode="tcp" Description="The port on your server. Change it if 3010 is taken, and use the same port in Site address." Type="Port" Display="always" Required="true" Mask="false"/>
+  <Config Name="Appdata" Target="/config" Default="/mnt/user/appdata/arrhouse" Mode="rw" Description="Settings, saved keys, pictures and local backups. You can back everything up in Settings &gt; Backup, or copy this whole folder. Keep it private." Type="Path" Display="always" Required="true" Mask="false"/>
+  <Config Name="Site address" Target="ORIGIN" Default="" Mode="" Description="The exact address people open, with http or https and without a slash at the end. For example http://192.168.1.10:3010, or https://home.example.com behind a reverse proxy. Signing in fails when it doesn't match the address in the browser." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Owner" Target="OWNER" Default="" Mode="" Description="Optional, for authentik or another OpenID Connect provider. The email address of the one admin who may change the site's settings. Empty lets every admin change them." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Local login" Target="LOCAL_LOGIN" Default="false|true" Mode="" Description="Only for when signing in is broken. true lets you in at /auth/local with a one-time code from the container's log. The first setup doesn't need it." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Picture cache in MB" Target="PICTURE_CACHE_MB" Default="1000" Mode="" Description="How much room saved posters may take in the appdata folder. The ones nobody looked at lately go first." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Encryption secret" Target="APP_SECRET" Default="" Mode="" Description="Optional, at least 32 characters. Empty is fine: the app then makes its own key file in the appdata folder. If you set one, never change it, because saved keys could no longer be read." Type="Variable" Display="advanced" Required="false" Mask="true"/>
+</Container>

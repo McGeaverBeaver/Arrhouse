@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Something went wrong</title>
+		<style>
+			body {
+				margin: 0;
+				padding: 15vh 20px;
+				background: #111113;
+				color: #f6f6f4;
+				font: 18px/1.45 system-ui, sans-serif;
+				text-align: center;
+			}
+			a {
+				display: inline-block;
+				padding: 12px 22px;
+				border-radius: 12px;
+				background: #f6f6f4;
+				color: #111113;
+				font-weight: 700;
+				text-decoration: none;
+			}
+		</style>
+	</head>
+	<body data-status="%sveltekit.status%">
+		<h1>That didn’t work</h1>
+		<p>%sveltekit.error.message%</p>
+		<a href="/">Go to Home</a>
+	</body>
+</html>

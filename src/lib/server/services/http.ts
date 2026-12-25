@@ -1,0 +1,58 @@
+/** A failure with a sentence that can be shown to an admin. */
+export class ServiceError extends Error {
+	/** The status and message the service itself gave, when it answered. */
+	constructor(message: string, readonly status = 0, readonly detail = '', options?: ErrorOptions) {
+		super(message, options);
+	}
+}
+
+export async function request(url: URL, headers: Record<string, string>, timeout = 8000, init: Pick<RequestInit, 'method' | 'body'> = {}): Promise<Response> {
+	let response: Response;
+	try {
+		// Redirects are not followed, so a key is never sent on to another address.
+		response = await fetch(url, { ...init, headers, redirect: 'manual', signal: AbortSignal.timeout(timeout) });
+	} catch (error) {
+		throw new ServiceError(explain(error, url), 0, '', { cause: error });
+	}
+	if (response.ok) return response;
+	const detail = (await response.text().catch(() => '')).slice(0, 2000);
+	const fail = (message: string) => new ServiceError(message, response.status, detail);
+	if (response.status === 401 || response.status === 403) throw fail('It answered, but it did not accept the key.');
+	// Sonarr and the like can live under a path, and send whoever leaves it out there.
+	const to = URL.parse(response.headers.get('location') ?? '', url);
+	if (response.status >= 300 && response.status < 400 && to?.host === url.host && to.pathname !== url.pathname && to.pathname.endsWith(url.pathname))
+		throw fail(`Its address ends with ${to.pathname.slice(0, -url.pathname.length)}. Add that to the address.`);
+	if (response.status >= 300 && response.status < 400)
+		throw fail('It sent us to another page, usually a login page. Use the direct address on your network instead.');
+	if (response.status === 404) throw fail('Something answered, but not this service. Check the address and port.');
+	throw fail(`It answered with an error (${response.status}).`);
+}
+
+export async function getJson<T>(url: URL, headers: Record<string, string>, timeout?: number): Promise<T> {
+	const response = await request(url, { accept: 'application/json', ...headers }, timeout);
+	const text = await response.text();
+	try {
+		return JSON.parse(text) as T;
+	} catch {
+		throw new ServiceError('Something answered, but not this service. Check the address and port.');
+	}
+}
+
+function explain(error: unknown, url: URL): string {
+	if (error instanceof Error && error.name === 'TimeoutError') return `Nothing answered at ${url.host} in time.`;
+	const code = (error as { cause?: { code?: string } })?.cause?.code ?? '';
+	if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return `The name ${url.hostname} could not be found. Check the address.`;
+	if (code === 'ECONNREFUSED') return `Nothing is listening at ${url.host}. Check the port, and that the service is running.`;
+	if (code.includes('CERT') || code.includes('SSL') || code.includes('SELF_SIGNED')) return `The security certificate at ${url.host} was not accepted.`;
+	return `Could not reach ${url.host}.`;
+}
+
+/** Whether an address that came from somebody else is out on the internet, and not something inside the house. */
+export const isPublicHost = (url: URL) => /\.[a-z][a-z-]+$/i.test(url.hostname) && !/\.(local|localdomain|lan|home|internal|intranet|arpa)$/i.test(url.hostname) && !url.port;
+
+/** Joins a path to a saved address, keeping any base path such as /sonarr. */
+export function join(base: string, path: string, query: Record<string, string> = {}): URL {
+	const url = new URL(base.replace(/\/+$/, '') + path);
+	for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
+	return url;
+}
