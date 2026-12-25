@@ -1,18 +1,18 @@
 name: Container image
 
-# A push to main only builds the image and checks that it starts.
-# A version tag, such as v1.0.0, also publishes it as 1.0.0 and latest.
+# Every push to main builds the image and checks that it starts.
+# When package.json has a version that isn't out yet, that push also releases it: the image as that version and as
+# latest, then the tag and the release, with what CHANGELOG.md says about it.
 # Every Monday the newest version is built again, so fixes in Node and Alpine reach people between versions.
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   schedule:
     - cron: "41 5 * * 1"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 concurrency:
@@ -30,10 +30,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Which version
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            tag="$GITHUB_REF_NAME"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            tag="v$(jq -r .version package.json)"
+            if git rev-parse --quiet --verify "refs/tags/$tag" >/dev/null; then echo "$tag is already out"; exit 0; fi
+            awk -v v="${tag#v}" '/^## /{on = $2 == v; next} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+            grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || { echo "CHANGELOG.md says nothing about ${tag#v}"; exit 1; }
+            echo "NEW=$tag" >> "$GITHUB_ENV"
           elif [ "$GITHUB_EVENT_NAME" = schedule ]; then
             tag="$(git tag --list 'v*' --sort=-v:refname | head -1)"
             if [ -z "$tag" ]; then echo "No version yet"; exit 0; fi
@@ -68,3 +73,8 @@ jobs:
             docker tag arrhouse "$IMAGE:$tag"
             docker push "$IMAGE:$tag"
           done
+      - name: Release
+        if: env.NEW != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$NEW" --target "$GITHUB_SHA" --title "Arrhouse $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest
