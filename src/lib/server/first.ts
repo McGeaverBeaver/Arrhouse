@@ -17,11 +17,18 @@ export const isRestored = () => getSetting('setup') === 'restored';
 export const settingUp = () => getSetting('setup') === 'open' || isRestored();
 export const localOn = () => LOCAL_LOGIN || settingUp();
 
-export function finishSetup(name: string) {
+/** Who finished it, and until when they may see what to do next. Only kept in memory, so a restart ends it too. */
+let ready: { user: string; until: number } | null = null;
+
+export function finishSetup(user: { id: string; name: string }) {
 	const restored = isRestored();
 	setSetting('setup', 'done');
-	setSetting('setup_at', String(Date.now()));
-	audit(name, restored ? 'Signed in after the backup was restored' : 'Finished setting up the site');
+	ready = { user: user.id, until: Date.now() + 10 * 60_000 };
+	audit(user.name, restored ? 'Signed in after the backup was restored' : 'Finished setting up the site');
 }
-/** The page with what to do next, for a while after the setup. */
-export const justSetUp = () => Date.now() - Number(getSetting('setup_at')) < 24 * 3_600_000;
+/** The page with what to do next is for the person who finished the setup, and shows once. */
+export function takeReady(user: string): boolean {
+	const good = ready !== null && ready.user === user && Date.now() < ready.until;
+	if (good) ready = null;
+	return good;
+}

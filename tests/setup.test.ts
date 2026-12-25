@@ -1,4 +1,6 @@
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { chromium } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { App, Visitor } from './app.ts';
@@ -32,6 +34,25 @@ const begin = async () => expect((await me.post('/auth/local', { code: app.code(
 const connectPlex = async () => {
 	await me.go('/auth/plex');
 	return me.go('/auth/plex/back');
+};
+const settings = () => {
+	const db = new DatabaseSync(join(app.config, 'home.db'), { readOnly: true });
+	const all = db.prepare('SELECT name, value FROM settings ORDER BY name').all();
+	db.close();
+	return all;
+};
+/** Every address and action of the setup leads away for people who are signed in, and does nothing. */
+const gone = async (...people: Visitor[]) => {
+	const before = settings();
+	for (const v of people) {
+		for (const at of ['/setup', '/setup?step=people', '/setup?step=restore', '/setup?step=apps', '/setup?plex=connected', '/%73etup', '/setup/']) expect((await v.go(at)).url, at).toBe('/');
+		for (const action of ['connect', 'theirs', 'media', 'openid', 'server', 'check', 'forget', 'restore']) expect((await v.post(`/setup?/${action}`, { id: 'plex', url: services.plex, key: 'other', to: 'jellyfin' })).url, action).toBe('/');
+	}
+	const nobody = new Visitor(app.url);
+	expect((await nobody.go('/setup')).url).not.toContain('/setup?');
+	expect(nobody.hops[0]).toContain('/auth/login');
+	expect((await nobody.post('/setup?/media', { to: 'jellyfin' })).status).toBe(401);
+	expect(settings()).toEqual(before);
 };
 const found = async () => (await me.go('/setup')).html;
 
@@ -86,14 +107,15 @@ it('finds the apps, connects them, and makes the first person the admin', async 
 	expect(ready.html).toContain('Arrhouse is ready');
 	expect((await me.go('/manage/people')).html).toContain('Plex Owner');
 
-	// From here on nobody can start it again.
+	// That page shows once. From here on nobody can open it, or start it again.
 	expect((await new Visitor(app.url).go('/auth/local')).status).toBe(404);
-	expect((await me.post('/setup?/connect', { id: 'plex', url: services.plex, key: KEYS.plex })).status).toBe(403);
-	expect((await friend.go('/setup')).url).toBe('/');
+	await gone(me, friend);
 	await app.stop();
 	await app.start();
 	expect(app.code()).toBe('');
+	await gone(me, friend);
 	expect((await me.go('/manage')).status).toBe(200);
+	expect((await me.go('/')).html).not.toContain('/setup');
 });
 
 it('sets up another provider, and tests it before anyone depends on it', async () => {

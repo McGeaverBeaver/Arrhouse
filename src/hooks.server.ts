@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
-import { justSetUp, localOn, settingUp, settleSetup } from '#lib/server/first.ts';
+import { localOn, settingUp, settleSetup, takeReady } from '#lib/server/first.ts';
 import { accessOf, settleOwner } from '#lib/server/owner.ts';
 import { startJobs } from '#lib/server/jobs.ts';
 import { oidcOrigins } from '#lib/server/oidc.ts';
@@ -67,10 +67,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 		const next = encodeURIComponent(url.pathname + url.search);
 		redirect(303, oidcOn() || serverOn() ? `/auth/login?next=${next}` : localOn() ? '/auth/local' : '/auth/setup');
 	}
-	// The first setup is for whoever has the code, and is gone once there is an admin.
+	// The first setup is for whoever has the code, and is gone once there is an admin. Its actions are too.
 	if (page === '/setup' && !(settingUp() && event.locals.user?.kind === 'local')) {
-		if (request.method !== 'GET' || settingUp()) error(403, 'Only the person who sets up this site can do that.');
-		if (event.locals.user?.role !== 'admin' || !justSetUp()) redirect(303, '/');
+		if (settingUp()) error(403, 'Only the person who sets up this site can do that.');
+		if (request.method !== 'GET' || !takeReady(event.locals.user!.id)) redirect(303, '/');
 	}
 	// Every page and action for admins passes through here, so these checks cover them all.
 	if (page.startsWith('/manage/backup')) {

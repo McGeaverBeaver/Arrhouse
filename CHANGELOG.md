@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3
+
+- Once the setup is finished, nobody can open its page anymore, admins included. The page that says your site is ready shows once, right after finishing.
+
 ## 1.0.2
 
 - Apps that the setup finds, and Sonarr and Radarr from Seerr, are now saved with an IP address on your home network when they answer there. A name stays when it uses HTTPS or is the only address that works.

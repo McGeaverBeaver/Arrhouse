@@ -46,7 +46,7 @@ const write = (site: App, sql: string) => {
 const state = (site: App) => {
 	const own = (sql: string) => read<Record<string, unknown>>(site, sql).map((r) => JSON.stringify(r));
 	return {
-		settings: own("SELECT name, value FROM settings WHERE name NOT LIKE 'secret:%' AND name NOT IN ('setup', 'setup_at', 'logo_version', 'plex_machine', 'plex_shares', 'owner_id', 'owner_named') AND name NOT LIKE 'backup_%' ORDER BY name"),
+		settings: own("SELECT name, value FROM settings WHERE name NOT LIKE 'secret:%' AND name NOT IN ('setup', 'logo_version', 'plex_machine', 'plex_shares', 'owner_id', 'owner_named') AND name NOT LIKE 'backup_%' ORDER BY name"),
 		secrets: own("SELECT name FROM settings WHERE name LIKE 'secret:%' ORDER BY name"),
 		...Object.fromEntries(['tiles', 'choices', 'put_away', 'reports', 'approvals', 'seerr_before', 'ready'].map((t) => [t, own(`SELECT * FROM ${t} ORDER BY 1`)])),
 		icons: own('SELECT tile_id, hex(bytes) FROM icons WHERE uploaded = 1'), users: own('SELECT id, name, email, role, rules, home_order, app_groups, app_order, parts FROM users ORDER BY id')
@@ -302,6 +302,14 @@ it('brings everything to a new server, with another key', async () => {
 	expect((await new Visitor(site.url).go('/auth/local')).status).toBe(404);
 	expect((await me.post('/setup?/theirs', {})).status).toBe(401);
 	expect((await admin.go('/auth/restored')).url).toBe('/');
+	// The setup was open again after restoring. The admin sees what is next once, and then it is gone.
+	expect((await dana.go('/setup')).url).toBe('/');
+	expect((await admin.go('/setup')).html).toContain('is ready');
+	expect((await admin.go('/setup')).url).toBe('/');
+	expect((await admin.post('/setup?/restore', {})).url).toBe('/');
+	await site.stop();
+	await site.start();
+	expect((await admin.go('/setup')).url).toBe('/');
 	expect((await admin.go('/manage/changes')).html).toContain('Restored the backup of');
 	await site.stop();
 	expect(site.log).not.toContain("can't be read");

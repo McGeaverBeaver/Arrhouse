@@ -57,7 +57,7 @@ export function createSession(
 	db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
 	endSession(cookies, secure);
 	if (settingUp() && user.kind !== 'local' && user.role === 'admin') {
-		finishSetup(user.name);
+		finishSetup(user);
 		if (!localOn()) endLocalSessions();
 	}
 	const value = token();
