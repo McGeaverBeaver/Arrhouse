@@ -15,8 +15,9 @@ permissions:
   contents: write
   packages: write
 
+# One at a time, so the weekly build of an older version can't take latest back from a new one.
 concurrency:
-  group: image-${{ github.event_name == 'schedule' && 'weekly' || github.ref }}
+  group: image
 
 jobs:
   image:
