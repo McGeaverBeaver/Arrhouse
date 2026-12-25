@@ -4,6 +4,7 @@ import { refreshCalendar } from './calendar.js';
 import { forgetActivity } from './activity.js';
 import { connection, mediaServer, saveConnection, SERVICES, testConnection, type MediaServer, type ServiceId } from './connections.js';
 import { getJson, join, request, ServiceError } from './http.js';
+import { lastingAddress } from './look.js';
 import { refreshRecordings } from './opendvr.js';
 import { forgetLibrary, forgetServer, syncLibrary } from './media.js';
 import { finishPin, plexHeaders, plexTv, startPin } from './plextv.js';
@@ -118,6 +119,28 @@ export async function usePlex(server: Server, token: string) {
 	return { ok: result.ok, message: result.ok ? `${server.name}: ${result.message}` : `${server.name} could not be connected. ${result.message}` };
 }
 
+/** Moves saved connections from a name to the address of the same app on the home network, where there is one. */
+export async function useNumbers(ids: ServiceId[]): Promise<{ ok: boolean; lines: string[]; saved: ServiceId[] }> {
+	const all = await Promise.all(
+		ids.map(async (id) => {
+			const { url, key } = connection(id)!;
+			return { id, url, key, to: await lastingAddress(id, url, key) };
+		})
+	);
+	const saved: ServiceId[] = [];
+	const lines = all.map(({ id, url, key, to }) => {
+		const { name } = SERVICES[id];
+		if (!to) return `${name} stays at ${url}, because it didn’t answer at an IP address on your network.`;
+		// Somebody may have changed it in the meantime.
+		if (connection(id)?.url !== url) return `${name} was changed just now, so it was left as it is.`;
+		saveConnection(id, to, key);
+		connectionChanged(id);
+		saved.push(id);
+		return `${name} is at ${to} now.`;
+	});
+	return { ok: saved.length === ids.length, lines, saved };
+}
+
 // ---- Seerr already knows Sonarr and Radarr, so it can fill them in.
 
 interface Arr { hostname: string; port: number; apiKey: string; useSsl?: boolean; baseUrl?: string; is4k?: boolean; isDefault?: boolean }
@@ -182,7 +205,10 @@ export async function fillFromSeerr(url: string, owner: boolean): Promise<{ ok: 
 			ok = false;
 			continue;
 		}
-		const address = `${one.useSsl ? 'https' : 'http'}://${one.hostname}:${one.port}${one.baseUrl ?? ''}`.replace(/\/+$/, '');
+		// Seerr calls its own machine localhost, and may know the others by a name that only works on its own network.
+		const host = ['localhost', '127.0.0.1'].includes(one.hostname) ? new URL(url).hostname : one.hostname;
+		const theirs = `${one.useSsl ? 'https' : 'http'}://${host}:${one.port}${one.baseUrl ?? ''}`.replace(/\/+$/, '');
+		const address = (URL.canParse(theirs) && (await lastingAddress(id, theirs, one.apiKey))) || theirs;
 		const result = URL.canParse(address) ? await testConnection(id, address, one.apiKey) : { ok: false, message: 'Its address in Seerr is not usable.' };
 		if (result.ok) keep(id, address, one.apiKey);
 		else ok = false;

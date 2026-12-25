@@ -1,3 +1,5 @@
+import dns from 'node:dns/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import { parentPort } from 'node:worker_threads';
 import { answer, begin, comeAs } from './world.ts';
@@ -7,6 +9,10 @@ import { answer, begin, comeAs } from './world.ts';
 net.Socket.prototype.connect = function (this: net.Socket) {
 	return this.destroy(new Error('The demo has no network'));
 } as typeof net.Socket.prototype.connect;
+dns.lookup = (async () => {
+	throw new Error('The demo has no network');
+}) as unknown as typeof dns.lookup;
+syncBuiltinESMExports();
 
 let open = 0;
 let quiet = Date.now();

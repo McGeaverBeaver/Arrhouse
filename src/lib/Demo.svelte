@@ -17,8 +17,14 @@
 			document.querySelector<HTMLDialogElement>('dialog.sheet[open]')?.close();
 			said = { ok: true, message: a.origin.includes('plex') ? 'On your own site this opens Plex.' : 'On your own site this opens the app.' };
 		};
+		// The middle button opens a new tab without a click.
+		const middle = (e: MouseEvent) => e.button === 1 && stay(e);
 		addEventListener('click', stay, true);
-		return () => removeEventListener('click', stay, true);
+		addEventListener('auxclick', middle, true);
+		return () => {
+			removeEventListener('click', stay, true);
+			removeEventListener('auxclick', middle, true);
+		};
 	});
 </script>
 

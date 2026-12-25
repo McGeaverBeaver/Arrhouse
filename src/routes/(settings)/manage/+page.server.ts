@@ -1,10 +1,12 @@
 import { fail } from '@sveltejs/kit';
 import { audit, getSecret, getSetting, setSetting } from '#lib/server/db.ts';
+import { EXAMPLE } from '#lib/server/env.ts';
 import { text } from '#lib/server/form.ts';
 import { cleanUrl, connection, isService, isUsed, listConnections, mediaServer, removeConnection, saveConnection, serverName, SERVICES, testConnection, type ServiceId } from '#lib/server/services/connections.ts';
 import { syncStatus } from '#lib/server/services/media.ts';
 import { ServiceError } from '#lib/server/services/http.ts';
-import { changeServer, connectionChanged, fillFromSeerr, keepJellyfinLogin, offeredServers, PLEX_SAYS, takeServer, usePlex } from '#lib/server/services/setup.ts';
+import { goesByName } from '#lib/server/services/look.ts';
+import { changeServer, connectionChanged, fillFromSeerr, keepJellyfinLogin, offeredServers, PLEX_SAYS, takeServer, useNumbers, usePlex } from '#lib/server/services/setup.ts';
 import { allTiles } from '#lib/server/tiles.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -13,12 +15,15 @@ function check(id: ServiceId) {
 	return c && testConnection(id, c.url, c.key);
 }
 
+/** Connections that go by a name. Signing in with Jellyfin holds on to its address, so only the owner moves that one. */
+const byName = (owner: boolean) => listConnections().filter((c) => c.hasKey && c.url && goesByName(c.url) && (owner || c.id !== 'jellyfin')).map((c) => c.id);
+
 export const load: PageServerLoad = ({ url, locals }) => {
 	const outcome = url.searchParams.get('plex') ?? '';
 	const { at, error, busy } = syncStatus();
 	const connections = listConnections();
 	return {
-		connections, kind: mediaServer(), publicUrl: getSetting('jellyfin_public'),
+		connections, byName: byName(locals.owner).map((id) => SERVICES[id].name), kind: mediaServer(), publicUrl: getSetting('jellyfin_public'),
 		/** Whoever came in with the account of the server would be out after going to another one. */
 		mayChange: locals.owner && locals.user!.kind !== mediaServer(),
 		owner: locals.owner,
@@ -44,7 +49,7 @@ function read(data: FormData) {
 	if (!key) return no(saved && !sameHost ? 'The address changed, so please enter the key again.' : 'Enter the key too.');
 	const typedPublic = text(data, 'public', 500);
 	const open = typedPublic ? cleanUrl(typedPublic) : '';
-	if (open === null) return no('Enter the full address that people open, such as https://jellyfin.example.com');
+	if (open === null) return no(`Enter the full address that people open, such as https://jellyfin.${EXAMPLE}`);
 	const app = Number(text(data, 'app', 12));
 	return { open, id, url, key, typed, app: allTiles().some((t) => t.id === app) ? String(app) : '' };
 }
@@ -79,6 +84,14 @@ export const actions: Actions = {
 		const { ok, lines, saved } = await fillFromSeerr(url, locals.owner);
 		for (const id of saved) audit(locals.user!.name, `Saved the ${SERVICES[id].name} connection`);
 		return { id: 'quick-seerr', ok, message: lines.join(' ') };
+	},
+	numbers: async ({ locals }) => {
+		const ids = byName(locals.owner);
+		if (!ids.length) return { id: 'quick-numbers', ok: true, message: 'Nothing goes by a name anymore.' };
+		const { ok, lines, saved } = await useNumbers(ids);
+		for (const id of saved) audit(locals.user!.name, `Saved the ${SERVICES[id].name} connection`);
+		if (saved.includes('jellyfin')) await keepJellyfinLogin();
+		return { id: 'quick-numbers', ok, message: lines.join(' ') };
 	},
 	test: async ({ request }) => {
 		const form = read(await request.formData());

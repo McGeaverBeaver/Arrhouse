@@ -92,6 +92,17 @@
 	{/each}
 </ul>
 
+{#if data.byName.length || form?.id === 'quick-numbers'}
+	<details class="panel" open={form?.id === 'quick-numbers'}>
+		<summary>Use IP addresses instead of names</summary>
+		<form method="POST" action="?/numbers" class="stack" {@attach keep}>
+			{#if data.byName.length}<p class="soft">{new Intl.ListFormat('en').format(data.byName)} {data.byName.length > 1 ? 'are' : 'is'} connected by name. An IP address on your network keeps working when names or Docker networks change. Each one is tested before it’s saved, and the name stays if the app doesn’t answer there.</p>{/if}
+			{@render said('quick-numbers')}
+			{#if data.byName.length}<div><button class="btn sec">Switch to IP addresses</button></div>{/if}
+		</form>
+	</details>
+{/if}
+
 {#if chosen}
 	{const c = $derived(chosen)}
 	<Drawer title={c.name} about={c.use} onleave={open.forget}>
@@ -118,7 +129,7 @@
 				{#if c.id === 'jellyfin'}
 					<label class="field">Address that people open
 						<small>Where Play goes, also away from home. Leave it empty when it’s the same one.</small>
-						<input name="public" type="url" inputmode="url" value={data.publicUrl} placeholder="https://jellyfin.example.com" autocomplete="off" />
+						<input name="public" type="url" inputmode="url" value={data.publicUrl} placeholder="https://jellyfin.{data.example}" autocomplete="off" />
 					</label>
 				{/if}
 				{#if c.row}

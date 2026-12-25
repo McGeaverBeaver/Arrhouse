@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Worker } from 'node:worker_threads';
-import { APPS, codeFor, keyFor, PEOPLE, PLACES, SIGN_IN } from './world.ts';
+import { APPS, codeFor, DOMAIN, keyFor, PEOPLE, PLACES, SIGN_IN } from './world.ts';
 
 /**
  * The public demo at arrhouse.app. Every visitor gets a copy of the app of their own, in a thread of its own, with made-up
@@ -14,7 +14,7 @@ import { APPS, codeFor, keyFor, PEOPLE, PLACES, SIGN_IN } from './world.ts';
  * Nothing here uses CONFIG_DIR, no thread can connect to anything (visitor.ts), and no real address or key is known.
  */
 
-const ORIGIN = 'https://arrhouse.app';
+const ORIGIN = `https://${DOMAIN}`;
 const MINUTE = 60_000;
 /** Each takes about 45 MB of memory. */
 const MOST = Number(process.env.DEMO_MOST ?? 16);
@@ -178,7 +178,7 @@ async function fillHouse(first: Copy, folder: string): Promise<Jar> {
 	const code = first.log.match(/(?:[A-Z0-9]{4}-){3}[A-Z0-9]{4}/)?.[0] ?? '';
 	await first.fill('/auth/local', { code });
 	for (const [id, url] of Object.entries(PLACES)) await first.fill('/manage?/save', { id, url, key: keyFor(id) });
-	for (const a of APPS) await first.fill('/manage/apps?/save', { id: '0', name: a.name, url: `https://${a.site}.example.com/`, minRole: 'viewer', description: a.about, group: a.group });
+	for (const a of APPS) await first.fill('/manage/apps?/save', { id: '0', name: a.name, url: `https://${a.site}.${DOMAIN}/`, minRole: 'viewer', description: a.about, group: a.group });
 	await first.fill('/manage/sign-in?/save', { issuer: SIGN_IN, clientId: 'arrhouse', secret: 'demo', viewerGroups: 'friends', familyGroups: 'family', adminGroups: 'admins' });
 	await first.become(ADMIN.name);
 	await first.fill('/manage/sign-in?/ways', { way: 'server', on: '1' });

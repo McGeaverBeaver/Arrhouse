@@ -88,7 +88,7 @@
 				<div class="part">
 					<h3>Connection</h3>
 					<p class="soft">In authentik, create an OAuth2/OpenID provider with the <code>offline_access</code> scope and this redirect address:<br /><code>{data.redirectUri}</code></p>
-					<label class="field">Issuer<input name="issuer" type="url" value={data.oidc.issuer} placeholder="https://auth.example.com/application/o/home/" required autocomplete="off" /></label>
+					<label class="field">Issuer<input name="issuer" type="url" value={data.oidc.issuer} placeholder="https://auth.{data.example}/application/o/home/" required autocomplete="off" /></label>
 					<label class="field">Client ID<input name="clientId" value={data.oidc.clientId} required autocomplete="off" /></label>
 					<label class="field">Client secret<input name="secret" type="password" placeholder={data.hasSecret ? 'Saved. Leave empty to keep it' : ''} autocomplete="new-password" data-1p-ignore data-bwignore /></label>
 				</div>

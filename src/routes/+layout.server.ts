@@ -1,6 +1,6 @@
 import { iconVersion } from '#lib/server/app-icons.ts';
 import { attentionCount } from '#lib/server/attention.ts';
-import { DEMO, LOCAL_LOGIN } from '#lib/server/env.ts';
+import { DEMO, EXAMPLE, LOCAL_LOGIN } from '#lib/server/env.ts';
 import { settingUp } from '#lib/server/first.ts';
 import { connection, mediaServer, serverName } from '#lib/server/services/connections.ts';
 import { mediaReady } from '#lib/server/services/media.ts';
@@ -23,7 +23,7 @@ export const load: LayoutServerLoad = ({ locals }) => {
 		tv: admin && connection('opendvr') !== null,
 		attention: admin ? attentionCount() : 0,
 		streams: admin && mediaReady(), server: serverName(), localLogin: admin && LOCAL_LOGIN, settingUp: admin && settingUp(),
-		plexApp: mediaServer() === 'plex' && getSetting('plex_app') !== 'off', demo: DEMO,
+		plexApp: mediaServer() === 'plex' && getSetting('plex_app') !== 'off', demo: DEMO, example: EXAMPLE,
 		menu: locals.user ? menuFor(locals.user) : [],
 		// The bar on a phone holds six: Home, Apps and Settings, the Library for who manages it, and then the first of the person's own apps.
 		phoneRoom: 4 - Number(shelves) - Number(apps)

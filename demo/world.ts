@@ -22,16 +22,18 @@ const HOUSE = 'http://192.168.1.10';
 /** Where each service is, as it is shown under Connections. */
 export const PLACES = { plex: `${HOUSE}:32400`, sonarr: `${HOUSE}:8989`, radarr: `${HOUSE}:7878`, seerr: `${HOUSE}:5055`, tautulli: `${HOUSE}:8181`, sabnzbd: `${HOUSE}:8080`, prunerrxt: `${HOUSE}:3000`, opendvr: `${HOUSE}:8089` };
 export const keyFor = (id: string) => (id === 'opendvr' ? 'odvr_demo' : 'demo');
-export const SIGN_IN = 'https://auth.example.com/application/o/arrhouse/';
+/** The made-up apps and people are at the demo’s own domain. Demo.svelte keeps clicks on them inside. */
+export const DOMAIN = 'arrhouse.app';
+export const SIGN_IN = `https://auth.${DOMAIN}/application/o/arrhouse/`;
 
 export interface Person { sub: string; name: string; email: string; groups: string[]; plex: number; may: number }
 /** The first is the owner of everything. The last two only use Plex. */
 export const PEOPLE: Person[] = [
-	{ sub: 'alex', name: 'Alex Morgan', email: 'alex@example.com', groups: ['admins', 'family'], plex: 1, may: 2 },
-	{ sub: 'dana', name: 'Dana Reed', email: 'dana@example.com', groups: ['friends'], plex: 5, may: 32 },
-	{ sub: 'sam', name: 'Sam Ellis', email: 'sam@example.com', groups: ['family'], plex: 6, may: 32 | 128 },
-	{ sub: '', name: 'Nina Park', email: 'nina@example.com', groups: [], plex: 7, may: 32 },
-	{ sub: '', name: 'Jo Winters', email: 'jo@example.com', groups: [], plex: 8, may: 32 }
+	{ sub: 'alex', name: 'Alex Morgan', email: 'alex@arrhouse.app', groups: ['admins', 'family'], plex: 1, may: 2 },
+	{ sub: 'dana', name: 'Dana Reed', email: 'dana@arrhouse.app', groups: ['friends'], plex: 5, may: 32 },
+	{ sub: 'sam', name: 'Sam Ellis', email: 'sam@arrhouse.app', groups: ['family'], plex: 6, may: 32 | 128 },
+	{ sub: '', name: 'Nina Park', email: 'nina@arrhouse.app', groups: [], plex: 7, may: 32 },
+	{ sub: '', name: 'Jo Winters', email: 'jo@arrhouse.app', groups: [], plex: 8, may: 32 }
 ];
 /** Who is at the pretend sign-in pages. */
 let atDoor = PEOPLE[0];
@@ -715,7 +717,7 @@ const webdav: Service = ({ method, url, path }) => {
 const HOSTS: Record<string, Service> = {
 	...Object.fromEntries(Object.entries({ plex, sonarr: arr('tv'), radarr: arr('movie'), seerr, tautulli, sabnzbd, prunerrxt, opendvr }).map(([id, answer]) => [new URL(PLACES[id as keyof typeof PLACES]).host, answer])),
 	'plex.tv': plexTv, 'image.tmdb.org': ({ path }) => pictureAt(path), 'artworks.thetvdb.com': ({ path }) => pictureAt(path), [new URL(SIGN_IN).host]: signIn,
-	...Object.fromEntries(Object.keys(glyphs).map((site) => [`${site}.example.com`, app(site)]))
+	...Object.fromEntries(Object.keys(glyphs).map((site) => [`${site}.${DOMAIN}`, app(site)]))
 };
 
 /** Takes the place of `fetch`. An address that isn't part of this world answers the way a wrong one does. */

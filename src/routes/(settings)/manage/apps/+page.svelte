@@ -58,7 +58,7 @@
 			<input type="hidden" name="id" value={t.id} />
 			<div class="part">
 				<label class="field">Name<input name="name" value={t.name} placeholder="Photos" maxlength="60" required /></label>
-				<label class="field">Address<input name="url" type="url" value={t.url} placeholder="https://photos.example.com" required /></label>
+				<label class="field">Address<input name="url" type="url" value={t.url} placeholder="https://photos.{data.example}" required /></label>
 				<label class="field">Description<input name="description" value={t.description} placeholder="Family albums" maxlength="120" /></label>
 				<label class="field">Group<small>On the Apps page</small><input name="group" value={t.group} placeholder="Everyday" maxlength="40" list="groups" /></label>
 			</div>
@@ -72,7 +72,7 @@
 						<legend>Who can see it</legend>
 						<p class="soft">Nobody else sees it, not even other admins. Admins can still find and change it on this page.</p>
 						<Picks name="people" options={data.people.filter((p) => p.value.startsWith('id:') || t.people.includes(p.value))} picked={t.people} />
-						<label class="field">Someone who hasn’t signed in yet<small>Their authentik email address. Separate more than one with commas.</small><input name="emails" inputmode="email" maxlength="1000" placeholder="name@example.com" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
+						<label class="field">Someone who hasn’t signed in yet<small>Their authentik email address. Separate more than one with commas.</small><input name="emails" inputmode="email" maxlength="1000" placeholder="name@{data.example}" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
 					</fieldset>
 					<details class="groups" open={t.only.length > 0}>
 						<summary>Only some authentik groups<span class="soft">{t.only.length ? t.only.join(', ') : 'No limit'}</span></summary>

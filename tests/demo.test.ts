@@ -47,6 +47,21 @@ it('opens right away, as the admin, with a house full of made-up things', async 
 	expect((await v.go('/search?q=glas+mountan')).html).toContain('Glass Mountain');
 });
 
+it('uses its own domain in every example', async () => {
+	const v = await come();
+	for (const path of ['/', '/apps', '/settings', '/manage', '/manage/apps', '/manage/people', '/manage/sign-in', '/manage/backup', '/auth/login']) {
+		const { html, status } = await v.go(path);
+		expect(status, path).toBe(200);
+		expect(html, path).not.toContain('example.com');
+	}
+	expect((await v.go('/manage/people')).html).toContain('nina@arrhouse.app');
+	expect((await v.go('/manage/sign-in')).html).toContain('https://auth.arrhouse.app/');
+	// Looking up a name is a way out too.
+	await v.post('/manage?/save', { id: 'sonarr', url: 'http://sonarr:8989', key: 'demo' });
+	expect((await v.post('/manage?/numbers', {})).html).toContain('Sonarr is at http://192.168.1.10:8989 now');
+	await leave(v);
+});
+
 it('keeps what one visitor does away from the others', async () => {
 	const [a, b] = [await come(), await come()];
 	expect((await a.post('/manage/appearance?/save', { name: 'Mine now', accent: '#ff9900' })).html).toContain('Mine now');

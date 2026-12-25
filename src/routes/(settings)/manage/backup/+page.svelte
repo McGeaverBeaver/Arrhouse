@@ -92,9 +92,9 @@
 					<p class="soft">They go in <code>backups</code> in the config folder. That is on the same disk as the site itself, so copy them somewhere else too, or let your own backups take that folder along.</p>
 				{:else}
 					{#if to === 'nextcloud'}
-						<label class="field">Address of Nextcloud<input name="nextcloudUrl" type="url" inputmode="url" value={p?.to === 'nextcloud' ? p.url : ''} placeholder="https://cloud.example.com" autocomplete="off" required /></label>
+						<label class="field">Address of Nextcloud<input name="nextcloudUrl" type="url" inputmode="url" value={p?.to === 'nextcloud' ? p.url : ''} placeholder="https://cloud.{data.example}" autocomplete="off" required /></label>
 					{:else}
-						<label class="field">Address of the folder<input name="webdavUrl" type="url" inputmode="url" value={p?.to === 'webdav' ? p.url : ''} placeholder="https://files.example.com/dav/backups" autocomplete="off" required /></label>
+						<label class="field">Address of the folder<input name="webdavUrl" type="url" inputmode="url" value={p?.to === 'webdav' ? p.url : ''} placeholder="https://files.{data.example}/dav/backups" autocomplete="off" required /></label>
 					{/if}
 					<label class="field">Username<input name="user" value={p?.user ?? ''} autocomplete="off" autocapitalize="none" spellcheck="false" required /></label>
 					<label class="field">{to === 'nextcloud' ? 'App password' : 'Password'}

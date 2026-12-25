@@ -23,3 +23,5 @@ export const APP_SECRET = process.env.APP_SECRET || '';
 
 /** Set by demo/front.ts for the public demo, and by nothing else. */
 export const DEMO = process.env.ARRHOUSE_DEMO === 'true';
+/** The domain in example addresses. */
+export const EXAMPLE = DEMO ? 'arrhouse.app' : 'example.com';
