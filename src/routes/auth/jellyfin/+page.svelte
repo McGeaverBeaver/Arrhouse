@@ -21,7 +21,7 @@
 		: data.first ? ['Sign in as yourself', 'Use your own Jellyfin account. You become the admin of this site.']
 		: data.out ? ['You’re signed out', 'See you next time.']
 		: data.back ? ['Welcome back', 'Sign in with the name and password you use in Jellyfin.']
-		: [`Welcome to ${data.site.name}`, 'Movies, shows and all your apps in one place. Sign in with the name and password you use in Jellyfin.']
+		: [`Welcome to ${data.site.name}`, `${data.site.tagline.replace(/[^.!?…]$/, '$&.')} Sign in with the name and password you use in Jellyfin.`.trim()]
 	);
 
 	onMount(() => {

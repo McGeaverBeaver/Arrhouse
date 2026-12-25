@@ -3,12 +3,12 @@ import { seerrReady } from '#lib/server/services/seerr.ts';
 import { appearance } from '#lib/server/settings.ts';
 
 export const GET = ({ url }) => {
-	const { name } = appearance();
+	const { name, tagline } = appearance();
 	const icon = (file: string, size: number, purpose: 'any' | 'maskable') => ({ src: `/app-icon/${file}?v=${iconVersion()}`, sizes: `${size}x${size}`, type: 'image/png', purpose });
 	const shortcut = (title: string, url: string) => ({ name: title, url, icons: [icon('192.png', 192, 'any')] });
 	return Response.json(
 		{
-			id: '/', name, short_name: name, description: 'Movies, shows and apps for family and friends.', lang: 'en',
+			id: '/', name, short_name: name, description: tagline || undefined, lang: 'en',
 			start_url: '/', scope: '/', display: 'standalone', background_color: '#111113', theme_color: '#111113', categories: ['entertainment'],
 			// Lets the site see in Chrome on Android that its own app is installed. The address has to be exactly this one.
 			related_applications: [{ platform: 'webapp', url: `${url.origin}/manifest.webmanifest` }],

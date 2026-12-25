@@ -2,10 +2,13 @@ import { fail } from '@sveltejs/kit';
 import { audit, setSetting } from '#lib/server/db.ts';
 import { text } from '#lib/server/form.ts';
 import { imageType, MAX_LOGO, removeLogo, saveLogo } from '#lib/server/logo.ts';
-import { DEFAULT_ACCENT, DEFAULT_LOGO, DEFAULT_NAME, luminance } from '#lib/server/settings.ts';
+import { DEFAULT_ACCENT, DEFAULT_LOGO, DEFAULT_NAME, DEFAULT_TAGLINE, luminance, ownTagline } from '#lib/server/settings.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = () => ({ defaults: { name: DEFAULT_NAME, accent: DEFAULT_ACCENT, logo: DEFAULT_LOGO } });
+export const load: PageServerLoad = () => ({
+	tagline: ownTagline(),
+	defaults: { name: DEFAULT_NAME, accent: DEFAULT_ACCENT, logo: DEFAULT_LOGO, tagline: DEFAULT_TAGLINE }
+});
 
 export const actions: Actions = {
 	save: async ({ request, locals }) => {
@@ -23,6 +26,11 @@ export const actions: Actions = {
 		}
 		setSetting('site_name', text(data, 'name', 40));
 		setSetting('accent', accent);
+		if (data.has('tagline')) {
+			const tagline = text(data, 'tagline', 100).replace(/\s+/g, ' ');
+			setSetting('tagline', tagline === DEFAULT_TAGLINE ? '' : tagline);
+			setSetting('tagline_off', data.has('welcome') ? '' : '1');
+		}
 		audit(locals.user!.name, 'Changed the appearance');
 		return { ok: true, message: 'Saved.' };
 	},

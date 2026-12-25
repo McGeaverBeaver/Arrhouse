@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4
+
+- **Settings > Appearance** has the line on the sign-in page, under the welcome. Write your own, or turn it off.
+
 ## 1.0.3
 
 - Once the setup is finished, nobody can open its page anymore, admins included. The page that says your site is ready shows once, right after finishing.

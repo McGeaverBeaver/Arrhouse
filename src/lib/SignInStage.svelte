@@ -12,7 +12,7 @@
 	<main>
 		<img class="logo" src={page.data.site.logo} alt={page.data.site.name} />
 		<h1>{title}</h1>
-		<p class="lead">{lead}</p>
+		{#if lead}<p class="lead">{lead}</p>{/if}
 		{@render children()}
 	</main>
 </div>

@@ -18,7 +18,7 @@ import { appearance } from './settings.js';
  */
 
 /** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
-export const FORMAT = 3;
+export const FORMAT = 4;
 const MAGIC = Buffer.from('ARRHOUSE');
 const HEAD = MAGIC.length + 1 + 16 + 12;
 const TAG = 16;
@@ -91,6 +91,8 @@ const ONLY: Record<string, string> = { icons: 'WHERE uploaded = 1 AND bytes IS N
 const services = Object.keys(SERVICES);
 const SETTINGS: [RegExp, Check][] = [
 	[/^site_name$/, text(40)],
+	[/^tagline$/, text(100)],
+	[/^tagline_off$/, oneOf(['1'])],
 	[/^accent$/, like(/^#[0-9a-f]{6}$/)],
 	[/^home_order$/, text(300)],
 	[/^rules$/, json(limits)],

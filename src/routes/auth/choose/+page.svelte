@@ -46,7 +46,7 @@
 		: why === 'down' ? [`Use ${data.name} for now`, `${data.site.name} accounts aren’t answering at the moment. Signing in with ${data.name} still works.`]
 		: why === 'out' ? ['You’re signed out', 'See you next time.']
 		: data.last ? ['Welcome back', 'Sign in to pick up where you left off.']
-		: [`Welcome to ${data.site.name}`, 'Movies, shows and all your apps in one place.']
+		: [`Welcome to ${data.site.name}`, data.site.tagline]
 	);
 </script>
 

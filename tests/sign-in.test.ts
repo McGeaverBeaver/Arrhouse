@@ -106,6 +106,25 @@ see('offers both ways on a device it doesn’t know', async () => {
 	await context.close();
 });
 
+see('shows the line that the admin wrote, or none', async () => {
+	control.atAuthentik = 'out';
+	const save = (fields: Record<string, string>) => owner.post('/manage/appearance?/save', { name: '', accent: '#ff8b66', ...fields });
+	const lines: [Record<string, string>, string[]][] = [[{ welcome: 'on', tagline: 'Popcorn is <b>ready</b>' }, ['Popcorn is <b>ready</b>']], [{ tagline: 'Popcorn' }, []], [{ welcome: 'on', tagline: '' }, ['Movies, shows and all your apps in one place.']]];
+	for (const [fields, shown] of lines) {
+		await save(fields);
+		const { page, context } = await device();
+		await page.goto(app.url + '/');
+		await page.getByRole('heading', { name: /^Welcome to/ }).waitFor();
+		expect(await page.locator('.lead').allTextContents()).toEqual(shown);
+		if (process.env.PICTURES) for (const width of [1200, 390]) {
+			await page.setViewportSize({ width, height: 800 });
+			await page.waitForTimeout(700);
+			await page.screenshot({ path: `${process.env.PICTURES}/line-${shown.length}-${width}.png` });
+		}
+		await context.close();
+	}
+}, 20_000);
+
 see('offers Plex to someone authentik doesn’t let in here', async () => {
 	control.atAuthentik = 'denied';
 	const { page, context } = await device();

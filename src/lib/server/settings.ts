@@ -1,6 +1,7 @@
 import { getSetting, setSetting } from './db.js';
 
 export const DEFAULT_NAME = 'Arrhouse';
+export const DEFAULT_TAGLINE = 'Movies, shows and all your apps in one place.';
 export const DEFAULT_LOGO = '/arrhouse.svg';
 export const DEFAULT_ACCENT = '#ff8b66';
 
@@ -8,6 +9,8 @@ export function appearance() {
 	const accent = getSetting('accent') || DEFAULT_ACCENT;
 	return {
 		name: getSetting('site_name') || DEFAULT_NAME,
+		/** The line under the welcome on the sign-in page, for everyone to see. Empty when it is off. */
+		tagline: getSetting('tagline_off') ? '' : ownTagline(),
 		accent,
 		onAccent: textOn(accent),
 		logo: ownLogo() ?? DEFAULT_LOGO,
@@ -15,6 +18,8 @@ export function appearance() {
 		tabIcon: ownLogo() ?? '/arrhouse-tab.svg'
 	};
 }
+/** What the line says when it is on. */
+export const ownTagline = () => getSetting('tagline') || DEFAULT_TAGLINE;
 const ownLogo = () => (getSetting('logo_version') ? `/logo?v=${getSetting('logo_version')}` : null);
 
 /** What this site calls itself to other apps. A header can't hold every letter a name can. */

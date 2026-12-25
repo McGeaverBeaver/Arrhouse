@@ -101,7 +101,7 @@ beforeAll(async () => {
 	await local.post('/auth/local', { code: app.code() });
 	await local.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc });
 	for (const id of ['plex', 'tautulli', 'sonarr'] as const) expect((await local.post('/manage?/save', { id, url: services[id], key: KEYS[id] })).status).toBe(200);
-	await local.post('/manage/appearance?/save', { name: 'Reed house', accent: '#88ccff', logo: new File([LOGO], 'l.svg') });
+	await local.post('/manage/appearance?/save', { name: 'Reed house', tagline: 'Popcorn is ready', accent: '#88ccff', logo: new File([LOGO], 'l.svg') });
 	await local.post('/manage/apps?/save', { name: 'Photos', url: 'https://photos.example.com/', minRole: 'family', group: 'Everyday', icon: new File([LOGO], 'i.svg') });
 	await local.post('/manage/apps?/save', { name: 'Files', url: 'https://files.example.com/', minRole: 'viewer' });
 	await app.stop();
@@ -421,7 +421,7 @@ it('takes any schedule, and only makes a backup when there is something to prove
 	expect(count()).toBe(before);
 	// It comes along in a backup, and one from before this could be picked still opens.
 	const saved = Buffer.from(await (await download(robin)).arrayBuffer());
-	expect(saved[8]).toBe(3);
+	expect(saved[8]).toBe(4);
 	expect((await check(robin, saved)).html).toContain('Replace everything');
 	const old = seal(contents({ settings: { backup_to: 'folder', backup_every: 'month', backup_keep: '7' } }));
 	expect((await check(robin, old)).html).toContain('Backup of Test');

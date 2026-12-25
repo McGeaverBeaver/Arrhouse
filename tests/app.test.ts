@@ -1632,6 +1632,25 @@ describe('appearance', () => {
 		expect(JSON.parse((await v.go('/manifest.webmanifest')).html).name).toBe('Arrhouse');
 		await v.post('/manage/appearance?/save', { name: 'Casa', accent: '#8fd0c0', logo: svg });
 	});
+
+	it('lets the line on the sign-in page be changed, or turned off', async () => {
+		const { v } = await as(PEOPLE.admin);
+		const save = async (fields: Record<string, string>) => expect((await v.post('/manage/appearance?/save', { name: 'Casa', accent: '#8fd0c0', ...fields })).status).toBe(200);
+		const said = async () => JSON.parse((await new Visitor(app.url).go('/manifest.webmanifest')).html).description;
+		const usual = 'Movies, shows and all your apps in one place.';
+		expect(await said()).toBe(usual);
+		await save({ welcome: 'on', tagline: '  Film night,\n every   night <b>! ' });
+		expect(await said()).toBe('Film night, every night <b>!');
+		expect((await v.go('/manage/appearance')).html).toContain('Film night, every night &lt;b>!');
+		// Off keeps the words for later.
+		await save({ tagline: 'Film night' });
+		expect(await said()).toBeUndefined();
+		expect((await v.go('/manage/appearance')).html).toContain('value="Film night"');
+		await save({ welcome: 'on', tagline: 'x'.repeat(200) });
+		expect(await said()).toHaveLength(100);
+		await save({ welcome: 'on', tagline: '' });
+		expect(await said()).toBe(usual);
+	});
 });
 
 describe('as an app on a phone', () => {

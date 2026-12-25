@@ -37,7 +37,8 @@ const connectPlex = async () => {
 };
 const settings = () => {
 	const db = new DatabaseSync(join(app.config, 'home.db'), { readOnly: true });
-	const all = db.prepare('SELECT name, value FROM settings ORDER BY name').all();
+	// The list of who shares the Plex server is read again by itself.
+	const all = db.prepare("SELECT name, value FROM settings WHERE name != 'plex_shares' ORDER BY name").all();
 	db.close();
 	return all;
 };
