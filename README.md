@@ -110,7 +110,52 @@ docker logs arrhouse
 
 ### Open it from outside your home
 
-Put Arrhouse behind a reverse proxy with HTTPS. `ORIGIN` has to match the public address exactly, including `https://`, or signing in fails.
+Put Arrhouse behind a reverse proxy with HTTPS. We recommend [SWAG](https://github.com/linuxserver/docker-swag), which also gets and renews the certificate. Arrhouse itself speaks plain HTTP on port `80`, and the proxy takes care of the rest.
+
+`ORIGIN` has to match the public address exactly, including `https://`, or signing in fails.
+
+<details>
+<summary><b>SWAG: a complete site file to paste</b></summary>
+
+<br>
+
+Save it as `nginx/proxy-confs/home.subdomain.conf` in SWAG's config folder, and change the lines marked `CHANGE`:
+
+```nginx
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name home.*;                       # CHANGE: the name before your domain
+
+    include /config/nginx/ssl.conf;
+
+    # Room for a logo, or for a backup you restore.
+    client_max_body_size 25m;
+
+    gzip on;
+    gzip_proxied any;
+    gzip_types text/css text/javascript application/javascript application/json application/manifest+json image/svg+xml;
+
+    location / {
+        include /config/nginx/proxy.conf;
+        include /config/nginx/resolver.conf;
+        set $upstream_app arrhouse;           # CHANGE: the container's name, or its IP address
+        set $upstream_port 80;                # CHANGE: with an IP address, the port on your server
+        set $upstream_proto http;
+        proxy_pass $upstream_proto://$upstream_app:$upstream_port;
+
+        # Pages show at once, and slower rows follow. Their headers are larger than nginx expects.
+        proxy_buffering   off;
+        proxy_buffer_size 16k;
+    }
+}
+```
+
+The container's name only works when both containers are in the same Docker network that you made yourself. Otherwise, use the server's IP address and the port you gave Arrhouse, such as `3010`.
+
+Make sure `home` is one of SWAG's `SUBDOMAINS`, then restart SWAG.
+
+</details>
 
 <details>
 <summary><b>nginx: a complete site file to paste</b></summary>
@@ -146,7 +191,7 @@ server {
     gzip_types text/css text/javascript application/javascript application/json application/manifest+json image/svg+xml;
 
     location / {
-        proxy_pass http://127.0.0.1:3000;                               # CHANGE: where Arrhouse runs
+        proxy_pass http://127.0.0.1:3010;                               # CHANGE: where Arrhouse runs
 
         proxy_http_version 1.1;
         proxy_set_header Connection        "";
@@ -179,6 +224,8 @@ If nginx says `Address family not supported`, your server has no IPv6: remove th
 </details>
 
 Using something else? See [what every reverse proxy needs](docs/configuration.md#reverse-proxy).
+
+No reverse proxy? Arrhouse can [do HTTPS itself](docs/configuration.md#https-without-a-reverse-proxy), with your own certificate or a self-signed one.
 
 ## Guides
 

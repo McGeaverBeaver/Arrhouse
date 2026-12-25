@@ -57,10 +57,11 @@ jobs:
             -t arrhouse .
       - name: Check that it starts
         run: |
-          id=$(docker run -d --user 99:100 --tmpfs /config:uid=99,gid=100 -e ORIGIN=http://localhost:3000 arrhouse)
+          id=$(docker run -d --user 99:100 --tmpfs /config:uid=99,gid=100 -e ORIGIN=https://localhost -e SELF_SIGNED=true arrhouse)
           trap 'docker logs "$id"; docker rm -f "$id" >/dev/null' EXIT
           for i in $(seq 20); do
-            docker exec "$id" node -e "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" && exit 0
+            # Port 80, the port of older installs, and HTTPS.
+            docker exec -e NODE_TLS_REJECT_UNAUTHORIZED=0 "$id" node -e "Promise.all(['http://127.0.0.1','http://127.0.0.1:3000','https://127.0.0.1'].map(async a=>{if(!(await fetch(a+'/health')).ok)throw 0})).then(()=>process.exit(0),()=>process.exit(1))" && exit 0
             sleep 1
           done
           exit 1

@@ -31,13 +31,17 @@ The first person to sign in at the end is the admin. The code stops working then
 
 ## Open it from outside your home
 
-Notifications and installing the site as an app on phones need HTTPS, so put a reverse proxy such as SWAG or Nginx Proxy Manager in front.
+Notifications and installing the site as an app on phones need HTTPS, so put a reverse proxy in front. We recommend SWAG, which is in the **Apps** tab too.
 
-1. Send your domain to `http://YOUR-SERVER-IP:3010`. For SWAG or plain nginx, the README has a [complete site file](../README.md#open-it-from-outside-your-home). For anything else, see [Reverse proxy](configuration.md#reverse-proxy).
+1. Send your domain to `http://YOUR-SERVER-IP:3010`. If the container has an IP address of its own, it is `http://THAT-IP`, on port 80. For SWAG or plain nginx, the README has a [complete site file](../README.md#open-it-from-outside-your-home). For anything else, see [Reverse proxy](configuration.md#reverse-proxy).
 2. Change **Site address** to the new address, such as `https://home.example.com`, and select **Apply**. The old address can't be used to sign in after this.
 3. If you use authentik or another provider, add `https://home.example.com/auth/callback` to its redirect addresses.
 
 Don't put another sign-in page in front of it. The app signs people in itself.
+
+### HTTPS without a reverse proxy
+
+Under **Show more settings**, set **Self-signed HTTPS** to `true`, or choose your **Certificate folder** and set **Certificate folder in the container** to `/certs`. Then change **Site address** to `https://YOUR-SERVER-IP:3443`. [Configuration](configuration.md#https-without-a-reverse-proxy) has the details.
 
 ## Back up and update
 
@@ -52,6 +56,7 @@ Don't put another sign-in page in front of it. The app signs people in itself.
 | An app is connected by a container name, and stops answering | Open **Settings > Connections**, then **Use IP addresses instead of names**. |
 | Signing in fails or goes to the wrong address | **Site address** has to match the browser's address exactly, port included. |
 | "Permission denied" in the log | The appdata folder has to belong to Unraid's usual user: `chown -R 99:100 /mnt/user/appdata/arrhouse` |
+| The browser says the connection isn't private | That is normal with **Self-signed HTTPS**. For an address without the warning, use a reverse proxy. |
 | Nobody can sign in | Set **Local login** to `true`, open `/auth/local` on your site and enter the code from the log. Set it back to `false` afterwards. |
 
 Still stuck? [Open an issue](https://github.com/McGeaverBeaver/Arrhouse/issues). Leave out keys, addresses and names you want to keep private.

@@ -8,8 +8,12 @@ services:
     user: "99:100"
     environment:
       ORIGIN: https://home.example.com # the exact address people open
+      # HTTPS without a reverse proxy: use one of these two, and open port 443 below. See docs/configuration.md.
+      # CERT_DIR: /certs # with - /path/to/certificates:/certs:ro under volumes
+      # SELF_SIGNED: "true"
       TZ: Etc/UTC
     volumes:
       - ./config:/config
     ports:
-      - "3000:3000"
+      - "3010:80" # the first number is the port on your server
+      # - "3443:443"

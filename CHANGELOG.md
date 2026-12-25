@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.5
+
+- The site now runs on port `80` in the container, made for a reverse proxy such as SWAG. **You don't have to change anything:** port `3000` still answers too, so your port mapping and proxy keep working.
+- Without a reverse proxy, the site can do HTTPS itself, on port `443`. Set `CERT_DIR` to a folder with your certificate, or `SELF_SIGNED` to `true`. See [HTTPS without a reverse proxy](https://github.com/McGeaverBeaver/Arrhouse/blob/main/docs/configuration.md#https-without-a-reverse-proxy).
+- The README has a complete site file for SWAG.
+
 ## 1.0.4
 
 - **Settings > Appearance** has the line on the sign-in page, under the welcome. Write your own, or turn it off.

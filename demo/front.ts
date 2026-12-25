@@ -32,7 +32,7 @@ if (existsSync(join(config, 'home.db'))) {
 	process.exit(1);
 }
 
-const root = join(tmpdir(), `arrhouse-demo-${process.env.PORT || 3000}`);
+const root = join(tmpdir(), `arrhouse-demo-${process.env.PORT || 80}`);
 rmSync(root, { recursive: true, force: true });
 mkdirSync(root, { mode: 0o700 });
 
@@ -352,7 +352,7 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
 const cookie = (req: IncomingMessage, id: string) => `demo=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`;
 
 await refresh();
-const server = createServer((req, res) => {
+export const server = createServer((req, res) => {
 	const who = String(req.headers['cf-connecting-ip'] ?? req.headers['x-forwarded-for'] ?? req.socket.remoteAddress);
 	const now = (busy.get(who) ?? 0) + 1;
 	if (now > 60) return void text(res, 429, 'That is a lot at once. Try again in a moment.');
@@ -364,7 +364,7 @@ const server = createServer((req, res) => {
 		text(res, 503, 'The demo is starting again. Reload the page in a moment.');
 	});
 });
-server.listen(Number(process.env.PORT || 3000), process.env.HOST || '0.0.0.0', () => console.log('The demo is ready.'));
+server.listen(Number(process.env.PORT || 80), process.env.HOST || '0.0.0.0', () => console.log('The demo is ready.'));
 for (const signal of ['SIGTERM', 'SIGINT'] as const)
 	process.on(signal, () => {
 		rmSync(root, { recursive: true, force: true });

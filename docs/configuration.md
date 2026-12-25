@@ -12,10 +12,18 @@ Almost everything is set in the app, under **Settings**. The container itself ne
 | `TZ` | Recommended | Your time zone, such as `Europe/London`. It decides which day "Today" is. |
 | `OWNER` | No | The email address of the one admin who manages the site's settings. See [The owner](sign-in.md#the-owner). |
 | `LOCAL_LOGIN` | No | `true` turns on the [emergency sign-in](sign-in.md#locked-out). |
+| `CERT_DIR` | No | A folder with your certificate. Turns on [HTTPS](#https-without-a-reverse-proxy). |
+| `SELF_SIGNED` | No | `true` turns on [HTTPS](#https-without-a-reverse-proxy) with a certificate Arrhouse makes itself. |
+| `PORT` | No | The port for HTTP inside the container. The default is `80`. |
+| `HTTPS_PORT` | No | The port for HTTPS inside the container. The default is `443`. |
 | `PICTURE_CACHE_MB` | No | How much room saved pictures may take in `/config/cache`. The default is `1000`. Pictures nobody looked at lately go first. |
 | `APP_SECRET` | No | Encrypts saved keys, in place of the key file in `/config`. |
 
-The site listens on port `3000`. The folder `/config` has to be writable for the container's user, which is `99:100` in the example.
+The site listens on port `80`, over plain HTTP, and expects a [reverse proxy](#reverse-proxy) in front. Up to version 1.0.4 that was port `3000`. It still answers there too, so nothing has to change after an update, unless you set `PORT` yourself.
+
+With host networking, a container that doesn't run as root may not use ports below 1024. Arrhouse then uses port `3000` and says so in its log. Set `PORT` to choose another.
+
+The folder `/config` has to be writable for the container's user, which is `99:100` in the example.
 
 ## Backups
 
@@ -25,11 +33,29 @@ Everything is kept in `/config`, so you can also back up that whole folder, with
 
 ## Reverse proxy
 
-For nginx, there's a [complete site file](../README.md#open-it-from-outside-your-home) in the README. With anything else:
+For SWAG and for nginx, there's a [complete site file](../README.md#open-it-from-outside-your-home) in the README. With anything else:
 
-- Pass everything to port `3000`, and keep the original host.
+- Pass everything to port `80`, and keep the original host.
 - Don't put authentik's forward auth in front of it. Arrhouse signs people in itself.
 - Pass on the visitor's address in `X-Real-IP`, and drop any `CF-Connecting-IP` that visitors send themselves. Arrhouse uses it to limit sign-ins. Behind Cloudflare, keep `CF-Connecting-IP`.
 - Don't hold back answers until they're complete. Pages show at once, and slower rows follow.
 - Let files of up to 25 MB through, so a backup can be restored.
 - Turn on compression for text. Arrhouse sets its own cache headers.
+
+If you also turned on HTTPS in Arrhouse, the proxy should say who it is, with `X-Forwarded-Proto` or `X-Real-IP`. Arrhouse sends everyone else from port `80` on to HTTPS.
+
+## HTTPS without a reverse proxy
+
+A reverse proxy such as SWAG is the better choice, because it gets and renews certificates by itself. Without one, Arrhouse can answer on port `443` with HTTPS:
+
+- **With your own certificate:** mount its folder, for example `/path/to/certificates` as `/certs`, read-only, and set `CERT_DIR` to `/certs`. It finds the usual names, such as `fullchain.pem` with `privkey.pem`, `tls.crt` with `tls.key`, or `NAME.crt` with `NAME.key`. The container's user has to be able to read them. A renewed certificate is used within five minutes, without a restart.
+- **With a self-signed one:** set `SELF_SIGNED` to `true`. Arrhouse makes a certificate for the address in `ORIGIN` and keeps it in `/config/tls`. Browsers warn about it, and phones don't get notifications or install the app until they trust it.
+
+Then:
+
+1. Map a port on your server to `443` in the container.
+2. Change `ORIGIN` to the address with `https://`, including the port if it isn't `443`.
+
+Your own certificate comes first when both are set. If it is missing or broken, the log says why and the site stays up over HTTP. Whoever opens the address with `http://` is sent on to `ORIGIN`.
+
+certbot's `live` folder only holds links to files in `archive`. Mount the folder above both, `/etc/letsencrypt`, and set `CERT_DIR` to `/certs/live/home.example.com`.
