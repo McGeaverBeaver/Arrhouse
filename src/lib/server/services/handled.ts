@@ -12,6 +12,7 @@ import { seconds } from './recent.js';
 export type What = 'import' | 'again' | 'remove';
 interface Press {
 	what: What;
+	since: number;
 	/** From when on it counts as done. Until then it is still being sent, or the import runs. */
 	done: number;
 	/** Sonarr's or Radarr's number for the import, to ask how it goes. */
@@ -30,6 +31,8 @@ const GRACE = 90;
 /** The first question about an import comes soon, because most are quick. */
 const GAPS = [4, 8, 15, 30, 60];
 const SILENT_MOST = 5;
+/** An import that takes longer than this is shown again, so there is a way out when it hangs. */
+const LONGEST = 3 * 3600;
 
 export const clearHandled = () => presses.clear();
 export const isHandled = (key: string) => presses.get(key)?.back === '';
@@ -43,7 +46,7 @@ export function refuseHandled(key: string) {
 export async function handle<T>(key: string, what: What, work: (importing: (command: number) => void) => Promise<T>): Promise<T> {
 	refuseHandled(key);
 	const before = presses.get(key);
-	const mine: Press = { what, done: Infinity, command: 0, ask: Infinity, asked: 0, silent: 0, looked: Date.now(), back: '' };
+	const mine: Press = { what, since: Date.now(), done: Infinity, command: 0, ask: Infinity, asked: 0, silent: 0, looked: Date.now(), back: '' };
 	presses.set(key, mine);
 	try {
 		const result = await work((command) => {
@@ -61,10 +64,11 @@ export async function handle<T>(key: string, what: What, work: (importing: (comm
 	}
 }
 
-interface Command { status?: string; result?: string; message?: string; exception?: string }
+interface Command { status?: unknown; message?: unknown; exception?: unknown }
 
 /** The first line of what went wrong, without the name of the program's own error. */
-function whyOf({ message = '', exception = '' }: Command): string {
+function whyOf(c: Command): string {
+	const [message, exception] = [c.message, c.exception].map((v) => (typeof v === 'string' ? v : ''));
 	const said = message && !/^failed$/i.test(message) ? message : exception.split('\n')[0].replace(/^[\w.]+(Exception|Error)(\s*\([^)]*\))?:\s*/, '');
 	const short = said.trim().slice(0, 200);
 	return !short || /[.!?…]$/.test(short) ? short : `${short}.`;
@@ -76,8 +80,11 @@ async function askAbout(arr: Arr, p: Press) {
 	p.ask = Date.now() + seconds(GAPS[Math.min(++p.asked, GAPS.length - 1)]);
 	try {
 		const now = await read<Command>(arr, `/command/${p.command}`, {}, 3000);
-		p.silent = 0;
-		if (now.status === 'queued' || now.status === 'started') return;
+		if (now.status === 'queued' || now.status === 'started') {
+			p.silent = 0;
+			if (Date.now() - p.since > seconds(LONGEST)) p.back = `${app} has been importing this for more than three hours. It may be stuck.`;
+			return;
+		}
 		if (now.status === 'completed') return void (p.done = Date.now());
 		const why = whyOf(now);
 		p.back = `The import didn’t finish. ${why ? `${app} said: ${why}` : `${app} didn’t say why.`}`;
@@ -105,7 +112,7 @@ export async function settle(listed: (key: string) => boolean | null) {
 		const app = arr === 'sonarr' || arr === 'radarr' ? SERVICES[arr].name : 'SABnzbd';
 		p.back =
 			p.what === 'import' ? `The import didn’t finish. ${app} tried it, but the download is still waiting there.`
-			: p.what === 'again' ? `${app} still has this download, so getting another release didn’t work.`
-			: `${app} still has this download, so deleting it didn’t work.`;
+			: p.what === 'again' ? `${app} still lists this download, so getting another release may not have worked.`
+			: `${app} still lists this download, so deleting it may not have worked.`;
 	}));
 }

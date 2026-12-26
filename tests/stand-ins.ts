@@ -207,7 +207,7 @@ const fresh = () => ({
 	others: [] as { title: string; tvdbId?: number; tmdbId?: number }[],
 	looked: [] as string[],
 	/** How the import goes, when somebody asks. Null when the number isn't known anymore. */
-	how: { status: 'completed' } as { status: string; message?: string; exception?: string } | null,
+	how: { status: 'completed' } as { status: string; message?: unknown; exception?: unknown } | null,
 	checked: 0,
 	refuses: false,
 	/** Says yes to taking a download away, and keeps it. */

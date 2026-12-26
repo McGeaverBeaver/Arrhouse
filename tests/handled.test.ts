@@ -100,6 +100,19 @@ it('comes back when Sonarr says it is done, or doesn’t know, and the download 
 	}
 });
 
+it('comes back when the answer is odd, or the import hangs', async () => {
+	work.how = { status: 'failed', message: 7, exception: null };
+	await press('sonarr-5', 'import');
+	await expect.poll(() => alerts(), { timeout: 5000 }).toContain('The import didn’t finish. Sonarr didn’t say why.');
+	work.how = { status: 'started' };
+	await press('sonarr-5', 'import');
+	expect(await alerts()).not.toContain(SHOW);
+	// Three hours, a hundred times faster.
+	await wait(109_000);
+	await expect.poll(() => alerts(), { timeout: 5000 }).toContain('It may be stuck.');
+	expect((await press('sonarr-5', 'remove')).status).toBe(200);
+}, 130_000);
+
 it('stays when the press itself fails, and says why', async () => {
 	const before = await count();
 	work.refuses = true;
@@ -115,11 +128,11 @@ it('stays when the press itself fails, and says why', async () => {
 });
 
 it('does the same for getting another release and for deleting', async () => {
-	for (const [what, words] of [['again', 'so getting another release didn’t work.'], ['remove', 'so deleting it didn’t work.']]) {
+	for (const [what, words] of [['again', 'so getting another release may not have worked.'], ['remove', 'so deleting it may not have worked.']]) {
 		work.sticks = true;
 		await press('sonarr-5', what);
 		expect(await alerts(other)).not.toContain(SHOW);
-		await expect.poll(() => alerts(other), { timeout: 5000 }).toContain(`Sonarr still has this download, ${words}`);
+		await expect.poll(() => alerts(other), { timeout: 5000 }).toContain(`Sonarr still lists this download, ${words}`);
 	}
 	work.sticks = false;
 	await press('sonarr-5', 'remove');
