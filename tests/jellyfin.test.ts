@@ -123,6 +123,8 @@ it('reads movies, shows, seasons and pictures', async () => {
 	const key = await keyOf('Signal');
 	const page = (await owner.go(`/title/${key}`)).html;
 	expect(page).toContain(`${PUBLIC}/web/#/details?id=${key}&amp;serverId=`);
+	// The streaming test looks for it there too.
+	expect((await owner.go('/settings/test')).headers.get('content-security-policy')).toContain(`connect-src 'self' ${PUBLIC};`);
 	expect(page).toContain('Play in Jellyfin');
 	for (const words of ['Mia Hart', 'Inspector', 'Season 1', 'Season 2']) expect(page).toContain(words);
 	expect(page).toMatch(/episodes:3,|3 episodes/);

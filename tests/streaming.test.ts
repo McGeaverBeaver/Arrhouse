@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { judge, KINDS, play, RATINGS, stats, STEADY, type Measured } from '../src/lib/streaming.ts';
 import { isBare } from '../src/lib/server/tester.ts';
 import { App, Visitor } from './app.ts';
+import { control, KEYS, plexAccount, startStandIns } from './stand-ins.ts';
 
 const flat = (mbps: number, n: number) => Array<number>(n).fill(mbps);
 /** What the browser would see on a line of so many Mbps: the steady part is never sent faster than its pace. */
@@ -159,3 +160,77 @@ test('nobody can go on testing forever, and it can be turned off', async () => {
 	expect((await json(me, '/test/start')).status).toBe(404);
 	expect((await me.go('/settings')).html).not.toContain('href="/settings/test"');
 });
+
+test('Plex is in the test by itself, at the addresses it has now', async () => {
+	const services = await startStandIns();
+	const site = await new App({ PLEX_TV_URL: services.tv }).start({ LOCAL_LOGIN: 'true' });
+	try {
+		let admin = new Visitor(site.url);
+		await admin.post('/auth/local', { code: site.code() });
+		expect((await admin.go('/manage/test')).html).toContain('Connect Plex to also');
+		const house = { name: 'House', id: 'machine1', owned: true, urls: [services.plex] };
+		plexAccount.servers = [{ ...house, id: 'another', more: [{ uri: 'https://other.example.com', local: false, relay: false }] }];
+		await admin.post('/manage?/save', { id: 'plex', url: services.plex, key: KEYS.plex });
+		const policy = async () => (await admin.go('/settings/test')).headers.get('content-security-policy')!.match(/connect-src ([^;]*)/)![1];
+		// Another server of the same account isn't this one. On a site without HTTPS, the saved address still helps at home.
+		await expect.poll(policy, { timeout: 5000 }).toBe(`'self' ${services.plex}`);
+
+		plexAccount.servers = [{ ...house, more: [
+			{ uri: 'https://192-168-1-10.abc.plex.direct:32400', local: true, relay: false }, { uri: 'https://203-0-113-7.abc.plex.direct:32400', local: false, relay: false },
+			{ uri: 'https://198-51-100-1.abc.plex.direct:8443', local: false, relay: true }, { uri: 'https://a;script-src *', local: false, relay: false }
+		] }];
+		const restart = async () => {
+			await site.stop();
+			await site.start({ LOCAL_LOGIN: 'true' });
+			admin = new Visitor(site.url);
+			await admin.post('/auth/local', { code: site.code() });
+		};
+		await restart();
+		const ALL = `'self' https://203-0-113-7.abc.plex.direct:32400 ${services.plex} https://192-168-1-10.abc.plex.direct:32400 https://198-51-100-1.abc.plex.direct:8443`;
+		expect((await policy()).split(' ').sort()).toEqual(ALL.split(' ').sort());
+		const asked = plexAccount.asked;
+		const page = (await admin.go('/settings/test')).html;
+		expect(plexAccount.asked).toBe(asked);
+		expect(page).not.toContain(KEYS.plex);
+		expect(page.replace(/<script[\s\S]*?<\/script>/g, '')).not.toContain('plex.direct');
+		const setup = (await admin.go('/manage/test')).html;
+		expect(setup).toContain('stay up to date');
+		expect(setup).not.toContain('plex.direct');
+
+		// The address of the house changed.
+		plexAccount.servers = [{ ...house, more: [{ uri: 'https://203-0-113-8.abc.plex.direct:32400', local: false, relay: false }] }];
+		await restart();
+		expect(await policy()).toContain('203-0-113-8');
+		expect(await policy()).not.toContain('203-0-113-7');
+
+		// What only the relay reached is said, and is a yes.
+		const { ticket } = JSON.parse((await json(admin, '/test/start')).html) as { ticket: string };
+		await json(admin, '/test/done', { ticket, relay: true, missing: [], outcome: { level: 3, speed: 64, slowest: 48, idle: 18, busy: 41 } });
+		expect((await admin.go('/manage/test')).html).toContain('Plex only through its relay');
+
+		await admin.post('/manage/test?/own', {});
+		expect(await policy()).toBe("'self'");
+		await admin.post('/manage/test?/own', { on: 'on' });
+		expect(await policy()).toContain('203-0-113-8');
+		// One that was typed is tried as well, and isn't a second Plex.
+		await admin.post('/manage/test?/save', { name: 'plex', host: '127.0.0.1', port: '1' });
+		expect(await policy()).toMatch(/^'self' http:\/\/127\.0\.0\.1:1 .*203-0-113-8/);
+		expect((await admin.go('/settings/test')).html).not.toMatch(/name:"plex"/);
+		await admin.post('/manage/test?/remove', { id: '1' });
+
+		control.down.tv = true;
+		await restart();
+		// The internet at home is down. What came before may still work there.
+		expect(await policy()).toContain('203-0-113-8');
+		expect((await admin.go('/manage/test')).html).toContain('the last addresses it gave');
+		const again = JSON.parse((await json(admin, '/test/start')).html) as { ticket: string };
+		expect((await admin.go(`/test/server?ticket=${again.ticket}`)).html).toBe('{"runs":true}');
+		expect((await admin.go('/test/server?ticket=made-up')).status).toBe(403);
+		expect((await fetch(`${site.url}/test/server?ticket=${again.ticket}`, { redirect: 'manual' })).status).toBe(303);
+	} finally {
+		control.down.tv = false;
+		plexAccount.servers = [];
+		await site.stop();
+		services.close();
+	}
+}, 40_000);

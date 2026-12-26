@@ -127,7 +127,7 @@ const plex: Handler = (req, res, url) => {
 export interface PlexPersona { id: number; name: string; email: string }
 export const plexSignIn = { person: null as PlexPersona | null, removed: new Set<number>(), pins: 100, agreed: new Map<number, PlexPersona | null>() };
 export const PLEX_OWNER: PlexPersona = { id: 1, name: 'Plex Owner', email: 'owner@example.com' };
-export const plexAccount = { agreed: true, servers: [] as { name: string; id: string; owned: boolean; urls: string[] }[] };
+export const plexAccount = { agreed: true, servers: [] as { name: string; id: string; owned: boolean; urls: string[]; more?: { uri: string; local: boolean; relay: boolean }[] }[], asked: 0 };
 const tv: Handler = (req, res, url) => {
 	if (control.down.tv) return void res.writeHead(500).end();
 	// Plex's own page. A real browser needs something to show.
@@ -151,9 +151,13 @@ const tv: Handler = (req, res, url) => {
 	if (url.pathname === '/api/v2/pins/77') return void json(res, { id: 77, authToken: plexAccount.agreed ? KEYS.plex : null });
 	if (url.pathname === '/api/v2/resources') {
 		if (req.headers['x-plex-token'] !== KEYS.plex) return void res.writeHead(401).end();
+		plexAccount.asked++;
 		const servers = plexAccount.servers.map((s) => ({
 			name: s.name, provides: 'server', owned: s.owned, clientIdentifier: s.id,
-			connections: s.urls.map((u) => ({ protocol: 'http', address: new URL(u).hostname, port: Number(new URL(u).port), uri: u, local: true, relay: false }))
+			connections: [
+				...s.urls.map((u) => ({ protocol: 'http', address: new URL(u).hostname, port: Number(new URL(u).port), uri: u, local: true, relay: false })),
+				...(s.more ?? []).filter((m) => !m.relay || url.searchParams.get('includeRelay') === '1')
+			]
 		}));
 		return void json(res, [{ name: 'A phone', provides: 'client,player', owned: true, clientIdentifier: 'phone' }, ...servers]);
 	}

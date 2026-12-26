@@ -231,6 +231,10 @@ if (!(db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'app_ord
 	}
 }
 
+// Until 1.0.8. Whether Plex only answered through its relay.
+if (!(db.prepare("SELECT 1 FROM pragma_table_info('tests') WHERE name = 'relay'").get()))
+	db.exec('ALTER TABLE tests ADD COLUMN relay INTEGER NOT NULL DEFAULT 0');
+
 if (!(db.prepare("SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'groups'").get())) {
 	db.exec("ALTER TABLE sessions ADD COLUMN groups TEXT NOT NULL DEFAULT '[]'");
 	// People who are already signed in are checked again right away, so their groups are known.

@@ -185,7 +185,7 @@ async function fillHouse(first: Copy, folder: string): Promise<Jar> {
 	await first.fill('/auth/local', { code });
 	for (const [id, url] of Object.entries(PLACES)) await first.fill('/manage?/save', { id, url, key: keyFor(id) });
 	for (const a of APPS) await first.fill('/manage/apps?/save', { id: '0', name: a.name, url: `https://${a.site}.${DOMAIN}/`, minRole: 'viewer', description: a.about, group: a.group });
-	for (const [name, port] of [['Plex', '32400'], ['Photos', ''], ['Files', '']]) await first.fill('/manage/test?/save', { name, host: `${name.toLowerCase()}.${DOMAIN}`, port });
+	for (const [name, port] of [['Photos', ''], ['Files', '']]) await first.fill('/manage/test?/save', { name, host: `${name.toLowerCase()}.${DOMAIN}`, port });
 	await first.fill('/manage/sign-in?/save', { issuer: SIGN_IN, clientId: 'arrhouse', secret: 'demo', viewerGroups: 'friends', familyGroups: 'family', adminGroups: 'admins' });
 	await first.become(ADMIN.name);
 	await first.fill('/manage/sign-in?/ways', { way: 'server', on: '1' });

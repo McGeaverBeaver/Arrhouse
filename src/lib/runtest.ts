@@ -2,8 +2,12 @@ import { BURST, SECONDS, STEADY, STEP, type Measured } from './streaming.js';
 
 /** The streaming test, as it runs in someone's browser. */
 
-export interface Place { name: string; url: string }
-export interface Found { name: string; ok: boolean }
+/** 'home' only leads there from inside the house, or over a VPN into it. 'relay' is Plex's own detour for when nothing else works, which is slow. 'own' is an address that an admin typed, which can be any of these. */
+export interface Way { url: string; kind: 'own' | 'direct' | 'home' | 'relay' }
+/** `server` is Plex or Jellyfin, which this site can look at from its own side as well. */
+export interface Place { name: string; server?: boolean; ways: Way[] }
+/** `how` is the way that worked. Without one, `runs` says whether the server does answer this site. */
+export interface Found { name: string; ok: boolean; how?: Way['kind']; runs?: boolean }
 export interface Progress { stage: string; done: number }
 export interface Ran { measured: Measured; found: Found[]; direct: boolean }
 
@@ -15,8 +19,8 @@ const wait = (ms: number, signal: AbortSignal) => new Promise<void>((done) => {
 	signal.addEventListener('abort', () => (clearTimeout(t), done()), { once: true });
 });
 
-/** Whether a service answers this device. The page isn't allowed to see what it says, but does learn that it says something. */
-async function reach({ name, url }: Place, signal: AbortSignal): Promise<Found> {
+/** Whether an address answers this device. The page isn't allowed to see what it says, but does learn that it says something. */
+async function answers(url: string, most: number, signal: AbortSignal): Promise<boolean> {
 	// One that sends browsers on, such as to a sign-in page elsewhere, is stopped by this page's own security policy. It did answer, or there would be nothing to stop.
 	let sentOn = false;
 	const blocked = (e: SecurityPolicyViolationEvent) => {
@@ -25,15 +29,38 @@ async function reach({ name, url }: Place, signal: AbortSignal): Promise<Found> 
 	document.addEventListener('securitypolicyviolation', blocked);
 	try {
 		// The browser may first ask the person about devices on their network, so this takes its time.
-		await fetch(url, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) });
-		return { name, ok: true };
+		await fetch(url, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.any([signal, AbortSignal.timeout(most)]) });
+		return true;
 	} catch {
 		// The word about that can come a moment later.
 		await wait(50, signal);
-		return { name, ok: sentOn };
+		return sentOn;
 	} finally {
 		document.removeEventListener('securitypolicyviolation', blocked);
 	}
+}
+
+/** Tries the ways to one service. */
+async function reach({ name, server, ways }: Place, ticket: string, atHome: boolean, signal: AbortSignal): Promise<Found> {
+	const any = (kinds: Way['kind'][], most: number) =>
+		Promise.any(ways.filter((w) => kinds.includes(w.kind)).map(async (w) => {
+			if (await answers(w.url, most, signal)) return w.kind;
+			throw new Error('No answer');
+		})).catch(() => undefined);
+	const others = ways.some((w) => w.kind === 'home' || w.kind === 'relay');
+	const outside = any(['own', 'direct'], others && !atHome ? 5000 : 15_000);
+	const relay = any(['relay'], 15_000);
+	// Addresses inside the house make some browsers ask the person for permission. Away from home that is only worth it when nothing else worked, such as over a VPN while the internet at home is down.
+	const how = (atHome ? undefined : await outside) ?? (await any(['home'], atHome ? 15_000 : 10_000)) ?? (await outside) ?? (await relay);
+	if (how || !server) return { name, ok: how !== undefined, how };
+	const said = await fetch(`/test/server?ticket=${ticket}`, { cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) }).then((r) => (r.ok ? r.json() : null), () => null) as { runs: boolean } | null;
+	return { name, ok: false, runs: said?.runs };
+}
+
+/** Whether the browser may be asking the person right now if this site may look on their network. Only some browsers do, and each has a name of its own for it. */
+async function mayAsk(): Promise<boolean> {
+	const states = await Promise.all(['local-network-access', 'local-network'].map((name) => navigator.permissions?.query({ name: name as PermissionName }).then((p) => p.state, () => '')));
+	return states.includes('prompt');
 }
 
 async function ping(base: string, ticket: string, signal: AbortSignal): Promise<number> {
@@ -85,7 +112,7 @@ async function read(base: string, ticket: string, part: 'burst' | 'steady', most
 	return { steps, wait: first - asked };
 }
 
-export async function runTest(ticket: string, direct: string, places: Place[], tell: (p: Progress) => void, signal: AbortSignal): Promise<Ran> {
+export async function runTest(ticket: string, direct: string, places: Place[], atHome: boolean, tell: (p: Progress) => void, signal: AbortSignal): Promise<Ran> {
 	const total = SECONDS * 1000;
 	let from = 0;
 	let since = performance.now();
@@ -101,7 +128,8 @@ export async function runTest(ticket: string, direct: string, places: Place[], t
 	show();
 	const clock = setInterval(show, 100);
 	try {
-		const found = Promise.all(places.map((p) => reach(p, signal)));
+		const reached = places.map((p) => reach(p, ticket, atHome, signal));
+		const found = Promise.all(reached);
 		// The data goes over the address that skips the proxy, if there is one and this device can reach it.
 		let base = '';
 		if (direct) base = await ping(direct, ticket, signal).then(() => direct, () => '');
@@ -110,9 +138,12 @@ export async function runTest(ticket: string, direct: string, places: Place[], t
 			idle.push(await ping(base, ticket, signal));
 			await wait(60, signal);
 		}
-		// The first one also had to set up the connection. And whoever is asked by the browser about their network gets the time to answer.
+		// The first one also had to set up the connection. A service that doesn't answer isn't waited for, but whoever is asked by the browser about their network gets the time for that.
 		idle.shift();
-		await Promise.race([found, wait(15_000, signal)]);
+		await Promise.race([found, wait((await mayAsk()) ? 12_000 : 2000, signal)]);
+
+		/** What was measured doesn't wait long for a service that hangs. */
+		const late = () => Promise.all(reached.map((r, i) => Promise.race([r, wait(3000, signal).then((): Found => ({ name: places[i].name, ok: false }))])));
 
 		const busy: number[] = [];
 		let streaming = false;
@@ -135,7 +166,7 @@ export async function runTest(ticket: string, direct: string, places: Place[], t
 		over = true;
 		streaming = false;
 		await pings;
-		return { measured: { burst: burst.steps, steady: steady.steps, wait: burst.wait, idle, busy }, found: await found, direct: base !== '' };
+		return { measured: { burst: burst.steps, steady: steady.steps, wait: burst.wait, idle, busy }, found: await late(), direct: base !== '' };
 	} catch (error) {
 		if (signal.aborted) throw error;
 		throw new TestError('The test lost its connection to this site. Check your internet, then try again.', { cause: error });
@@ -156,5 +187,5 @@ export async function pretend(places: Place[], tell: (p: Progress) => void, sign
 		signal.throwIfAborted();
 	}
 	const wave = (n: number) => Array.from({ length: n }, (_, i) => 64 + 9 * Math.sin(i * 0.9) + 5 * Math.sin(i * 2.3));
-	return { measured: { burst: wave(20), steady: wave(36), wait: 60, idle: [17, 18, 19], busy: [38, 41, 44] }, found: places.map((p) => ({ name: p.name, ok: true })), direct: false };
+	return { measured: { burst: wave(20), steady: wave(36), wait: 60, idle: [17, 18, 19], busy: [38, 41, 44] }, found: places.map((p) => ({ name: p.name, ok: true, how: p.server ? 'home' : 'own' })), direct: false };
 }

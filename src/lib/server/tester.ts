@@ -1,9 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import type { SessionUser } from '#lib/types.ts';
+import type { Place, Way } from '#lib/runtest.ts';
 import { BURST, RATINGS, STEADY, STEADY_BYTES, type Outcome } from '#lib/streaming.ts';
 import { db, getSetting, setSetting } from './db.js';
 import { DEMO } from './env.js';
+import { connection, mediaServer, serverName } from './services/connections.js';
 import { explain } from './services/http.js';
+import { plexWays, type PlexWay } from './services/plex-ways.js';
 import { ago } from './text.js';
 
 /** The streaming test: what it looks at, who may run it when, the data it sends, and how it went. */
@@ -66,8 +69,55 @@ export async function isUs(url: string): Promise<string | null> {
 	}
 }
 
+// ---- Plex or Jellyfin itself, which is connected already, so nobody has to type its address.
+
+/** Null when it isn't connected. A service that an admin added with the same name is one more way to it. */
+export function ownServer(): { name: string; on: boolean } | null {
+	return connection(mediaServer()) && { name: serverName(), on: getSetting('test_server_off') === '' };
+}
+export const turnServer = (on: boolean) => setSetting('test_server_off', on ? '' : '1');
+
+/** Whether the server answers this site, which is next to it. Then a device that can't reach it has another problem. */
+export async function serverRuns(): Promise<boolean> {
+	const url = connection(mediaServer())?.url;
+	return url !== undefined && (await answers(url)) === null;
+}
+
+/** 'old' means that plex.tv is down and these came before, 'down' that there are none from before either, 'unlisted' a server it doesn't know, and 'http' an address that browsers don't ask from a site with HTTPS. */
+export type WaysProblem = '' | 'old' | 'down' | 'unlisted' | 'http';
+export async function serverWays(): Promise<{ ways: Way[]; problem: WaysProblem }> {
+	const id = mediaServer();
+	const ways: Way[] = [];
+	const add = (address: string, kind: Way['kind']) => {
+		const url = URL.parse(address)?.origin ?? '';
+		if (isBare(url) && (url.startsWith('https:') || !secureSite()) && !ways.some((w) => w.url === url)) ways.push({ url, kind });
+	};
+	const saved = connection(id)?.url ?? '';
+	if (id === 'jellyfin') {
+		add(getSetting('jellyfin_public') || saved, 'own');
+		return { ways, problem: ways.length ? '' : 'http' };
+	}
+	const said = await plexWays();
+	const kindOf = (w: PlexWay): Way['kind'] => (w.relay ? 'relay' : w.local ? 'home' : 'direct');
+	// The same address can be there twice, and then it works from anywhere.
+	for (const kind of ['direct', 'home', 'relay'] as const) for (const w of said?.ways ?? []) if (kindOf(w) === kind) add(w.uri, kind);
+	add(saved, 'home');
+	return { ways: ways.slice(0, 20), problem: !said ? 'down' : said.old ? 'old' : ways.length ? '' : 'unlisted' };
+}
+
+/** Everything the test looks for. */
+export async function places(): Promise<Place[]> {
+	const own = ownServer();
+	const isOwn = (s: Service) => s.name.toLowerCase() === own?.name.toLowerCase();
+	const added = services().filter((s) => s.on);
+	const ways: Way[] = [...added.filter(isOwn).map((s): Way => ({ url: s.url, kind: 'own' })), ...(own?.on ? (await serverWays()).ways : [])];
+	return [
+		...(own && ways.length ? [{ name: own.name, server: true, ways }] : []),
+		...added.filter((s) => !isOwn(s)).map((s): Place => ({ name: s.name, ways: [{ url: s.url, kind: 'own' }] }))
+	];
+}
 /** The addresses that the page with the test may ask, for its security policy. */
-export const reaches = () => (testOn() ? [...new Set([...services().filter((s) => s.on).map((s) => s.url), directAddress()])].filter(isBare) : []);
+export const reaches = async () => (testOn() ? [...new Set([...(await places()).flatMap((p) => p.ways.map((w) => w.url)), directAddress()])].filter(isBare) : []);
 
 // ---- Taking turns. Two tests at once could still tell something. More would only measure each other.
 
@@ -156,10 +206,10 @@ export function goodOutcome(v: unknown): Outcome | null {
 	return o;
 }
 
-export function saveResult(user: SessionUser, home: boolean, device: string, o: Outcome, missing: string[]) {
-	const known = services().map((s) => s.name);
-	db.prepare('INSERT INTO tests (user_id, who, at, device, home, level, speed, slowest, idle, busy, missing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-		.run(user.id, user.name, Date.now(), device, Number(home), o.level, o.speed, o.slowest, o.idle, o.busy, missing.filter((m) => known.includes(m)).join(', '));
+export function saveResult(user: SessionUser, home: boolean, device: string, o: Outcome, missing: string[], relay: boolean) {
+	const known = [serverName(), ...services().map((s) => s.name)];
+	db.prepare('INSERT INTO tests (user_id, who, at, device, home, level, speed, slowest, idle, busy, missing, relay) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+		.run(user.id, user.name, Date.now(), device, Number(home), o.level, o.speed, o.slowest, o.idle, o.busy, missing.filter((m) => known.includes(m)).join(', '), Number(relay));
 	db.prepare('DELETE FROM tests WHERE id NOT IN (SELECT id FROM tests ORDER BY id DESC LIMIT ?)').run(KEPT);
 }
 
@@ -175,9 +225,9 @@ export function deviceOf(agent: string): string {
 	return /Linux/.test(agent) ? 'Linux' : 'Other device';
 }
 
-interface Row { id: number; who: string; at: number; device: string; home: number; level: number; speed: number; slowest: number; idle: number; busy: number; missing: string }
+interface Row { id: number; who: string; at: number; device: string; home: number; level: number; speed: number; slowest: number; idle: number; busy: number; missing: string; relay: number }
 export const results = (most: number) =>
 	(db.prepare('SELECT * FROM tests ORDER BY id DESC LIMIT ?').all(most) as unknown as Row[]).map((r) => ({
-		id: r.id, who: r.who, where: `${r.device}, ${r.home ? 'at home' : 'away'}, ${ago(r.at)}`, level: r.level, speed: r.speed, idle: r.idle, missing: r.missing
+		id: r.id, who: r.who, where: `${r.device}, ${r.home ? 'at home' : 'away'}, ${ago(r.at)}`, level: r.level, speed: r.speed, idle: r.idle, missing: r.missing, relay: r.relay === 1
 	}));
 

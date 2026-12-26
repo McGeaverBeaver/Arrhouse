@@ -23,6 +23,10 @@
 	/** Gets sharper while it runs, and stays the way the result is. */
 	const picture = $derived(phase === 'done' ? outcome!.level + 1 : phase === 'run' ? Math.min(5, 1 + Math.floor(done * 5)) : 5);
 	const left = $derived(Math.max(1, Math.ceil((1 - done) * SECONDS)));
+	const relayed = $derived(found.some((f) => f.how === 'relay'));
+	/** Plex or Jellyfin, when this device didn't get to it. */
+	const lost = $derived(found.find((f) => !f.ok && f.runs !== undefined));
+	const HOW = { own: '', direct: 'Over the internet', home: 'Over the home network', relay: 'Only through Plex’s relay' };
 	const missing = $derived(found.filter((f) => !f.ok));
 	const MARKS: Record<Plays, [string, string]> = {
 		Smooth: ['M5 12.500l4.500 4.500L19 7.500', '#8fd3a5'], 'Some pauses': ['M9 6v12M15 6v12', '#f2c879'],
@@ -54,13 +58,13 @@
 			}
 			phase = 'run';
 			const tell = (p: { stage: string; done: number }) => ([stage, done] = [p.stage, p.done]);
-			const ran: Ran = data.demo ? await pretend(data.places, tell, mine.signal) : await runTest(ticket, data.direct, data.places, tell, mine.signal);
+			const ran: Ran = data.demo ? await pretend(data.places, tell, mine.signal) : await runTest(ticket, data.direct, data.places, data.atHome, tell, mine.signal);
 			outcome = judge(ran.measured);
 			found = ran.found;
 			direct = ran.direct;
 			at = new Date().toLocaleTimeString('en-US', { timeStyle: 'short' });
 			phase = 'done';
-			void post('/test/done', { ticket, outcome, missing: missing.map((f) => f.name) }).catch(() => {});
+			void post('/test/done', { ticket, outcome, missing: missing.map((f) => f.name), relay: relayed }).catch(() => {});
 		} catch (error) {
 			if (mine.signal.aborted) return;
 			problem = error instanceof TestError ? error.message : 'Something went wrong. Try again.';
@@ -129,10 +133,13 @@
 				<h3>What this device can reach</h3>
 				<ul class="rows">
 					{#each found as f (f.name)}
-						<li class="still short"><span class="main"><strong>{f.name}</strong></span><span class={['how', f.ok ? 'good' : 'bad']}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={f.ok ? MARKS.Smooth[0] : MARKS['Won’t play'][0]} /></svg>{f.ok ? 'Working' : 'No answer'}</span></li>
+						<li class="still short"><span class="main"><strong>{f.name}</strong>{#if f.how && HOW[f.how]}<span class="soft">{HOW[f.how]}</span>{/if}</span><span class={['how', f.how === 'relay' ? 'warn' : f.ok ? 'good' : 'bad']}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={f.how === 'relay' ? 'M12 5v9M12 18.500v.1' : f.ok ? MARKS.Smooth[0] : MARKS['Won’t play'][0]} /></svg>{f.how === 'relay' ? 'Low quality' : f.ok ? 'Working' : 'No answer'}</span></li>
 					{/each}
 				</ul>
-				{#if missing.length}<p class="soft">No answer can also mean that your browser wasn’t allowed to look on your network.</p>{/if}
+				{#if relayed}<p class="soft">This device can’t reach Plex directly, only through Plex’s relay, which is slow. Movies will look worse than the rating says. The person who runs this site can fix that.</p>{/if}
+				{#if lost?.runs === false}<p class="soft">{lost.name} doesn’t answer this site either, so it’s probably not running. The person who runs this site can look.</p>
+				{:else if lost}<p class="soft">{lost.name} is running, but the test couldn’t get to it from this device. Your browser may not be allowed to look on your network, or your router or VPN may block the way. While the internet at home is down, its address can’t always be looked up, so the {lost.name} app may still work.</p>
+				{:else if missing.length}<p class="soft">That doesn’t have to mean it’s down. Your browser may not be allowed to look on your network.</p>{/if}
 			</section>
 		{/if}
 		<details class="wide">

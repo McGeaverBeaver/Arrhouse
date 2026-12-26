@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.9
+
+- The **streaming test** now checks Plex by itself when Plex is connected, with nothing to fill in. Its addresses come from Plex, so they stay right when your internet address changes.
+- It says how a device reaches Plex: over the home network, over the internet, or only through Plex's slow relay. If it can't, the test says whether Plex itself is running.
+- With Jellyfin, it uses the address in **Connections**.
+- You can turn this off in **Settings > Test setup**, or add another address for Plex there.
+- A service that doesn't answer no longer holds up the test.
+- Backups made by this version can't be restored on an older one.
+
 ## 1.0.8
 
 - **Requests** opens inside **Settings**, with the list of settings next to it, like the other pages there. Links to it still work.

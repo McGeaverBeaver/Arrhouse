@@ -84,9 +84,12 @@ Anyone who is signed in can open **Settings > Streaming test** to see how well m
 
 - The site streams data to the browser for about 15 seconds, first as fast as it can and then at the pace of a big 4K movie. From that it works out how long a movie takes to start and how often it would stop.
 - The answer is one of five words: Potato, Shaky, Okay, Good or Superb. The numbers are under **Nerd stats**.
-- It also checks whether the device can reach your services, such as Plex. Admins choose those in **Settings > Test setup**, with a name, an address and a port. People only see the name.
+- **Can this device reach Plex?** When Plex is connected, the test also tries to reach it from the device, and says how that worked: over the home network (or a VPN into it), over the internet, or only through Plex's slow relay. There is nothing to fill in. The addresses come from Plex, so they stay right when your internet address changes. For Jellyfin, it's the address in **Settings > Connections**.
+- If the device can't reach it, the test says whether Plex itself is running.
+- All of that is optional. Without it, the test only measures the connection. In **Settings > Test setup**, admins can turn it off, give another address for Plex, and add other services by name, address and port. People only see the names.
 - **What it measures:** the connection between the device and Arrhouse. If Plex takes another route, for example when Arrhouse is behind Cloudflare and Plex isn't, its speed can differ. **Send the test around the proxy** in **Test setup** is for that. It doesn't test how fast Plex can convert a movie.
-- **Browser rules:** when Arrhouse uses HTTPS, the services need an HTTPS address too. A browser only tells whether a service answers, not why it doesn't. At home, it may ask to look for devices on the network.
+- **Browser rules:** when Arrhouse uses HTTPS, the services need an HTTPS address too. A browser only tells whether a service answers, not why it doesn't. A VPN and the home network look the same to it. At home, it may ask to look for devices on the network.
+- **When the internet at home is down,** the test uses the last addresses that Plex gave. Those names (`plex.direct`) are looked up on the internet, so without it they often can't be found, even at home. If your own network has a name with HTTPS for Plex that works without internet, add it in **Test setup** as a service called Plex. This site has to be reachable without internet too.
 - **Limits:** two tests run at once, 12 per person in an hour, and one uses up to 200 MB. You can turn the test off in **Test setup**.
 
 ## What admins can see

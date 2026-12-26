@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { audit, setSetting } from '#lib/server/db.ts';
 import { text } from '#lib/server/form.ts';
-import { addressFrom, answers, directAddress, isUs, MOST_SERVICES, portOf, results, saveServices, services, testOn, type Service } from '#lib/server/tester.ts';
+import { addressFrom, answers, directAddress, isUs, MOST_SERVICES, ownServer, portOf, results, saveServices, serverWays, services, testOn, turnServer, type Service } from '#lib/server/tester.ts';
 import { allTiles } from '#lib/server/tiles.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -11,11 +11,26 @@ const parts = (s: Service) => {
 	return { id: s.id, name: s.name, on: s.on, host: url.protocol === 'http:' && process.env.ORIGIN?.startsWith('https:') ? `http://${url.hostname}` : url.hostname, port: portOf(url) };
 };
 
+/** What an admin should know about the addresses of Plex or Jellyfin. The addresses themselves say little, and aren't shown. */
+async function how(name: string): Promise<{ ok: boolean; text: string }> {
+	const { ways, problem } = await serverWays();
+	const has = (kind: string) => ways.some((w) => w.kind === kind);
+	if (problem === 'down') return { ok: false, text: 'plex.tv doesn’t answer, so the test skips it for now' };
+	if (problem === 'old') return { ok: false, text: 'plex.tv doesn’t answer, so the test uses the last addresses it gave' };
+	if (problem === 'unlisted') return { ok: false, text: 'plex.tv doesn’t list your server, so the test skips it. Is it signed in to Plex?' };
+	if (problem === 'http') return { ok: false, text: 'It needs an address with https://. Set it in Connections, under “Address that people open”' };
+	if (name === 'Jellyfin') return { ok: true, text: 'Uses the address from Connections' };
+	if (has('direct')) return { ok: true, text: 'Addresses come from Plex, and stay up to date' };
+	return { ok: false, text: `Plex gives no address for away from home${has('relay') ? ', only its slow relay' : ''}. Look at Remote Access in Plex` };
+}
+
 export const load: PageServerLoad = () => {
+	const own = ownServer();
 	const list = services();
 	const taken = new Set(list.map((s) => new URL(s.url).origin));
 	return {
 		on: testOn(), secure: process.env.ORIGIN?.startsWith('https:') ?? false, direct: directAddress(), results: results(30),
+		own: own && { ...own, how: how(own.name) },
 		services: list.map((s) => ({ ...parts(s), ok: answers(s.url).then((wrong) => wrong) })),
 		// What is in the app list already, without having to type it again.
 		apps: allTiles().flatMap((t) => {
@@ -65,6 +80,15 @@ export const actions: Actions = {
 			one.on = data.has('on');
 			saveServices(list);
 			audit(locals.user!.name, `Turned ${one.name} ${one.on ? 'on' : 'off'} in the streaming test`);
+		}
+		return { id: null, ok: true, message: '' };
+	},
+	own: async ({ request, locals }) => {
+		const on = (await request.formData()).has('on');
+		const own = ownServer();
+		if (own) {
+			turnServer(on);
+			audit(locals.user!.name, `Turned ${own.name} ${on ? 'on' : 'off'} in the streaming test`);
 		}
 		return { id: null, ok: true, message: '' };
 	},

@@ -21,8 +21,8 @@
 {#snippet said(id: string)}{#if form?.id === id && form.message}<p class={form.ok ? 'good' : 'warn'} role="status">{form.message}</p>{/if}{/snippet}
 {#snippet fields(name: string, host: string, port: string)}
 	<div class="fields">
-		<label class="field name">Name people see<input name="name" defaultValue={name} maxlength="40" placeholder="Plex" autocomplete="off" required /></label>
-		<label class="field host">Address<input name="host" defaultValue={host} inputmode="url" placeholder="plex.{data.example}" autocomplete="off" autocapitalize="none" spellcheck="false" required /></label>
+		<label class="field name">Name people see<input name="name" defaultValue={name} maxlength="40" placeholder="Photos" autocomplete="off" required /></label>
+		<label class="field host">Address<input name="host" defaultValue={host} inputmode="url" placeholder="photos.{data.example}" autocomplete="off" autocapitalize="none" spellcheck="false" required /></label>
 		<label class="field port">Port<input name="port" defaultValue={port} inputmode="numeric" maxlength="5" placeholder="443" autocomplete="off" /></label>
 	</div>
 {/snippet}
@@ -33,8 +33,21 @@
 <div class="sides">
 	<div>
 		<h2>Services to check</h2>
-		{#if data.services.length}
+		{#if data.own || data.services.length}
 			<ul class="rows">
+				{#if data.own}
+					{const own = $derived(data.own)}
+					<li class="service still">
+						<span class="main">
+							<strong>{own.name}</strong>
+							{#await own.how}<span class="soft">Looking up its addresses…</span>{:then how}<span class={how.ok ? 'good' : 'warn'}>{how.text}</span>{/await}
+						</span>
+						<form method="POST" action="?/own" {@attach keep}>
+							<label class="switch"><input type="checkbox" name="on" aria-label="Check {own.name} in the test" checked={own.on} onchange={auto} /></label>
+							<noscript><button class="btn sec">Save</button></noscript>
+						</form>
+					</li>
+				{/if}
 				{#each data.services as s (s.id)}
 					<li class="service">
 						<a class="row" href={open.link(s.id)} data-sveltekit-reset="false" onclick={open.forget}>
@@ -51,10 +64,11 @@
 					</li>
 				{/each}
 			</ul>
-		{:else}<p class="soft empty">Nothing yet, so the test only measures the connection. Add {data.server} to also check that people can reach it.</p>{/if}
+			{#if data.own}<p class="soft empty">{data.own.name} is already connected, so there’s nothing to fill in. If people reach it at an address of your own too, add a service called {data.own.name} with that address. The test then tries both.</p>{/if}
+		{:else}<p class="soft empty">Nothing yet, so the test only measures the connection. Connect {data.server} to also check that people can reach it.</p>{/if}
 
 		<form method="POST" action="?/save" class="panel stack" bind:this={adding} {@attach clearAfter}>
-			<h2>Add a service</h2>
+			<h2>Add another service</h2>
 			{#if data.apps.length}
 				<label class="field">From the app list<select onchange={take}><option value="">Or fill it in yourself</option>{#each data.apps as a, i (i)}<option value={i}>{a.name}</option>{/each}</select></label>
 			{/if}
@@ -89,7 +103,7 @@
 			<ul class="rows results">
 				{#each data.results as r (r.id)}
 					<li class="still">
-						<span class="main"><strong>{r.who}</strong><span class="soft">{r.where}</span>{#if r.missing}<span class="warn">No answer from {r.missing}</span>{/if}</span>
+						<span class="main"><strong>{r.who}</strong><span class="soft">{r.where}</span>{#if r.relay}<span class="warn">Plex only through its relay</span>{/if}{#if r.missing}<span class="warn">No answer from {r.missing}</span>{/if}</span>
 						<span class="how"><strong style:color={RATINGS[r.level].color}>{RATINGS[r.level].name}</strong><span class="soft">{mbps(r.speed)}, {Math.round(r.idle)} ms</span></span>
 					</li>
 				{/each}
@@ -144,6 +158,9 @@
 	.service form {
 		flex: none;
 		padding-right: 18px;
+	}
+	.service.still form {
+		padding-right: 0;
 	}
 	.service .good,
 	.service .warn {
