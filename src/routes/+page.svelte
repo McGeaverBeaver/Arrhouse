@@ -465,8 +465,7 @@
 		}
 	}
 	@media (hover: hover) {
-		.day li button:hover,
-		.top a:hover .see {
+		.day li button:hover {
 			background: var(--line);
 		}
 		button.state:hover {
@@ -475,6 +474,11 @@
 			text-decoration-color: var(--acc);
 			text-decoration-thickness: 2px;
 			text-underline-offset: 5px;
+		}
+	}
+	@media (min-width: 900px) and (hover: hover) {
+		.top a:hover .see {
+			background: var(--line);
 		}
 	}
 	@media (prefers-reduced-motion: no-preference) {
