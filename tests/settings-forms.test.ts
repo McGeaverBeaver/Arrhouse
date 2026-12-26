@@ -1,0 +1,90 @@
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { chromium, type Browser } from 'playwright-core';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { App, Visitor } from './app.ts';
+import { control, KEYS, startStandIns } from './stand-ins.ts';
+
+/** Forms the way a browser sends them, with Enter and without JavaScript. */
+const LOGO = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0h1v1z"/></svg>');
+let services: Awaited<ReturnType<typeof startStandIns>>;
+let app: App;
+let robin: Visitor;
+let browser: Browser;
+const page = async (javaScriptEnabled: boolean) => {
+	const ctx = await browser.newContext({ javaScriptEnabled });
+	await ctx.addCookies([...robin.cookies].map(([name, value]) => ({ name, value, url: app.url })));
+	return ctx.newPage();
+};
+const db = () => new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
+
+beforeAll(async () => {
+	services = await startStandIns();
+	app = await new App({ PLEX_TV_URL: services.tv }).start({ LOCAL_LOGIN: 'true' });
+	const local = new Visitor(app.url);
+	await local.post('/auth/local', { code: app.code() });
+	await local.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc });
+	await app.stop();
+	await app.start();
+	control.person = { sub: 'u-robin', name: 'Robin Reed', email: 'robin@example.com', groups: ['arrhouse-admins'] };
+	robin = new Visitor(app.url);
+	await robin.go('/');
+	browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--no-proxy-server'] });
+}, 60_000);
+afterAll(async () => { await browser.close(); await app.stop(); services.close(); });
+
+it('Enter in the site name saves it, and leaves the logo alone', async () => {
+	await robin.post('/manage/appearance?/save', { name: 'One', accent: '#88ccff', logo: new File([LOGO], 'l.svg') });
+	const p = await page(true);
+	await p.goto(`${app.url}/manage/appearance`);
+	await p.waitForTimeout(500);
+	await p.locator('input[name=name]').fill('Two');
+	await p.locator('input[name=name]').press('Enter');
+	await p.waitForTimeout(900);
+	expect(await p.locator('img[alt="Current logo"]').getAttribute('src')).toMatch(/^\/logo/);
+	await p.reload();
+	expect(await p.locator('input[name=name]').inputValue()).toBe('Two');
+}, 30_000);
+it('the button for the original logo still works, and keeps the name', async () => {
+	for (const script of [true, false]) {
+		await robin.post('/manage/appearance?/save', { name: 'Two', accent: '#88ccff', logo: new File([LOGO], 'l.svg') });
+		const p = await page(script);
+		await p.goto(`${app.url}/manage/appearance`);
+		await p.getByRole('button', { name: 'Use the original logo' }).click();
+		await p.getByText('The original logo is back.').waitFor();
+		expect(await p.locator('img[alt="Current logo"]').getAttribute('src')).not.toMatch(/^\/logo\//);
+		expect(await p.locator('input[name=name]').inputValue()).toBe('Two');
+	}
+}, 30_000);
+it('Enter in the name of an app saves it, and never removes it', async () => {
+	const names = () => { const d = db(); const all = d.prepare('SELECT id, name FROM tiles').all() as { id: number; name: string }[]; d.close(); return all; };
+	for (const [script, picture] of [[true, true], [true, false], [false, true], [false, false]]) {
+		await robin.post('/manage/apps?/save', { name: 'Before', url: 'http://127.0.0.1:9/', minRole: 'viewer', ...(picture ? { icon: new File([LOGO], 'i.svg') } : {}) });
+		const { id } = names().find((t) => t.name === 'Before')!;
+		const p = await page(script);
+		await p.goto(`${app.url}/manage/apps?app=${id}`);
+		const name = p.locator('dialog input[name=name]');
+		await name.fill('After');
+		await name.press('Enter');
+		await expect.poll(() => names().find((t) => t.id === id)?.name, { timeout: 5000 }).toBe('After');
+		await p.goto(`${app.url}/manage/apps?app=${id}`);
+		await p.locator('dialog').getByRole('button', { name: 'Remove' }).click();
+		await expect.poll(() => names().some((t) => t.id === id), { timeout: 5000 }).toBe(false);
+	}
+}, 60_000);
+it('without JavaScript people can see which backup they picked', async () => {
+	const p = await page(false);
+	await p.goto(`${app.url}/manage/backup`);
+	const input = p.locator('form[action="?/check"] input[type=file]');
+	await input.setInputFiles({ name: 'mine.arrhouse', mimeType: 'application/octet-stream', buffer: Buffer.from('x') });
+	// Only the browser's own words name the file then, so they have to be visible.
+	expect(await input.evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
+}, 30_000);
+it('lines about the streaming test that 1.0.6 to 1.0.17 wrote count as Connections', async () => {
+	const old = ['Gave the streaming test an address of its own', 'Let the streaming test go the usual way'];
+	const d = db();
+	for (const line of old) d.prepare('INSERT INTO audit (at, who, action) VALUES (?, ?, ?)').run(Date.now(), 'Robin Reed', line);
+	d.close();
+	const { html } = await robin.go('/manage/changes?kind=Connections');
+	for (const line of old) expect(html).toContain(line);
+});

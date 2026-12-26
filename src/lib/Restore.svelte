@@ -101,6 +101,18 @@
 		opacity: 0;
 		cursor: pointer;
 	}
+	/* Only the browser's own words name the file then. */
+	@media (scripting: none) {
+		.file {
+			flex-wrap: wrap;
+		}
+		.file input {
+			position: static;
+			width: auto;
+			height: auto;
+			opacity: 1;
+		}
+	}
 	h3 {
 		font-size: 19px;
 	}

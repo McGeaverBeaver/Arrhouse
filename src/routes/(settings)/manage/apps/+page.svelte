@@ -93,12 +93,12 @@
 						<label class="field">Picture<small>Up to 1 MB</small><input name="icon" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon,.ico" /></label>
 						<label class="field">Or get it from another address<small>For apps behind a sign-in page: a picture, or the app’s address inside your network.</small><input name="iconFrom" type="url" value={t.iconFrom} placeholder="http://192.168.1.10:2283" maxlength="1000" autocomplete="off" /></label>
 						{#if t.iconSet}<label class="check"><input type="checkbox" name="iconBack" /> Go back to the app’s own icon</label>{/if}
-						{#if t.id && !t.iconSet}<div><button class="btn sec" formaction="?/icon" formnovalidate>Get the icon again</button></div>{/if}
+						{#if t.id && !t.iconSet}<div><button class="btn sec" form="other" formaction="?/icon">Get the icon again</button></div>{/if}
 					</div>
 				</details>
 				{#if t.id}
 					<div class="acts">
-						<button class="txt" formaction="?/remove" formnovalidate>Remove</button>
+						<button class="txt" form="other" formaction="?/remove">Remove</button>
 					</div>
 				{/if}
 			</div>
@@ -107,6 +107,8 @@
 				<div><button class="btn pri">{t.id ? 'Save' : 'Add'}</button></div>
 			</div>
 		</form>
+		<!-- A form of its own, because Enter in a field presses the first button of its form. -->
+		<form id="other" method="POST" hidden {@attach keep}><input type="hidden" name="id" value={t.id} /></form>
 	</Drawer>
 {/if}
 

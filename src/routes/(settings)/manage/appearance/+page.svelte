@@ -22,7 +22,7 @@
 		<div class="logo">
 			<img src={data.site.logo} alt="Current logo" />
 			<input name="logo" type="file" aria-label="Logo" accept="image/png,image/jpeg,image/webp,image/svg+xml" />
-			{#if data.site.logo !== data.defaults.logo}<button class="txt" formaction="?/restore">Use the original logo</button>{/if}
+			{#if data.site.logo !== data.defaults.logo}<button class="txt" form="restore">Use the original logo</button>{/if}
 		</div>
 	</div>
 	<div class="panel">
@@ -34,6 +34,8 @@
 		<div><button class="btn pri" formaction="?/save">Save</button></div>
 	</div>
 </form>
+<!-- A form of its own, because Enter in a field presses the first button of its form. -->
+<form id="restore" method="POST" action="?/restore" hidden {@attach keep}></form>
 
 <style>
 	.line {

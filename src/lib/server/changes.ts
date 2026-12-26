@@ -16,7 +16,7 @@ export type Kind = (typeof KINDS)[number];
 const TELLS: [Exclude<Kind, 'Library'>, RegExp][] = [
 	['Requests', /^((Approved|Declined|Retried) the request for |Got .+ approved automatically$|(Fixed|Dismissed) the problem )/],
 	['Apps', /^((Added|Changed|Removed) the app |Arranged the Apps page|Changed the (default )?order of the (menu|apps))/],
-	['Connections', /^((Saved|Removed) the .+ connection$|Connected Plex by signing in$|Changed the media server to )|(in|out of) the streaming test$|^Turned the streaming test (on|off)$/],
+	['Connections', /^((Saved|Removed) the .+ connection$|Connected Plex by signing in$|Changed the media server to )|(in|out of) the streaming test$|^(Gave the streaming test an address |Let the streaming test go )|^Turned the streaming test (on|off)$/],
 	['Settings', /^(Turned (signing in with|looking|on looking|off looking|on automatic|automatic)|Changed (the appearance|which authentik|the authentik|the sign-in|automatic backups|the default order of Home)|Went back to the original logo|Downloaded a backup|Made a backup|Restored the backup|A backup didn’t work|Finished setting up|Signed in after the backup)/],
 	['People', /^(Signed in |Invited .+ to Plex, with |Made a Jellyfin account for |Made .+ (a library manager$|(a viewer|an admin|family) when signing in)|Let .+ manage |(Linked|Unlinked) .+ (to|from) |Set .+ to match (Plex|Seerr) by email$|Changed what .+ may do\. |(Connected|Disconnected) their )|( is no longer a library manager| no longer manages any of the site’s settings| may do the same as everyone| is the owner now)$/]
 ];
