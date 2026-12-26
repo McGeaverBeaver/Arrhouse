@@ -2,6 +2,7 @@ import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign, X
 import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { join } from 'node:path';
+import { createSecureContext } from 'node:tls';
 
 export interface Pair { cert: string; key: string; /** Changes when the certificate does. */ id: string; from: string }
 
@@ -51,6 +52,12 @@ export function suppliedPair(folder: string): Pair {
 		throw new Error(`${cert} isn't a certificate in PEM format.`);
 	}
 	if (!own.checkPrivateKey(private_)) throw new Error(`${cert} and ${key} don't belong together.`);
+	try {
+		// Also reads the rest of the chain, which the check above doesn't.
+		createSecureContext({ cert: pair.cert, key: pair.key });
+	} catch (error) {
+		throw new Error(`${cert} can't be used, maybe because it isn't complete: ${error instanceof Error ? error.message : error}.`);
+	}
 	return pair;
 }
 

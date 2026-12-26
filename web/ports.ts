@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createServer as createSecure, type Server as SecureServer } from 'node:https';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import { join, resolve } from 'node:path';
 import { endsIn, ownPair, suppliedPair, type Pair } from './certificate.ts';
 
@@ -44,9 +44,20 @@ const PROXIED = ['x-forwarded-proto', 'x-forwarded-for', 'x-forwarded-host', 'x-
 /** Opens the other ports for the app that `main` belongs to. */
 export async function openPorts(main: Server): Promise<void> {
 	const extras: (Server | SecureServer)[] = [];
+	/** Connections that haven't asked for anything yet. Node doesn't count these as idle, so they would keep the container from stopping. */
+	const silent = new Map<string, Socket>();
+	const nameOf = (socket: Socket) => `${socket.localPort} ${socket.remoteAddress} ${socket.remotePort}`;
+	const watch = (server: Server | SecureServer) =>
+		server.on('connection', (socket: Socket) => {
+			const name = nameOf(socket);
+			silent.set(name, socket);
+			socket.on('close', () => silent.delete(name));
+		});
+	watch(main);
+	main.on('request', (req: IncomingMessage) => silent.delete(nameOf(req.socket)));
 	let leaving = false;
 	const answer = (server: Server | SecureServer) =>
-		server.on('request', (req: IncomingMessage, res: ServerResponse) => {
+		watch(server).on('request', (req: IncomingMessage, res: ServerResponse) => {
 			res.on('close', () => leaving && server.closeIdleConnections());
 			main.emit('request', req, res);
 		});
@@ -62,6 +73,7 @@ export async function openPorts(main: Server): Promise<void> {
 	const leave = () => {
 		if (leaving) return;
 		leaving = true;
+		for (const socket of silent.values()) socket.destroy();
 		for (const server of extras) {
 			server.close();
 			setTimeout(() => server.closeAllConnections(), 30_000).unref();
@@ -82,7 +94,12 @@ export async function openPorts(main: Server): Promise<void> {
 		let current: Pair | undefined;
 		/** Whether that one is from CERT_DIR. */
 		let supplied = false;
-		const secure = createSecure();
+		// Someone who never finishes connecting doesn't keep a place for long.
+		const secure = createSecure({ handshakeTimeout: 10_000 });
+		// Nothing stands in front of this port, so what a visitor says about their own address is made up.
+		secure.on('request', (req: IncomingMessage) => {
+			for (const name of PROXIED) delete req.headers[name];
+		});
 		answer(secure);
 		let isOpen = false;
 
@@ -111,11 +128,7 @@ export async function openPorts(main: Server): Promise<void> {
 			if (!pair) return say(`${problem} HTTPS is off until that is fixed. HTTP still works.`);
 			say(problem);
 			if (pair.id === current?.id) return;
-			try {
-				secure.setSecureContext({ cert: pair.cert, key: pair.key });
-			} catch (error) {
-				return say(`The certificate ${pair.from} can't be used: ${why(error)}.${current ? ' The one from before stays in use.' : ' HTTPS is off until that is fixed. HTTP still works.'}`);
-			}
+			secure.setSecureContext({ cert: pair.cert, key: pair.key });
 			const renewed = current !== undefined;
 			current = pair;
 			supplied = !own;

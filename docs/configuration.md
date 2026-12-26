@@ -42,7 +42,7 @@ For SWAG and for nginx, there's a [complete site file](../README.md#open-it-from
 - Let files of up to 25 MB through, so a backup can be restored.
 - Turn on compression for text. Arrhouse sets its own cache headers.
 
-If you also turned on HTTPS in Arrhouse, the proxy should say who it is, with `X-Forwarded-Proto` or `X-Real-IP`. Arrhouse sends everyone else from port `80` on to HTTPS.
+If you also turned on HTTPS in Arrhouse, the proxy should say who it is, with `X-Forwarded-Proto` or `X-Real-IP`. Arrhouse sends everyone else from port `80` on to HTTPS. Point the proxy at port `80`, not `443`: on `443`, Arrhouse ignores what is said about the visitor's address, because visitors can make that up.
 
 ## HTTPS without a reverse proxy
 
@@ -57,5 +57,7 @@ Then:
 2. Change `ORIGIN` to the address with `https://`, including the port if it isn't `443`.
 
 Your own certificate comes first when both are set. If it is missing or broken, the log says why and the site stays up over HTTP. Whoever opens the address with `http://` is sent on to `ORIGIN`.
+
+Jellyfin accounts that may only be used at home can't sign in this way when `ORIGIN` is a public address, because Arrhouse can't be sure where someone is. They can behind a reverse proxy.
 
 certbot's `live` folder only holds links to files in `archive`. Mount the folder above both, `/etc/letsencrypt`, and set `CERT_DIR` to `/certs/live/home.example.com`.

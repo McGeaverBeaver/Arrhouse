@@ -47,8 +47,10 @@ export function explain(error: unknown, url: URL): string {
 	return `Could not reach ${url.host}.`;
 }
 
-/** Whether an address that came from somebody else is out on the internet, and not something inside the house. */
-export const isPublicHost = (url: URL) => /\.[a-z][a-z-]+$/i.test(url.hostname) && !/\.(local|localdomain|lan|home|internal|intranet|arpa)$/i.test(url.hostname) && !url.port;
+/** Whether a name is one for the internet, and not for inside the house. */
+export const isPublicName = (host: string) => /\.[a-z][a-z-]+$/i.test(host) && !/\.(local|localdomain|lan|home|internal|intranet|arpa)$/i.test(host);
+/** Whether an address that came from somebody else is out on the internet. One with a port is taken for something inside the house. */
+export const isPublicHost = (url: URL) => isPublicName(url.hostname) && !url.port;
 
 /** Joins a path to a saved address, keeping any base path such as /sonarr. */
 export function join(base: string, path: string, query: Record<string, string> = {}): URL {

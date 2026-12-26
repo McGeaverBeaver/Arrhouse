@@ -1,5 +1,5 @@
 import type { RequestEvent } from '@sveltejs/kit';
-import { isPublicHost } from './services/http.js';
+import { isPublicName } from './services/http.js';
 import { publicAddress } from './services/places.js';
 
 /**
@@ -12,6 +12,9 @@ function visitor({ request, getClientAddress }: Pick<RequestEvent, 'request' | '
 	// One connection has a whole range of the longer addresses.
 	return address.includes(':') && !address.includes('.') ? address.split(':').slice(0, 4).join(':') : address;
 }
+
+/** The same as in web/ports.ts. */
+const OWN_HTTPS = Boolean(process.env.CERT_DIR?.trim()) || process.env.SELF_SIGNED?.trim().toLowerCase() === 'true';
 
 /**
  * Counts what visitors who aren't signed in can start, for things that cost another service something. Each visitor has
@@ -30,11 +33,12 @@ export function limiter(each: number, all: number, window: number) {
 
 /**
  * Whether someone is on the home network. Any address on the internet in what the proxy says is enough for no, so
- * making up a home address next to it doesn't help. When the site has a public name and nothing says who is asking,
- * that is a no as well.
+ * making up a home address next to it doesn't help. When the site has a public name or address and nothing says who is
+ * asking, that is a no as well: Docker can hide where a visitor comes from. The same goes for a site that does HTTPS
+ * itself, because without a proxy only the visitor says it.
  */
 export function atHome({ request, getClientAddress, url }: Pick<RequestEvent, 'request' | 'getClientAddress' | 'url'>): boolean {
 	const said = ['cf-connecting-ip', 'x-real-ip', 'x-forwarded-for'].flatMap((name) => request.headers.get(name)?.split(',') ?? []);
-	if (!said.length && isPublicHost(url)) return false;
+	if ((!said.length || OWN_HTTPS) && (isPublicName(url.hostname) || publicAddress(url.hostname))) return false;
 	return publicAddress(...said, getClientAddress()) === '';
 }
