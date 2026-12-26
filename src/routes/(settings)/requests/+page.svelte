@@ -8,10 +8,7 @@
 	const nothing = $derived(!data.waiting.length && !data.active.length && !data.done.length && !data.mine.length);
 </script>
 
-<svelte:head><title>Requests – {data.site.name}</title></svelte:head>
-
-<main class="pad">
-	<h1>Requests</h1>
+<div class="all">
 	{#if data.problem !== 'off'}
 		<nav aria-label="Whose requests">
 			<a href="/requests" aria-current={data.show === 'all' ? 'page' : undefined}>Everyone’s</a>
@@ -52,17 +49,16 @@
 		{/if}
 		{#if data.pushKey}<Notify key={data.pushKey} />{/if}
 	{/if}
-</main>
+</div>
 <Toast {form} />
 
 <style>
-	main {
-		padding-top: 24px;
+	.all {
 		display: flex;
 		flex-direction: column;
 		gap: 20px;
 	}
-	main > :global(*) {
+	.all > :global(*) {
 		max-width: 860px;
 	}
 	nav {

@@ -39,7 +39,7 @@
 	/** The site says it with every page, and the look at the streams keeps it current in between. */
 	let attention = $derived(data.attention);
 	const isOn = (href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(href + '/'));
-	const inSettings = $derived(isOn('/settings') || isOn('/manage'));
+	const inSettings = $derived(isOn('/settings') || isOn('/manage') || isOn('/requests'));
 
 	// Pages fade into each other.
 	onNavigate((navigation) => {

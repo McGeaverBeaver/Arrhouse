@@ -208,6 +208,11 @@ it('renames, rescans and shows the history of one title', async () => {
 it('keeps requests within reach, and tells admins that some wait', async () => {
 	expect((await friend.go('/')).html).not.toMatch(/class="tab[^"]*" href="\/requests"/);
 	expect((await friend.go('/settings')).html).toContain('href="/requests"');
+	// It opens as a page of Settings, with the list next to it.
+	const page = (await friend.go('/requests')).html;
+	expect(page).toMatch(/<a href="\/requests"[^>]*aria-current="page"/);
+	expect(page).toContain('href="/settings/home"');
+	expect(page.match(/<main/g)).toHaveLength(1);
 	const before = Number((await owner.go('/manage/streams')).html.match(/"attention":(\d+)/)![1]);
 	expect((await friend.post('/title/movie-501?/request', { title: 'movie-501' })).html).toContain('Waiting for approval');
 	expect((await owner.go('/manage/streams')).html).toContain(`"attention":${before + 1}`);

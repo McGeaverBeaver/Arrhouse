@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.8
+
+- **Requests** opens inside **Settings**, with the list of settings next to it, like the other pages there. Links to it still work.
+
 ## 1.0.7
 
 - **Streaming test:** everyone can see in about 15 seconds how well movies should play on their device, from Potato to Superb. It's in **Settings**, runs in the browser, and has the numbers under **Nerd stats**.
