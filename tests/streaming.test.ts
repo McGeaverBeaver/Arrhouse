@@ -1,10 +1,10 @@
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { execFile } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { promisify } from 'node:util';
 import { judge, KINDS, play, RATINGS, stats, STEADY, type Measured } from '../src/lib/streaming.ts';
-import { pick, stepsOf } from '../src/lib/fromplex.ts';
+import { pick, readPlex, stepsOf } from '../src/lib/fromplex.ts';
 import { browserOf, goodFacts, inShort } from '../src/lib/plays.ts';
 import { isBare } from '../src/lib/server/tester.ts';
 import { App, Visitor } from './app.ts';
@@ -47,6 +47,54 @@ test('nothing at all is a potato, and the numbers can still be shown', () => {
 	expect(stats(o).map((s) => s.value).join()).not.toMatch(/NaN|Infinity|undefined/);
 	expect(judge({ burst: [], steady: [], wait: 0, idle: [], busy: [] }).level).toBe(0);
 	expect(play(flat(1000, 4), 0, KINDS[0].mbps).start).toBeLessThan(1);
+});
+
+/** Plex from far away: every answer takes a round trip, and a connection sends twice as much in each one, as long as it is used. */
+async function farAway(trip: number, mbps: number) {
+	const sizes: Record<string, number> = { '/web/a.js': 87_000, '/web/b.js': 470_000, '/web/c.js': 2_000_000, '/web/d.js': 3_500_000 };
+	const windows = new WeakMap<object, number>();
+	const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+	let free = 0;
+	const server = createServer(async (req, res) => {
+		await pause(trip);
+		const size = sizes[req.url!.split('?')[0]];
+		res.writeHead(200, { 'content-length': size });
+		for (let sent = 0; sent < size && !res.destroyed; ) {
+			const window = windows.get(req.socket) ?? 14_600;
+			const now = Math.min(window, size - sent);
+			const began = Date.now();
+			// All connections share the line, in pieces so they take turns.
+			for (let i = 0; i < now; i += 32_768) {
+				const bytes = Math.min(32_768, now - i);
+				free = Math.max(free, Date.now()) + (bytes * 8) / (mbps * 1000);
+				if (free - Date.now() > 3) await pause(free - Date.now());
+				res.write(Buffer.alloc(bytes));
+			}
+			sent += now;
+			if (now === window) windows.set(req.socket, Math.min(window * 2, 8_000_000));
+			if (sent < size) await pause(Math.max(0, trip - (Date.now() - began)));
+		}
+		res.end();
+	}).listen(0, '127.0.0.1');
+	await new Promise((done) => server.once('listening', done));
+	const files = Object.entries(sizes).map(([path, size]) => ({ path, size }));
+	// A browser reads on by itself. Here somebody has to.
+	const real = globalThis.fetch;
+	vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+		const response = await real(url, { ...init, mode: 'cors' });
+		void response.arrayBuffer().catch(() => {});
+		return response;
+	});
+	const { steps } = await readPlex(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, files, 'burst', new AbortController().signal, () => {}).finally(() => vi.unstubAllGlobals());
+	server.closeAllConnections();
+	server.close();
+	return judge(on(0, { burst: steps, steady: steps })).speed;
+}
+
+test.for([[60, 100], [160, 100], [100, 300], [160, 8]] as const)('a server %i ms away on a line of %i Mbps isn’t taken for a slow one', { timeout: 15_000 }, async ([trip, mbps]) => {
+	const speed = await farAway(trip, mbps);
+	expect(speed).toBeGreaterThan(mbps * 0.6);
+	expect(speed).toBeLessThan(mbps * 1.2);
 });
 
 // ---- The server's side.

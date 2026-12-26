@@ -96,7 +96,8 @@ export async function readPlex(base: string, files: Piece[], part: 'burst' | 'st
 		if (at === Infinity) return;
 		// The word that an answer began can come later than the answer.
 		c.from = Math.min(c.from, Math.max(from, at - 1));
-		paces = [paces[1], file.size / Math.max(at - from, 1)];
+		// Without the wait for it to begin. Far from Plex that takes longer than a small file, and says nothing about the speed.
+		paces = [paces[1], file.size / Math.max(at - c.from, 1)];
 		// What comes in sooner than its turn at a steady pace had to wait for that, not for the connection.
 		c.to = Math.max(at, c.from + 1, part === 'steady' ? c.from + (file.size * 8) / (STEADY.mbps * 1000) : 0);
 	}
