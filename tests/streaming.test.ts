@@ -327,7 +327,38 @@ test('Plex is in the test by itself, at the addresses it has now', async () => {
 }, 40_000);
 
 const CHROME = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
-test.skipIf(!CHROME)('at home it measures Plex when the outside address leads nowhere, and otherwise says why not', { timeout: 150_000 }, async () => {
+test('a list of pictures that Plex was too busy for is not kept, and tests at the same time share one look', { timeout: 40_000 }, async () => {
+	const services = await startStandIns();
+	let busy = true;
+	let looks = 0;
+	const plex = createServer(async (req, res) => {
+		if (busy && req.url!.endsWith('.png')) return void res.writeHead(503).end();
+		if (req.method === 'GET' && req.url!.endsWith('main-1a.js')) looks++;
+		const answer = await fetch(services.plex + req.url, { method: req.method, headers: req.url!.startsWith('/web/') ? {} : { 'x-plex-token': KEYS.plex, accept: 'application/json' } });
+		res.writeHead(answer.status, { 'content-type': answer.headers.get('content-type') ?? '', ...(answer.headers.has('content-length') && { 'content-length': answer.headers.get('content-length')! }) }).end(Buffer.from(await answer.arrayBuffer()));
+	}).listen(0, '127.0.0.1');
+	await new Promise((done) => plex.once('listening', done));
+	const site = await new App({ PLEX_TV_URL: services.tv }).start({ LOCAL_LOGIN: 'true' });
+	try {
+		const admin = new Visitor(site.url);
+		await admin.post('/auth/local', { code: site.code() });
+		await admin.post('/manage?/save', { id: 'plex', url: `http://127.0.0.1:${(plex.address() as AddressInfo).port}`, key: KEYS.plex });
+		const pictures = async () => (JSON.parse((await json(admin, '/test/start')).html) as { files: { picture?: boolean }[] }).files.filter((f) => f.picture).length;
+		expect(await pictures()).toBe(0);
+		busy = false;
+		looks = 0;
+		expect(await Promise.all([pictures(), pictures()])).toEqual([3, 3]);
+		expect(await pictures()).toBe(3);
+		expect(looks).toBe(1);
+	} finally {
+		await site.stop();
+		services.close();
+		plex.closeAllConnections();
+		plex.close();
+	}
+});
+
+test.skipIf(!CHROME)('at home it measures Plex when the outside address leads nowhere, and otherwise says why not', { timeout: 180_000 }, async () => {
 	const services = await startStandIns();
 	const listen = async (server: Server) => {
 		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -337,15 +368,24 @@ test.skipIf(!CHROME)('at home it measures Plex when the outside address leads no
 	const outside = createServer(() => {});
 	let broken = false;
 	let asked: string[] = [];
+	/** What Plex got cookies with. */
+	const cookies: string[] = [];
+	/** The same as the site at first, only with another port. */
+	let host = '127.0.0.1';
 	const inside = createServer(async (req, res) => {
 		await new Promise((done) => setTimeout(done, req.url === '/' ? 1300 : 0));
 		if (broken && req.url!.startsWith('/web/')) return void req.socket.destroy();
+		// The other address leads nowhere.
+		if (!req.headers.host!.startsWith(`${host}:`)) return;
+		if (req.headers.cookie) cookies.push(req.url!);
 		const answer = await fetch(services.plex + req.url);
 		if (answer.ok) asked.push(req.url!);
 		res.writeHead(answer.status, { 'content-type': answer.headers.get('content-type') ?? 'text/javascript' }).end(Buffer.from(await answer.arrayBuffer()));
 	});
-	const [away, home] = [await listen(outside), await listen(inside)];
-	plexAccount.servers = [{ name: 'House', id: 'machine1', owned: true, urls: [services.plex], more: [{ uri: away, local: false, relay: false }, { uri: home, local: true, relay: false }] }];
+	const away = await listen(outside);
+	await new Promise<void>((done) => inside.listen(0, '0.0.0.0', done));
+	const home = (at: string) => `http://${at}:${(inside.address() as AddressInfo).port}`;
+	plexAccount.servers = [{ name: 'House', id: 'machine1', owned: true, urls: [services.plex], more: [{ uri: away, local: false, relay: false }, { uri: home('127.0.0.1'), local: true, relay: false }, { uri: home('127.0.0.2'), local: true, relay: false }] }];
 	const site = await new App({ PLEX_TV_URL: services.tv }).start({ LOCAL_LOGIN: 'true' });
 	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--no-proxy-server', '--disable-features=LocalNetworkAccessChecks'] });
 	try {
@@ -377,6 +417,7 @@ test.skipIf(!CHROME)('at home it measures Plex when the outside address leads no
 		await expect.poll(() => site.log).toContain('Plex answered, but no download came in');
 		expect(site.log.split('went through this site')[1]).not.toMatch(/127\.0\.0\.1|machine1/);
 		broken = false;
+		expect(cookies).toEqual([]);
 
 		// A proxy in front that adds a security header of its own. The browser follows both.
 		let second = "default-src 'self' 'unsafe-inline'; connect-src 'self' https://plex.tv; img-src *";
@@ -385,14 +426,21 @@ test.skipIf(!CHROME)('at home it measures Plex when the outside address leads no
 			await r.fulfill({ response: answer, headers: { ...answer.headers(), 'content-security-policy': `${answer.headers()['content-security-policy']}, ${second}` } });
 		});
 		await page.reload({ waitUntil: 'networkidle' });
-		asked = [];
+		// A picture would get the cookies of this site when only the port is different.
 		await run('Start the test');
+		expect(await page.locator('.after').textContent()).toContain('Couldn’t check');
+		expect(cookies).toEqual([]);
+
+		host = '127.0.0.2';
+		asked = [];
+		await run('Test again');
 		expect(await page.locator('details').textContent()).toContain('Measured from Plex');
 		expect(asked.filter((a) => a.includes('/static/big-')).length).toBeGreaterThan(20);
 		expect(asked.filter((a) => !a.includes('/static/'))).toEqual([]);
+		expect(cookies).toEqual([]);
 
 		// Without pictures nobody can tell, so it isn't called working or broken.
-		second = "default-src 'self' 'unsafe-inline'";
+		second = `default-src 'self' 'unsafe-inline'; frame-src ${home(host)}`;
 		await page.reload({ waitUntil: 'networkidle' });
 		await run('Start the test');
 		expect(await page.locator('.after').textContent()).toContain('Couldn’t check');

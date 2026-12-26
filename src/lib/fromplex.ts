@@ -71,14 +71,12 @@ export const load = (href: string, signal: AbortSignal) => new Promise<void>((do
 /** Never the same address twice, so nothing on the way answers with what it kept. */
 export const fresh = (base: string, path: string) => new URL(`${base}${path}?test=${Date.now()}-${asked++}`).href;
 
-/** With `picture`, by loading that one. */
-export async function pingPlex(base: string, signal: AbortSignal, picture?: string): Promise<number> {
+/** `shown` when the browser may only load it as a picture. That sends cookies, and asking doesn't. */
+export async function pingPlex(base: string, signal: AbortSignal, picture?: string, shown = false): Promise<number> {
 	const from = performance.now();
-	if (picture) {
-		await load(fresh(base, picture), AbortSignal.any([signal, AbortSignal.timeout(5000)]));
-		return performance.now() - from;
-	}
-	await fetch(`${base}/identity`, { ...ASK, signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) });
+	const most = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
+	const href = fresh(base, picture ?? '/identity');
+	await (shown ? load(href, most) : fetch(href, { ...ASK, signal: most }));
 	return performance.now() - from;
 }
 

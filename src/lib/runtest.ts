@@ -37,6 +37,13 @@ const wait = (ms: number, signal: AbortSignal) => new Promise<void>((done) => {
 
 type Said = 'yes' | 'no' | 'blocked';
 
+/** Whether the part of a policy that was in the way names this address. */
+function allows({ originalPolicy, effectiveDirective }: SecurityPolicyViolationEvent, origin: string): boolean {
+	const parts = originalPolicy.split(';').map((part) => part.trim().split(/\s+/));
+	const part = parts.find(([name]) => name.toLowerCase() === effectiveDirective) ?? parts.find(([name]) => name.toLowerCase() === 'default-src');
+	return part?.includes(origin) ?? false;
+}
+
 /** Runs `ask`, and says whether a security policy was in its way. */
 async function asking(url: string, signal: AbortSignal, ask: () => Promise<unknown>): Promise<Said> {
 	const { origin } = new URL(url);
@@ -44,8 +51,8 @@ async function asking(url: string, signal: AbortSignal, ask: () => Promise<unkno
 	let blocked = false;
 	const refused = (e: SecurityPolicyViolationEvent) => {
 		if (URL.parse(e.blockedURI)?.origin !== origin) return;
-		// The policy of this page allows the address itself. So then it answered, and sent the browser on to somewhere else, such as a sign-in page. A proxy can add a second policy that never let the browser ask.
-		if (e.originalPolicy.includes(origin)) sentOn = true;
+		// The policy of this page allows the address itself. So then it answered, and sent the browser on to somewhere else, such as a sign-in page. A proxy can add a second policy that never let the browser ask, also when it names the address for something else.
+		if (allows(e, origin)) sentOn = true;
 		else blocked = true;
 	};
 	document.addEventListener('securitypolicyviolation', refused);
@@ -55,7 +62,7 @@ async function asking(url: string, signal: AbortSignal, ask: () => Promise<unkno
 	} catch {
 		// The word about that can come a moment later.
 		await wait(50, signal);
-		return blocked ? 'blocked' : sentOn ? 'yes' : 'no';
+		return sentOn ? 'yes' : blocked ? 'blocked' : 'no';
 	} finally {
 		document.removeEventListener('securitypolicyviolation', refused);
 	}
@@ -73,6 +80,11 @@ async function reach({ name, server, ways }: Place, ticket: string, atHome: bool
 	async function works(url: string, most: number): Promise<boolean> {
 		const said = await answers(url, most, signal);
 		if (said !== 'blocked') return said === 'yes';
+		// Loading a picture sends cookies, and those of this site go to every port of the same host.
+		if (new URL(url).hostname === location.hostname) {
+			unsure = true;
+			return false;
+		}
 		// Then a picture may still come through. Without one that is sure to be there, no picture says nothing.
 		const shown = await asking(url, signal, () => load(fresh(url, picture ?? '/favicon.ico'), AbortSignal.any([signal, AbortSignal.timeout(most)])));
 		if (shown === 'yes') pictures = true;
@@ -204,7 +216,7 @@ export async function runTest(ticket: string, files: Piece[], places: Place[], a
 			let shown = small;
 			const source: Source = {
 				async ping() {
-					const ms = await pingPlex(url, signal, shown).catch((error) => {
+					const ms = await pingPlex(url, signal, shown, pictures).catch((error) => {
 						if (!pictures) shown = undefined;
 						throw error;
 					});
