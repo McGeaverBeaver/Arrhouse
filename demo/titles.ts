@@ -1,4 +1,4 @@
-/** The invented library of the demo. None of these exist, and all of the artwork was drawn for this project. */
+/** The invented library of the demo. None of these exist, and all of the artwork was made for this project. */
 export interface Title {
 	/** The name of its pictures. */
 	art: string;

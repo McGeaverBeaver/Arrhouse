@@ -18,7 +18,7 @@
 	{/if}
 	{#if entry?.art}
 		<header>
-			<img src="/settings/{entry.art}.webp" alt="" width="1280" height="720" fetchpriority="high" />
+			<img src="/settings/{entry.art}.webp" alt="" width="880" height="367" fetchpriority="high" />
 			<div><h1>{name}</h1>{#if entry.lead}<p>{entry.lead}</p>{/if}</div>
 		</header>
 	{:else}<h1 class={{ quiet: path === '/settings/test' }}>{name}</h1>{/if}
@@ -64,7 +64,7 @@
 	h1 {
 		margin-bottom: 22px;
 	}
-	/* Each page starts with a drawing that fades into it. */
+	/* Each page starts with a picture that fades into it. */
 	header {
 		position: relative;
 		display: flex;
@@ -80,7 +80,7 @@
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
-		translate: 13%;
+		object-position: 90% 50%;
 		mask-image: linear-gradient(to right, transparent, #000 40%);
 	}
 	header::after {
@@ -277,19 +277,17 @@
 			grid-column: 2;
 		}
 		header {
-			height: 212px;
+			height: 226px;
 			margin: -24px calc(var(--side) * -1) 26px 0;
 			padding: 0 var(--side) 18px 0;
 		}
 		header img {
-			top: -40px;
 			width: auto;
-			height: 316px;
-			translate: 0;
+			height: 258px;
 			mask-image: linear-gradient(to right, transparent, #000 45%);
 		}
 		header::after {
-			background: linear-gradient(to top, var(--bg) 0, transparent 48%);
+			background: linear-gradient(to top, var(--bg) 0, transparent 40%);
 		}
 		header h1 {
 			font-size: 44px;

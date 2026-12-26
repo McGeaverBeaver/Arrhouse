@@ -1,7 +1,7 @@
 import type { SitePart } from './types.js';
 
 /** The pages of Settings, in the order of the list. */
-export interface Entry { href: string; name: string; about: string; icon: string; /** The drawing on top of the page, in static/settings. */ art?: string; /** One line under the title. */ lead?: string }
+export interface Entry { href: string; name: string; about: string; icon: string; /** The picture on top of the page, in static/settings. */ art?: string; /** One line under the title. */ lead?: string }
 
 const YOU: Record<'menu' | 'requests' | 'home' | 'device' | 'test' | 'account', Entry> = {
 	menu: { href: '/settings/menu', art: 'menu', name: 'My apps', about: 'Which ones you see, and their order', icon: 'M4 6h16M4 12h16M4 18h10' },
