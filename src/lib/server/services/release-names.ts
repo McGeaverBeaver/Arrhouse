@@ -12,15 +12,17 @@ export interface Expected {
 	episodes: { season: number; episode: number; title?: string }[];
 }
 /** `name` is what it calls itself, for finding out whether something else has that name. */
-export interface Likely { name: string; longer: boolean; known: string }
+export interface Likely { name: string; longer: boolean; known: string; /** The year in it, which is the right one. */ year?: number }
 
 export const plain = (s: string) =>
 	s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/['’`´]/g, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const noThe = (s: string) => s.replace(/^the (?=.)/, '');
 const startsWith = (name: string, title: string) => name === title || name.startsWith(`${title} `);
 
-/** Where the name ends and the technical part begins. */
-const TECH = /^(\d{3,4}[pi]|4k|8k|uhd|hd|sd|sdr|hdr|hdr10|dv|web|webrip|webdl|dl|rip|hdtv|pdtv|dsr|tvrip|bluray|blu|ray|bdrip|brrip|dvd|dvdrip|remux|amzn|nf|hmax|max|dsnp|atvp|hulu|pcok|pmtp|itv|ip|stan|crav|cr|multi|dual|dubbed|subbed|proper|repack|rerip|real|internal|extended|uncut|uncensored|limited|complete|remastered|unrated|theatrical|imax|directors|x26[45]|h26[45]|x|h|26[45]|hevc|avc|av1|vp9|xvid|divx|aac\w*|ac3|eac3|dd\w*|dts\w*|truehd|atmos|flac|opus|10bit|8bit|english|german|french|spanish|italian|dutch|nordic|vostfr|truefrench|ita|eng|ger|fre|esp|en|de|fr|es|it|nl)$/;
+/** Only ever technical, so the name has ended before it. */
+const TECH = /^(\d{3,4}[pi]|4k|8k|uhd|hdr|hdr10\w*|sdr|webrip|webdl|hdtv|pdtv|tvrip|bluray|bdrip|brrip|dvdrip|remux|amzn|nf|hmax|dsnp|atvp|hulu|pcok|pmtp|x26[45]|h26[45]|26[45]|hevc|avc|av1|vp9|xvid|divx|aac\d*|ac3|eac3|ddp?\d*|dts\w*|truehd|atmos|flac|10bit|8bit|vostfr|truefrench)$/;
+/** Technical at the end of a name, and an ordinary word inside one, as in "Web of Lies" or "Max Power". */
+const MAYBE = /^(web|dl|rip|hd|sd|dv|dsr|blu|ray|dvd|max|itv|ip|stan|crav|cr|multi|dual|dubbed|subbed|proper|repack|rerip|real|internal|extended|uncut|uncensored|limited|complete|remastered|unrated|theatrical|imax|directors|cut|opus|x|h|english|german|french|spanish|italian|dutch|nordic|ita|eng|ger|fre|esp|en|de|fr|es|it|nl)$/;
 /** Words that make it another one with a similar name: a version from another country, or a sequel. */
 const OTHER = /^(us|uk|au|nz|ca|usa|\d+|ii|iii|iv|v|vi|vii|viii|ix|x|part|chapter|volume|vol)$/;
 
@@ -58,15 +60,21 @@ export function likely(release: string, { titles, year, year2, episodes }: Expec
 
 	// An episode name in the release has to be the one it should have.
 	const words = parts.rest.split(' ').filter(Boolean);
-	const end = words.findIndex((w) => TECH.test(w));
-	const called = words.slice(0, end < 0 ? undefined : end).join(' ');
+	const tech = words.findIndex((w) => TECH.test(w));
+	let end = tech < 0 ? words.length : tech;
+	while (end && MAYBE.test(words[end - 1])) end--;
+	const called = end > 0;
 	const names = episodes.map((e) => plain(e.title ?? '')).filter((t) => t && t !== 'tba');
 	if (called && names.length && !names.some((t) => startsWith(plain(parts.rest), t))) return null;
-	return { name, longer: name !== title, known: title };
+	return { name, longer: name !== title, known: title, ...(said && name === said[1] && { year: Number(said[2]) }) };
 }
 
-/** Whether something else has this name, or most of it. */
-export const isAnothers = ({ name, known }: Likely, other: string) => {
-	const title = noThe(plain(other.replace(/ \((?:19|20)\d\d\)$/, '')));
-	return title.length > known.length && startsWith(name, title);
-};
+const bare = (s: string) => s.replace(/\bthe /g, '');
+/** Whether something else has this name, or as much of it as the title that was expected. */
+export function isAnothers(found: Likely, other: string, year?: number): boolean {
+	const [, called, itsYear = year] = other.match(/^(.*?)(?: \(((?:19|20)\d\d)\))?$/)!;
+	const [name, known, title] = [found.name, found.known, noThe(plain(called))].map(bare);
+	if (!title || title.length < known.length || !startsWith(name, title)) return false;
+	// One with just the same title from another year is ruled out when the release says the year.
+	return title.length > known.length || !found.year || !itsYear || Number(itsYear) === found.year;
+}

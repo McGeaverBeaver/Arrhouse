@@ -7,7 +7,7 @@ import { ServiceError } from './http.js';
 import { findByGuid, getItem, mediaReady, sectionsFor, type Item } from './media.js';
 import { keepIt, leaving, type Goodbye } from './prunerrxt.js';
 import { moveTo, pauseAll, pauseOne, removeOne, sabQueue, type Slot } from './sabnzbd.js';
-import { isAnothers, likely, type Likely } from './release-names.js';
+import { isAnothers, likely, plain, type Likely } from './release-names.js';
 import { requestsFor, titleDetails, toTitle, type Kind } from './seerr.js';
 import { forgetStreams, watching } from './streams.js';
 
@@ -168,16 +168,23 @@ const BY_ID = /grab history|matched to \w+ by id/i;
 const HOUR = 36e5;
 const looks = new Map<string, { until: number; answer: Promise<Likely | null> }>();
 
-async function lookAt({ arr, first, all }: Job, work: Work): Promise<Likely | null> {
+async function lookAt(job: Job, work: Work): Promise<Likely | null> {
+	const { arr, first, all } = job;
 	const episodes = all.flatMap(({ episode: e }) => (e ? [{ season: e.seasonNumber, episode: e.episodeNumber, title: e.title }] : []));
 	if (arr === 'sonarr' && !episodes.length) return null;
-	const by = (w: Work) => likely(first.title!, { titles: [w.title, w.originalTitle, ...(w.alternateTitles ?? []).map((t) => t.title)].filter((t) => t !== undefined), year: work.year, year2: work.secondaryYear, episodes });
-	const found = by(work) ?? (arr === 'sonarr' ? by(await read<Work>(arr, `/series/${work.id}`)) : null);
+	const by = (w: Work, name = first.title!) => likely(name, { titles: [w.title, w.originalTitle, ...(w.alternateTitles ?? []).map((t) => t.title)].filter((t) => t !== undefined), year: work.year, year2: work.secondaryYear, episodes });
+	let whole = work;
+	let found = by(work);
+	if (!found && arr === 'sonarr') found = by((whole = await read<Work>(arr, `/series/${work.id}`)));
 	if (!found) return null;
+	// A file with a name of its own has to fit as well.
+	const itself = plain(first.title!);
+	const files = saidOf(job).map((m) => m.file).filter((f) => f && plain(f) !== itself && plain(f.replace(/\.\w{2,4}$/, '')) !== itself);
+	if (files.some((f) => !by(whole, f))) return null;
 	// A spin-off starts with the same name too. When something else is really called that, this isn't clear at all.
 	const others = await read<Work[]>(arr, arr === 'sonarr' ? '/series/lookup' : '/movie/lookup', { term: found.name }, 15_000);
 	const same = (o: Work) => (arr === 'sonarr' ? o.tvdbId === work.tvdbId : o.tmdbId === work.tmdbId);
-	return others.some((o) => !same(o) && isAnothers(found, o.title)) ? null : found;
+	return others.some((o) => !same(o) && isAnothers(found, o.title, o.year)) ? null : found;
 }
 
 /** Whether a download that waits because of its name is most likely the right one. Nothing is imported because of it. */
@@ -185,7 +192,7 @@ async function falseAlarm(job: Job): Promise<Likely | null> {
 	const work = job.first.series ?? job.first.movie;
 	const said = saidOf(job);
 	if (!work || !job.first.title || troubleWith(job) !== 'waiting' || !said.length || !said.every((m) => BY_ID.test(m.text))) return null;
-	const key = JSON.stringify([job.arr, work.id, job.first.title, wanted(job)]);
+	const key = JSON.stringify([job.arr, work.id, job.first.title, wanted(job), said.map((m) => m.file)]);
 	let known = looks.get(key);
 	if (!known || known.until < Date.now()) {
 		if (looks.size > 200) looks.clear();

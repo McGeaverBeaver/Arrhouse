@@ -8,6 +8,8 @@ it.each([
 	['Tin.Whistle.and.the.Harbour.S01E02.1080p.AMZN.WEB-DL.DUAL.DDP5.1.H.264-GRP', true],
 	['Tin.Whistle.and.the.Harbour.2023.S01E02.1080p.HMAX.WEB-DL.MULTi.DDP5.1.Atmos.H.265-GRP', true],
 	['Tin Whistle and the Harbour’s Song S01E02 The Silver Key 1080p WEB-DL', true],
+	['Tin.Whistle.and.the.Harbour.S01E02.GERMAN.DUAL.WEB-DL.1080p.x264-GRP', true],
+	['Tin.Whistle.and.the.Harbour.S01E02.The.Silver.Key.PROPER.MAX.WEB-DL.1080p-GRP', true],
 	['The.Tin.Whistle.S01E02.The.Silver.Key.with.Audio.Description.1080p', false],
 	['Blikken.Fluit.S01E02.720p.HDTV', false]
 ])('takes %s for the right one', (name, longer) => expect(likely(name, show)).toMatchObject({ longer }));
@@ -22,6 +24,7 @@ it.each([
 	['another episode name', 'Tin.Whistle.and.the.Harbour.S01E02.The.Lost.Boat.1080p.WEB-DL'],
 	['the version of another country', 'Tin.Whistle.US.S01E02.1080p.WEB-DL'],
 	['a longer word', 'Tin.Whistlers.S01E02.1080p.WEB-DL'],
+	...['It.Comes.Back', 'Max.Power', 'Real.Friends', 'English.Lessons', 'X.Marks.the.Spot', 'Web.of.Lies', 'Opus.One'].map((name) => [`an episode name such as ${name}`, `Tin.Whistle.and.the.Harbour.S01E02.${name}.1080p.WEB-DL`]),
 	['something else', 'Copper.Canyon.S01E02.1080p.WEB-DL']
 ])('isn’t sure about %s', (_, name) => expect(likely(name, show)).toBeNull());
 
@@ -35,6 +38,16 @@ it('gives way to something that is really called that', () => {
 	const found = likely('Tin.Whistle.The.Harbour.Years.S01E02.1080p', show)!;
 	expect(isAnothers(found, 'Tin Whistle: The Harbour Years')).toBe(true);
 	expect(isAnothers(found, 'Tin Whistle: The Harbour (2019)')).toBe(true);
-	expect(isAnothers(found, 'Tin Whistle (1987)')).toBe(false);
+	// The same name, from another year. The release doesn't say which one it is.
+	expect(isAnothers(found, 'Tin Whistle (1987)')).toBe(true);
+	expect(isAnothers(found, 'Tin Whistle', 1987)).toBe(true);
+	const dated = likely('Tin.Whistle.The.Harbour.Years.2023.S01E02.1080p', show)!;
+	expect(isAnothers(dated, 'Tin Whistle (1987)')).toBe(false);
+	expect(isAnothers(dated, 'Tin Whistle', 1987)).toBe(false);
+	expect(isAnothers(dated, 'Tin Whistle', 2023)).toBe(true);
+	expect(isAnothers(dated, 'Tin Whistle: The Harbour Years', 1987)).toBe(true);
+	expect(isAnothers(likely('Tin.Whistle.Harbour.Years.S01E02.1080p', show)!, 'Tin Whistle: The Harbour Years')).toBe(true);
+	expect(isAnothers(likely('Blikken.Fluit.S01E02.1080p', show)!, 'Blikken Fluit')).toBe(true);
+	expect(isAnothers(likely('The.Harp.Maker.2025.1080p', film)!, 'The Harp Maker')).toBe(true);
 	expect(isAnothers(found, 'Harbour Years')).toBe(false);
 });

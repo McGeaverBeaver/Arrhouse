@@ -1,12 +1,9 @@
 # Changelog
 
-## 1.0.12
+## 1.0.13
 
 - **Fewer false alarms in Activity:** when a download only waits because its release uses a longer or another name, it now says that it looks like the right one, with **Complete import** as the main button. A different year, episode or episode name, or another title with that same name, keeps the usual warning. Nothing is imported without your click.
 - **Add it now** is now called **Complete import**, also in the **Manage** panel of a title, where it works right away.
-
-## 1.0.11
-
 - The public demo at [arrhouse.app](https://arrhouse.app) greets new visitors, and **Show me around** walks them past the main pages. The **Demo** button starts that tour again. It's only in the demo, not on your own site.
 - **Check now** in **Settings > Version** says so when GitHub gives an odd answer, instead of showing an error page.
 

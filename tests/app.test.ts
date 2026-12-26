@@ -1312,7 +1312,9 @@ describe('activity', () => {
 			blocked(81, 'series', 'Blikken.Fluit.S01E01.Part.1.1080p.WEB-DL-GRP', {}),
 			blocked(82, 'series', 'Tin.Whistle.The.Harbour.Years.S01E01.1080p.WEB-DL-GRP', {}),
 			blocked(83, 'series', 'Tin.Whistle.and.the.Silver.Tune.2009.S01E01.1080p.WEB-DL-GRP', {}),
-			blocked(84, 'series', 'Tin.Whistle.and.the.Silver.Tune.S01E01.1080p.WEB-DL-GRP', { statusMessages: [{ title: 'x', messages: ['matched to series by ID', 'Not enough free space'] }] })
+			blocked(84, 'series', 'Tin.Whistle.and.the.Silver.Tune.S01E01.1080p.WEB-DL-GRP', { statusMessages: [{ title: 'x', messages: ['matched to series by ID', 'Not enough free space'] }] }),
+			blocked(85, 'series', 'Tin.Whistle.and.the.Silver.Tune.S01E01.720p.WEB-DL-GRP', { statusMessages: [{ title: 'Tin.Whistle.S05E09.mkv', messages: ['matched to series by ID'] }] }),
+			blocked(86, 'series', 'Tin.Whistle.and.the.Silver.Tune.S01E01.2160p.WEB-DL-GRP', { statusMessages: [{ title: 'Tin.Whistle.and.the.Silver.Tune.S01E01.2160p.WEB-DL-GRP.mkv', messages: ['matched to series by ID'] }] })
 		];
 		work.rows.radarr = [
 			blocked(90, 'movie', 'The.Harp.Maker.A.Winters.Tale.2025.1080p.BluRay-GRP', { movieId, movie, episode: undefined, series: undefined }),
@@ -1323,9 +1325,10 @@ describe('activity', () => {
 		const of = (id: string) => html.split('<article').find((a) => a.includes(`value="${id}"`))!;
 		expect(of('sonarr-80')).toContain(`${LOOKS} episode. The release just uses a longer name for the show.`);
 		expect(of('sonarr-80')).toMatch(/class="btn pri[^"]*"[^>]*value="import"/);
+		expect(of('sonarr-86')).toContain(LOOKS);
 		expect(of('sonarr-81')).toContain(`${LOOKS} episode. The release just uses another name for the show.`);
 		expect(of('radarr-90')).toContain(`${LOOKS} movie. The release just uses a longer name for it.`);
-		for (const id of ['sonarr-82', 'sonarr-83', 'sonarr-84', 'radarr-91']) {
+		for (const id of ['sonarr-82', 'sonarr-83', 'sonarr-84', 'sonarr-85', 'radarr-91']) {
 			expect(of(id), id).not.toContain(LOOKS);
 			expect(of(id), id).toMatch(/class="btn sec[^"]*"[^>]*value="import"/);
 		}
