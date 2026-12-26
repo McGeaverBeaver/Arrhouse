@@ -9,7 +9,7 @@ afterAll(() => app.stop());
 it('clears what Mealie left behind, and nothing else', async () => {
 	await app.start();
 	await app.stop();
-	const open = () => new DatabaseSync(join(app.config, 'home.db'));
+	const open = () => new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
 	let db = open();
 	db.exec("ALTER TABLE users ADD COLUMN mealie_household TEXT NOT NULL DEFAULT ''");
 	db.exec("INSERT INTO users (id, name, email, role, last_seen, mealie_household, home_order) VALUES ('u1', 'Sam', 'sam@example.com', 'family', 1, 'h1', 'dinner,week,movies')");
@@ -25,7 +25,7 @@ it('clears what Mealie left behind, and nothing else', async () => {
 
 it('puts everyone’s menu first in their one list of apps, and brings hidden apps back', async () => {
 	await app.stop();
-	const open = () => new DatabaseSync(join(app.config, 'home.db'));
+	const open = () => new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
 	let db = open();
 	db.exec("ALTER TABLE tiles DROP COLUMN menu_position; ALTER TABLE users DROP COLUMN app_groups; ALTER TABLE users DROP COLUMN app_order; DROP TABLE put_away; DELETE FROM settings WHERE name = 'old_hidden_cleared'");
 	db.exec("INSERT INTO tiles (id, name, url, grp, in_menu, position) VALUES (1, 'Photos', 'https://p', 'Family', 1, 2), (2, 'Radar', 'https://r', '', 0, 1), (3, 'Print', 'https://d', '', 1, 3)");
@@ -46,7 +46,7 @@ it('puts everyone’s menu first in their one list of apps, and brings hidden ap
 
 it('brings back what the old button hid, once, and leaves what someone put away since', async () => {
 	await app.stop();
-	const open = () => new DatabaseSync(join(app.config, 'home.db'));
+	const open = () => new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
 	let db = open();
 	db.exec("DELETE FROM settings WHERE name = 'old_hidden_cleared'");
 	db.exec("INSERT INTO users (id, name, email, role, last_seen, app_groups) VALUES ('u2', 'Dana', 'dana@example.com', 'family', 1, '[{\"name\":\"\",\"ids\":[1,2,3]}]')");

@@ -12,7 +12,7 @@ let app: App;
 let admin: Visitor;
 
 const sql = (query: string, ...values: (string | number)[]) => {
-	const db = new DatabaseSync(join(app.config, 'home.db'));
+	const db = new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
 	try {
 		return db.prepare(query).all(...values) as Record<string, string | number>[];
 	} finally {

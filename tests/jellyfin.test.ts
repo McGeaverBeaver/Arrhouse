@@ -24,7 +24,7 @@ let owner: Visitor;
 const PUBLIC = 'https://jellyfin.example.com';
 
 const sql = (query: string, ...values: (string | number)[]) => {
-	const db = new DatabaseSync(join(app.config, 'home.db'));
+	const db = new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
 	try {
 		return db.prepare(query).all(...values) as Record<string, string | number>[];
 	} finally {
@@ -395,7 +395,7 @@ it('comes back from a backup on another site', async () => {
 		await me.post('/auth/local', { code: other.code() });
 		expect((await me.post('/setup?/check', { file, password })).status).toBe(200);
 		expect((await me.post('/setup?/restore', {})).url).toBe('/auth/restored');
-		const db = new DatabaseSync(join(other.config, 'home.db'));
+		const db = new DatabaseSync(join(other.config, 'home.db'), { timeout: 5000 });
 		await until(() => db.prepare('SELECT count(*) AS n FROM items').get()!.n === 7);
 		const people = 'SELECT id, name, role, plex_id FROM users ORDER BY id';
 		expect(db.prepare(people).all()).toEqual(sql(people));

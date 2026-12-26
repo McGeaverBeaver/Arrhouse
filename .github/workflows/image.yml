@@ -93,7 +93,7 @@ jobs:
             if ((here && semver.lt(here, version)) || (same.length && same.every(([, p]) => semver.lt(p.version, version)))) console.log(name(at), version);
           }
           EOF
-          back="$(node "$RUNNER_TEMP/back.cjs" "$(npm root -g)" "$RUNNER_TEMP/old.json" "$PWD/package-lock.json" | sort -u)"
+          back="$(node "$RUNNER_TEMP/back.cjs" "$(npm root -g)" "$RUNNER_TEMP/old.json" "$PWD/package-lock.json")"
           if [ -n "$back" ]; then
             echo "::warning::Nothing was updated, because these would go back to an older version:" $back
             echo "Not used, because these would go back to an older version:" $back >> "$GITHUB_STEP_SUMMARY"

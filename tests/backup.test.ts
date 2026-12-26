@@ -32,13 +32,13 @@ const signIn = async (person: Persona, to = app) => {
 	return v;
 };
 const read = <T>(site: App, sql: string) => {
-	const db = new DatabaseSync(join(site.config, 'home.db'));
+	const db = new DatabaseSync(join(site.config, 'home.db'), { timeout: 5000 });
 	const rows = db.prepare(sql).all().map((r) => ({ ...r })) as T[];
 	db.close();
 	return rows;
 };
 const write = (site: App, sql: string) => {
-	const db = new DatabaseSync(join(site.config, 'home.db'));
+	const db = new DatabaseSync(join(site.config, 'home.db'), { timeout: 5000 });
 	db.exec(sql);
 	db.close();
 };

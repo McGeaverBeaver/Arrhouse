@@ -20,7 +20,7 @@ const as = async (person: Persona, path = '/') => {
 	return { v, page: await v.go(path) };
 };
 const sql = (query: string, ...args: (string | number)[]) => {
-	const db = new DatabaseSync(join(app.config, 'home.db'));
+	const db = new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
 	try {
 		return db.prepare(query).run(...args);
 	} finally {
@@ -1717,7 +1717,7 @@ describe('search', () => {
 	});
 
 	it('answers quickly with a large library', async () => {
-		const db = new DatabaseSync(join(app.config, 'home.db'));
+		const db = new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
 		db.exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000) INSERT INTO items SELECT 'x' || i, '1', 'movie', 'Filler ' || i, ' filler ' || i, 2000, '', '', 1, NULL, NULL, NULL, '', 0 FROM n");
 		db.close();
 		const { v } = await as(PEOPLE.friend);

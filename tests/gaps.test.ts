@@ -33,7 +33,7 @@ const front = (to: () => string, special: (req: IncomingMessage, res: ServerResp
 		if (what) await new Promise((d) => setTimeout(d, what));
 		res.writeHead(r.status, { 'content-type': r.headers.get('content-type') ?? 'application/json' }).end(r.status === 204 ? undefined : text);
 	});
-const db = <T>(q: string) => { const d = new DatabaseSync(join(app.config, 'home.db')); try { return d.prepare(q).all() as T[]; } finally { d.close(); } };
+const db = <T>(q: string) => { const d = new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 }); try { return d.prepare(q).all() as T[]; } finally { d.close(); } };
 const until = async (c: () => boolean | Promise<boolean>) => { for (let i = 0; i < 60; i++) { if (await c()) return; await new Promise((r) => setTimeout(r, 100)); } throw new Error('too long\n' + app.log); };
 let slowApprove = 0;
 let calendar: object[] | null = null;

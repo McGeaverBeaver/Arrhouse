@@ -27,7 +27,7 @@ async function front(to: string, held: (req: IncomingMessage) => 'hang' | 'fail'
 	closers.push(() => (s.closeAllConnections(), s.close()));
 	return `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
 }
-const sql = (q: string) => { const d = new DatabaseSync(join(app.config, 'home.db')); try { return d.prepare(q).all() as Record<string, unknown>[]; } finally { d.close(); } };
+const sql = (q: string) => { const d = new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 }); try { return d.prepare(q).all() as Record<string, unknown>[]; } finally { d.close(); } };
 const timed = async (work: () => Promise<unknown>) => { const t = Date.now(); await work(); return Date.now() - t; };
 const until = async (c: () => boolean | Promise<boolean>) => { for (let i = 0; i < 60; i++) { if (await c()) return; await new Promise((r) => setTimeout(r, 100)); } throw new Error('too long\n' + app.log); };
 const old = (minutes: number, who: string) => sql(`UPDATE sessions SET checked_at = ${Date.now() - minutes * 60_000} WHERE user_id = '${who}'`);

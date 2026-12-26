@@ -12,7 +12,7 @@ beforeAll(async () => {
 	app = await new App({ TZ: 'UTC' }).start({ LOCAL_LOGIN: 'true' });
 	admin = new Visitor(app.url);
 	await admin.post('/auth/local', { code: app.code() });
-	const db = new DatabaseSync(join(app.config, 'home.db'));
+	const db = new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
 	db.exec('DELETE FROM audit');
 	const add = (days: number, who: string, action: string) => db.prepare('INSERT INTO audit (at, who, action) VALUES (?, ?, ?)').run(new Date().setUTCHours(12, 0, 0, 0) - days * 864e5, who, action);
 	for (let i = 1; i <= 120; i++) add(9, 'Dana', `Number ${i}.`);
