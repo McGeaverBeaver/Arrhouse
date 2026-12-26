@@ -440,6 +440,10 @@ it('makes an account with a first password and only the picked libraries', async
 		expect((await invite('Lee', of('Shows'))).html).toContain('no account was made');
 		expect(pretend.state.users.some((u) => u.Name === 'Lee')).toBe(false);
 		pretend.state.stubborn = false;
+		pretend.state.cut = true;
+		expect((await invite('Lee', of('Shows'))).html).toContain('If Lee is in Jellyfin now, that account sees every library');
+		pretend.state.cut = false;
+		pretend.state.users.splice(pretend.state.users.findIndex((u) => u.Name === 'Lee'), 1);
 	}
 	await ask('DELETE', `/Users/${(await there())!.Id}`);
 });

@@ -25,7 +25,7 @@ export const init: ServerInit = () => {
 };
 
 /** The pages about the site itself. Everything else under /manage is for all admins. */
-const PART_AT: Record<string, SitePart> = { '/manage': 'connections', '/manage/people': 'people', '/manage/changes': 'people', '/manage/apps': 'apps', '/manage/apps/arrange': 'apps', '/manage/sign-in': 'sign-in', '/manage/appearance': 'appearance', '/manage/test': 'connections' };
+const PART_AT: Record<string, SitePart> = { '/manage': 'connections', '/manage/people': 'people', '/manage/people/libraries': 'people', '/manage/changes': 'people', '/manage/apps': 'apps', '/manage/apps/arrange': 'apps', '/manage/sign-in': 'sign-in', '/manage/appearance': 'appearance', '/manage/test': 'connections' };
 
 /** Only a backup is bigger than this. The server itself would take more, so the rest is stopped here, before it is read. */
 const BIGGEST = 3_000_000;

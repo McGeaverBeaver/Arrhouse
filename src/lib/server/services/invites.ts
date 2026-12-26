@@ -63,8 +63,16 @@ async function askPlex(who: string, ids: string[]): Promise<undefined> {
 
 /** plex.tv answers in XML or JSON, whatever was asked for. */
 function reason(detail: string): string {
-	const found = detail.match(/"message"\s*:\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? detail.match(/<error\b[^>]*>([^<]+)</)?.[1] ?? detail.match(/<Response\b[^>]*\bstatus="([^"]+)"/)?.[1] ?? '';
-	return plex.unescape(found.replace(/\\(.)/g, '$1')).trim().slice(0, 200);
+	const quoted = detail.match(/"message"\s*:\s*("(?:[^"\\]|\\.)*")/)?.[1];
+	if (quoted) {
+		try {
+			return (JSON.parse(quoted) as string).trim().slice(0, 200);
+		} catch {
+			return '';
+		}
+	}
+	const found = detail.match(/<error\b[^>]*>([^<]+)</)?.[1] ?? detail.match(/<Response\b[^>]*\bstatus="([^"]+)"/)?.[1] ?? '';
+	return plex.unescape(found).trim().slice(0, 200);
 }
 
 // ---- Jellyfin.
@@ -86,7 +94,9 @@ async function makeAccount(name: string, folders: string[]): Promise<string> {
 	try {
 		made = (await (await send('/Users/New', 'POST', { Name: name, Password: password })).json()) as jellyfin.Person;
 	} catch (error) {
-		throw unclear(error) ? new ServiceError('Jellyfin didn’t answer. Check in Jellyfin whether the account is there before you try again.', 0, '', { cause: error }) : error;
+		// An answer that was cut off isn't a ServiceError.
+		if (error instanceof ServiceError && !unclear(error)) throw error;
+		throw new ServiceError(`Jellyfin didn’t finish its answer. If ${name} is in Jellyfin now, that account sees every library, so delete it there before you try again.`, 0, '', { cause: error });
 	} finally {
 		jellyfin.lookAgain();
 	}

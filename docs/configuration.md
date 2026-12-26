@@ -48,7 +48,7 @@ If you also turned on HTTPS in Arrhouse, the proxy should say who it is, with `X
 
 The version is at the bottom of the menu in **Settings**, for people who manage the site. Once a day, Arrhouse asks GitHub which version is the newest, and says **Update available** when that is newer than yours. It sends nothing about your site. Click the version to see what's new, or to turn this off. Arrhouse can't update its own container: do that in Unraid or Docker.
 
-Every Monday, the newest version is built again with the latest fixes in Node, Alpine and the packages it uses. The packages are tested first, and none is less than three days old. The version number stays the same, so only Unraid or Docker shows this update.
+Every Monday, the newest version is built again with the latest fixes in Node, Alpine and the packages it uses. The packages are tested first, and no update is less than three days old. The version number stays the same, so only Unraid or Docker shows this update.
 
 ## HTTPS without a reverse proxy
 

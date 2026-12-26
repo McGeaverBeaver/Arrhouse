@@ -283,6 +283,10 @@ describe('what each person can see', () => {
 		expect((await invite('Dana@example.com', '71')).html).toContain('already has access');
 		invites.fail = '<?xml version="1.0"?><Response code="1" status="You&apos;re already sharing with this user."/>';
 		expect((await invite('new@example.com', '71')).html).toMatch(/Plex said: You('|&#39;)re already sharing/);
+		invites.fail = String.raw`{"errors":[{"message":"Trop d\u00e9j\u00e0 \"vu\""}]}`;
+		expect((await invite('new@example.com', '71')).html).toMatch(/Plex said: Trop déjà ("|&quot;|&#34;)vu/);
+		invites.fail = '<Response code="1" status="No &#99999999999; here"/>';
+		expect((await invite('new@example.com', '71')).html).toContain('Plex said: No \ufffd here');
 		invites.fail = 'silent';
 		expect((await invite('new@example.com', '71')).html).toContain('whether the invite went out');
 		invites.fail = '';

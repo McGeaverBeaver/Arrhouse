@@ -100,9 +100,11 @@ interface Share { /** Their Plex account number. */ id: string; names: string[];
 let shares: { at: number; list: Share[]; /** When plex.tv last really answered. */ good: number } | null = null;
 
 export const unescape = (s: string) =>
-	s.replace(/&(?:#(\d+)|#x([\da-f]+)|(amp|lt|gt|quot|apos));/gi, (_, d, h, n) =>
-		n ? { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[n.toLowerCase() as 'amp']! : String.fromCodePoint(parseInt(d ?? h, d ? 10 : 16))
-	);
+	s.replace(/&(?:#(\d+)|#x([\da-f]+)|(amp|lt|gt|quot|apos));/gi, (_, d, h, n) => {
+		if (n) return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[n.toLowerCase() as 'amp']!;
+		const code = parseInt(d ?? h, d ? 10 : 16);
+		return code > 0x10ffff ? '\ufffd' : String.fromCodePoint(code);
+	});
 export const attributes = (tag: string) => Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1], unescape(m[2])]));
 
 export function parseShares(xml: string): Share[] {

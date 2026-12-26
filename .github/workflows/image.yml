@@ -23,15 +23,16 @@ concurrency:
   group: image
 
 jobs:
-  # Apart from what publishes, because new packages run here and get no say there.
-  packages:
+  # The new packages, without running any of them. What they do in the tests can't change this list any more.
+  update:
     if: github.server_url == 'https://github.com' && github.event_name != 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     permissions:
       contents: read
     outputs:
-      lock: ${{ steps.keep.outputs.lock }}
+      commit: ${{ steps.update.outputs.commit }}
+      lock: ${{ steps.update.outputs.lock }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,43 +41,98 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+          package-manager-cache: false
       - name: Update
+        id: update
         run: |
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
             tag="$(git tag --list 'v*' --sort=-v:refname | head -1)"
             if [ -z "$tag" ]; then echo "No version yet"; exit 0; fi
             git checkout --quiet "$tag"
           fi
-          list() { jq -r '.packages | to_entries[] | select(.key != "") | "\(.key | sub(".*node_modules/"; "")) \(.value.version)"' package-lock.json | sort -u; }
-          list > "$RUNNER_TEMP/old"
+          cp package-lock.json "$RUNNER_TEMP/old.json"
           # A bad release is usually found and taken back within days, so nothing newer than three days gets in.
-          if ! npm update --package-lock-only --ignore-scripts --before="$(date -ud '3 days ago' +%FT%TZ)"; then
-            git checkout --quiet package-lock.json
-            # npm also refuses when the version came with something newer than that. Then this week has nothing to add. Anything else is a real problem.
-            npm update --package-lock-only --ignore-scripts
-            git checkout --quiet package-lock.json
-            echo "What this version came with is newer than three days, so it stays." | tee -a "$GITHUB_STEP_SUMMARY"
+          before="$(date -ud '3 days ago' +%FT%TZ)"
+          cat > "$RUNNER_TEMP/young.mjs" <<'EOF'
+          import { readFileSync } from 'node:fs';
+          const [, , lock, before] = process.argv;
+          const all = Object.entries(JSON.parse(readFileSync(lock, 'utf8')).packages).filter(([at]) => at);
+          const look = async ([at, p]) => {
+            const name = p.name ?? at.replace(/.*node_modules\//, '');
+            const answer = await fetch(`https://registry.npmjs.org/${name.replace('/', '%2f')}`);
+            if (!answer.ok) throw new Error(`${name}: ${answer.status}`);
+            const made = (await answer.json()).time[p.version];
+            if (!made || made > before) console.log(name, p.version);
+          };
+          while (all.length) await Promise.all(all.splice(0, 10).map(look));
+          EOF
+          young="$(node "$RUNNER_TEMP/young.mjs" package-lock.json "$before")"
+          if [ -n "$young" ]; then
+            # npm would go back to older ones, or search without end when package.json itself asks for one of these.
+            echo "Nothing to update this week, because this version came with packages newer than three days:" $young | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          list > "$RUNNER_TEMP/new"
+          # Only from npm itself, because the age of anything at another address isn't known.
+          npm update --package-lock-only --ignore-scripts --allow-remote=none --allow-git=none --before="$before"
+          # An npm that doesn't know those two options would only warn about them.
+          jq -e '[.packages[] | select(.link or (.resolved // "https://registry.npmjs.org/" | startswith("https://registry.npmjs.org/") | not))] == []' package-lock.json > /dev/null || { echo "::error::A package doesn't come from npm"; exit 1; }
+          list() { jq -r '.packages | to_entries[] | select(.key != "") | "\(.key | sub(".*node_modules/"; "")) \(.value.version)"' "$1" | sort -u; }
+          list "$RUNNER_TEMP/old.json" > "$RUNNER_TEMP/old"
+          list package-lock.json > "$RUNNER_TEMP/new"
           if cmp -s "$RUNNER_TEMP/old" "$RUNNER_TEMP/new"; then echo "Nothing to update." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
           { echo '```diff'; diff -U0 "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" | grep '^[-+][^-+]' || true; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "UPDATED=yes" >> "$GITHUB_ENV"
+          # Going back could undo a security fix.
+          cat > "$RUNNER_TEMP/back.cjs" <<'EOF'
+          const [, , npm, before, after] = process.argv;
+          const semver = require(`${npm}/npm/node_modules/semver`);
+          const [old, now] = [before, after].map((file) => Object.entries(require(file).packages).filter(([at]) => at));
+          const name = (at) => at.replace(/.*node_modules\//, '');
+          for (const [at, { version }] of old) {
+            const here = now.find(([a]) => a === at)?.[1].version;
+            const same = now.filter(([a, p]) => name(a) === name(at) && semver.major(p.version) === semver.major(version));
+            if ((here && semver.lt(here, version)) || (same.length && same.every(([, p]) => semver.lt(p.version, version)))) console.log(name(at), version);
+          }
+          EOF
+          back="$(node "$RUNNER_TEMP/back.cjs" "$(npm root -g)" "$RUNNER_TEMP/old.json" "$PWD/package-lock.json" | sort -u)"
+          if [ -n "$back" ]; then
+            echo "::warning::Nothing was updated, because these would go back to an older version:" $back
+            echo "Not used, because these would go back to an older version:" $back >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "lock=$(gzip -9nc package-lock.json | base64 -w0)" >> "$GITHUB_OUTPUT"
+
+  # New packages run here for the first time. This job can't publish, and it hands nothing over but whether it passed.
+  test:
+    needs: update
+    if: needs.update.outputs.lock != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.update.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Packages
+        env:
+          LOCK: ${{ needs.update.outputs.lock }}
+        run: echo "$LOCK" | base64 -d | gunzip > package-lock.json
       - name: Test
-        if: env.UPDATED
         run: |
           npm ci
           npm run check
           npm run build
           # Some tests depend on timing, so they get a second chance.
           npx vitest run || npx vitest run
-      - name: Keep
-        id: keep
-        if: env.UPDATED
-        run: echo "lock=$(gzip -9nc package-lock.json | base64 -w0)" >> "$GITHUB_OUTPUT"
 
   image:
-    needs: packages
+    needs: [update, test]
     # A copy of this repository elsewhere, such as on Gitea, doesn't publish. Without tested packages it goes on with the ones it has.
     if: ${{ !cancelled() && github.server_url == 'https://github.com' }}
     runs-on: ubuntu-latest
@@ -103,9 +159,9 @@ jobs:
           fi
           echo "VERSION=${tag#v}" >> "$GITHUB_ENV"
       - name: Packages
-        if: needs.packages.outputs.lock != ''
+        if: needs.test.result == 'success'
         env:
-          LOCK: ${{ needs.packages.outputs.lock }}
+          LOCK: ${{ needs.update.outputs.lock }}
         run: echo "$LOCK" | base64 -d | gunzip > package-lock.json
       - name: Build
         run: |

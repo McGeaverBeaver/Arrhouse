@@ -136,6 +136,7 @@ it('sends the Plex token to no address that someone else than the owner typed', 
 	const second = await as(SECOND);
 	await owner.post('/manage?/save', { id: 'plex', url: services.plex, key: KEYS.plex });
 	await owner.post('/manage/people', { id: SECOND.sub, giving: '1', part: ['connections'] });
+	expect((await second.go('/manage/people/libraries')).status).toBe(403);
 	expect((await second.post('/manage?/fill', { url })).html).toContain('Only the owner of this site can connect it with the Plex sign-in');
 	for (const action of ['test', 'save']) await second.post(`/manage?/${action}`, { id: 'plex', url });
 	fake.close();
