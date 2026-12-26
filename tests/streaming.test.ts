@@ -148,7 +148,7 @@ test('the address around the proxy has to be this site', async () => {
 	expect((await direct(`http://127.0.0.1:${at()}`)).html).toContain('not this site');
 	expect((await direct(app.url)).html).toContain('wherever it can be reached');
 	expect((await me.go('/settings/test')).headers.get('content-security-policy')).toContain(app.url);
-	expect((await direct('')).html).toContain('the same way as this site');
+	expect((await direct('')).html).toContain('through this site’s normal address');
 });
 
 test('nobody can go on testing forever, and it can be turned off', async () => {
