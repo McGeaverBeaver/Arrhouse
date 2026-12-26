@@ -103,8 +103,8 @@ export const actions: Actions = {
 		const said = text(await request.formData(), 'address');
 		if (!said) {
 			setSetting('test_address', '');
-			audit(locals.user!.name, 'Let the streaming test go the usual way');
-			return { id: 'direct', ok: true, message: 'Saved. The test goes the same way as this site.' };
+			audit(locals.user!.name, 'Let the streaming test go through this site’s normal address');
+			return { id: 'direct', ok: true, message: 'Saved. The test goes through this site’s normal address.' };
 		}
 		const url = addressFrom(said, '');
 		if (typeof url === 'string') return no(url);

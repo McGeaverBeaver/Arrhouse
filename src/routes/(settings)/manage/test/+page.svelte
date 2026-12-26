@@ -89,13 +89,13 @@
 			<details open={form?.id === 'direct'}>
 				<summary>{data.direct ? 'Goes around the proxy' : 'Send the test around the proxy'}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
 				<form method="POST" action="?/direct" class="stack" {@attach keep}>
-					<p class="soft">The test measures the way this site reaches people. If movies take another way, for example because this site is behind Cloudflare and {data.server} isn’t, give an address that leads straight to this site. Leave it empty for the usual way.</p>
+					<p class="soft">The test measures the way this site reaches people. If movies take another way, for example because this site is behind Cloudflare and {data.server} isn’t, give an address that leads straight to this site. Leave it empty to test through this site’s normal address.</p>
 					<label class="field">Address straight to this site<input name="address" inputmode="url" defaultValue={data.direct} placeholder="https://direct.{data.example}:3443" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
 					{@render said('direct')}
 					<div><button class="btn sec">Save</button></div>
 				</form>
 			</details>
-			<p class="soft limits">Two tests run at once, about 20 seconds each, and only for people who are signed in. Others wait their turn. One test uses up to 200 MB.</p>
+			<p class="soft limits">Only people who are signed in can run the test. Two can run it at the same time, and a third person waits until one is done. A test takes about 20 seconds and uses up to 200 MB.</p>
 		</div>
 
 		<h2>Latest results</h2>
