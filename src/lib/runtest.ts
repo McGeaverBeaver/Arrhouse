@@ -1,4 +1,4 @@
-import { pingPlex, readPlex, type Piece } from './fromplex.js';
+import { fresh, load, pingPlex, readPlex, type Piece } from './fromplex.js';
 import { BURST, SECONDS, STEADY, STEP, type Measured } from './streaming.js';
 
 /** The streaming test, as it runs in someone's browser. */
@@ -13,15 +13,16 @@ export interface Way {
 /** `server` is Plex or Jellyfin, which this site can look at from its own side as well. */
 export interface Place { name: string; server?: boolean; ways: Way[] }
 /** `how` is the way that worked. Without one, `runs` says whether the server does answer this site. */
-export interface Found { name: string; ok: boolean; how?: Way['kind']; runs?: boolean }
-interface Reached extends Found { url?: string }
+export interface Found { name: string; ok: boolean; how?: Way['kind']; runs?: boolean; /** The browser wasn't allowed to look, so nobody knows. */ unsure?: boolean }
+/** `pictures` when the browser may only load those from it. `straight` as in `Way`. */
+interface Reached extends Found { url?: string; straight?: boolean; pictures?: boolean }
 export interface Progress { stage: string; done: number }
 /** `plex` is whether the numbers come straight from Plex, and not from this site. */
 export interface Ran { measured: Measured; found: Found[]; plex: boolean; /** Why it couldn't be Plex, for the log. */ why?: Why }
 /** What kept the test from measuring Plex. */
 export const WHYS = {
-	files: 'this site found nothing to download from Plex', none: 'no address of Plex answered the device', late: 'the device got no direct answer from Plex in time', relay: 'the device only got to Plex through its relay',
-	named: 'the device got to Plex only at a name of its own, which can have a proxy in between', ping: 'Plex answered at first, but then not in time', data: 'Plex answered, but no download came in'
+	files: 'this site found nothing to download from Plex', blocked: 'a security header that your proxy adds keeps the browser away from Plex', none: 'no address of Plex answered the device', late: 'the device got no direct answer from Plex in time', relay: 'the device only got to Plex through its relay',
+	ping: 'Plex answered at first, but then not in time', data: 'Plex answered, but no download came in'
 } as const;
 export type Why = keyof typeof WHYS;
 
@@ -34,32 +35,53 @@ const wait = (ms: number, signal: AbortSignal) => new Promise<void>((done) => {
 	signal.addEventListener('abort', () => (clearTimeout(t), done()), { once: true });
 });
 
-/** Whether an address answers this device. The page isn't allowed to see what it says, but does learn that it says something. */
-async function answers(url: string, most: number, signal: AbortSignal): Promise<boolean> {
-	// One that sends browsers on, such as to a sign-in page elsewhere, is stopped by this page's own security policy. It did answer, or there would be nothing to stop.
+type Said = 'yes' | 'no' | 'blocked';
+
+/** Runs `ask`, and says whether a security policy was in its way. */
+async function asking(url: string, signal: AbortSignal, ask: () => Promise<unknown>): Promise<Said> {
+	const { origin } = new URL(url);
 	let sentOn = false;
-	const blocked = (e: SecurityPolicyViolationEvent) => {
-		if (URL.parse(e.blockedURI)?.origin === new URL(url).origin) sentOn = true;
+	let blocked = false;
+	const refused = (e: SecurityPolicyViolationEvent) => {
+		if (URL.parse(e.blockedURI)?.origin !== origin) return;
+		// The policy of this page allows the address itself. So then it answered, and sent the browser on to somewhere else, such as a sign-in page. A proxy can add a second policy that never let the browser ask.
+		if (e.originalPolicy.includes(origin)) sentOn = true;
+		else blocked = true;
 	};
-	document.addEventListener('securitypolicyviolation', blocked);
+	document.addEventListener('securitypolicyviolation', refused);
 	try {
-		// The browser may first ask the person about devices on their network, so this takes its time.
-		await fetch(url, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.any([signal, AbortSignal.timeout(most)]) });
-		return true;
+		await ask();
+		return 'yes';
 	} catch {
 		// The word about that can come a moment later.
 		await wait(50, signal);
-		return sentOn;
+		return blocked ? 'blocked' : sentOn ? 'yes' : 'no';
 	} finally {
-		document.removeEventListener('securitypolicyviolation', blocked);
+		document.removeEventListener('securitypolicyviolation', refused);
 	}
 }
 
-/** Tries the ways to one service. `asks` is whether the browser may ask the person before it looks inside the house. */
-async function reach({ name, server, ways }: Place, ticket: string, atHome: boolean, asks: boolean, signal: AbortSignal): Promise<Reached> {
+/** Whether an address answers this device. The page isn't allowed to see what it says, but does learn that it says something. */
+const answers = (url: string, most: number, signal: AbortSignal) =>
+	// The browser may first ask the person about devices on their network, so this takes its time.
+	asking(url, signal, () => fetch(url, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.any([signal, AbortSignal.timeout(most)]) }));
+
+/** Tries the ways to one service. `asks` is whether the browser may ask the person before it looks inside the house, and `picture` one that Plex has. */
+async function reach({ name, server, ways }: Place, ticket: string, atHome: boolean, asks: boolean, signal: AbortSignal, picture?: string): Promise<Reached> {
+	let pictures = false;
+	let unsure = false;
+	async function works(url: string, most: number): Promise<boolean> {
+		const said = await answers(url, most, signal);
+		if (said !== 'blocked') return said === 'yes';
+		// Then a picture may still come through. Without one that is sure to be there, no picture says nothing.
+		const shown = await asking(url, signal, () => load(fresh(url, picture ?? '/favicon.ico'), AbortSignal.any([signal, AbortSignal.timeout(most)])));
+		if (shown === 'yes') pictures = true;
+		else if (shown === 'blocked' || !picture) unsure = true;
+		return shown === 'yes';
+	}
 	const any = (kinds: Way['kind'][], most: number, from = ways) =>
 		Promise.any(from.filter((w) => kinds.includes(w.kind)).map(async (w) => {
-			if (await answers(w.url, most, signal)) return w;
+			if (await works(w.url, most)) return w;
 			throw new Error('No answer');
 		})).catch(() => undefined);
 	const others = ways.some((w) => w.kind === 'home' || w.kind === 'relay');
@@ -71,12 +93,13 @@ async function reach({ name, server, ways }: Place, ticket: string, atHome: bool
 	const home = inside ? any(['home'], atHome && asks ? 15_000 : 5000) : undefined;
 	const first = home && (await Promise.any([outside, home].map(async (w) => (await w) ?? Promise.reject(new Error('No answer')))).catch(() => undefined));
 	const way = first ?? (await outside) ?? (inside ? undefined : await any(['home'], 10_000)) ?? (await relay);
-	if (server && way && !way.straight && way.kind !== 'relay') {
-		// One that an admin typed was the quickest. Another one may still lead straight to Plex.
-		const straight = await any(inside ? ['direct', 'home'] : ['direct'], 3000, ways.filter((w) => w.straight));
-		return { name, ok: true, how: way.kind, url: straight?.url };
+	if (way) {
+		// One with a proxy in between was the quickest. Another one may still lead straight to Plex.
+		const straight = way.straight || way.kind === 'relay' || !server ? way : await any(inside ? ['direct', 'home'] : ['direct'], 3000, ways.filter((w) => w.straight));
+		return { name, ok: true, how: way.kind, url: (straight ?? way).url, straight: straight?.straight, pictures };
 	}
-	if (way || !server) return { name, ok: way !== undefined, how: way?.kind, url: way?.straight ? way.url : undefined };
+	if (unsure) return { name, ok: false, unsure };
+	if (!server) return { name, ok: false };
 	const said = await fetch(`/test/server?ticket=${ticket}`, { cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) }).then((r) => (r.ok ? r.json() : null), () => null) as { runs: boolean } | null;
 	return { name, ok: false, runs: said?.runs };
 }
@@ -159,22 +182,39 @@ export async function runTest(ticket: string, files: Piece[], places: Place[], a
 	const clock = setInterval(show, 100);
 	try {
 		const asks = await mayAsk();
-		const reached = places.map((p) => reach(p, ticket, atHome, asks, signal));
+		const small = files.find((f) => f.picture)?.path;
+		const reached = places.map((p) => reach(p, ticket, atHome, asks, signal, p.server ? small : undefined));
 		const found = Promise.all(reached);
 		// A service that doesn't answer isn't waited for, but whoever is asked by the browser about their network gets the time for that. Plex gets a little more, because movies come from there.
 		const patience = asks ? 12_000 : 2000;
 		const wanted = places[0]?.server;
 		const plex = files.length && wanted ? await Promise.race([reached[0], wait(12_000, signal).then(() => undefined)]) : undefined;
-		let why: Why | undefined = plex?.url ? undefined : !files.length ? 'files' : !plex ? 'late' : !plex.ok ? 'none' : plex.how === 'relay' ? 'relay' : 'named';
+		// Through a proxy only pictures count, because it could make other files smaller.
+		const usable = plex?.pictures || !plex?.straight ? files.filter((f) => f.picture && f.size > 9000) : files.filter((f) => !f.picture);
+		let why: Why | undefined = plex?.unsure ? 'blocked' : !files.length ? 'files' : !plex ? 'late' : !plex.ok ? 'none' : plex.how === 'relay' ? 'relay' : usable.length ? undefined : 'files';
 		await Promise.race([found, wait(patience, signal)]);
 
 		/** What was measured doesn't wait long for a service that hangs. */
 		const late = () => Promise.all(reached.map((r, i) => Promise.race([r, wait(3000, signal).then((): Found => ({ name: places[i].name, ok: false }))])));
 
-		if (plex?.url) {
-			const { url } = plex;
+		if (plex?.url && !why) {
+			const { url, pictures } = plex;
+			let quickest = Infinity;
+			/** A picture tells the time best, and otherwise anything else will do. */
+			let shown = small;
+			const source: Source = {
+				async ping() {
+					const ms = await pingPlex(url, signal, shown).catch((error) => {
+						if (!pictures) shown = undefined;
+						throw error;
+					});
+					quickest = Math.min(quickest, ms);
+					return ms;
+				},
+				read: (part, began) => readPlex(url, usable, part, signal, began, pictures ? quickest : undefined)
+			};
 			try {
-				return { measured: await measure({ ping: () => pingPlex(url, signal), read: (part, began) => readPlex(url, files, part, signal, began) }), found: await late(), plex: true };
+				return { measured: await measure(source), found: await late(), plex: true };
 			} catch (error) {
 				if (signal.aborted) throw error;
 				why = error instanceof NoPing ? 'ping' : 'data';

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.21
+
+- **Fixed: the streaming test didn't measure Plex behind some proxies.** When a proxy adds its own security header, the browser wasn't allowed to download from Plex. The test now uses pictures from Plex then, when that header allows them. Nothing has to change on the proxy.
+- **Fixed: it could say Working without having checked.** With such a header, Plex was shown as working even when the browser couldn't try. If it can't check, it now says so.
+- The response time is no longer about twice as long as it really is when Plex is measured.
+- Admins see under **Nerd stats** why a test couldn't measure Plex.
+- The tip for a better connection fits mobile data too.
+
 ## 1.0.20
 
 - **Fixed: at home, the streaming test could give up on Plex too soon.** When your home's outside address doesn't work from inside, the test waited for that one first. Now it tries both at once.

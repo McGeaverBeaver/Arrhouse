@@ -8,7 +8,7 @@ import { BURST, STEADY, STEADY_BYTES, STEP } from './streaming.js';
  */
 
 /** A file of Plex, and how many bytes it is. */
-export interface Piece { path: string; size: number }
+export interface Piece { path: string; size: number; picture?: boolean }
 /** When a file came in. Without an end, it never did. */
 export interface Came { from: number; to: number; bytes: number }
 
@@ -19,6 +19,7 @@ const SHORT = 400;
 /** What is still on its way at the end gets this long. */
 const AFTER = 2500;
 const NOTHING = 5000;
+const MOST_FAILED = 5;
 
 /**
  * The largest file that comes in quickly enough at so many bytes per millisecond. `files` go from small to large, and
@@ -46,18 +47,43 @@ export function stepsOf(came: Came[], until: number): number[] {
 	});
 }
 
+let asked = 0;
 const ASK: RequestInit = { mode: 'no-cors', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' };
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-export async function pingPlex(base: string, signal: AbortSignal): Promise<number> {
+/** Loads a picture that nobody gets to see. Works where a proxy's security header lets a page show pictures, but not ask anything. */
+export const load = (href: string, signal: AbortSignal) => new Promise<void>((done, fail) => {
+	const picture = new Image();
+	const end = (then: () => void) => () => {
+		signal.removeEventListener('abort', stop);
+		picture.onload = picture.onerror = null;
+		then();
+	};
+	const failed = end(() => fail(new Error('No picture')));
+	const stop = () => (failed(), (picture.src = ''));
+	if (signal.aborted) return failed();
+	signal.addEventListener('abort', stop);
+	picture.onload = end(done);
+	picture.onerror = failed;
+	picture.referrerPolicy = 'no-referrer';
+	picture.src = href;
+});
+/** Never the same address twice, so nothing on the way answers with what it kept. */
+export const fresh = (base: string, path: string) => new URL(`${base}${path}?test=${Date.now()}-${asked++}`).href;
+
+/** With `picture`, by loading that one. */
+export async function pingPlex(base: string, signal: AbortSignal, picture?: string): Promise<number> {
 	const from = performance.now();
+	if (picture) {
+		await load(fresh(base, picture), AbortSignal.any([signal, AbortSignal.timeout(5000)]));
+		return performance.now() - from;
+	}
 	await fetch(`${base}/identity`, { ...ASK, signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) });
 	return performance.now() - from;
 }
 
-let asked = 0;
-
-export async function readPlex(base: string, files: Piece[], part: 'burst' | 'steady', signal: AbortSignal, began: () => void): Promise<{ steps: number[]; wait: number }> {
+/** With `rtt`, the files are loaded as pictures. Those don't tell when an answer began, so that is taken to be this many milliseconds after asking. */
+export async function readPlex(base: string, files: Piece[], part: 'burst' | 'steady', signal: AbortSignal, began: () => void, rtt?: number): Promise<{ steps: number[]; wait: number }> {
 	const [ms, bytes] = part === 'burst' ? [BURST.ms, BURST.bytes] : [STEADY.ms, STEADY_BYTES];
 	const stop = new AbortController();
 	const both = AbortSignal.any([signal, stop.signal]);
@@ -77,22 +103,40 @@ export async function readPlex(base: string, files: Piece[], part: 'burst' | 'st
 	let until = started;
 	let full = false;
 	let first = 0;
+	let failed = 0;
 
 	async function one(file: Piece) {
-		const { href } = new URL(`${base}${file.path}?test=${Date.now()}-${asked++}`);
+		const href = fresh(base, file.path);
 		const from = performance.now();
 		const end = new Promise<number>((done) => ends.set(href, done));
-		const response = await fetch(href, { ...ASK, signal: both });
-		held.add(response);
-		const c: Came = { from: performance.now(), to: Infinity, bytes: file.size };
-		came.push(c);
-		if (!first) {
+		const c: Came = { from: from + (rtt ?? 0), to: Infinity, bytes: file.size };
+		const start = () => {
+			came.push(c);
+			if (first) return;
 			first = c.from;
 			began();
+		};
+		let at: number;
+		if (rtt === undefined) {
+			const response = await fetch(href, { ...ASK, signal: both });
+			held.add(response);
+			c.from = performance.now();
+			start();
+			at = await Promise.race([end, over]);
+			held.delete(response);
+		} else {
+			// One that is still on its way when the time is up has to count as well.
+			const loaded = load(href, both).then(() => performance.now());
+			if (first) start();
+			const done = await loaded.catch((error) => {
+				if (both.aborted) return Infinity;
+				throw error;
+			});
+			// The exact time comes a moment later.
+			at = done === Infinity ? done : await Promise.race([end, pause(300).then(() => done)]);
+			if (!came.includes(c)) start();
 		}
-		const at = await Promise.race([end, over]);
 		ends.delete(href);
-		held.delete(response);
 		if (at === Infinity) return;
 		// The word that an answer began can come later than the answer.
 		c.from = Math.min(c.from, Math.max(from, at - 1));
@@ -114,7 +158,10 @@ export async function readPlex(base: string, files: Piece[], part: 'burst' | 'st
 			sent += file.size;
 			if (early > 0) await pause(early);
 			until = Math.max(until, performance.now());
-			await one(file);
+			// On a phone a connection can break now and then.
+			await one(file).catch((error) => {
+				if (both.aborted || ++failed > MOST_FAILED) throw error;
+			});
 		}
 	}
 	const late = setTimeout(() => stop.abort(), ms + AFTER);

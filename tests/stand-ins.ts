@@ -4,6 +4,9 @@ import type { AddressInfo } from 'node:net';
 
 /** Pretend Plex, plex.tv, Sonarr, Radarr and authentik, close enough to run the whole app against. */
 
+/** One dot. A browser ignores what comes after it in a file. */
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+
 export const KEYS = { plex: 'plex-secret-token', sonarr: 'sonarr-secret-key', radarr: 'radarr-secret-key', oidc: 'oidc-secret', seerr: 'seerr-secret-key', sabnzbd: 'sab-secret-key', prunerrxt: 'prune-secret-key', opendvr: 'odvr_secret-token', tautulli: 'tautulli-secret-key' };
 
 export interface Persona { sub: string; name: string; email: string; groups: string[] }
@@ -82,9 +85,11 @@ const plex: Handler = (req, res, url) => {
 	if (control.down.plex) return void res.writeHead(500).end();
 	// Its web app is for anyone, and a key has no business there.
 	if (url.pathname.startsWith('/web/')) {
-		if (req.headers['x-plex-token'] || url.search) return void res.writeHead(400).end();
+		if (req.headers['x-plex-token'] || (url.search && !/^\?test=[\d-]+$/.test(url.search))) return void res.writeHead(400).end();
+		const picture = { '/web/static/icon-1a@2x.png': 14_000, '/web/static/mid-1a.png': 80_000, '/web/static/big-1a.png': 450_000 }[url.pathname];
+		if (picture) return void res.writeHead(200, { 'content-type': 'image/png', 'content-length': picture }).end(Buffer.concat([PNG, Buffer.alloc(picture - PNG.length)]));
 		const size = { '/web/js/vendor-1a.js': 400_000, '/web/js/main-1a.js': 3_000_000, '/web/main-1a.css': 5000 }[url.pathname];
-		if (size) return void res.writeHead(200, { 'content-length': size }).end();
+		if (size) return void res.writeHead(200, { 'content-length': size }).end(Buffer.alloc(size, 'a="static/icon-1a@2x.png",b="static/mid-1a.png",d="static/big-1a.png",c="static/../gone.png";'));
 		return void res.writeHead(200).end('<link rel="stylesheet" href="/web/main-1a.css"><script src="/web/js/main-1a.js"></script><script src="/web/js/vendor-1a.js"></script><script src="/web/../gone.js"></script>');
 	}
 	if (url.pathname === '/identity') return void json(res, { MediaContainer: { machineIdentifier: 'machine1' } });

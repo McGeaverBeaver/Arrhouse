@@ -200,7 +200,7 @@ test('what a browser says about a device is for admins, and has to make sense', 
 	const facts = [{ name: 'HEVC (H.265)', value: '4K' }, { name: 'Made up', value: 'nonsense' }, { name: 'Screen', value: 'x'.repeat(500) }, { name: 'AV1', value: 4 }, null];
 	await json(me, '/test/done', { ticket: await start(), outcome, plex: true, facts });
 	const page = (await me.go('/manage/test')).html.replace(/<script[\s\S]*?<\/script>/g, '');
-	expect(page).toContain('Straight from Plex');
+	expect(page).toContain('From Plex');
 	expect(page).toContain('HEVC (H.265)');
 	expect(page).not.toMatch(/nonsense|x{61}|AV1/);
 	expect(goodFacts('no')).toEqual([]);
@@ -294,7 +294,7 @@ test('Plex is in the test by itself, at the addresses it has now', async () => {
 		// What only the relay reached is said, and is a yes.
 		const { ticket, files } = JSON.parse((await json(admin, '/test/start')).html) as { ticket: string; files: object[] };
 		// Asked without a key, and from small to large.
-		expect(files).toEqual([{ path: '/web/js/vendor-1a.js', size: 400_000 }, { path: '/web/js/main-1a.js', size: 3_000_000 }]);
+		expect(files).toEqual([{ path: '/web/static/icon-1a@2x.png', size: 14_000, picture: true }, { path: '/web/static/mid-1a.png', size: 80_000, picture: true }, { path: '/web/js/vendor-1a.js', size: 400_000 }, { path: '/web/static/big-1a.png', size: 450_000, picture: true }, { path: '/web/js/main-1a.js', size: 3_000_000 }]);
 		await json(admin, '/test/done', { ticket, relay: true, missing: [], outcome: { level: 3, speed: 64, slowest: 48, idle: 18, busy: 41 } });
 		expect((await admin.go('/manage/test')).html).toContain('Plex only through its relay');
 
@@ -327,7 +327,7 @@ test('Plex is in the test by itself, at the addresses it has now', async () => {
 }, 40_000);
 
 const CHROME = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
-test.skipIf(!CHROME)('at home it measures Plex when the outside address leads nowhere, and otherwise says why not', { timeout: 90_000 }, async () => {
+test.skipIf(!CHROME)('at home it measures Plex when the outside address leads nowhere, and otherwise says why not', { timeout: 150_000 }, async () => {
 	const services = await startStandIns();
 	const listen = async (server: Server) => {
 		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -336,21 +336,23 @@ test.skipIf(!CHROME)('at home it measures Plex when the outside address leads no
 	// A router that doesn't let a device at home use the outside address.
 	const outside = createServer(() => {});
 	let broken = false;
+	let asked: string[] = [];
 	const inside = createServer(async (req, res) => {
 		await new Promise((done) => setTimeout(done, req.url === '/' ? 1300 : 0));
 		if (broken && req.url!.startsWith('/web/')) return void req.socket.destroy();
 		const answer = await fetch(services.plex + req.url);
-		res.writeHead(answer.status, { 'content-type': 'text/javascript' }).end(Buffer.from(await answer.arrayBuffer()));
+		if (answer.ok) asked.push(req.url!);
+		res.writeHead(answer.status, { 'content-type': answer.headers.get('content-type') ?? 'text/javascript' }).end(Buffer.from(await answer.arrayBuffer()));
 	});
 	const [away, home] = [await listen(outside), await listen(inside)];
 	plexAccount.servers = [{ name: 'House', id: 'machine1', owned: true, urls: [services.plex], more: [{ uri: away, local: false, relay: false }, { uri: home, local: true, relay: false }] }];
 	const site = await new App({ PLEX_TV_URL: services.tv }).start({ LOCAL_LOGIN: 'true' });
-	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--no-proxy-server'] });
+	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--no-proxy-server', '--disable-features=LocalNetworkAccessChecks'] });
 	try {
 		const admin = new Visitor(site.url);
 		await admin.post('/auth/local', { code: site.code() });
 		await admin.post('/manage?/save', { id: 'plex', url: services.plex, key: KEYS.plex });
-		const context = await browser.newContext();
+		const context = await browser.newContext({ serviceWorkers: 'block' });
 		await context.addCookies([...admin.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: site.url })));
 		const page = await context.newPage();
 		// Through Cloudflare the site can't see that someone is at home, and the person allowed the browser to look there before.
@@ -367,13 +369,35 @@ test.skipIf(!CHROME)('at home it measures Plex when the outside address leads no
 		await page.goto(`${site.url}/settings/test`, { waitUntil: 'networkidle' });
 		await page.route(`${services.plex}/**`, (r) => r.abort());
 		await run('Start the test');
-		expect(await page.locator('details').textContent()).toContain('Measured straight from Plex');
+		expect(await page.locator('details').textContent()).toContain('Measured from Plex');
 		expect(site.log).not.toContain('went through this site');
 		broken = true;
 		await run('Test again');
 		expect(await page.locator('details').textContent()).toContain('Measured through this site');
 		await expect.poll(() => site.log).toContain('Plex answered, but no download came in');
 		expect(site.log.split('went through this site')[1]).not.toMatch(/127\.0\.0\.1|machine1/);
+		broken = false;
+
+		// A proxy in front that adds a security header of its own. The browser follows both.
+		let second = "default-src 'self' 'unsafe-inline'; connect-src 'self' https://plex.tv; img-src *";
+		await page.route(`${site.url}/settings/test`, async (r) => {
+			const answer = await r.fetch({ headers: { ...(await r.request().allHeaders()), 'cf-connecting-ip': '203.0.113.7' } });
+			await r.fulfill({ response: answer, headers: { ...answer.headers(), 'content-security-policy': `${answer.headers()['content-security-policy']}, ${second}` } });
+		});
+		await page.reload({ waitUntil: 'networkidle' });
+		asked = [];
+		await run('Start the test');
+		expect(await page.locator('details').textContent()).toContain('Measured from Plex');
+		expect(asked.filter((a) => a.includes('/static/big-')).length).toBeGreaterThan(20);
+		expect(asked.filter((a) => !a.includes('/static/'))).toEqual([]);
+
+		// Without pictures nobody can tell, so it isn't called working or broken.
+		second = "default-src 'self' 'unsafe-inline'";
+		await page.reload({ waitUntil: 'networkidle' });
+		await run('Start the test');
+		expect(await page.locator('.after').textContent()).toContain('Couldn’t check');
+		expect(await page.locator('.after').textContent()).not.toContain('Working');
+		expect(await page.locator('details').textContent()).toContain('Not from Plex: a security header that your proxy adds');
 	} finally {
 		await browser.close();
 		plexAccount.servers = [];

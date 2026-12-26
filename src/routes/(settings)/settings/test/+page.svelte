@@ -3,7 +3,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { onDestroy } from 'svelte';
 	import { factsOf, inShort, type Fact } from '#lib/plays.ts';
-	import { pretend, runTest, TestError, type Found, type Ran } from '#lib/runtest.ts';
+	import { pretend, runTest, TestError, WHYS, type Found, type Ran, type Why } from '#lib/runtest.ts';
 	import { judge, KINDS, RATINGS, SECONDS, stats, type Outcome, type Plays } from '#lib/streaming.ts';
 	let { data } = $props();
 
@@ -17,6 +17,7 @@
 	let outcome = $state.raw<Outcome>();
 	let found = $state.raw<Found[]>([]);
 	let plex = $state(false);
+	let why = $state<Why>();
 	let facts = $state.raw<Fact[]>([]);
 	let at = $state('');
 	let stop: AbortController | undefined;
@@ -30,7 +31,10 @@
 	/** Plex or Jellyfin, when this device didn't get to it. */
 	const lost = $derived(found.find((f) => !f.ok && f.runs !== undefined));
 	const HOW = { own: '', direct: 'Over the internet', home: 'Over the home network', relay: 'Only through Plex’s relay' };
-	const missing = $derived(found.filter((f) => !f.ok));
+	const missing = $derived(found.filter((f) => !f.ok && !f.unsure));
+	/** Not every browser says which network it is on. Then a phone that isn't at home is taken to be on mobile data. */
+	const network = $derived(facts.find((f) => f.name === 'Network')?.value ?? '');
+	const mobile = $derived(network ? network.startsWith('Mobile data') : !data.atHome && /Android|iPhone/.test(navigator.userAgent));
 	const MARKS: Record<Plays, [string, string]> = {
 		Smooth: ['M5 12.500l4.500 4.500L19 7.500', '#8fd3a5'], 'Some pauses': ['M9 6v12M15 6v12', '#f2c879'],
 		'Keeps stopping': ['M9 6v12M15 6v12', '#ff9d8a'], 'Won’t play': ['M7 7l10 10M17 7L7 17', '#ff9d8a']
@@ -67,6 +71,7 @@
 			outcome = judge(ran.measured);
 			found = ran.found;
 			plex = ran.plex;
+			why = ran.why;
 			facts = await factsOf().catch(() => []);
 			if (mine.signal.aborted) return;
 			at = new Date().toLocaleTimeString('en-US', { timeStyle: 'short' });
@@ -133,7 +138,7 @@
 			</ul>
 			{#if inShort(facts)}<p class="soft">{inShort(facts)}</p>{/if}
 			{#if outcome.level < 3}
-				<div class="tip"><h3>What usually helps</h3><p>Move closer to your Wi-Fi, plug in a cable, or pick a lower quality.</p></div>
+				<div class="tip"><h3>What usually helps</h3><p>{mobile ? 'Find a better signal, or pick a lower quality.' : 'Move closer to your Wi-Fi, plug in a cable, or pick a lower quality.'}</p></div>
 			{/if}
 		</section>
 		{#if found.length}
@@ -141,7 +146,7 @@
 				<h3>What this device can reach</h3>
 				<ul class="rows">
 					{#each found as f (f.name)}
-						<li class="still short"><span class="main"><strong>{f.name}</strong>{#if f.how && HOW[f.how]}<span class="soft">{HOW[f.how]}</span>{/if}</span><span class={['how', f.how === 'relay' ? 'warn' : f.ok ? 'good' : 'bad']}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={f.how === 'relay' ? 'M12 5v9M12 18.500v.1' : f.ok ? MARKS.Smooth[0] : MARKS['Won’t play'][0]} /></svg>{f.how === 'relay' ? 'Low quality' : f.ok ? 'Working' : 'No answer'}</span></li>
+						<li class="still short"><span class="main"><strong>{f.name}</strong>{#if f.how && HOW[f.how]}<span class="soft">{HOW[f.how]}</span>{/if}</span><span class={['how', f.unsure ? 'soft' : f.how === 'relay' ? 'warn' : f.ok ? 'good' : 'bad']}>{#if !f.unsure}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={f.how === 'relay' ? 'M12 5v9M12 18.500v.1' : f.ok ? MARKS.Smooth[0] : MARKS['Won’t play'][0]} /></svg>{/if}{f.unsure ? 'Couldn’t check' : f.how === 'relay' ? 'Low quality' : f.ok ? 'Working' : 'No answer'}</span></li>
 					{/each}
 				</ul>
 				{#if relayed}<p class="soft">Plex is only reachable through its slow relay, so movies will look worse. Tell the person who runs this site.</p>{/if}
@@ -153,7 +158,8 @@
 		<details class="wide">
 			<summary>Nerd stats<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
 			<dl>{#each stats(outcome) as s (s.name)}<div><dt>{s.name}</dt><dd>{s.value}</dd></div>{/each}</dl>
-			<p class="soft">{data.demo ? 'The demo makes these numbers up.' : `Measured ${plex ? 'straight from Plex' : 'through this site'} at ${at}`}</p>
+			<p class="soft">{data.demo ? 'The demo makes these numbers up.' : `Measured ${plex ? 'from Plex' : 'through this site'} at ${at}`}</p>
+			{#if data.admin && why}<p class="soft">Not from Plex: {WHYS[why]}.</p>{/if}
 			{#if facts.length}
 				<h3>What this device can play</h3>
 				<dl>{#each facts as f (f.name)}<div><dt>{f.name}</dt><dd>{f.value}</dd></div>{/each}</dl>

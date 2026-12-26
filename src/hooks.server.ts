@@ -95,7 +95,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const policy = response.headers.get('content-security-policy');
 	if (policy && page === '/auth/choose') response.headers.set('content-security-policy', `${policy}; frame-src 'self' ${oidcOrigins().join(' ')}`);
 	// The streaming test asks the services themselves whether they answer.
-	if (policy && page === '/settings/test') response.headers.set('content-security-policy', policy.replace("connect-src 'self'", ["connect-src 'self'", ...(await reaches())].join(' ')));
+	if (policy && page === '/settings/test') {
+		const may = (await reaches()).join(' ');
+		response.headers.set('content-security-policy', policy.replace(/(connect-src|img-src) 'self'/g, `$& ${may}`.trim()));
+	}
 	// Tells the app on a phone that an answer comes from here, and not from a server in between.
 	response.headers.set('x-home', '1');
 	response.headers.set('x-content-type-options', 'nosniff');
