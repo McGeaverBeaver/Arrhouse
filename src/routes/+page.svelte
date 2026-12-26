@@ -115,7 +115,8 @@
 				</div>
 				<div class="days">
 					{#each data.week as d (d.date)}
-						<div class={['day', d.date === shown && 'shown', !d.items.length && 'none', allOfDay && 'all']}>
+						<!-- Empty days are shown too, so people can see that a show skips a week. -->
+						<div class={['day', d.date === shown && 'shown', allOfDay && 'all']}>
 							<h3>{d.name}<span>{d.date}</span></h3>
 							<ul>
 								{#each d.items as u, i (i)}
@@ -131,7 +132,7 @@
 											<svg class="phone-only" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
 										</button>
 									</li>
-								{:else}<li class="phone-only soft">Nothing new on this day.</li>
+								{:else}<li class="soft">Nothing new</li>
 								{/each}
 							</ul>
 							{#if d.items.length > FEW && !allOfDay}<button class="btn sec more phone-only" onclick={() => (allOfDay = true)}>Show all {d.items.length}</button>{/if}
@@ -451,9 +452,6 @@
 		color: var(--good);
 	}
 	@media (min-width: 900px) {
-		.none {
-			display: none;
-		}
 		.hero {
 			min-height: clamp(520px, 80vh, 860px);
 		}
@@ -495,7 +493,7 @@
 			padding-top: 32px;
 		}
 		.days {
-			grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+			grid-template-columns: repeat(4, minmax(0, 1fr));
 			gap: 28px 12px;
 		}
 		.day li button {
@@ -509,6 +507,11 @@
 			justify-content: space-between;
 			gap: 0 10px;
 			width: 100%;
+		}
+	}
+	@media (min-width: 1200px) {
+		.days {
+			grid-template-columns: repeat(7, minmax(0, 1fr));
 		}
 	}
 	@media (hover: hover) {

@@ -189,6 +189,7 @@ async function fillHouse(first: Copy, folder: string): Promise<Jar> {
 	await first.fill('/manage/sign-in?/save', { issuer: SIGN_IN, clientId: 'arrhouse', secret: 'demo', viewerGroups: 'friends', familyGroups: 'family', adminGroups: 'admins' });
 	await first.become(ADMIN.name);
 	await first.fill('/manage/sign-in?/ways', { way: 'server', on: '1' });
+	await first.fill('/settings/home?/order', { order: 'requests,week,episodes,movies,forYou,popular,watched,tv', for: 'everyone' });
 	// Everyone has used both ways in, so either button on the sign-in page leads to the same person.
 	for (const p of PEOPLE.toReversed()) {
 		if (p.sub) await first.become(p.name);

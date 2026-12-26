@@ -27,7 +27,7 @@ It feels like a streaming app, not a dashboard. You run it yourself, in one cont
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/images/home-week.webp" alt="A TV guide for the coming week, above a row of popular titles"><br><b>Home</b><br>What's new, what's on this week and what's popular. Everyone can arrange it their own way.</td>
+    <td width="50%" valign="top"><img src="docs/images/home-week.webp" alt="A TV guide for the coming week"><br><b>Home</b><br>What's new, what's on this week and what's popular. Everyone can arrange it their own way.</td>
     <td width="50%" valign="top"><img src="docs/images/search-results.webp" alt="Search results, some ready to watch and some with a button to request them"><br><b>Search and request</b><br>One search for what you have and what you don't. Missing something? Request it right there.</td>
   </tr>
   <tr>
@@ -52,12 +52,12 @@ Arrhouse installs like an app on Android and iPhone, and can send notifications,
     <td width="50%" valign="top"><img src="docs/images/library.webp" alt="A grid of movies with search, filters and sorting"><br><b>Library</b><br>Everything in Radarr and Sonarr. Search, filter, add, and change many titles at once.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/images/settings-people.webp" alt="A list of three people with their roles"><br><b>People</b><br>Who has access, what they see, and how much they can request.</td>
+    <td width="50%" valign="top"><img src="docs/images/settings-people.webp" alt="A list of people with their roles"><br><b>People</b><br>Who has access, what they see, and how much they can request.</td>
     <td width="50%" valign="top"><img src="docs/images/settings-appearance.webp" alt="Settings for the name, logo and accent colour"><br><b>Make it yours</b><br>Your own name, logo and colour. Almost every setting is in the app itself.</td>
   </tr>
 </table>
 
-<sub>The titles, people and addresses in these pictures are made up, and the artwork was drawn for this project.</sub>
+<sub>The titles, people and addresses in these pictures are made up, and the artwork was made for this project, most of it with Google Gemini.</sub>
 
 ## Works with
 

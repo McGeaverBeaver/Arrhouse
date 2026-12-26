@@ -138,6 +138,32 @@ it('limits in Seerr stay when plex.tv is down after a restart', async () => {
 	control.down.tv = false;
 	expect(sam()).toBe(limited);
 }, 30_000);
+it.skipIf(!CHROME)('all seven days of the week show, and today until it is over, on a computer too', async () => {
+	// The site's own clock, which isn't the one of these tests.
+	const [h, m] = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/New_York' }).split(':').map(Number);
+	const midnight = Math.floor(Date.now() / 60_000 - h * 60 - m) * 60_000;
+	const ep = (at: number) => ({ title: 'Pilot', seasonNumber: 1, episodeNumber: 3, airDateUtc: new Date(at).toISOString(), series: { title: 'Kitchen Rivals', tvdbId: 8201 } });
+	const sonarr = db<{ value: string }>("SELECT value FROM settings WHERE name='url:sonarr'")[0].value;
+	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+	try {
+		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+		await ctx.addCookies([...owner.cookies].map(([name, value]) => ({ name, value, url: app.url })));
+		const page = await ctx.newPage();
+		const days = async (at: number) => {
+			calendar = [ep(at)];
+			await owner.post('/manage?/save', { id: 'sonarr', url: sonarr, key: KEYS.sonarr });
+			await new Promise((r) => setTimeout(r, 500));
+			await page.goto(app.url);
+			return (await page.locator('.day:visible').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '));
+		};
+		const empty = await days(midnight + 3 * 864e5 + 72e5);
+		expect(empty).toHaveLength(7);
+		expect(empty[0]).toMatch(/^Today .*Nothing new$/);
+		expect(empty.filter((t) => t.endsWith('Nothing new')).length).toBeGreaterThanOrEqual(5);
+		// What was on just after midnight is still there in the evening.
+		expect((await days(midnight + 60_000))[0]).toMatch(/^Today .*Kitchen Rivals/);
+	} finally { await browser.close(); calendar = null; }
+}, 30_000);
 it('a week that could not be read is not shown as an empty one to an admin', async () => {
 	await app.stop();
 	sonarrDown = true;

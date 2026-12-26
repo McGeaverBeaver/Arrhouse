@@ -49,6 +49,12 @@ it('opens right away, as the admin, with a house full of made-up things', async 
 	expect((await v.go('/search?q=glas+mountan')).html).toContain('Glass Mountain');
 });
 
+it('starts Home with the order chosen for the demo', async () => {
+	const { html } = await new Visitor(url).go('/settings/home');
+	const at = ['Your requests', 'Coming this week', 'New episodes', 'New movies', 'For you', 'Popular right now', 'Popular here', 'Recorded from TV'].map((name) => html.indexOf(`>${name}<`));
+	expect(at.every((n, i) => n > (at[i - 1] ?? 0)), at.join()).toBe(true);
+});
+
 it('uses its own domain in every example', async () => {
 	const v = await come();
 	for (const path of ['/', '/apps', '/settings', '/manage', '/manage/apps', '/manage/people', '/manage/sign-in', '/manage/backup', '/auth/login']) {

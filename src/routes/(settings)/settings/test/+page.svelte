@@ -40,6 +40,10 @@
 		'Keeps stopping': ['M9 6v12M15 6v12', '#ff9d8a'], 'Won’t play': ['M7 7l10 10M17 7L7 17', '#ff9d8a']
 	};
 
+	/** Drawn for this page: a server and a globe. Never Plex's own logo, which is a trademark. */
+	const SERVER = 'M5.500 4h13A1.500 1.500 0 0 1 20 5.500v4a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 9.500v-4A1.500 1.500 0 0 1 5.500 4zM5.500 13h13a1.500 1.500 0 0 1 1.500 1.500v4a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 18.500v-4A1.500 1.500 0 0 1 5.500 13zM7.500 7.500v.1M7.500 16.500v.1M12 7.500h4.500M12 16.500h4.500';
+	const GLOBE = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.500 2.500 3.800 5.500 3.800 9s-1.300 6.500-3.800 9M12 3c-2.500 2.500-3.800 5.500-3.800 9s1.300 6.500 3.800 9';
+
 	const post = (path: string, body: object = {}) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
 	async function start() {
@@ -141,8 +145,8 @@
 				<div class="tip"><h3>What usually helps</h3><p>{mobile ? 'Find a better signal, or pick a lower quality.' : 'Move closer to your Wi-Fi, plug in a cable, or pick a lower quality.'}</p></div>
 			{/if}
 		</section>
-		{#if found.length}
-			<section>
+		<section>
+			{#if found.length}
 				<h3>What this device can reach</h3>
 				<ul class="rows">
 					{#each found as f (f.name)}
@@ -153,8 +157,12 @@
 				{#if lost?.runs === false}<p class="soft">{lost.name} is probably not running. Tell the person who runs this site.</p>
 				{:else if lost}<p class="soft">{lost.name} is running, but this browser can’t reach it. The {lost.name} app may still work.</p>
 				{:else if missing.length}<p class="soft">Your browser may not be allowed to look on your network.</p>{/if}
-			</section>
-		{/if}
+			{/if}
+			<div class="from">
+				<h3>Test run from</h3>
+				<p><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={plex ? SERVER : GLOBE} /></svg><strong>{plex ? 'Plex, directly' : 'This website'}</strong></p>
+			</div>
+		</section>
 		<details class="wide">
 			<summary>Nerd stats<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
 			<dl>{#each stats(outcome) as s (s.name)}<div><dt>{s.name}</dt><dd>{s.value}</dd></div>{/each}</dl>
@@ -297,6 +305,21 @@
 	}
 	.after .rows {
 		margin-bottom: 12px;
+	}
+	.from:not(:first-child) {
+		margin-top: 28px;
+	}
+	.from p {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		min-height: 54px;
+		padding: 10px 0;
+		border-top: 1px solid var(--line);
+	}
+	.from svg {
+		flex: none;
+		color: var(--acc);
 	}
 	.short.still {
 		min-height: 54px;

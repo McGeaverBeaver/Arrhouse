@@ -5,6 +5,9 @@
 - **A new look for Settings:** thin lines instead of grey boxes, and a picture at the top of each page. The menu is unchanged.
 - **Recent changes** shows each day apart, with a label on every change and filters for requests, library, people, apps, connections and settings.
 - **Backup:** drop a file anywhere in the frame to restore it, and turn automatic backups on or off with a switch.
+- New pictures in Settings, the demo and the README.
+- **Streaming test:** the result says whether the test ran directly from Plex or from this website.
+- **Coming this week** shows all seven days on a computer, also those with nothing new. Today used to be missing when nothing was on.
 
 ## 1.0.22
 

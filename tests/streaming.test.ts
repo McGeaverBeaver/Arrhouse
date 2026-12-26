@@ -410,10 +410,12 @@ test.skipIf(!CHROME)('at home it measures Plex when the outside address leads no
 		await page.route(`${services.plex}/**`, (r) => r.abort());
 		await run('Start the test');
 		expect(await page.locator('details').textContent()).toContain('Measured from Plex');
+		expect(await page.locator('.from').textContent()).toMatch(/Test run from\s*Plex/);
 		expect(site.log).not.toContain('went through this site');
 		broken = true;
 		await run('Test again');
 		expect(await page.locator('details').textContent()).toContain('Measured through this site');
+		expect(await page.locator('.from').textContent()).toMatch(/Test run from\s*This website/);
 		await expect.poll(() => site.log).toContain('Plex answered, but no download came in');
 		expect(site.log.split('went through this site')[1]).not.toMatch(/127\.0\.0\.1|machine1/);
 		broken = false;
@@ -435,6 +437,7 @@ test.skipIf(!CHROME)('at home it measures Plex when the outside address leads no
 		asked = [];
 		await run('Test again');
 		expect(await page.locator('details').textContent()).toContain('Measured from Plex');
+		expect(await page.locator('.from').textContent()).toMatch(/Test run from\s*Plex/);
 		expect(asked.filter((a) => a.includes('/static/big-')).length).toBeGreaterThan(20);
 		expect(asked.filter((a) => !a.includes('/static/'))).toEqual([]);
 		expect(cookies).toEqual([]);
