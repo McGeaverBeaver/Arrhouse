@@ -8,7 +8,7 @@ export const ARRS: Arr[] = ['sonarr', 'radarr'];
 export const isArr = (v: string): v is Arr => v === 'sonarr' || v === 'radarr';
 
 interface Image { coverType: string; remoteUrl?: string }
-export interface Work { id: number; title: string; year?: number; tmdbId?: number; tvdbId?: number; images?: Image[] }
+export interface Work { id: number; title: string; year?: number; tmdbId?: number; tvdbId?: number; images?: Image[]; originalTitle?: string; /** Sonarr leaves these out of its queue. */ alternateTitles?: { title?: string }[] | null; secondaryYear?: number }
 export interface Episode { id: number; seasonNumber: number; episodeNumber: number; title?: string }
 export interface Queued {
 	id: number;

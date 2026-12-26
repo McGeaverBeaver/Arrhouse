@@ -158,6 +158,8 @@ export interface Problem extends Line {
 	/** Who asked for it, or where it is in the process. */
 	note: string;
 	reason: string;
+	/** It most likely is the right one, and only its name is unusual. */
+	likely: boolean;
 	/** What came and what should have come. Empty when the reason isn't about that. */
 	got: string;
 	file: string;
@@ -223,7 +225,7 @@ export interface Release {
 	/** Why the service itself would skip it. Empty when it wouldn't. */
 	against: string;
 }
-export type Step = 'pause' | 'resume' | 'up' | 'again' | 'remove';
+export type Step = 'pause' | 'resume' | 'up' | 'again' | 'remove' | 'import';
 export type Change =
 	| { do: 'profile'; profile: number }
 	| ({ do: 'monitor'; on: boolean } & Part)

@@ -200,6 +200,8 @@ it('renames, rescans and shows the history of one title', async () => {
 	expect((await owner.go('/manage/title/plex-1')).status).toBe(400);
 	// Someone else's download can't be touched by going through a title.
 	await give('u-friend', true);
+	const byHand = await friend.go(at, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ do: 'download', id: 'sonarr-1', what: 'import' }) });
+	expect(byHand.status).toBe(400);
 	const mine = await friend.go(at, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ do: 'download', id: 'sab-SABnzbd_nzo_1', what: 'remove' }) });
 	expect(mine.html).toContain('That download isn’t there anymore');
 	await give('u-friend', false);

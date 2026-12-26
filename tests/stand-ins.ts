@@ -203,6 +203,9 @@ const rows = (): Record<'sonarr' | 'radarr', Row[]> => ({
 });
 const slot = (name: string, mb: number, mbleft: number, status: string, timeleft: string) => ({ nzo_id: `SABnzbd_nzo_${name}`, filename: `${name}.2025.1080p-GRP`, status, mb: mb.toFixed(2), mbleft: mbleft.toFixed(2), percentage: String(Math.trunc((1 - mbleft / mb) * 100)), timeleft });
 const fresh = () => ({
+	/** What a lookup by name finds, and which names were looked up. */
+	others: [] as { title: string; tvdbId?: number; tmdbId?: number }[],
+	looked: [] as string[],
 	rows: rows(), free: 212 * GB, blocked: [] as number[], commands: [] as { name: string; [k: string]: unknown }[], paused: false, kept: [] as string[], stopped: [] as string[],
 	/** What Sonarr makes of the two files in the stuck download. */
 	parsed: false,
@@ -336,6 +339,8 @@ function arrWork(id: 'sonarr' | 'radarr', req: IncomingMessage, res: ServerRespo
 	else if (path === '/diskspace') json(res, [{ path: '/', freeSpace: 1 * GB, totalSpace: 20 * GB }, { path: '/data', freeSpace: work.free, totalSpace: 40_000 * GB }]);
 	else if (path === '/command') work.commands.push(JSON.parse(body));
 	else if (titleWork(id, req, res, url, body, path)) return true;
+	else if (path === '/series/lookup' || path === '/movie/lookup') (work.looked.push(url.searchParams.get('term')!), json(res, work.others));
+	else if (path === '/series/11') json(res, { ...series, alternateTitles: [{ title: 'Blikken Fluit' }] });
 	else if (path === '/series') json(res, [series, kitchen]);
 	else if (path === '/movie') json(res, [{ id: 22, title: 'Harlan’s Crossing', year: 2025 }, { id: 21, title: 'The Harp Maker', year: 2025 }]);
 	else if (path === '/episode') json(res, EPISODES.filter((e) => e.seriesId === Number(url.searchParams.get('seriesId'))));

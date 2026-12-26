@@ -316,9 +316,9 @@
 			{#if problem}<p class="warn" role="alert">{problem}</p>{/if}
 			{#each t.problems as p (p.id)}
 				<div class="going">
-					<div><strong>{p.title}</strong><p class="warn">{p.reason}</p><Why problem={p} /></div>
+					<div><strong>{p.title}</strong><p class={p.likely ? 'good' : 'warn'}>{p.reason}</p><Why problem={p} /></div>
 					<div class="acts">
-						{#if p.waiting && page.data.admin}<a class="btn sec" href="/activity">Add it in Activity</a>{/if}
+						{#if p.waiting && page.data.admin}<button class={['btn', p.likely ? 'pri' : 'sec']} disabled={busy !== ''} onclick={() => step(p.id, 'import')}>Complete import</button><a class="btn sec" href="/activity/pick?id={p.id}">Pick the right {p.id.startsWith('sonarr') ? 'show' : 'movie'}</a>{/if}
 						{#if p.canRetry && p.waiting}<Remove title={p.title} what="Get another release" ask="Delete it and get another" words press={() => step(p.id, 'again')} />
 						{:else if p.canRetry}<button class="btn sec" disabled={busy !== ''} onclick={() => step(p.id, 'again')}>Get another release</button>{/if}
 						<Remove title={p.title} what={p.waiting ? 'Delete download' : 'Remove'} words press={() => step(p.id, 'remove')} />

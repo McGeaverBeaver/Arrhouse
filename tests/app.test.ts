@@ -1261,7 +1261,7 @@ describe('activity', () => {
 	it('says what came and what should have come, and gets another release', async () => {
 		const [tin] = work.rows.sonarr;
 		const stuck = (id: number, message: string, more: object) => ({ size: 2e9, sizeleft: 0, status: 'completed', trackedDownloadStatus: 'warning', trackedDownloadState: 'importBlocked', downloadId: `other-${id}`, id, statusMessages: [{ title: 'inside.mkv', messages: [message] }], ...more });
-		const SHOW = 'Tin.Whistle.and.the.Sample.S01E01.1080p.WEB-DL-GRP';
+		const SHOW = 'Tin.Whistle.and.the.Sample.S01E01.Another.Story.1080p.WEB-DL-GRP';
 		const FILM = 'The.Harp.Maker.Returns.2024.1080p.WEB-DL-GRP';
 		const byId = (what: string) => `Found matching ${what} via grab history, but release was matched to ${what} by ID.`;
 		const { movieId, movie } = work.rows.radarr[0];
@@ -1278,7 +1278,7 @@ describe('activity', () => {
 		await new Promise((r) => setTimeout(r, 3100));
 		const html = await see();
 		const show = row(html, 'Tin Whistle, season 1, episode 1');
-		expect(show).toMatch(/The name of this release doesn’t match the name of the show in Sonarr[^]*Got[^]*and\.the\.Sample[^]*Expected[^]*Tin Whistle, season 1, episode 1: Part 1[^]*What Sonarr said[^]*via grab history[^]*Add it now[^]*Pick the right show[^]*Get another release[^]*Delete download/);
+		expect(show).toMatch(/The name of this release doesn’t match the name of the show in Sonarr[^]*Got[^]*and\.the\.Sample[^]*Expected[^]*Tin Whistle, season 1, episode 1: Part 1[^]*What Sonarr said[^]*via grab history[^]*Complete import[^]*Pick the right show[^]*Get another release[^]*Delete download/);
 		expect(show).not.toContain('>File<');
 		const inside = row(html, 'Kitchen Rivals, season 2, episode 5');
 		expect(inside).toMatch(/The files inside aren’t what this release should hold[^]*>File<[^]*inside\.mkv/);
@@ -1301,8 +1301,43 @@ describe('activity', () => {
 		expect(work.rows.sonarr.map((r) => r.id)).toEqual([62]);
 	});
 
+	it('says when a name only looks wrong, and never when it could be something else', async () => {
+		const [tin] = work.rows.sonarr;
+		const { movieId, movie } = work.rows.radarr[0];
+		const blocked = (id: number, what: string, title: string, more: object) => ({ ...tin, id, downloadId: `alarm-${id}`, title, trackedDownloadState: 'importBlocked', statusMessages: [{ title, messages: [`Found matching ${what} via grab history, but release was matched to ${what} by ID.`] }], ...more });
+		const LOOKS = 'This looks like the right';
+		work.others = [{ title: 'Tin Whistle', tvdbId: 777 }, { title: 'Tin Whistle: The Harbour Years', tvdbId: 9 }, { title: 'The Harp Maker Returns', tmdbId: 9 }];
+		work.rows.sonarr = [
+			blocked(80, 'series', 'Tin.Whistle.and.the.Silver.Tune.2023.S01E01.1080p.WEB-DL-GRP', {}),
+			blocked(81, 'series', 'Blikken.Fluit.S01E01.Part.1.1080p.WEB-DL-GRP', {}),
+			blocked(82, 'series', 'Tin.Whistle.The.Harbour.Years.S01E01.1080p.WEB-DL-GRP', {}),
+			blocked(83, 'series', 'Tin.Whistle.and.the.Silver.Tune.2009.S01E01.1080p.WEB-DL-GRP', {}),
+			blocked(84, 'series', 'Tin.Whistle.and.the.Silver.Tune.S01E01.1080p.WEB-DL-GRP', { statusMessages: [{ title: 'x', messages: ['matched to series by ID', 'Not enough free space'] }] })
+		];
+		work.rows.radarr = [
+			blocked(90, 'movie', 'The.Harp.Maker.A.Winters.Tale.2025.1080p.BluRay-GRP', { movieId, movie, episode: undefined, series: undefined }),
+			blocked(91, 'movie', 'The.Harp.Maker.Returns.2025.1080p.BluRay-GRP', { movieId, movie, episode: undefined, series: undefined })
+		];
+		await new Promise((r) => setTimeout(r, 3100));
+		const html = shown(await see());
+		const of = (id: string) => html.split('<article').find((a) => a.includes(`value="${id}"`))!;
+		expect(of('sonarr-80')).toContain(`${LOOKS} episode. The release just uses a longer name for the show.`);
+		expect(of('sonarr-80')).toMatch(/class="btn pri[^"]*"[^>]*value="import"/);
+		expect(of('sonarr-81')).toContain(`${LOOKS} episode. The release just uses another name for the show.`);
+		expect(of('radarr-90')).toContain(`${LOOKS} movie. The release just uses a longer name for it.`);
+		for (const id of ['sonarr-82', 'sonarr-83', 'sonarr-84', 'radarr-91']) {
+			expect(of(id), id).not.toContain(LOOKS);
+			expect(of(id), id).toMatch(/class="btn sec[^"]*"[^>]*value="import"/);
+		}
+		// Asked once for each name, and nothing happens by itself.
+		const asked = work.looked.length;
+		await see();
+		expect(work.looked).toHaveLength(asked);
+		expect(work.commands).toEqual([]);
+	});
+
 	it('adds a stuck download, by itself or with help', async () => {
-		expect((await act('fix', 'sonarr-5', 'add')).html).toContain('It isn’t clear which episode this is.');
+		expect((await act('fix', 'sonarr-5', 'import')).html).toContain('It isn’t clear which episode this is.');
 		const page = shown((await admin.go(`${at}/pick?id=sonarr-6`)).html);
 		expect(page).toContain('Season 1, episode 2: Part 2');
 		expect(page).toContain('tin.pt1.mkv');
@@ -1314,7 +1349,7 @@ describe('activity', () => {
 		expect(done.url).toBe(`${at}?added=1`);
 		expect(work.commands).toMatchObject([{ name: 'ManualImport', files: [{ path: '/downloads/tin/tin.pt2.mkv', seriesId: 11, episodeIds: [32], downloadId: 'SABnzbd_nzo_tin' }] }]);
 		work.parsed = true;
-		await act('fix', 'sonarr-5', 'add');
+		await act('fix', 'sonarr-5', 'import');
 		expect(work.commands[1]).toMatchObject({ files: [{ episodeIds: [32] }, { episodeIds: [31] }] });
 	});
 
@@ -1498,6 +1533,9 @@ describe('managing a title', () => {
 		expect(work.blocked).toEqual([7]);
 		expect(work.commands).toEqual([{ name: 'EpisodeSearch', episodeIds: [41] }]);
 		expect((await see('201')).downloads).toHaveLength(1);
+		work.parsed = true;
+		expect((await act('201', { do: 'download', id: 'sonarr-5', what: 'import' })).message).toContain('is being imported into the library.');
+		expect(work.commands.at(-1)).toMatchObject({ name: 'ManualImport' });
 	});
 
 	it('protects a title from cleanup, or puts it on the list with a waiting time', async () => {

@@ -6,6 +6,7 @@
 	const said = $derived(p.said.filter((s) => s !== p.reason));
 </script>
 
+{#if p.likely}<p class="soft">Complete the import, then play a little of it to be sure.</p>{/if}
 {#if rows.length}
 	<dl>
 		{#each rows as [name, value] (name)}<div><dt>{name}</dt><dd>{value}</dd></div>{/each}

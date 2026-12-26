@@ -4,7 +4,7 @@ import { backupFailed, lastBackup } from '#lib/server/backups.ts';
 import { audit } from '#lib/server/db.ts';
 import { text } from '#lib/server/form.ts';
 import { closeReport, reports } from '#lib/server/reports.ts';
-import { activity, addNow, changeDownload, clearStuck, fixProblem, forgetActivity, keepTitle, setPaused, type Done } from '#lib/server/services/activity.ts';
+import { activity, changeDownload, clearStuck, fixProblem, forgetActivity, importNow, keepTitle, setPaused, type Done } from '#lib/server/services/activity.ts';
 import { ServiceError } from '#lib/server/services/http.ts';
 import { sectionsFor } from '#lib/server/services/media.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -41,7 +41,7 @@ export const actions: Actions = {
 	},
 	all: act((_, what) => (what === 'pause' || what === 'resume' ? setPaused(what === 'pause') : null)),
 	download: act((id, what) => (what === 'pause' || what === 'resume' || what === 'up' || what === 'again' || what === 'remove' ? changeDownload(id, what) : null)),
-	fix: act((id, what) => (what === 'add' ? addNow(id) : what === 'again' || what === 'remove' ? fixProblem(id, what) : null)),
+	fix: act((id, what) => (what === 'import' ? importNow(id) : what === 'again' || what === 'remove' ? fixProblem(id, what) : null)),
 	stuck: act(() => clearStuck()),
 	keep: act((id, _, who) => keepTitle(id, who))
 };

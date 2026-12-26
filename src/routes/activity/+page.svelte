@@ -12,7 +12,7 @@
 	const a = $derived(data.activity);
 	live(() => true, 10);
 	const FIRST = 6;
-	const added = { ok: true, message: 'It is being added to the library.' };
+	const added = { ok: true, message: 'It is being imported into the library.' };
 	const stuck = $derived(a.problems.filter((p) => !p.waiting).length);
 	const nothing = $derived(!a.connected.downloads && !a.connected.watching && !a.connected.cleanup);
 </script>
@@ -78,12 +78,12 @@
 		</div>
 		<div>
 			{#each a.problems as p (p.id)}
-				<ActivityRow line={p} note={p.note} warn={p.reason}>
+				<ActivityRow line={p} note={p.note} warn={p.likely ? '' : p.reason} good={p.likely ? p.reason : ''}>
 					{#snippet more()}<Why problem={p} />{/snippet}
 					<form method="POST" action="?/fix" {@attach keep}>
 						<input type="hidden" name="id" value={p.id} />
 						{#if p.waiting}
-							<button class="btn sec" name="do" value="add" aria-label="Add {p.title} now">Add it now</button>
+							<button class={['btn', p.likely ? 'pri' : 'sec']} name="do" value="import" aria-label="Complete import of {p.title}">Complete import</button>
 							<a class="btn sec" href="/activity/pick?id={p.id}">Pick the right {p.id.startsWith('sonarr') ? 'show' : 'movie'}</a>
 							{#if p.canRetry}<Remove title={p.title} what="Get another release" ask="Delete it and get another" value="again" words />{/if}
 							<Remove title={p.title} what="Delete download" words />

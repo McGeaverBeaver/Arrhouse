@@ -1,12 +1,13 @@
 import type { Download, LeavingSoon, Line, Problem, SessionUser, Step, Watching } from '#lib/types.ts';
 import { toCard } from '../cards.js';
 import { about, gigabytes, plural } from '../text.js';
-import { addFiles, ARRS, disks, drop, filesOf, isArr, lookAgain, queues, type Arr, type File, type Pick as Choice, type Queued } from './arr.js';
+import { addFiles, ARRS, disks, drop, filesOf, isArr, lookAgain, queues, read, type Arr, type File, type Pick as Choice, type Queued, type Work } from './arr.js';
 import { connection, SERVICES, mediaServer, type ServiceId } from './connections.js';
 import { ServiceError } from './http.js';
 import { findByGuid, getItem, mediaReady, sectionsFor, type Item } from './media.js';
 import { keepIt, leaving, type Goodbye } from './prunerrxt.js';
 import { moveTo, pauseAll, pauseOne, removeOne, sabQueue, type Slot } from './sabnzbd.js';
+import { isAnothers, likely, type Likely } from './release-names.js';
 import { requestsFor, titleDetails, toTitle, type Kind } from './seerr.js';
 import { forgetStreams, watching } from './streams.js';
 
@@ -99,28 +100,28 @@ interface Reason {
 }
 /** The first one that fits counts. Those whose message quotes a release name come first, because a name can hold any word. */
 const REASONS: Reason[] = [
-	{ test: /found in the grabbed release|unexpected considering/i, words: 'The files inside aren’t what this release should hold, so {app} won’t add them by itself.', names: true },
-	{ test: /grab history|matched to \w+ by id|title mismatch/i, words: 'The name of this release doesn’t match the name of the {kind} in {app}, so {app} won’t add it by itself. Check that it’s the right one.', names: true },
+	{ test: /found in the grabbed release|unexpected considering/i, words: 'The files inside aren’t what this release should hold, so {app} won’t import them by itself.', names: true },
+	{ test: /grab history|matched to \w+ by id|title mismatch/i, words: 'The name of this release doesn’t match the name of the {kind} in {app}, so {app} won’t import it by itself. Check that it’s the right one.', names: true },
 	{ test: /multiple (series|movies)/i, words: 'The name fits more than one {kind}, so {app} can’t tell which one it is.', names: true },
 	{ test: /not enough|free space|disk full/i, words: 'There isn’t enough space on the disk.', fine: true },
 	{ test: /being unpacked/i, words: 'It’s still being unpacked. This usually sorts itself out.', fine: true },
 	{ test: /if file is a sample/i, words: '{app} can’t tell whether this is the whole {part} or only a short sample.' },
 	{ test: /sample/i, words: 'The download only had a short sample in it.' },
 	{ test: /not an? ([a-z]+ ){0,2}upgrade|already exists/i, words: 'The copy you already have is just as good, or better.' },
-	{ test: /already imported/i, words: 'This download was already added to the library once.' },
+	{ test: /already imported/i, words: 'This download was already imported once.' },
 	{ test: /contains more episodes/i, words: 'The file you already have holds more episodes than this one, so {app} won’t replace it.' },
 	{ test: /no files? (were )?found|no video files|no audio/i, words: 'There was nothing in the download that can be played.' },
 	{ test: /executable|dangerous|rejected extension/i, words: 'The download has a file in it that isn’t safe.' },
 	{ test: /password|encrypted/i, words: 'The copy is locked with a password.' },
-	{ test: /tba title|not have a title/i, words: 'The episode is so new that its name isn’t known yet. {app} usually adds it by itself once it is.', fine: true },
-	{ test: /multiple files|multi-part/i, words: 'It came in several pieces, and {app} can’t add those by itself.' },
+	{ test: /tba title|not have a title/i, words: 'The episode is so new that its name isn’t known yet. {app} usually imports it by itself once it is.', fine: true },
+	{ test: /multiple files|multi-part/i, words: 'It came in several pieces, and {app} can’t import those by itself.' },
 	{ test: /unpack|repair|damaged|corrupt|aborted|cannot be completed|\bincomplete|par2|crc/i, words: 'The copy was damaged.' },
 	{ test: /stalled|no connections/i, words: 'The download has stopped moving.' },
 	{ test: /unable to (parse|identify|determine)|(unknown|invalid) (series|season|movie|episode)|doesn.t match|contains all episodes|partial season|extras are not/i, words: '{app} can’t tell from the name which {part} this is.', names: true },
 	{ test: /permission|access to the path|denied/i, words: 'The library folder can’t be written to.', fine: true },
 	{ test: /path.*(exist|access)|remote path|valid local path/i, words: 'The downloaded files can’t be found.', fine: true },
 	// Sonarr says this along with what is wrong with each file, so it only counts alone.
-	{ test: /expected in this release/i, words: 'Some episodes are missing from this release, or {app} couldn’t add them.', names: true }
+	{ test: /expected in this release/i, words: 'Some episodes are missing from this release, or {app} couldn’t import them.', names: true }
 ];
 
 const saidOf = ({ all }: Job) => [
@@ -137,7 +138,7 @@ function whyOf(job: Job): Reason | undefined {
 
 export function reasonOf(job: Job, trouble: Trouble): string {
 	const show = job.arr === 'sonarr';
-	const words = whyOf(job)?.words ?? saidOf(job)[0]?.text.slice(0, 200) ?? (trouble === 'waiting' ? '{app} didn’t add it by itself, and doesn’t say why.' : 'The download failed.');
+	const words = whyOf(job)?.words ?? saidOf(job)[0]?.text.slice(0, 200) ?? (trouble === 'waiting' ? '{app} didn’t import it by itself, and doesn’t say why.' : 'The download failed.');
 	return words.replaceAll('{app}', SERVICES[job.arr].name).replaceAll('{kind}', show ? 'show' : 'movie').replaceAll('{part}', show ? 'episode' : 'movie');
 }
 
@@ -160,6 +161,40 @@ function comparison(job: Job): Pick<Problem, 'got' | 'file' | 'expected'> {
 		file: files.length > 1 ? `${files[0]} and ${files.length - 1} more` : (files[0] ?? ''),
 		expected: !work ? '' : first.movie && work.year ? `${work.title} (${work.year})` : `${nameOf(job)}${episode ? `: ${episode}` : ''}`
 	};
+}
+
+/** Sonarr's and Radarr's words for a release that the site it came from says is this title, while its name says something else. */
+const BY_ID = /grab history|matched to \w+ by id/i;
+const HOUR = 36e5;
+const looks = new Map<string, { until: number; answer: Promise<Likely | null> }>();
+
+async function lookAt({ arr, first, all }: Job, work: Work): Promise<Likely | null> {
+	const episodes = all.flatMap(({ episode: e }) => (e ? [{ season: e.seasonNumber, episode: e.episodeNumber, title: e.title }] : []));
+	if (arr === 'sonarr' && !episodes.length) return null;
+	const by = (w: Work) => likely(first.title!, { titles: [w.title, w.originalTitle, ...(w.alternateTitles ?? []).map((t) => t.title)].filter((t) => t !== undefined), year: work.year, year2: work.secondaryYear, episodes });
+	const found = by(work) ?? (arr === 'sonarr' ? by(await read<Work>(arr, `/series/${work.id}`)) : null);
+	if (!found) return null;
+	// A spin-off starts with the same name too. When something else is really called that, this isn't clear at all.
+	const others = await read<Work[]>(arr, arr === 'sonarr' ? '/series/lookup' : '/movie/lookup', { term: found.name }, 15_000);
+	const same = (o: Work) => (arr === 'sonarr' ? o.tvdbId === work.tvdbId : o.tmdbId === work.tmdbId);
+	return others.some((o) => !same(o) && isAnothers(found, o.title)) ? null : found;
+}
+
+/** Whether a download that waits because of its name is most likely the right one. Nothing is imported because of it. */
+async function falseAlarm(job: Job): Promise<Likely | null> {
+	const work = job.first.series ?? job.first.movie;
+	const said = saidOf(job);
+	if (!work || !job.first.title || troubleWith(job) !== 'waiting' || !said.length || !said.every((m) => BY_ID.test(m.text))) return null;
+	const key = JSON.stringify([job.arr, work.id, job.first.title, wanted(job)]);
+	let known = looks.get(key);
+	if (!known || known.until < Date.now()) {
+		if (looks.size > 200) looks.clear();
+		const mine = { until: Date.now() + HOUR, answer: null as unknown as Promise<Likely | null> };
+		mine.answer = lookAt(job, work).catch(() => ((mine.until = Date.now() + 60_000), null));
+		looks.set(key, (known = mine));
+	}
+	// Looking it up goes over the internet. The page doesn't wait long, and has it the next time.
+	return Promise.race([known.answer, new Promise<null>((done) => setTimeout(done, 2500, null))]);
 }
 
 const wanted = ({ arr, all }: Job) => [...new Set(all.map((q) => (arr === 'sonarr' ? q.episode?.id : q.movie?.id)).filter((n) => n !== undefined))];
@@ -245,10 +280,12 @@ const asProblems = (list: Job[], sections: string[]) =>
 	Promise.all(list.map(async (job): Promise<Problem> => {
 		const trouble = troubleWith(job);
 		const asked = askedBy(job);
+		const alarm = await falseAlarm(job);
 		return {
 			id: job.id, title: nameOf(job), ...(await lookOfJob(job, sections)),
 			note: words(trouble === 'waiting' ? 'Downloaded, but not in the library yet' : '', asked ? `Asked for by ${asked.who}, ${asked.when}` : ''),
-			reason: reasonOf(job, trouble), ...comparison(job), app: SERVICES[job.arr].name, said: saidOf(job).map((m) => (m.file ? `${m.file}: ${m.text}` : m.text)),
+			reason: alarm ? `This looks like the right ${job.arr === 'sonarr' ? 'episode' : 'movie'}. The release just uses ${alarm.longer ? 'a longer' : 'another'} name for ${job.arr === 'sonarr' ? 'the show' : 'it'}.` : reasonOf(job, trouble),
+			likely: alarm !== null, ...comparison(job), app: SERVICES[job.arr].name, said: saidOf(job).map((m) => (m.file ? `${m.file}: ${m.text}` : m.text)),
 			waiting: trouble === 'waiting' && Boolean(job.first.downloadId), canRetry: wanted(job).length > 0 && !(trouble === 'waiting' && whyOf(job)?.fine)
 		};
 	}));
@@ -442,7 +479,7 @@ export async function clearStuck(): Promise<Done> {
 
 /** What each file is, as far as Sonarr or Radarr can tell. Work and episodes are empty where they can't. */
 export async function filesIn(job: Job): Promise<Choice[]> {
-	if (!job.first.downloadId) throw new ServiceError('There is nothing downloaded to add yet.');
+	if (!job.first.downloadId) throw new ServiceError('There is nothing downloaded to import yet.');
 	const files = (await filesOf(job.arr, job.first.downloadId)).filter((f) => f.path).sort((a, b) => (b.size ?? 0) - (a.size ?? 0));
 	if (!files.length) throw new ServiceError('There was nothing in the download that can be played.');
 	const known = wanted(job);
@@ -453,7 +490,7 @@ export async function filesIn(job: Job): Promise<Choice[]> {
 	return (job.arr === 'radarr' ? files.slice(0, 1) : files).map(guess);
 }
 
-export async function addNow(id: string): Promise<Done> {
+export async function importNow(id: string): Promise<Done> {
 	const job = await findJob(id);
 	const clear = (await filesIn(job)).filter((c) => c.work && (job.arr === 'radarr' || c.episodes.length));
 	if (!clear.length) throw new ServiceError(`It isn’t clear which ${job.arr === 'sonarr' ? 'episode' : 'movie'} this is. Use “Pick the right ${job.arr === 'sonarr' ? 'show' : 'movie'}”.`);
@@ -462,7 +499,7 @@ export async function addNow(id: string): Promise<Done> {
 
 export async function add(job: Job, choices: Choice[]): Promise<Done> {
 	await addFiles(job.arr, job.first.downloadId!, choices);
-	return { message: `${nameOf(job)} is being added to the library.`, log: `Added ${nameOf(job)} to the library by hand` };
+	return { message: `${nameOf(job)} is being imported into the library.`, log: `Imported ${nameOf(job)} by hand` };
 }
 
 // ---- Cleanup.

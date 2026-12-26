@@ -6,7 +6,7 @@ import { WAITS, type Change, type Part, type Step } from '#lib/types.ts';
 
 /** For the Manage panel of a title. Like everything under /manage, hooks.server.ts lets only library managers through. */
 
-const STEPS: Step[] = ['pause', 'resume', 'up', 'again', 'remove'];
+const STEPS: Step[] = ['pause', 'resume', 'up', 'again', 'remove', 'import'];
 const whole = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 1e9;
 const no = (message: string, status = 400) => json({ message }, { status });
 

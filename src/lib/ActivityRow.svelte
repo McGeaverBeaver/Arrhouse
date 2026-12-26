@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import type { Line } from './types.js';
 	import Poster from './Poster.svelte';
-	let { line, note, percent = null, warn = '', more, children }: { line: Line; note: string; percent?: number | null; warn?: string; more?: Snippet; children?: Snippet } = $props();
+	let { line, note, percent = null, warn = '', good = '', more, children }: { line: Line; note: string; percent?: number | null; warn?: string; good?: string; more?: Snippet; children?: Snippet } = $props();
 </script>
 
 <article class={{ tall: more }}>
@@ -14,6 +14,7 @@
 		{/if}
 		{#if note}<p class="soft">{note}</p>{/if}
 		{#if warn}<p class="why">{warn}</p>{/if}
+		{#if good}<p class="good">{good}</p>{/if}
 		{@render more?.()}
 	</div>
 	{#if children}<div class="does">{@render children()}</div>{/if}
@@ -53,6 +54,9 @@
 	}
 	.why {
 		color: var(--warn);
+	}
+	.good {
+		font-weight: inherit;
 	}
 	.bar {
 		display: block;

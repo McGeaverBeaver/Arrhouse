@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Change, Cleanup, Managed, ManagedEpisode, Part, Past, Release, Rename, SessionUser, Step } from '#lib/types.ts';
 import { ago, gigabytes, plural } from '../text.js';
-import { activityOf, changeDownload, fixProblem, type Done } from './activity.js';
+import { activityOf, changeDownload, fixProblem, importNow, type Done } from './activity.js';
 import { lookAgain, queues, read, send, works, type Arr, type Episode, type Work } from './arr.js';
 import { connection, serverName } from './connections.js';
 import { ServiceError } from './http.js';
@@ -323,6 +323,10 @@ async function download({ arr, work }: Target, id: string, what: Step, user: Pic
 	if (user.role !== 'admin') {
 		const { downloads, problems } = await activityOf(arr, work.id, (await sectionsFor(user)).sections);
 		if (![...downloads, ...problems].some((d) => d.id === id)) throw new ServiceError('That download isn’t there anymore.');
+	}
+	if (what === 'import') {
+		if (user.role !== 'admin') throw new ServiceError('Only an admin can import it by hand.');
+		return importNow(id);
 	}
 	return id.startsWith('sab-') || (what !== 'again' && what !== 'remove') ? changeDownload(id, what) : fixProblem(id, what);
 }

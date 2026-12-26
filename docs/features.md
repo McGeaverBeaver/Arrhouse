@@ -68,7 +68,7 @@ They tell someone when their request is ready, and go only to the person who ask
 ## Activity
 
 - It shows downloads, problems, who's watching and what leaves the library soon.
-- A download that needs you says why, with what came next to what was expected, and what Sonarr or Radarr said about it. You can add it anyway, pick the right title, delete it, or delete it and get another release. That last one never uses the same release again.
+- A download that needs you says why, with what came next to what was expected, and what Sonarr or Radarr said about it. When only the name is unusual, it says that it looks like the right one. You can complete the import, pick the right title, delete it, or delete it and get another release. That last one never uses the same release again.
 - Removing a download only removes what was still on its way.
 - **Keep it** protects a title in PrunerrXT.
 - TV recordings from OpenDVR have their own tab. On Home, their row follows one of your apps: the same people see it.

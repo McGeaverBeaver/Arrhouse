@@ -27,7 +27,7 @@
 				{#if data.show}
 					<label class="field"><span class="file">{f.name} <small>{f.size}</small></span>
 						<select name="episodes" value={f.chosen}>
-							<option value="">Don’t add this file</option>
+							<option value="">Don’t import this file</option>
 							{#if f.chosen.includes(',')}<option value={f.chosen}>All {f.chosen.split(',').length} episodes in this file</option>{/if}
 							{#each data.episodes as e (e.id)}<option value={e.id}>{e.name}</option>{/each}
 						</select>
@@ -38,7 +38,7 @@
 			{/each}
 			{#if form?.message}<p class="warn" role="status">{form.message}</p>{/if}
 			<div class="acts">
-				<button class="btn pri">Add to the library</button>
+				<button class="btn pri">Complete import</button>
 				<a class="btn sec" href="/activity">Back</a>
 			</div>
 		</form>
