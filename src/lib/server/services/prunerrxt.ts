@@ -38,7 +38,8 @@ export const leaving = recent(async (): Promise<Goodbye[] | null> => {
 		.filter((q) => q.deletionAction !== 'unmonitor_only')
 		.map((q) => ({ ...q, known: known.get(q.mediaItemId) }))
 		.sort((a, b) => a.daysRemaining - b.daysRemaining);
-});
+	// It counts in days.
+}, () => 300);
 
 interface Wanted { title: string; movie: boolean; key?: string; tmdb?: number | null; tvdb?: number | null }
 

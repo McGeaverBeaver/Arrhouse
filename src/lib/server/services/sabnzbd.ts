@@ -14,7 +14,7 @@ async function call<T>(query: Record<string, string>): Promise<T> {
 	return answer;
 }
 
-export const sabQueue = recent(async () => (connection('sabnzbd') ? (await call<{ queue: Queue }>({ mode: 'queue', limit: '200' })).queue : null));
+export const sabQueue = recent(async () => (connection('sabnzbd') ? (await call<{ queue: Queue }>({ mode: 'queue', limit: '200' })).queue : null), (q) => (q && !q.paused && q.slots.some((s) => s.status !== 'Paused') ? 10 : 30));
 
 export const pauseAll = (paused: boolean) => call({ mode: paused ? 'pause' : 'resume' });
 export const pauseOne = (id: string, paused: boolean) => call({ mode: 'queue', name: paused ? 'pause' : 'resume', value: id });

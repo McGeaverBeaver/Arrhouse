@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.14
+
+- **Alerts leave when you act:** press **Complete import**, **Get another release** or **Delete download** in Activity and the alert is gone at once, from the count and for the other admins too. If it didn't work, the alert comes back by itself and says why, as far as Sonarr or Radarr tells.
+- An import that is still running stays out of the way, also when a big file takes long. Nobody can start the same one twice.
+- **Far fewer questions to your apps:** with one Activity page open, Sonarr and Radarr get about 2 a minute each instead of 18, and more people looking doesn't make it more. Free disk space and library cleanup are read every five minutes.
+- When an app doesn't answer, the site waits longer each time, up to two minutes.
+- While nobody uses the site, it asks your media server and Seerr less often, and catches up when someone comes back.
+
 ## 1.0.13
 
 - **Fewer false alarms in Activity:** when a download only waits because its release uses a longer or another name, it now says that it looks like the right one, with **Complete import** as the main button. A different year, episode or episode name, or another title with that same name, keeps the usual warning. Nothing is imported without your click.

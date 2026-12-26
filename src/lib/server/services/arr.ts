@@ -54,9 +54,9 @@ export function read<T>(id: Arr, path: string, query: Record<string, string> = {
 	const { url, headers } = at(id);
 	return getJson<T>(join(url, `/api/v3${path}`, query), headers, timeout);
 }
-export async function send(id: Arr, method: string, path: string, query: Record<string, string>, body?: unknown, timeout = 15_000) {
+export async function send(id: Arr, method: string, path: string, query: Record<string, string>, body?: unknown, timeout = 15_000): Promise<Response> {
 	const { url, headers } = at(id);
-	await request(join(url, `/api/v3${path}`, query), { accept: 'application/json', 'content-type': 'application/json', ...headers }, timeout, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+	return request(join(url, `/api/v3${path}`, query), { accept: 'application/json', 'content-type': 'application/json', ...headers }, timeout, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 }
 
 /** Its own small copy of a poster. */
@@ -83,8 +83,12 @@ async function loadDisks(id: Arr): Promise<Disk[]> {
 	});
 }
 
-export const queues = { sonarr: recent(() => loadQueue('sonarr')), radarr: recent(() => loadQueue('radarr')) };
-export const disks = { sonarr: recent(() => loadDisks('sonarr')), radarr: recent(() => loadDisks('radarr')) };
+/** Both look at their download apps once a minute themselves, so asking more often brings nothing new. */
+const QUEUE_FOR = 30;
+/** Reading these looks at every disk, and may wake one up. */
+const DISKS_FOR = 300;
+export const queues = { sonarr: recent(() => loadQueue('sonarr'), () => QUEUE_FOR), radarr: recent(() => loadQueue('radarr'), () => QUEUE_FOR) };
+export const disks = { sonarr: recent(() => loadDisks('sonarr'), () => DISKS_FOR), radarr: recent(() => loadDisks('radarr'), () => DISKS_FOR) };
 
 /** Takes a download off the list and deletes what was downloaded. `never` also stops that same copy from being used again. */
 export const drop = (id: Arr, queueId: number, never: boolean) =>
@@ -102,8 +106,9 @@ export const episodesOf = async (seriesId: number) =>
 	(await read<Episode[]>('sonarr', '/episode', { seriesId: String(seriesId) }, 15_000)).sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber);
 
 export interface Pick { file: File; work: number; episodes: number[] }
-export const addFiles = (id: Arr, downloadId: string, picks: Pick[]) =>
-	send(id, 'POST', '/command', {}, {
+/** Answers with the number of the command, which tells how the import goes. */
+export const addFiles = async (id: Arr, downloadId: string, picks: Pick[]): Promise<number> => {
+	const answer = await send(id, 'POST', '/command', {}, {
 		name: 'ManualImport',
 		importMode: 'auto',
 		files: picks.map(({ file: f, work, episodes }) => ({
@@ -111,3 +116,5 @@ export const addFiles = (id: Arr, downloadId: string, picks: Pick[]) =>
 			...(id === 'sonarr' ? { seriesId: work, episodeIds: episodes, releaseType: f.releaseType } : { movieId: work })
 		}))
 	});
+	return ((await answer.json().catch(() => null)) as { id?: number } | null)?.id ?? 0;
+};

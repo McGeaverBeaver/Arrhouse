@@ -28,7 +28,7 @@ type Playing = Session & { NowPlayingItem: NonNullable<Session['NowPlayingItem']
 export const streams = recent(async () => {
 	if (!connection('jellyfin')) return [];
 	return (await api<Session[]>('/Sessions', { activeWithinSeconds: '900' }, 5000)).filter((s): s is Playing => s.NowPlayingItem !== undefined && s.NowPlayingItem !== null);
-});
+}, () => 15);
 
 // ---- In words.
 

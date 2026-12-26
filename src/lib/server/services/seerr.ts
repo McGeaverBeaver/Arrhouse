@@ -139,6 +139,7 @@ export const seerrReady = () => connection('seerr') !== null;
 export function forgetSeerr() {
 	for (const kept of [accountsKept, detailsKept, searchesKept, trendingKept, knownKept, alikeKept, qualitiesKept]) kept.clear();
 	snapshot = { at: 0, list: [], error: '' };
+	latest = { at: -Infinity, open: '', list: [] };
 	lastAccounts = null;
 	slow.at = silent = -Infinity;
 }
@@ -194,6 +195,11 @@ let running: Promise<void> | null = null;
 
 export const requestsStatus = () => ({ at: snapshot.at, error: snapshot.error });
 
+/** The latest hundred, with the finished ones. They only change when one of the open ones does, so mostly they needn't be asked for. */
+let latest: { at: number; open: string; list: Request[] } = { at: -Infinity, open: '', list: [] };
+const LATEST_FOR = 15 * 60_000;
+
+/** Seerr asks Sonarr and Radarr something for each list of requests, so every question here counts three times. */
 export function refreshRequests(): Promise<void> {
 	running ??= load().finally(() => (running = null));
 	return running;
@@ -213,11 +219,12 @@ async function unfinished(): Promise<Request[]> {
 async function load() {
 	if (!seerrReady()) return;
 	try {
-		const [open, latest] = await Promise.all([
-			unfinished(),
-			call<{ results: Request[] }>('/request', { take: '100', filter: 'all', sort: 'modified' }, { timeout: 20_000 })
-		]);
-		const list = [...new Map([...open, ...latest.results].map((r) => [r.id, r])).values()].filter((r) => r.media && !r.is4k);
+		const open = await unfinished();
+		const now = JSON.stringify(open.map((r) => [r.id, r.status, r.media?.status]).sort());
+		if (now !== latest.open || Date.now() - latest.at > LATEST_FOR)
+			latest = { at: Date.now(), open: now, list: (await call<{ results: Request[] }>('/request', { take: '100', filter: 'all', sort: 'modified' }, { timeout: 20_000 })).results };
+		// What is open was read last, so that counts.
+		const list = [...new Map([...latest.list, ...open].map((r) => [r.id, r])).values()].filter((r) => r.media && !r.is4k);
 		snapshot = { at: Date.now(), list: list.sort((a, b) => b.id - a.id), error: '' };
 	} catch (error) {
 		snapshot = { ...snapshot, error: error instanceof ServiceError ? error.message : 'Seerr answered in a way we did not expect.' };
@@ -228,6 +235,7 @@ async function load() {
 /** After a change, a reading that began before it would be out of date, so wait for a new one. */
 export async function refreshAfterChange() {
 	if (running) await running;
+	latest.at = -Infinity;
 	await refreshRequests();
 }
 

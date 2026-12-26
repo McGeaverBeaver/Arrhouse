@@ -206,6 +206,12 @@ const fresh = () => ({
 	/** What a lookup by name finds, and which names were looked up. */
 	others: [] as { title: string; tvdbId?: number; tmdbId?: number }[],
 	looked: [] as string[],
+	/** How the import goes, when somebody asks. Null when the number isn't known anymore. */
+	how: { status: 'completed' } as { status: string; message?: string; exception?: string } | null,
+	checked: 0,
+	refuses: false,
+	/** Says yes to taking a download away, and keeps it. */
+	sticks: false,
 	rows: rows(), free: 212 * GB, blocked: [] as number[], commands: [] as { name: string; [k: string]: unknown }[], paused: false, kept: [] as string[], stopped: [] as string[],
 	/** What Sonarr makes of the two files in the stuck download. */
 	parsed: false,
@@ -331,13 +337,16 @@ function arrWork(id: 'sonarr' | 'radarr', req: IncomingMessage, res: ServerRespo
 	if (row && req.method === 'DELETE') {
 		const hit = work.rows[id].find((r) => r.id === Number(row[1]));
 		if (!hit) return (res.writeHead(404).end(), true);
+		if (work.sticks) return (json(res, {}), true);
 		if (url.searchParams.get('blocklist') === 'true') work.blocked.push(hit.id);
 		work.rows[id] = work.rows[id].filter((r) => r.downloadId !== hit.downloadId);
 		if (url.searchParams.get('removeFromClient') === 'true') work.slots = work.slots.filter((s) => s.nzo_id !== hit.downloadId);
 	} else if (path === '/queue') json(res, { totalRecords: work.rows[id].length, records: work.rows[id] });
 	else if (path === '/rootfolder') json(res, [{ path: id === 'sonarr' ? '/data/tv' : '/data/movies', freeSpace: work.free }]);
 	else if (path === '/diskspace') json(res, [{ path: '/', freeSpace: 1 * GB, totalSpace: 20 * GB }, { path: '/data', freeSpace: work.free, totalSpace: 40_000 * GB }]);
-	else if (path === '/command') work.commands.push(JSON.parse(body));
+	else if (path === '/command' && work.refuses) res.writeHead(500).end();
+	else if (path === '/command') json(res, { id: work.commands.push(JSON.parse(body)), status: 'queued' }, 201);
+	else if (path.startsWith('/command/')) (work.checked++, work.how ? json(res, work.how) : res.writeHead(404).end());
 	else if (titleWork(id, req, res, url, body, path)) return true;
 	else if (path === '/series/lookup' || path === '/movie/lookup') (work.looked.push(url.searchParams.get('term')!), json(res, work.others));
 	else if (path === '/series/11') json(res, { ...series, alternateTitles: [{ title: 'Blikken Fluit' }] });

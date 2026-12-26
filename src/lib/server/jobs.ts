@@ -14,29 +14,52 @@ import { noticeWatched } from './watched.js';
 
 let started = false;
 
+/** When someone last opened or refreshed something. While nobody is here, some things are asked less often. */
+let here = Date.now();
+const QUIET = 5 * 60_000;
+let catchUp: (() => void)[] = [];
+export function someoneIsHere() {
+	const was = here;
+	here = Date.now();
+	if (here - was > QUIET) for (const job of catchUp) job();
+}
+
 /** The server asks each service once for everyone, however many phones are open. */
 export function startJobs() {
 	if (started) return;
 	started = true;
-	const every = (minutes: number, job: () => Promise<void>) => {
-		void job();
-		setInterval(() => void job(), minutes * 60_000).unref();
+	/** `quiet` is how many minutes there are between two times while nobody is here. */
+	const every = (minutes: number, job: () => Promise<unknown>, quiet = minutes) => {
+		let last = 0;
+		const run = () => {
+			last = Date.now();
+			void job();
+		};
+		run();
+		// A little less than the whole time, because a timer is never exact.
+		const due = (wait: number) => Date.now() - last > wait * 60_000 - 5000;
+		setInterval(() => (Date.now() - here < QUIET || due(quiet)) && run(), minutes * 60_000).unref();
+		if (quiet > minutes) catchUp.push(() => due(minutes) && run());
 	};
 	every(5, async () => {
 		await syncLibrary();
 		await prepareForYou().catch((error) => console.error('Suggestions could not be prepared:', error instanceof Error ? error.message : error));
-	});
+	}, 15);
 	every(1, () => backUpWhenDue().catch((error) => console.error('Backups could not be checked:', error instanceof Error ? error.message : error)));
 	every(10, refreshCalendar);
 	every(10, () => checkUpdateWhenDue().catch((error) => console.error('Updates could not be checked:', error instanceof Error ? error.message : error)));
 	every(60, refreshIcons);
 	void prepareLibrary();
-	every(2, refreshRecordings);
+	every(2, refreshRecordings, 10);
 	every(15, refreshPopular);
 	every(5, async () => void (await agreeWithSeerr().catch((error) => console.error('Permissions in Seerr could not be checked:', error instanceof Error ? error.message : error))));
+	let noticed = 0;
 	every(1, async () => {
 		await refreshRequests();
-		void noticeWatched();
+		if (Date.now() - noticed > 5 * 60_000 - 5000) {
+			noticed = Date.now();
+			void noticeWatched();
+		}
 		await tellPeople().catch((error) => console.error('Notifications failed:', error instanceof Error ? error.message : error));
-	});
+	}, 5);
 }

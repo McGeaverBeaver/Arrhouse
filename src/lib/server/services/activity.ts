@@ -3,6 +3,7 @@ import { toCard } from '../cards.js';
 import { about, gigabytes, plural } from '../text.js';
 import { addFiles, ARRS, disks, drop, filesOf, isArr, lookAgain, queues, read, type Arr, type File, type Pick as Choice, type Queued, type Work } from './arr.js';
 import { connection, SERVICES, mediaServer, type ServiceId } from './connections.js';
+import { cameBack, clearHandled, handle, isHandled, refuseHandled, settle } from './handled.js';
 import { ServiceError } from './http.js';
 import { findByGuid, getItem, mediaReady, sectionsFor, type Item } from './media.js';
 import { keepIt, leaving, type Goodbye } from './prunerrxt.js';
@@ -13,8 +14,15 @@ import { forgetStreams, watching } from './streams.js';
 
 /** What the services are doing right now, in words, and the few things an admin can do about it. */
 
-const sources = [queues.sonarr, queues.radarr, disks.sonarr, disks.radarr, sabQueue, { forget: forgetStreams }, leaving];
-export const forgetActivity = () => (sources.forEach((s) => s.forget()), (looked = 0));
+/** After somebody did something about a download. The disks and the rest didn't change because of it. */
+export const forgetActivity = () => ([queues.sonarr, queues.radarr, sabQueue].forEach((s) => s.forget()), (looked = 0));
+/** After a connection changed. */
+export function forgetServices() {
+	forgetActivity();
+	clearHandled();
+	forgetStreams();
+	[disks.sonarr, disks.radarr, leaving].forEach((s) => s.forget());
+}
 
 const LOW = 250e9;
 const HOLD_MOST = 50;
@@ -36,6 +44,9 @@ function jobs(arr: Arr, list: Queued[]): Job[] {
 	});
 }
 
+/** The same download keeps this while it is listed, also when its rows change. */
+const keyOf = ({ arr, first }: Job) => `${arr}-${first.downloadId || first.id}`;
+
 export function nameOf({ first, all }: Job): string {
 	const work = first.series ?? first.movie;
 	if (!work) return first.title ?? 'Unknown download';
@@ -51,6 +62,18 @@ export function nameOf({ first, all }: Job): string {
 type Look = Pick<Line, 'poster' | 'href'>;
 const fromItem = (item: Item): Look => ({ poster: toCard(item).poster, href: `/title/${item.key}` });
 
+/** Titles that Seerr couldn't tell anything about, and until when it isn't asked again. The page only misses a poster. */
+const unknown = new Map<string, number>();
+async function detailsOf(kind: Kind, id: number) {
+	const key = `${kind}-${id}`;
+	if ((unknown.get(key) ?? 0) > Date.now()) return null;
+	return titleDetails(kind, id).catch(() => {
+		if (unknown.size > 500) unknown.clear();
+		unknown.set(key, Date.now() + 10 * 60_000);
+		return null;
+	});
+}
+
 /** The poster from the library, or from Seerr for a title that isn't here yet. */
 async function lookOf(kind: Kind, ids: { tmdb?: number | null; tvdb?: number | null }, sections: string[]): Promise<Look> {
 	const type = kind === 'tv' ? 'show' : 'movie';
@@ -58,7 +81,7 @@ async function lookOf(kind: Kind, ids: { tmdb?: number | null; tvdb?: number | n
 		const item = guid && findByGuid(type, guid, sections);
 		if (item) return fromItem(item);
 	}
-	const known = ids.tmdb && connection('seerr') ? await titleDetails(kind, ids.tmdb).catch(() => null) : null;
+	const known = ids.tmdb && connection('seerr') ? await detailsOf(kind, ids.tmdb) : null;
 	return known ? { poster: toTitle(known, kind).poster, href: `/title/${kind}-${ids.tmdb}` } : { poster: '', href: '' };
 }
 async function lookOfJob({ arr, first }: Job, sections: string[]): Promise<Look> {
@@ -247,18 +270,25 @@ function jobNote({ first, all }: Job, who: string): string {
 
 async function everything() {
 	const [sonarr, radarr, sab] = await Promise.all([queues.sonarr.get(), queues.radarr.get(), sabQueue.get()]);
-	return { sonarr, radarr, sab, list: [...jobs('radarr', radarr.value ?? []), ...jobs('sonarr', sonarr.value ?? [])] };
+	const list = [...jobs('radarr', radarr.value ?? []), ...jobs('sonarr', sonarr.value ?? [])];
+	const slots = sab.value?.slots ?? [];
+	await settle((key) => {
+		const [app, id] = [key.slice(0, key.indexOf('-')) as Arr | 'sab', key.slice(key.indexOf('-') + 1)];
+		if ({ sonarr, radarr, sab }[app]?.error) return null;
+		return list.some((j) => keyOf(j) === key) || slots.some((s) => s.nzo_id === id);
+	});
+	return { sonarr, radarr, sab, whole: list, list: list.filter((j) => !isHandled(keyOf(j))) };
 }
 type Everything = Awaited<ReturnType<typeof everything>>;
 
 /** Downloads in the order they come in. SABnzbd's own list comes first, because only that one can be reordered. */
 function inOrder({ list, sab }: Everything): { slot: Slot | null; job: Job | null }[] {
-	const slots = (sab.value?.slots ?? []).map((slot) => ({ slot, job: list.find((j) => j.first.downloadId === slot.nzo_id) ?? null }));
+	const slots = (sab.value?.slots ?? []).filter((s) => !['sab', ...ARRS].some((app) => isHandled(`${app}-${s.nzo_id}`))).map((slot) => ({ slot, job: list.find((j) => j.first.downloadId === slot.nzo_id) ?? null }));
 	const taken = new Set(slots.map((s) => s.job));
 	return [...list.filter((j) => !taken.has(j) && !troubleWith(j)).map((job) => ({ slot: null, job })), ...slots].sort((a, b) => Number(!a.slot) - Number(!b.slot));
 }
 const inQueue = (all: Everything, job: Job) => (all.sab.value?.slots ?? []).some((s) => s.nzo_id === job.first.downloadId);
-const problems = (all: Everything) => all.list.filter((j) => troubleWith(j) && !inQueue(all, j));
+const problems = (all: Everything, list = all.list) => list.filter((j) => troubleWith(j) && !inQueue(all, j));
 
 async function lowSpace(): Promise<{ title: string; note: string } | null> {
 	const found = await Promise.all(ARRS.map(async (arr) => ({ arr, disks: (await disks[arr].get()).value ?? [] })));
@@ -291,6 +321,7 @@ const asProblems = (list: Job[], sections: string[]) =>
 		return {
 			id: job.id, title: nameOf(job), ...(await lookOfJob(job, sections)),
 			note: words(trouble === 'waiting' ? 'Downloaded, but not in the library yet' : '', asked ? `Asked for by ${asked.who}, ${asked.when}` : ''),
+			back: cameBack(keyOf(job)),
 			reason: alarm ? `This looks like the right ${job.arr === 'sonarr' ? 'episode' : 'movie'}. The release just uses ${alarm.longer ? 'a longer' : 'another'} name for ${job.arr === 'sonarr' ? 'the show' : 'it'}.` : reasonOf(job, trouble),
 			likely: alarm !== null, ...comparison(job), app: SERVICES[job.arr].name, said: saidOf(job).map((m) => (m.file ? `${m.file}: ${m.text}` : m.text)),
 			waiting: trouble === 'waiting' && Boolean(job.first.downloadId), canRetry: wanted(job).length > 0 && !(trouble === 'waiting' && whyOf(job)?.fine)
@@ -309,7 +340,7 @@ function asDownloads(all: Everything, sections: string[], only: (job: Job | null
 		return {
 			id: slot ? `sab-${slot.nzo_id}` : job!.id, title: job ? nameOf(job) : slot!.filename,
 			...(job ? await lookOfJob(job, sections) : { poster: '', href: '' }),
-			note: slot ? slotNote(slot, at, paused, who) : jobNote(job!, who),
+			note: words((job && cameBack(keyOf(job))) || (slot ? cameBack(`sab-${slot.nzo_id}`) : ''), slot ? slotNote(slot, at, paused, who) : jobNote(job!, who)),
 			percent: clamp(slot ? Number(slot.percentage) : size > 0 ? (1 - (job!.first.sizeleft ?? 0) / size) * 100 : 0),
 			paused: slot?.status === 'Paused',
 			canPause: slot !== null && !paused,
@@ -327,14 +358,17 @@ export async function activityOf(arr: Arr, work: number, sections: string[]): Pr
 	return { downloads, problems: troubles };
 }
 
-let [stuck, looked] = [0, 0];
+/** Also those that somebody just did something about, because they may come back. */
+let stuck: Job[] = [];
+let looked = 0;
 /** How many problems there were at the last look. It never waits for a service, so every page can ask. */
 export function problemCount(): number {
 	if (Date.now() - looked > 60_000) {
 		looked = Date.now();
-		void everything().then((all) => (stuck = problems(all).length));
+		void everything().then((all) => (stuck = problems(all, all.whole)));
 	}
-	return stuck;
+	// What somebody just did something about doesn't count anymore, without a new look.
+	return stuck.filter((j) => !isHandled(keyOf(j))).length;
 }
 
 export interface Activity {
@@ -359,9 +393,9 @@ export async function activity(user: Pick<SessionUser, 'id' | 'email' | 'role'>)
 	const paused = sab?.paused ?? false;
 	const speed = Number(sab?.kbpersec ?? 0) * 1024;
 
+	[stuck, looked] = [problems(all, all.whole), Date.now()];
 	const [troubles, downloads] = await Promise.all([asProblems(problems(all), sections), asDownloads(all, sections)]);
 
-	[stuck, looked] = [troubles.length, Date.now()];
 	return {
 		connected: { downloads: on('sonarr') || on('radarr') || on('sabnzbd'), sab: sab !== null, watching: mediaReady(), cleanup: on('prunerrxt') },
 		errors: {
@@ -398,6 +432,7 @@ export async function findJob(id: string): Promise<Job> {
 	if (answer.error) throw new ServiceError(answer.error);
 	const job = jobs(arr, answer.value ?? []).find((j) => j.all.some((q) => `${arr}-${q.id}` === id));
 	if (!job) throw new ServiceError(GONE);
+	refuseHandled(keyOf(job));
 	return job;
 }
 
@@ -414,8 +449,8 @@ export async function changeDownload(id: string, what: Step): Promise<Done> {
 	const name = job ? nameOf(job) : slot!.filename;
 	if (what === 'remove') {
 		// Sonarr and Radarr take it out of the download app as well, and stop waiting for it.
-		if (job) await drop(job.arr, job.first.id, false);
-		else await removeOne(slot!.nzo_id);
+		if (job) await takeAway(job);
+		else await handle(`sab-${slot!.nzo_id}`, 'remove', () => removeOne(slot!.nzo_id));
 		return { message: `${name} was removed.`, log: `Removed the download of ${name}` };
 	}
 	if (what === 'again') {
@@ -433,12 +468,14 @@ export async function changeDownload(id: string, what: Step): Promise<Done> {
 	return what === 'pause' ? { message: `${name} is paused.`, log: `Paused the download of ${name}` } : { message: `${name} is running again.`, log: `Resumed the download of ${name}` };
 }
 
+const takeAway = (job: Job) => handle(keyOf(job), 'remove', () => drop(job.arr, job.first.id, false));
+
 /** Takes this copy away for good and looks for a different one. */
 async function anotherCopy(job: Job): Promise<Done> {
 	const name = nameOf(job);
 	const ids = wanted(job);
 	if (!ids.length) throw new ServiceError('It isn’t clear which title this is, so there is nothing to look for. Remove it instead.');
-	await drop(job.arr, job.first.id, true);
+	await handle(keyOf(job), 'again', () => drop(job.arr, job.first.id, true));
 	try {
 		await lookAgain(job.arr, ids);
 	} catch (error) {
@@ -453,7 +490,7 @@ export async function fixProblem(id: string, what: 'again' | 'remove'): Promise<
 	const job = await findJob(id);
 	if (what === 'again') return anotherCopy(job);
 	const name = nameOf(job);
-	await drop(job.arr, job.first.id, false);
+	await takeAway(job);
 	return { message: `The download of ${name} was removed.`, log: `Removed the download of ${name}` };
 }
 
@@ -468,7 +505,7 @@ export async function clearStuck(): Promise<Done> {
 			if (wanted(job).length) {
 				await anotherCopy(job);
 				again++;
-			} else await drop(job.arr, job.first.id, false);
+			} else await takeAway(job);
 			cleared++;
 		} catch (error) {
 			last = error;
@@ -499,13 +536,20 @@ export async function filesIn(job: Job): Promise<Choice[]> {
 
 export async function importNow(id: string): Promise<Done> {
 	const job = await findJob(id);
-	const clear = (await filesIn(job)).filter((c) => c.work && (job.arr === 'radarr' || c.episodes.length));
-	if (!clear.length) throw new ServiceError(`It isn’t clear which ${job.arr === 'sonarr' ? 'episode' : 'movie'} this is. Use “Pick the right ${job.arr === 'sonarr' ? 'show' : 'movie'}”.`);
-	return add(job, clear);
+	// Finding the files can take a while, and the alert is gone from the start.
+	return imported(job, async () => {
+		const clear = (await filesIn(job)).filter((c) => c.work && (job.arr === 'radarr' || c.episodes.length));
+		if (!clear.length) throw new ServiceError(`It isn’t clear which ${job.arr === 'sonarr' ? 'episode' : 'movie'} this is. Use “Pick the right ${job.arr === 'sonarr' ? 'show' : 'movie'}”.`);
+		return clear;
+	});
 }
+export const add = (job: Job, choices: Choice[]) => imported(job, async () => choices);
 
-export async function add(job: Job, choices: Choice[]): Promise<Done> {
-	await addFiles(job.arr, job.first.downloadId!, choices);
+async function imported(job: Job, choose: () => Promise<Choice[]>): Promise<Done> {
+	await handle(keyOf(job), 'import', async (importing) => {
+		const command = await addFiles(job.arr, job.first.downloadId!, await choose());
+		if (command) importing(command);
+	});
 	return { message: `${nameOf(job)} is being imported into the library.`, log: `Imported ${nameOf(job)} by hand` };
 }
 
@@ -518,5 +562,6 @@ export async function keepTitle(id: string, who: string): Promise<Done> {
 	const item = answer.value?.find((g) => g.id === id);
 	if (!item) throw new ServiceError(GONE);
 	await keepIt(item, who);
+	leaving.forget();
 	return { message: `${goodbyeName(item)} stays in the library.`, log: `Kept ${goodbyeName(item)} in the library` };
 }

@@ -1,7 +1,7 @@
 import { forgetForYou } from '../foryou.js';
 import { db, getSecret, getSetting, setSetting } from '../db.js';
 import { refreshCalendar } from './calendar.js';
-import { forgetActivity } from './activity.js';
+import { forgetServices } from './activity.js';
 import { connection, mediaServer, saveConnection, SERVICES, testConnection, type MediaServer, type ServiceId } from './connections.js';
 import { getJson, join, request, ServiceError } from './http.js';
 import { isAtHome, lastingAddress } from './look.js';
@@ -15,7 +15,7 @@ import { refreshPopular } from './history.js';
 
 /** What has to be read again after a connection changed. */
 export function connectionChanged(id: ServiceId) {
-	forgetActivity();
+	forgetServices();
 	if (id === mediaServer()) {
 		forgetServer();
 		void syncLibrary();
@@ -40,7 +40,7 @@ export function changeServer(to: MediaServer) {
 	forgetLibrary();
 	forgetSeerr();
 	forgetForYou();
-	forgetActivity();
+	forgetServices();
 	void refreshRequests();
 	void syncLibrary().then(refreshPopular);
 }

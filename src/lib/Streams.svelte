@@ -19,7 +19,7 @@
 			if (answer) onlook(answer.attention);
 		};
 		void look();
-		const timer = setInterval(look, open ? 5000 : 20_000);
+		const timer = setInterval(look, open ? 15_000 : 30_000);
 		document.addEventListener('visibilitychange', look);
 		return () => {
 			gone = true;

@@ -24,7 +24,7 @@ export class App {
 		this.url = `http://127.0.0.1:${port}`;
 		this.log = '';
 		this.child = spawn('node', ['build'], {
-			env: { PATH: process.env.PATH, NODE_ENV: 'production', TZ: 'America/New_York', HOST: '127.0.0.1', PORT: String(port), ORIGIN: this.url, BODY_SIZE_LIMIT: '25M', CONFIG_DIR: this.config, GITHUB_API_URL: 'http://127.0.0.1:9', ...this.env, ...extra }
+			env: { PATH: process.env.PATH, NODE_ENV: 'production', TZ: 'America/New_York', HOST: '127.0.0.1', PORT: String(port), ORIGIN: this.url, BODY_SIZE_LIMIT: '25M', CONFIG_DIR: this.config, GITHUB_API_URL: 'http://127.0.0.1:9', TEST_PACE: '0.01', ...this.env, ...extra }
 		});
 		for (const s of [this.child.stdout!, this.child.stderr!]) s.on('data', (d) => (this.log += d));
 		for (let i = 0; i < 100; i++) {

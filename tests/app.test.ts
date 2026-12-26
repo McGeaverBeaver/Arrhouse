@@ -1352,6 +1352,8 @@ describe('activity', () => {
 		expect(done.url).toBe(`${at}?added=1`);
 		expect(work.commands).toMatchObject([{ name: 'ManualImport', files: [{ path: '/downloads/tin/tin.pt2.mkv', seriesId: 11, episodeIds: [32], downloadId: 'SABnzbd_nzo_tin' }] }]);
 		work.parsed = true;
+		// It never arrives, so after a while it can be tried again.
+		await expect.poll(async () => row(await see(), 'Tin Whistle'), { timeout: 5000 }).toContain('The import didn’t finish.');
 		await act('fix', 'sonarr-5', 'import');
 		expect(work.commands[1]).toMatchObject({ files: [{ episodeIds: [32] }, { episodeIds: [31] }] });
 	});

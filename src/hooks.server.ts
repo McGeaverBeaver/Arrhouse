@@ -3,7 +3,7 @@ import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
 import { localOn, settingUp, settleSetup, takeReady } from '#lib/server/first.ts';
 import { accessOf, settleOwner } from '#lib/server/owner.ts';
-import { startJobs } from '#lib/server/jobs.ts';
+import { startJobs, someoneIsHere } from '#lib/server/jobs.ts';
 import { oidcOrigins } from '#lib/server/oidc.ts';
 import { announceLocalLogin } from '#lib/server/local-login.ts';
 import { oidcOn, serverOn } from '#lib/server/server-login.ts';
@@ -59,6 +59,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const page = event.route.id?.replace(/\/\([^/]+\)/g, '') || url.pathname;
 	event.locals.user = url.pathname === '/health' ? null : await readSession(cookies, secure);
 
+	if (event.locals.user) someoneIsHere();
 	Object.assign(event.locals, accessOf(event.locals.user));
 
 	if (request.body && !(event.locals.owner && TAKES_BACKUP.includes(page))) Object.assign(event, { request: await notTooBig(request) });

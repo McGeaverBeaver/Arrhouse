@@ -157,6 +157,8 @@ export interface Line { id: string; title: string; poster: string; href: string 
 export interface Problem extends Line {
 	/** Who asked for it, or where it is in the process. */
 	note: string;
+	/** Somebody did something about it, but it didn't work. */
+	back: string;
 	reason: string;
 	/** It most likely is the right one, and only its name is unusual. */
 	likely: boolean;

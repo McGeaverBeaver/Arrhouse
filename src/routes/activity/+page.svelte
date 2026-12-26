@@ -1,7 +1,11 @@
 <script lang="ts">
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import { refreshAll } from '$app/navigation';
+	import { fromAction, type Attachment } from 'svelte/attachments';
 	import ActivityRow from '#lib/ActivityRow.svelte';
 	import { keep } from '#lib/keep.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import { pressed } from '#lib/pressed.svelte.ts';
 	import Manage from '#lib/Manage.svelte';
 	import Remove from '#lib/Remove.svelte';
 	import StreamRow from '#lib/StreamRow.svelte';
@@ -10,10 +14,27 @@
 	import Why from '#lib/Why.svelte';
 	let { data, form } = $props();
 	const a = $derived(data.activity);
-	live(() => true, 10);
+	// Only downloads that move need a quick look.
+	live(() => true, () => (a.downloads.some((d) => !d.paused) && !a.paused ? 10 : 30));
+	const problems = $derived(a.problems.filter((p) => !pressed.has(p.id)));
+
+	/** The alert is gone at once. If the press fails, it is back with the reason, and otherwise the server leaves it out. */
+	const dealt: Attachment<HTMLFormElement> = fromAction(enhance, () => ({ formData }: Parameters<SubmitFunction>[0]) => {
+		const id = String(formData.get('id'));
+		pressed.add(id);
+		return async ({ result, update }) => {
+			try {
+				await update({ reset: false });
+				// The page may have been read while the press was on its way, and then it doesn't have the alert.
+				if (result.type !== 'success') await refreshAll();
+			} finally {
+				pressed.delete(id);
+			}
+		};
+	});
 	const FIRST = 6;
 	const added = { ok: true, message: 'It is being imported into the library.' };
-	const stuck = $derived(a.problems.filter((p) => !p.waiting).length);
+	const stuck = $derived(problems.filter((p) => !p.waiting).length);
 	const nothing = $derived(!a.connected.downloads && !a.connected.watching && !a.connected.cleanup);
 </script>
 
@@ -68,7 +89,7 @@
 	</section>
 {/if}
 
-{#if a.problems.length || a.space}
+{#if problems.length || a.space}
 	<section>
 		<div class="top">
 			<h2>Needs attention</h2>
@@ -77,10 +98,10 @@
 			{/if}
 		</div>
 		<div>
-			{#each a.problems as p (p.id)}
-				<ActivityRow line={p} note={p.note} warn={p.likely ? '' : p.reason} good={p.likely ? p.reason : ''}>
+			{#each problems as p (p.id)}
+				<ActivityRow line={p} note={p.note} warn={[p.back, p.likely ? '' : p.reason].filter(Boolean).join(' ')} good={p.likely ? p.reason : ''}>
 					{#snippet more()}<Why problem={p} />{/snippet}
-					<form method="POST" action="?/fix" {@attach keep}>
+					<form method="POST" action="?/fix" {@attach dealt}>
 						<input type="hidden" name="id" value={p.id} />
 						{#if p.waiting}
 							<button class={['btn', p.likely ? 'pri' : 'sec']} name="do" value="import" aria-label="Complete import of {p.title}">Complete import</button>

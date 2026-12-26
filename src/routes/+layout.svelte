@@ -6,6 +6,7 @@
 	import Demo from '#lib/Demo.svelte';
 	import { lookAtPhone, out } from '#lib/phone.svelte.ts';
 	import SearchBox from '#lib/SearchBox.svelte';
+	import { pressed } from '#lib/pressed.svelte.ts';
 	import Streams from '#lib/Streams.svelte';
 	import { fit } from '#lib/fits.svelte.ts';
 	import { resumePush } from '#lib/push.ts';
@@ -37,7 +38,8 @@
 		...(data.apps ? [{ href: '/apps', label: 'Apps', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z' }] : [])
 	]);
 	/** The site says it with every page, and the look at the streams keeps it current in between. */
-	let attention = $derived(data.attention);
+	let counted = $derived(data.attention);
+	const attention = $derived(Math.max(0, counted - pressed.size));
 	const isOn = (href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(href + '/'));
 	const inSettings = $derived(isOn('/settings') || isOn('/manage') || isOn('/requests'));
 
@@ -105,7 +107,7 @@
 					<span>Settings</span>
 				</a>
 			</nav>
-			{#if data.streams}<Streams onlook={(n) => (attention = n)} />{/if}
+			{#if data.streams}<Streams onlook={(n) => (counted = n)} />{/if}
 			{#if data.admin}
 				<a class={['pulse phone-only', isOn('/activity') && 'on']} href="/activity" aria-label="Activity{attention ? `, ${attention} need attention` : ''}" aria-current={isOn('/activity') ? 'page' : undefined}>
 					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={PULSE} /></svg>

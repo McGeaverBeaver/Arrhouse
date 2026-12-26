@@ -55,12 +55,14 @@ async function originalOf(s: Session): Promise<Media | undefined> {
 	return all.find((m) => String(m.id) === String(chosen(s.Media)?.id)) ?? all[0];
 }
 
+/** How long an answer about who is watching goes for everyone, in seconds. */
+export const STREAMS_FOR = 15;
 export const streams = recent(async () => {
 	const c = connection('plex');
 	if (!c) return [];
 	const { MediaContainer } = await getJson<Answer<Session>>(join(c.url, '/status/sessions'), { 'x-plex-token': c.key }, 5000);
 	return Promise.all((MediaContainer.Metadata ?? []).map(async (session) => ({ session, original: await originalOf(session) })));
-});
+}, () => STREAMS_FOR);
 type Stream = { session: Session; original?: Media };
 
 // ---- In words.
