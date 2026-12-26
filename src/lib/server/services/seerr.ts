@@ -10,6 +10,11 @@ import { findByGuid, onServer, accountNames } from './media.js';
 import { normalise } from '../text.js';
 import { nearest } from '../typos.js';
 
+/*
+ * Left out on purpose: requesting from someone's Plex Watchlist. Seerr can do that by itself, but its sync asks for
+ * every season of a show (`seasons: 'all'` in its server/lib/watchlistsync.ts, December 2026), and that can fill a server.
+ */
+
 export type Kind = 'movie' | 'tv';
 
 // What Seerr sends, as far as it is used here. The numbers are its own status codes.
