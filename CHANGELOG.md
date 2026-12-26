@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.15
+
+- **Watching now:** the name of the person stands out, so you see at a glance who is watching.
+- An import that hangs in Sonarr or Radarr shows up again in Activity after three hours, so you can still do something about it.
+
 ## 1.0.14
 
 - **Alerts leave when you act:** press **Complete import**, **Get another release** or **Delete download** in Activity and the alert is gone at once, from the count and for the other admins too. If it didn't work, the alert comes back by itself and says why, as far as Sonarr or Radarr tells.

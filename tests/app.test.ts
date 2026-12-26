@@ -1171,8 +1171,8 @@ describe('activity', () => {
 		expect(row(html, 'Tin Whistle, season 1, episodes 1 to 2')).toContain('Sonarr can’t tell from the name which episode this is.');
 		expect(html.match(/<h3[^>]*>Tin Whistle/g)).toHaveLength(1);
 		expect(html).toContain('Movies and shows have 212 GB left');
-		expect(row(html, 'The Long Tide')).toContain('Dana · Living room TV · 41 minutes left');
-		expect(row(html, 'Little Foxes, season 1, episode 3')).toContain('Sam · iPhone · paused');
+		expect(row(html, 'The Long Tide')).toMatch(/<strong[^>]*>Dana<\/strong> · Living room TV · 41 minutes left/);
+		expect(row(html, 'Little Foxes, season 1, episode 3')).toMatch(/<strong[^>]*>Sam<\/strong> · iPhone · paused/);
 		expect(row(html, 'North of Nowhere')).toContain('Leaves in 5 days · last watched 14 months ago · 22 GB');
 		expect(row(html, 'Low Orbit')).toContain('Leaves in 9 days · never watched · 11 GB');
 		expect(html).toContain('Copper Canyon, season 1, episode 2');

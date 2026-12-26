@@ -22,7 +22,7 @@
 	}
 </script>
 
-<ActivityRow line={stream} note={stream.note} percent={stream.percent} warn={stream.warn}>
+<ActivityRow line={stream} who={stream.who} note={stream.note} percent={stream.percent} warn={stream.warn}>
 	{#snippet more()}
 		<dl>
 			{#each stream.facts as f (f.name)}<div><dt>{f.name}</dt><dd>{f.value}</dd></div>{/each}
@@ -36,7 +36,7 @@
 				</div>
 			</form>
 		{:else if !said?.ok && stream.canStop}
-			<div><button class="txt" aria-label="Stop {stream.title}, {stream.note}" onclick={() => ((asking = true), (said = null))}>Stop this stream</button></div>
+			<div><button class="txt" aria-label="Stop {[stream.title, stream.who, stream.note].filter(Boolean).join(', ')}" onclick={() => ((asking = true), (said = null))}>Stop this stream</button></div>
 		{/if}
 		{#if said}<p class={said.ok ? 'good' : 'warn'} role="status">{said.message}</p>{/if}
 	{/snippet}

@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import type { Line } from './types.js';
 	import Poster from './Poster.svelte';
-	let { line, note, percent = null, warn = '', good = '', more, children }: { line: Line; note: string; percent?: number | null; warn?: string; good?: string; more?: Snippet; children?: Snippet } = $props();
+	let { line, who = '', note, percent = null, warn = '', good = '', more, children }: { line: Line; /** A person's name, in front of the note. */ who?: string; note: string; percent?: number | null; warn?: string; good?: string; more?: Snippet; children?: Snippet } = $props();
 </script>
 
 <article class={{ tall: more }}>
@@ -12,7 +12,7 @@
 		{#if percent !== null}
 			<span class="bar" role="progressbar" aria-label="How far {line.title} is" aria-valuenow={percent} aria-valuemin="0" aria-valuemax="100"><span style="width: {percent}%"></span></span>
 		{/if}
-		{#if note}<p class="soft">{note}</p>{/if}
+		{#if who || note}<p class="soft">{#if who}<strong>{who}</strong>{#if note}{' · '}{/if}{/if}{note}</p>{/if}
 		{#if warn}<p class="why">{warn}</p>{/if}
 		{#if good}<p class="good">{good}</p>{/if}
 		{@render more?.()}
@@ -41,6 +41,10 @@
 	}
 	h3 {
 		font-size: 17px;
+	}
+	strong {
+		color: var(--ink);
+		font-weight: 700;
 	}
 	h3 a {
 		display: inline-block;

@@ -175,7 +175,9 @@ export interface Problem extends Line {
 }
 export interface Download extends Line { note: string; percent: number; paused: boolean; canPause: boolean; canMove: boolean; canRetry: boolean }
 export interface Watching extends Line {
-	/** Who, on what, and how long it still takes. */
+	/** The name of the person, which stands out from the rest. */
+	who: string;
+	/** On what, and how long it still takes. */
 	note: string;
 	/** Not known for live TV. */
 	percent: number | null;

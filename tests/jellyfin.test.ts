@@ -287,11 +287,11 @@ it('knows who is watching, and can stop them', async () => {
 	await ask('POST', '/Sessions/Capabilities/Full', { PlayableMediaTypes: ['Video'], SupportedCommands: ['DisplayMessage'], SupportsMediaControl: true }, token, 'tv');
 	await ask('POST', '/Sessions/Playing', play, token, 'tv');
 	await ask('POST', '/Sessions/Playing/Progress', play, token, 'tv');
-	const now = JSON.parse((await owner.go('/manage/streams')).html) as { list: { id: string; title: string; note: string; percent: number; href: string; canStop: boolean; facts: { name: string; value: string }[] }[] };
+	const now = JSON.parse((await owner.go('/manage/streams')).html) as { list: { id: string; title: string; who: string; note: string; percent: number; href: string; canStop: boolean; facts: { name: string; value: string }[] }[] };
 	expect(now.list).toHaveLength(1);
 	const [s] = now.list;
 	expect(s).toMatchObject({ title: 'The Long Tide', percent: 50, href: `/title/${tide}`, canStop: true });
-	expect(s.note).toBe('dana · Living room · 5 minutes left');
+	expect([s.who, s.note]).toEqual(['dana', 'Living room · 5 minutes left']);
 	expect(Object.fromEntries(s.facts.map((f) => [f.name, f.value]))).toMatchObject({ Playing: 'Direct play', Video: '360p H.264', Audio: 'AAC mono', Device: 'Arrhouse' });
 	expect((await owner.go('/activity')).html).toContain('The Long Tide');
 	expect((await (await enter('dana')).v.go('/manage/streams')).status).toBe(403);

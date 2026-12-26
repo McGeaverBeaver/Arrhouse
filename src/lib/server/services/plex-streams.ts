@@ -132,7 +132,8 @@ export async function watching(user: Pick<SessionUser, 'id' | 'email' | 'role'>)
 		return {
 			id: s.sessionKey, title: nameOf(s), poster: item ? toCard(item).poster : '', href: item ? `/title/${item.key}` : '',
 			percent: length > 0 ? Math.min(100, Math.max(0, Math.round((at / length) * 100))) : null,
-			note: words(s.User?.title, s.Player?.title || s.Player?.product, yes(s.live) && 'live TV', s.Player?.state === 'paused' ? 'paused' : left && `${left} left`),
+			who: s.User?.title ?? '',
+			note: words(s.Player?.title || s.Player?.product, yes(s.live) && 'live TV', s.Player?.state === 'paused' ? 'paused' : left && `${left} left`),
 			facts: facts(stream), canStop: Boolean(s.Session?.id), warn: struggles(stream) ? 'The server can’t convert this fast enough, so it may stop to load.' : ''
 		};
 	});

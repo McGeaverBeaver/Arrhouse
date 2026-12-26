@@ -101,7 +101,8 @@ export async function watching(user: Pick<SessionUser, 'id' | 'email' | 'role'>)
 		return {
 			id: s.Id, title: nameOf(s), poster: item ? toCard(item).poster : '', href: item ? `/title/${item.key}` : '',
 			percent: percent === null ? null : Math.round(percent),
-			note: words(s.UserName, s.DeviceName || s.Client, i.Type === 'TvChannel' && 'live TV', s.PlayState?.IsPaused ? 'paused' : left && `${left} left`),
+			who: s.UserName ?? '',
+			note: words(s.DeviceName || s.Client, i.Type === 'TvChannel' && 'live TV', s.PlayState?.IsPaused ? 'paused' : left && `${left} left`),
 			// Not every app listens to the server. For those there is nothing to press.
 			facts: facts(s), canStop: s.SupportsMediaControl === true, warn: struggles(s) ? 'The server can’t convert this fast enough, so it may stop to load.' : ''
 		};
