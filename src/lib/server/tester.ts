@@ -8,6 +8,9 @@ import { ago } from './text.js';
 
 /** The streaming test: what it looks at, who may run it when, the data it sends, and how it went. */
 
+/** In the demo nothing is really sent. */
+export const PRETEND = DEMO;
+
 // ---- What an admin sets.
 
 /** `url` is only scheme, name and port. People get to see the name alone. */
@@ -21,11 +24,18 @@ export const saveServices = (list: Service[]) => setSetting('test_services', lis
 export const directAddress = () => getSetting('test_address');
 
 const secureSite = () => (process.env.ORIGIN ?? '').startsWith('https:');
+/** Only a name or an IP address. The rest of what an address may hold, such as ; or *, means something in a security policy. */
+const HOST = /^(\[[\da-f:.]+\]|[a-z\d]([a-z\d.-]*[a-z\d])?)$/i;
+/** Whether it is only scheme, name and port, so it can go into the security policy of a page. */
+export function isBare(address: string): boolean {
+	const url = URL.parse(address);
+	return url !== null && /^https?:$/.test(url.protocol) && HOST.test(url.hostname) && url.origin === address;
+}
 /** Turns what someone typed into an address a browser may ask from this site. A string says what is wrong with it. */
 export function addressFrom(said: string, port: string): URL | string {
 	const typed = /^[a-z][a-z\d+.-]*:\/\//i.test(said) ? said : `${secureSite() ? 'https' : 'http'}://${said}`;
 	const url = URL.parse(typed);
-	if (!url || !/^https?:$/.test(url.protocol) || !/^(\[[\da-f:.]+\]|[a-z\d]([a-z\d.-]*[a-z\d])?)$/i.test(url.hostname) || url.username || url.password) return 'That isn’t an address. Use a name such as plex.example.com, or an IP address.';
+	if (!url || !/^https?:$/.test(url.protocol) || !HOST.test(url.hostname) || url.username || url.password) return 'That isn’t an address. Use a name such as plex.example.com, or an IP address.';
 	if (url.protocol === 'http:' && secureSite()) return 'It has to be an https:// address. This site uses HTTPS, and browsers block anything else from it.';
 	if (port) {
 		if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65_535) return 'A port is a number from 1 to 65535.';
@@ -57,7 +67,7 @@ export async function isUs(url: string): Promise<string | null> {
 }
 
 /** The addresses that the page with the test may ask, for its security policy. */
-export const reaches = () => (testOn() ? [...new Set([...services().filter((s) => s.on).map((s) => s.url), ...(directAddress() ? [directAddress()] : [])])] : []);
+export const reaches = () => (testOn() ? [...new Set([...services().filter((s) => s.on).map((s) => s.url), directAddress()])].filter(isBare) : []);
 
 // ---- Taking turns. Two tests at once could still tell something. More would only measure each other.
 
@@ -100,10 +110,13 @@ export function endTurn(ticket: string, user: string): boolean {
 let noise: Uint8Array | undefined;
 const CHUNK = 65_536;
 
-/** One part of the data, once for each ticket. Null when it was sent already. */
+/** When the turn is over. */
+export const endOf = (ticket: string) => turns.get(ticket)?.until ?? 0;
+
+/** One part of the data, once for each ticket. Null when it was sent already, and in the demo, where browsers only act the test out. */
 export function dataFor(ticket: string, part: Part): ReadableStream<Uint8Array> | null {
 	const turn = turns.get(ticket);
-	if (!turn || !hasTurn(ticket) || turn.left[part]-- < 1) return null;
+	if (PRETEND || !turn || !hasTurn(ticket) || turn.left[part]-- < 1) return null;
 	const all = (noise ??= randomBytes(4 * 1024 * 1024));
 	const most = part === 'burst' ? BURST.bytes : STEADY_BYTES;
 	const started = Date.now();
@@ -168,5 +181,3 @@ export const results = (most: number) =>
 		id: r.id, who: r.who, where: `${r.device}, ${r.home ? 'at home' : 'away'}, ${ago(r.at)}`, level: r.level, speed: r.speed, idle: r.idle, missing: r.missing
 	}));
 
-/** In the demo nothing is really sent. */
-export const PRETEND = DEMO;

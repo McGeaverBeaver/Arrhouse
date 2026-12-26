@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { execFile } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { connect, type AddressInfo } from 'node:net';
+import { promisify } from 'node:util';
 import { judge, KINDS, play, RATINGS, stats, STEADY, type Measured } from '../src/lib/streaming.ts';
+import { isBare } from '../src/lib/server/tester.ts';
 import { App, Visitor } from './app.ts';
 
 const flat = (mbps: number, n: number) => Array<number>(n).fill(mbps);
@@ -105,6 +108,26 @@ test('the steady part keeps its pace, and ends with the turn', async () => {
 	expect((await json(me, '/test/done', { ticket, outcome: null })).status).toBe(200);
 	for (let i = 0; i < 50 && !(await from.read()).done; i++);
 	expect((await from.read()).done).toBe(true);
+});
+
+test('someone who stops reading is let go when the turn is over', async () => {
+	const ticket = await start();
+	const { port, hostname } = new URL(app.url);
+	const socket = connect(Number(port), hostname);
+	socket.write(`GET /test/data?part=burst&ticket=${ticket} HTTP/1.1\r\nhost: ${hostname}:${port}\r\n\r\n`);
+	await new Promise((done) => socket.once('readable', done));
+	const began = Date.now();
+	const open = async () => (await promisify(execFile)('ss', ['-tnH', 'state', 'established', `( sport = :${port} and dport = :${socket.localPort} )`])).stdout.trim() !== '';
+	expect(await open()).toBe(true);
+	while (Date.now() - began < 45_000 && (await open())) await new Promise((done) => setTimeout(done, 500));
+	expect(Date.now() - began).toBeGreaterThan(35_000);
+	expect(Date.now() - began).toBeLessThan(43_000);
+	socket.destroy();
+}, 50_000);
+
+test('only a plain address gets into the security policy', () => {
+	for (const good of ['https://plex.example.com', 'http://192.168.1.5:32400', 'https://[fd00::1]:8443']) expect(isBare(good), good).toBe(true);
+	for (const bad of ['https://a;script-src', 'https://*', "https://a'b", 'https://a,b', 'https://a.example.com/', 'https://a.example.com/x', 'https://u:p@a.example.com', 'ftp://a.example.com', 'a.example.com', '']) expect(isBare(bad), bad).toBe(false);
 });
 
 test('a result is taken once, at the end of a real test, and shown to admins', async () => {

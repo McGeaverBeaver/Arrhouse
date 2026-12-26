@@ -60,4 +60,6 @@ Your own certificate comes first when both are set. If it is missing or broken, 
 
 Jellyfin accounts that may only be used at home can't sign in this way when `ORIGIN` is a public address, because Arrhouse can't be sure where someone is. They can behind a reverse proxy.
 
+When `ORIGIN` is an address inside your home, such as `https://192.168.1.10`, don't open its port to the internet. Docker can hide where a visitor comes from, and then everyone counts as at home.
+
 certbot's `live` folder only holds links to files in `archive`. Mount the folder above both, `/etc/letsencrypt`, and set `CERT_DIR` to `/certs/live/home.example.com`.

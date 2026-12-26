@@ -48,7 +48,7 @@ export function explain(error: unknown, url: URL): string {
 }
 
 /** Whether a name is one for the internet, and not for inside the house. */
-export const isPublicName = (host: string) => /\.[a-z][a-z-]+$/i.test(host) && !/\.(local|localdomain|lan|home|internal|intranet|arpa)$/i.test(host);
+export const isPublicName = (host: string) => /\.[a-z][a-z\d-]+\.?$/i.test(host) && !/\.(local|localdomain|lan|home|internal|intranet|arpa)\.?$/i.test(host);
 /** Whether an address that came from somebody else is out on the internet. One with a port is taken for something inside the house. */
 export const isPublicHost = (url: URL) => isPublicName(url.hostname) && !url.port;
 

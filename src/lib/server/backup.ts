@@ -8,6 +8,7 @@ import { iconType, MAX_ICON } from './icons.js';
 import { imageType, MAX_LOGO, prepareLogo, readLogo } from './logo.js';
 import { cleanUrl, SERVICES } from './services/connections.js';
 import { appearance } from './settings.js';
+import { isBare } from './tester.js';
 
 /**
  * A backup is one file with everything that can't be found again: settings, saved keys, people and what they chose,
@@ -42,8 +43,8 @@ const like = (pattern: RegExp): Check => (v) => typeof v === 'string' && v.lengt
 const orNull = (check: Check): Check => (v) => v === null || check(v);
 const orEmpty = (check: Check): Check => (v) => v === '' || check(v);
 const webAddress: Check = (v) => typeof v === 'string' && v.length <= 5000 && /^https?:$/.test(URL.parse(v)?.protocol ?? '');
-/** Goes into the security policy of a page, so nothing may come after the port. */
-const bareAddress: Check = (v) => webAddress(v) && URL.parse(v as string)!.origin === v;
+/** Goes into the security policy of a page. */
+const bareAddress: Check = (v) => webAddress(v) && isBare(v as string);
 const listOf = (check: Check): Check => (v) => Array.isArray(v) && v.every(check);
 const json = (check: Check): Check => (v) => {
 	if (typeof v !== 'string') return false;

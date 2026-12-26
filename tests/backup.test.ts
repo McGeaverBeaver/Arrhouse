@@ -217,6 +217,9 @@ it('refuses a file with something in it that no form would take', async () => {
 		['icon', contents({ tables: { tiles: [tile], icons: [{ tile_id: 1, uploaded: 1, asked: '', bytes: Buffer.from('<html>').toString('base64'), at: 1 }] } })],
 		['limits', contents({ tables: { users: [{ ...user, rules: '{"movies":"all"}' }] } })],
 		['prototype', JSON.parse('{"made":1,"site":"x","logo":null,"settings":{"__proto__":"x"},"secrets":{},"tables":{}}')],
+		['test service', contents({ settings: { test_services: JSON.stringify([{ id: 1, name: 'A', url: 'https://a;script-src', on: true }]) } })],
+		['any test service', contents({ settings: { test_services: JSON.stringify([{ id: 1, name: 'A', url: 'https://*', on: true }]) } })],
+		['test address', contents({ settings: { test_address: "https://a'b" } })],
 		['list', []], ['nothing', null]
 	];
 	const site = await new App({ PLEX_TV_URL: services.tv }).start();

@@ -24,6 +24,8 @@ const LEAVES_AFTER = 10 * MINUTE;
 /** With no room left, someone who did nothing for this long makes place. */
 const GIVES_WAY = 2 * MINUTE;
 const BIGGEST = 3_000_000;
+/** Of an answer. They are kept in memory until the visitor has them, and nothing in the demo comes near this. */
+const BIGGEST_ANSWER = 8_000_000;
 const [ADMIN, OTHER] = PEOPLE;
 
 const config = resolve(process.env.CONFIG_DIR || '/config');
@@ -96,7 +98,11 @@ class Copy {
 		const answer = await new Promise<Answer>((done, failed) => {
 			const on = request({ socketPath: this.socket, method, path, headers: { ...rest, host: 'arrhouse.app', 'cf-connecting-ip': '192.0.2.1', cookie: [...this.jar].map(([k, v]) => `${k}=${v}`).join('; '), ...(body ? { 'content-length': body.length } : {}) } }, (r) => {
 				const parts: Buffer[] = [];
-				r.on('data', (d) => parts.push(d)).on('error', failed).on('end', () => done({ status: r.statusCode!, headers: r.headers, body: Buffer.concat(parts) }));
+				let size = 0;
+				r.on('data', (d: Buffer) => {
+					if ((size += d.length) > BIGGEST_ANSWER) r.destroy(new Error(`The answer to ${path.split('?')[0]} is too big for the demo`));
+					else parts.push(d);
+				}).on('error', failed).on('end', () => done({ status: r.statusCode!, headers: r.headers, body: Buffer.concat(parts) }));
 			});
 			on.setTimeout(30_000, () => on.destroy(new Error('The demo took too long'))).on('error', failed).end(body);
 		});
@@ -362,6 +368,8 @@ export const server = createServer((req, res) => {
 	const now = (busy.get(who) ?? 0) + 1;
 	if (now > 60) return void text(res, 429, 'That is a lot at once. Try again in a moment.');
 	busy.set(who, now);
+	// Whoever stops reading doesn't get to keep an answer in memory.
+	res.setTimeout(60_000, () => res.destroy());
 	res.on('close', () => (busy.get(who)! > 1 ? busy.set(who, busy.get(who)! - 1) : busy.delete(who)));
 	serve(req, res).catch((error) => {
 		if (res.headersSent || res.destroyed) return void res.destroy();

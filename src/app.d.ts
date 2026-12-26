@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http';
 import type { SitePart, SessionUser } from '#lib/types.ts';
 
 declare global {
@@ -12,6 +13,9 @@ declare global {
 		installPrompt?: InstallPrompt;
 	}
 	namespace App {
+		interface Platform {
+			req: IncomingMessage;
+		}
 		interface Locals {
 			user: SessionUser | null;
 			/** The parts of the site's settings this person may manage. */

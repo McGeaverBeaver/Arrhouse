@@ -2,19 +2,17 @@
 
 ## 1.0.7
 
+- **Streaming test:** everyone can see in about 15 seconds how well movies should play on their device, from Potato to Superb. It's in **Settings**, runs in the browser, and has the numbers under **Nerd stats**.
+- Admins choose which services it checks, such as Plex, in **Settings > Test setup**. People only see their names. The latest results are there too.
+- Someone who reports a problem with playing or the picture gets a link to the test.
+- Backups made by this version can't be restored on an older one.
+
 Fixes for sites that do HTTPS themselves, without a reverse proxy:
 
 - A Jellyfin account that may only be used at home could sign in from somewhere else in some setups, such as an `ORIGIN` with a port. If your site is on the internet that way, please update.
 - Visitors can't make up another address anymore to get around the limit on sign-in attempts.
 - The container stops quickly, also when a connection was left half open.
 - When a certificate file is cut off, the log says so once, and the self-signed one steps in if `SELF_SIGNED` is on.
-
-## 1.0.6
-
-- **Streaming test:** everyone can see in about 15 seconds how well movies should play on their device, from Potato to Superb. It's in **Settings**, runs in the browser, and has the numbers under **Nerd stats**.
-- Admins choose which services it checks, such as Plex, in **Settings > Test setup**. People only see their names. The latest results are there too.
-- Someone who reports a problem with playing or the picture gets a link to the test.
-- Backups made by this version can't be restored on an older one.
 
 ## 1.0.5
 

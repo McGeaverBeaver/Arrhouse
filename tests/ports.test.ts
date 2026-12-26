@@ -192,7 +192,7 @@ test('only someone who is surely at home counts as at home', async () => {
 	};
 	const HOME = { 'x-real-ip': '192.168.1.5' };
 	// Docker can make everyone look like 172.17.0.1.
-	for (const origin of ['https://home.example.com', 'https://home.example.com:3443', 'https://203.0.113.7:3443', 'https://[2001:db8::1]:3443']) expect(await at(origin), origin).toBe(false);
+	for (const origin of ['https://home.example.com', 'https://home.example.com:3443', 'https://xn--e1afmkfd.xn--p1ai', 'https://home.example.com.', 'https://203.0.113.7:3443', 'https://[2001:db8::1]:3443']) expect(await at(origin), origin).toBe(false);
 	expect(await at('https://home.example.com:3443', HOME)).toBe(true);
 	expect(await at('https://home.example.com:3443', { 'x-real-ip': '203.0.113.9' })).toBe(false);
 	// Without a proxy, that header comes from the visitor.

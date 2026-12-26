@@ -113,7 +113,7 @@ it('reaches nothing outside, whatever address someone enters', async () => {
 	expect(asked).toBe(0);
 });
 
-it('takes no files, and lets a backup be downloaded', async () => {
+it('takes no files, sends no real data for the streaming test, and lets a backup be downloaded', async () => {
 	const v = await come();
 	const body = new FormData();
 	body.append('name', 'x');
@@ -124,6 +124,14 @@ it('takes no files, and lets a backup be downloaded', async () => {
 	expect((await fetch(`${url}/`, { method: 'POST', body: 'x'.repeat(3_100_000), headers: { origin: url } })).status).toBe(413);
 	const file = await v.post('/manage/backup/file', { password: 'a long password', again: 'a long password' });
 	expect(file.headers.get('content-disposition')).toContain('.arrhouse');
+	const post = (path: string, body: object = {}) => v.go(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+	const { ticket } = JSON.parse((await post('/test/start')).html) as { ticket: string };
+	for (const part of ['burst', 'steady']) {
+		const answer = await fetch(`${url}/test/data?part=${part}&ticket=${ticket}`, { headers: { cookie: `demo=${v.cookies.get('demo')}` } });
+		expect([answer.status, (await answer.arrayBuffer()).byteLength]).toEqual([403, 0]);
+	}
+	expect((await v.go('/settings/test')).status).toBe(200);
+	expect((await post('/test/done', { ticket, outcome: { level: 3, speed: 64, slowest: 48, idle: 18, busy: 41 } })).status).toBe(200);
 });
 
 it('answers when there is no more room, without changing anything', async () => {
