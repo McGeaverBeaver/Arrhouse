@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.16
+
+- **Your requests** on Home: on a computer, **See all** is now a bright button right beside the heading, and the heading opens the list too.
+
 ## 1.0.15
 
 - **Watching now:** the name of the person stands out, so you see at a glance who is watching.

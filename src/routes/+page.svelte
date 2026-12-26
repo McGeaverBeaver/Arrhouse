@@ -79,7 +79,7 @@
 	{#each data.order as id (id)}
 		{#if id === 'requests' && data.asked.length}
 			<section class="pad">
-				<div class="top"><h2>Your requests</h2><a class="txt" href="/requests">See all</a></div>
+				<h2 class="top"><a href="/requests">Your requests <span class="see">See all<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></span></a></h2>
 				<div class="asked">{#each data.asked as r (r.id)}<RequestRow {r} />{/each}</div>
 			</section>
 		{:else if id === 'movies' && data.movies.length}
@@ -220,10 +220,24 @@
 		gap: 36px;
 		padding-top: 28px;
 	}
-	.top {
+	.top a {
+		min-height: 44px;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		border-radius: 8px;
+	}
+	.see {
+		font-size: 16px;
+		font-weight: 600;
+		letter-spacing: 0;
+		color: var(--soft);
+		text-decoration: underline;
+		text-decoration-color: var(--line);
+		text-underline-offset: 5px;
+	}
+	.see svg {
+		display: none;
 	}
 	.asked {
 		display: grid;
@@ -401,6 +415,27 @@
 				linear-gradient(to top, var(--bg) 0, transparent 42%), var(--under-menu),
 				linear-gradient(to right, rgb(17 17 19 / 0.86), rgb(17 17 19 / 0.4) 38%, rgb(17 17 19 / 0.29) 44%, rgb(17 17 19 / 0.17) 51%, rgb(17 17 19 / 0.07) 58%, rgb(17 17 19 / 0.02) 65%, transparent 72%);
 		}
+		/* On a wide screen the far end is easy to miss, so it sits next to the words. */
+		.top a {
+			width: fit-content;
+			gap: 16px;
+		}
+		.see {
+			display: inline-flex;
+			align-items: center;
+			gap: 4px;
+			padding: 6px 10px 6px 14px;
+			border-radius: 999px;
+			background: var(--card2);
+			color: var(--ink);
+			font-size: 15px;
+			line-height: 1.3;
+			text-decoration: none;
+		}
+		.see svg {
+			display: block;
+			color: var(--acc);
+		}
 		.words {
 			gap: 14px;
 			padding-bottom: 28px;
@@ -430,7 +465,8 @@
 		}
 	}
 	@media (hover: hover) {
-		.day li button:hover {
+		.day li button:hover,
+		.top a:hover .see {
 			background: var(--line);
 		}
 		button.state:hover {
