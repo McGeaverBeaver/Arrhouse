@@ -164,7 +164,7 @@ it('joins two accounts once someone has signed in to both', async () => {
 	sql("INSERT INTO reports (user_id, who, key, title, what, note, at) VALUES ('plex:5', 'dana', '101', 'The Long Tide', 'x', '', 1)");
 	control.person = PEOPLE.friend;
 	const done = await v.go('/auth/login?with=authentik&join&next=/settings/account');
-	expect(done.html).toContain('both open the same account');
+	expect(done.html).toContain('You can sign in with');
 	expect(account('plex:5')).toBeUndefined();
 	expect(account('u-friend')).toMatchObject({ plex_id: '5', role: 'viewer', plex_role: 'viewer', name: PEOPLE.friend.name });
 	expect(sql("SELECT user_id FROM reports WHERE key = '101'")[0].user_id).toBe('u-friend');
@@ -195,7 +195,7 @@ it('asks before a first visit whether it is someone already here', async () => {
 	await v.go('/auth/login?with=authentik&next=/settings/account');
 	expect(account('u-sam2').plex_id).toBe('');
 	const { v: yes } = await viaPlex(SAM);
-	expect((await yes.go('/auth/login?with=authentik&join&next=/settings/account')).html).toContain('both open the same account');
+	expect((await yes.go('/auth/login?with=authentik&join&next=/settings/account')).html).toContain('You can sign in with');
 	expect(account('u-sam2').plex_id).toBe('6');
 });
 
@@ -236,7 +236,7 @@ it('can’t be turned into a way to lock yourself out', async () => {
 	// Another server, or another owner of it, lets nobody in until Plex is turned on again.
 	sql("UPDATE settings SET value = 'machine9 1' WHERE name = 'login_plex'");
 	expect((await viaPlex(PLEX_OWNER)).page.html).toContain('isn’t working right now');
-	expect((await owner.go('/manage/sign-in')).html).toContain('Connections has another Plex server now');
+	expect((await owner.go('/manage/sign-in')).html).toContain('Plex was changed in Connections');
 	admin = await viaAuthentik(PEOPLE.admin);
 	expect((await ways(admin, 'server', false)).html).toContain('Signing in with Plex is off');
 	expect(sql("SELECT 1 FROM sessions WHERE kind = 'plex'")).toHaveLength(0);

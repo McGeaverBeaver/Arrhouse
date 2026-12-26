@@ -25,10 +25,10 @@
 			<summary>I use {other} instead</summary>
 			{#if data.mayChange}
 				<form method="POST" action="?/media" class="stack" {@attach keep}>
-					<p class="soft">This site is about one media server. With {other}, everything about {main.name} is put away{main.hasKey ? `, and everyone who signed in with ${main.name} is signed out. People, requests and settings stay, and you can come back` : ''}.</p>
+					<p class="soft">{main.name} is turned off here{main.hasKey ? `, and everyone who signed in with ${main.name} is signed out` : ''}. You can switch back.</p>
 					<div><button class="btn sec" name="to" value={other.toLowerCase()}>Change to {other}</button></div>
 				</form>
-			{:else}<p class="soft">You’re signed in with {main.name} now, and that stops working then. First sign in with another account, or with the code from the container’s log (LOCAL_LOGIN).</p>{/if}
+			{:else}<p class="soft">You’re signed in with {main.name}. Sign in another way first.</p>{/if}
 		</details>
 	{/if}
 {/snippet}
@@ -53,7 +53,7 @@
 		<section class="panel stack">
 			<div>
 				<h2>1. {main.name}</h2>
-				<p class="soft">{jellyfin ? 'Its address on your network, and an API key. In Jellyfin, open Dashboard > API Keys and add one for this site.' : 'Sign in with the account that owns your server. There’s no token to look up.'}</p>
+				<p class="soft">{jellyfin ? 'Make an API key in Jellyfin under Dashboard > API Keys.' : 'Sign in with the account that owns your server.'}</p>
 			</div>
 			{#if jellyfin}<div><a class="btn pri" href={open.link('jellyfin')} data-sveltekit-reset="false" onclick={open.forget}>Connect Jellyfin</a></div>
 			{:else}{@render signIn()}{/if}
@@ -64,7 +64,7 @@
 		<form method="POST" action="?/fill" class="panel stack" {@attach keep}>
 			<div>
 				<h2>{main.hasKey ? '' : '2. '}Seerr, Sonarr and Radarr</h2>
-				<p class="soft">{data.owner && !jellyfin ? 'Only Seerr’s address is needed. The rest is read from Seerr with your Plex sign-in.' : 'Save Seerr’s address and API key under Seerr below first. Then this reads the rest from Seerr.'}</p>
+				<p class="soft">{data.owner && !jellyfin ? 'Reads the rest from Seerr. Only its address is needed.' : 'Reads the rest from Seerr. Connect Seerr below first.'}</p>
 			</div>
 			<label class="field">Seerr’s address on your network<input name="url" type="url" inputmode="url" value={seerr.url} placeholder={seerr.example} autocomplete="off" required /></label>
 			{@render said('quick-seerr')}
@@ -96,7 +96,7 @@
 	<details class="panel" open={form?.id === 'quick-numbers'}>
 		<summary>Use IP addresses instead of names</summary>
 		<form method="POST" action="?/numbers" class="stack" {@attach keep}>
-			{#if data.byName.length}<p class="soft">{new Intl.ListFormat('en').format(data.byName)} {data.byName.length > 1 ? 'are' : 'is'} connected by name. An IP address on your network keeps working when names or Docker networks change. Each one is tested before it’s saved, and the name stays if the app doesn’t answer there.</p>{/if}
+			{#if data.byName.length}<p class="soft">{new Intl.ListFormat('en').format(data.byName)} {data.byName.length > 1 ? 'use' : 'uses'} a name. An IP address is more reliable.</p>{/if}
 			{@render said('quick-numbers')}
 			{#if data.byName.length}<div><button class="btn sec">Switch to IP addresses</button></div>{/if}
 		</form>
@@ -128,7 +128,7 @@
 				<label class="field">{c.keyLabel}{#if c.keyHelp}<small>{c.keyHelp}</small>{/if}<input name="key" type="password" placeholder={c.hasKey ? 'Saved. Leave empty to keep it' : ''} autocomplete="new-password" data-1p-ignore data-bwignore /></label>
 				{#if c.id === 'jellyfin'}
 					<label class="field">Address that people open
-						<small>Where Play goes, also away from home. Leave it empty when it’s the same one.</small>
+						<small>For Play. Empty if it’s the same.</small>
 						<input name="public" type="url" inputmode="url" value={data.publicUrl} placeholder="https://jellyfin.{data.example}" autocomplete="off" />
 					</label>
 				{/if}

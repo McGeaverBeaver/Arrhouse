@@ -30,7 +30,7 @@
 	});
 </script>
 
-<p class="soft lead">One file with all settings, connections, people, apps and history, locked with a password. With it you can bring this site back, or move it to another server. Movies and shows aren’t in it, they are in {data.server}.</p>
+<p class="soft lead">Everything on this site in one file, locked with a password. Movies and shows aren’t in it.</p>
 
 <section class="panel stack">
 	<h2>Download a backup</h2>
@@ -39,7 +39,7 @@
 			<label class="field">Password<input name="password" type="password" minlength={data.least} maxlength="500" autocomplete="new-password" required /></label>
 			<label class="field">The same again<input name="again" type="password" minlength={data.least} maxlength="500" autocomplete="new-password" required /></label>
 		</div>
-		<p class="soft">Keep the password somewhere safe, at least {data.least} characters. The file holds the keys to your other apps, and without the password nobody can open it, not even you.</p>
+		<p class="soft">At least {data.least} characters. Without the password, nobody can open the file.</p>
 		{#if data.problem && !form}<p class="warn" role="alert">{data.problem}</p>{/if}
 		<div><button class="btn pri">Download</button></div>
 	</form>
@@ -60,7 +60,7 @@
 	{#if said && (said.id === 'now' || said.ok)}<p class={said.ok ? 'good' : 'warn'} role="status">{said.message}</p>{/if}
 	{#if stopping && p}
 		<form method="POST" action="?/stop" class="stack" {@attach keep}>
-			<p>No more backups are made after this. The ones that were made stay where they are.</p>
+			<p>Backups you already have stay.</p>
 			<div class="acts"><button class="btn pri">Turn them off</button><button type="button" class="btn sec" onclick={() => (stopping = false)}>Keep them on</button></div>
 		</form>
 	{:else}
@@ -89,7 +89,7 @@
 					</select>
 				</label>
 				{#if to === 'folder'}
-					<p class="soft">They go in <code>backups</code> in the config folder. That is on the same disk as the site itself, so copy them somewhere else too, or let your own backups take that folder along.</p>
+					<p class="soft">In <code>backups</code> in the config folder. That’s the same disk, so keep a copy elsewhere too.</p>
 				{:else}
 					{#if to === 'nextcloud'}
 						<label class="field">Address of Nextcloud<input name="nextcloudUrl" type="url" inputmode="url" value={p?.to === 'nextcloud' ? p.url : ''} placeholder="https://cloud.{data.example}" autocomplete="off" required /></label>
@@ -133,10 +133,10 @@
 					{#if coming.length}<p>Next at {clock(time)}: {coming.join(' · ')}</p>{:else if every === 'week' && !days.length}<p>Pick at least one day.</p>{/if}
 					<p>In the time zone of the server, {data.zone}. It’s {clock(data.now.time)} there.</p>
 				</div>
-				<label class="field">How many to keep<input name="keep" type="number" inputmode="numeric" min="1" max={data.mostKept} value={p?.keep ?? 7} required /><small>Older ones are removed once a new one has arrived</small></label>
+				<label class="field">How many to keep<input name="keep" type="number" inputmode="numeric" min="1" max={data.mostKept} value={p?.keep ?? 7} required /><small>Older ones are deleted</small></label>
 			</div>
 			<div class="part">
-				<div><h3>Password</h3><p class="soft">You need it to restore a backup. Nobody can look it up later, so keep it somewhere safe.</p></div>
+				<div><h3>Password</h3><p class="soft">You need it to restore. It can’t be looked up later.</p></div>
 				<label class="field">Password<input name="password" type="password" minlength={data.least} maxlength="500" placeholder={p ? 'Saved. Leave empty to keep it' : ''} autocomplete="new-password" required={!p} /></label>
 				<label class="field">The same again<input name="again" type="password" maxlength="500" autocomplete="new-password" required={!p} /></label>
 			</div>

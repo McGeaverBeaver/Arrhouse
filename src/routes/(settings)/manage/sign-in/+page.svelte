@@ -5,8 +5,8 @@
 	let { data, form } = $props();
 	/** "server" is an account on Plex or Jellyfin, whichever this site uses. */
 	const WAYS = $derived([
-		{ way: 'authentik', other: 'server', name: 'authentik', about: 'Your own accounts. Groups decide who gets what.', off: 'Everyone who signed in with authentik is signed out, and can only come back another way.' },
-		{ way: 'server', other: 'authentik', name: data.server, about: data.server === 'Plex' ? 'Only people your Plex server is shared with. They start as viewers.' : 'Everyone with an account on your Jellyfin server, with the same name and password. They start as viewers.', off: `Everyone who signed in with ${data.server} is signed out. People without an authentik account can’t come back.` }
+		{ way: 'authentik', other: 'server', name: 'authentik', about: 'Your own accounts and groups', off: 'Everyone who signed in with authentik is signed out.' },
+		{ way: 'server', other: 'authentik', name: data.server, about: data.server === 'Plex' ? 'People your server is shared with' : 'People with an account on your server', off: `Everyone who signed in with ${data.server} is signed out. People without an authentik account can’t come back.` }
 	] as const);
 	/** Turning a way off signs people out, so that is asked first. */
 	let asking = $state('');
@@ -34,7 +34,7 @@
 				{:else if asking === w.way && on && data.using === w.way}
 					{const other = $derived(w.way === 'server' ? 'authentik' : data.server)}
 					<div class="sure">
-						<p>You’re signed in with {w.name} yourself. {data.canSwap ? `Sign in with ${other} first, so you know that works for you. Then you can turn ${w.name} off here.` : `Connect your ${other} account first, so you can still get in. Then sign in with it and turn ${w.name} off here.`}</p>
+						<p>You’re signed in with {w.name}. {data.canSwap ? 'Sign in' : 'Connect and sign in'} with {other} first.</p>
 						<div class="acts">
 							<a class="btn pri" href={data.canSwap ? `/auth/login?with=${w.other === 'server' ? data.server.toLowerCase() : w.other}&${w.way === 'server' ? 'join' : 'fresh'}&next=/manage/sign-in` : '/settings/account'} data-sveltekit-reload>{data.canSwap ? `Sign in with ${other}` : `Connect ${other}`}</a>
 							<button type="button" class="btn sec" onclick={() => (asking = '')}>Keep it on</button>
@@ -51,7 +51,7 @@
 			</li>
 		{/each}
 	</ul>
-	{#if data.moved}<p class="panel warn" role="status">{data.server === 'Plex' ? 'Connections has another Plex server now' : 'The address or key of Jellyfin was changed'}, so nobody can sign in with {data.server}. If that’s right, turn {data.server} off and on again here to use the new one.</p>{/if}
+	{#if data.moved}<p class="panel warn" role="status">{data.server} was changed in Connections, so nobody can sign in with it. Turn it off and on again here to use the new one.</p>{/if}
 	{#if switched}<p class={['panel', switched.ok ? 'good' : 'warn']} role="status">{switched.message}</p>{/if}
 {/if}
 

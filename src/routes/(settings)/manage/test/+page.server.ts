@@ -15,13 +15,13 @@ const parts = (s: Service) => {
 async function how(name: string): Promise<{ ok: boolean; text: string }> {
 	const { ways, problem } = await serverWays();
 	const has = (kind: string) => ways.some((w) => w.kind === kind);
-	if (problem === 'down') return { ok: false, text: 'plex.tv doesn’t answer, so the test skips it for now' };
-	if (problem === 'old') return { ok: false, text: 'plex.tv doesn’t answer, so the test uses the last addresses it gave' };
-	if (problem === 'unlisted') return { ok: false, text: 'plex.tv doesn’t list your server, so the test skips it. Is it signed in to Plex?' };
-	if (problem === 'http') return { ok: false, text: 'It needs an address with https://. Set it in Connections, under “Address that people open”' };
-	if (name === 'Jellyfin') return { ok: true, text: 'Uses the address from Connections' };
-	if (has('direct')) return { ok: true, text: 'Addresses come from Plex, and stay up to date' };
-	return { ok: false, text: `Plex gives no address for away from home${has('relay') ? ', only its slow relay' : ''}. Look at Remote Access in Plex` };
+	if (problem === 'down') return { ok: false, text: 'plex.tv doesn’t answer. Skipped for now' };
+	if (problem === 'old') return { ok: false, text: 'plex.tv doesn’t answer. Using the last known addresses' };
+	if (problem === 'unlisted') return { ok: false, text: 'Skipped. Is your server signed in to Plex?' };
+	if (problem === 'http') return { ok: false, text: 'Needs an HTTPS address, in Connections under “Address that people open”' };
+	if (name === 'Jellyfin') return { ok: true, text: 'Ready' };
+	if (has('direct')) return { ok: true, text: 'Ready' };
+	return { ok: false, text: `${has('relay') ? 'Only the slow relay works' : 'Not reachable'} away from home. Check Remote Access in Plex` };
 }
 
 export const load: PageServerLoad = () => {

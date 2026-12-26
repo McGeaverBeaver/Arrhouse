@@ -40,12 +40,12 @@
 			</li>
 		{/each}
 	</ul>
-{:else}<p class="soft">No apps yet. Add the ones people use, such as Photos, Cloud and Passwords.</p>{/if}
+{:else}<p class="soft">No apps yet.</p>{/if}
 
 {#if ordered.length > 1}
 	<section class="panel">
 		<h2>The order in the menu</h2>
-		<p class="soft">What people start with. They get the first ones they may open, as many as fit on their screen, and can change it for themselves.</p>
+		<p class="soft">What new people start with.</p>
 		<AppOrder apps={ordered} action="?/order" everyone />
 	</section>
 {/if}
@@ -70,15 +70,15 @@
 				{#key `${t.people} ${t.only}`}
 					<fieldset class="people">
 						<legend>Who can see it</legend>
-						<p class="soft">Nobody else sees it, not even other admins. Admins can still find and change it on this page.</p>
+						<p class="soft">Only they see it, not even other admins.</p>
 						<Picks name="people" options={data.people.filter((p) => p.value.startsWith('id:') || t.people.includes(p.value))} picked={t.people} />
-						<label class="field">Someone who hasn’t signed in yet<small>Their authentik email address. Separate more than one with commas.</small><input name="emails" inputmode="email" maxlength="1000" placeholder="name@{data.example}" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
+						<label class="field">Someone who hasn’t signed in yet<small>Email addresses, with commas between</small><input name="emails" inputmode="email" maxlength="1000" placeholder="name@{data.example}" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
 					</fieldset>
 					<details class="groups" open={t.only.length > 0}>
 						<summary>Only some authentik groups<span class="soft">{t.only.length ? t.only.join(', ') : 'No limit'}</span></summary>
 						<div class="stack">
 							<Picks name="only" options={data.groups.map((g) => ({ value: g, label: g }))} picked={t.only} />
-							<label class="field">Another group<small>Separate more than one with commas. Admins always see the app.</small><input name="onlyMore" maxlength="500" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
+							<label class="field">Another group<small>With commas between. Admins always see the app.</small><input name="onlyMore" maxlength="500" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
 						</div>
 					</details>
 				{/key}

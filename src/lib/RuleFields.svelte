@@ -8,7 +8,7 @@
 	const CHOICES: [Leave, string][] = [['seerr', 'As set in Seerr'], ['no', 'Can’t request'], ['ask', 'Needs your approval'], ['auto', 'Approved automatically']];
 </script>
 
-<label class="switch"><span>Extra apps<small>The Apps page, and those apps in the menu and on Home</small></span><input type="checkbox" name="apps" checked={rules.apps} /></label>
+<label class="switch"><span>Extra apps</span><input type="checkbox" name="apps" checked={rules.apps} /></label>
 {#if seerr}
 	<div class="two">
 		<label class="field">Movie requests

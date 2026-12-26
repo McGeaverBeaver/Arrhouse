@@ -321,6 +321,11 @@ see('drops a late answer to Select all, and keeps the button off while a filter 
 	await page.getByRole('link', { name: 'Movies', exact: true }).click();
 	await page.waitForURL(/kind=movie/);
 	await late(async () => {
+		await page.getByRole('button', { name: 'Stop selecting' }).first().click();
+		await page.getByRole('button', { name: 'Select', exact: true }).click();
+	});
+	await page.getByText('0 selected').waitFor();
+	await late(async () => {
 		await page.getByRole('button', { name: /^Show/ }).click();
 		await page.getByRole('checkbox', { name: 'Missing' }).check();
 		await page.waitForURL(/show=missing/);

@@ -61,7 +61,7 @@ see('turns Plex on and off, and says why when it can’t', async () => {
 	await plex.click();
 	await answer(page, 'People can sign in with Plex now.');
 	await authentik.click();
-	await page.getByText('You’re signed in with authentik yourself.').waitFor();
+	await page.getByText('You’re signed in with authentik.').waitFor();
 	expect(await page.getByRole('link', { name: 'Connect Plex' }).getAttribute('href')).toBe('/settings/account');
 
 	await plex.click();
@@ -82,7 +82,7 @@ see('turns Plex on and off, and says why when it can’t', async () => {
 	await viewer.go('/auth/with-plex');
 	const other = await open(viewer, '/manage/sign-in');
 	await other.getByRole('switch', { name: 'Sign in with Plex' }).click();
-	await other.getByText('You’re signed in with Plex yourself.').waitFor();
+	await other.getByText('You’re signed in with Plex.').waitFor();
 	expect(await other.getByRole('button', { name: 'Turn Plex off' }).count()).toBe(0);
 	await other.getByRole('link', { name: 'Sign in with authentik' }).click();
 	await other.waitForURL('**/manage/sign-in');

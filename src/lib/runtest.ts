@@ -17,10 +17,17 @@ export interface Found { name: string; ok: boolean; how?: Way['kind']; runs?: bo
 interface Reached extends Found { url?: string }
 export interface Progress { stage: string; done: number }
 /** `plex` is whether the numbers come straight from Plex, and not from this site. */
-export interface Ran { measured: Measured; found: Found[]; plex: boolean }
+export interface Ran { measured: Measured; found: Found[]; plex: boolean; /** Why it couldn't be Plex, for the log. */ why?: Why }
+/** What kept the test from measuring Plex. */
+export const WHYS = {
+	files: 'this site found nothing to download from Plex', none: 'no address of Plex answered the device', late: 'Plex took too long to answer the device', relay: 'the device only got to Plex through its relay',
+	named: 'the device got to Plex only at a name of its own, which can have a proxy in between', ping: 'Plex answered at first, but then not in time', data: 'Plex answered, but no download came in'
+} as const;
+export type Why = keyof typeof WHYS;
 
 /** For when there's no point in going on. The message is for whoever is testing. */
 export class TestError extends Error {}
+class NoPing extends Error {}
 
 const wait = (ms: number, signal: AbortSignal) => new Promise<void>((done) => {
 	const t = setTimeout(done, ms);
@@ -48,21 +55,25 @@ async function answers(url: string, most: number, signal: AbortSignal): Promise<
 	}
 }
 
-/** Tries the ways to one service. */
-async function reach({ name, server, ways }: Place, ticket: string, atHome: boolean, signal: AbortSignal): Promise<Reached> {
+/** Tries the ways to one service. `asks` is whether the browser may ask the person before it looks inside the house. */
+async function reach({ name, server, ways }: Place, ticket: string, atHome: boolean, asks: boolean, signal: AbortSignal): Promise<Reached> {
 	const any = (kinds: Way['kind'][], most: number, from = ways) =>
 		Promise.any(from.filter((w) => kinds.includes(w.kind)).map(async (w) => {
 			if (await answers(w.url, most, signal)) return w;
 			throw new Error('No answer');
 		})).catch(() => undefined);
 	const others = ways.some((w) => w.kind === 'home' || w.kind === 'relay');
-	const outside = any(['own', 'direct'], others && !atHome ? 5000 : 15_000);
+	// Addresses inside the house can make a browser ask the person for permission. Away from home that is only worth it when nothing else worked, such as over a VPN while the internet at home is down.
+	// Without a question they are tried right away: many routers don't let a device at home use the outside address, and the site can't see that it is there.
+	const inside = atHome || !asks;
+	const outside = any(['own', 'direct'], others ? 5000 : 15_000);
 	const relay = any(['relay'], 15_000);
-	// Addresses inside the house make some browsers ask the person for permission. Away from home that is only worth it when nothing else worked, such as over a VPN while the internet at home is down.
-	const way = (atHome ? undefined : await outside) ?? (await any(['home'], atHome ? 15_000 : 10_000)) ?? (await outside) ?? (await relay);
+	const home = inside ? any(['home'], atHome && asks ? 15_000 : 5000) : undefined;
+	const first = home && (await Promise.any([outside, home].map(async (w) => (await w) ?? Promise.reject(new Error('No answer')))).catch(() => undefined));
+	const way = first ?? (await outside) ?? (inside ? undefined : await any(['home'], 10_000)) ?? (await relay);
 	if (server && way && !way.straight && way.kind !== 'relay') {
 		// One that an admin typed was the quickest. Another one may still lead straight to Plex.
-		const straight = await any(atHome ? ['direct', 'home'] : ['direct'], 3000, ways.filter((w) => w.straight));
+		const straight = await any(inside ? ['direct', 'home'] : ['direct'], 3000, ways.filter((w) => w.straight));
 		return { name, ok: true, how: way.kind, url: straight?.url };
 	}
 	if (way || !server) return { name, ok: way !== undefined, how: way?.kind, url: way?.straight ? way.url : undefined };
@@ -147,11 +158,14 @@ export async function runTest(ticket: string, files: Piece[], places: Place[], a
 	show();
 	const clock = setInterval(show, 100);
 	try {
-		const reached = places.map((p) => reach(p, ticket, atHome, signal));
+		const asks = await mayAsk();
+		const reached = places.map((p) => reach(p, ticket, atHome, asks, signal));
 		const found = Promise.all(reached);
 		// A service that doesn't answer isn't waited for, but whoever is asked by the browser about their network gets the time for that. Plex gets a little more, because movies come from there.
-		const patience = (await mayAsk()) ? 12_000 : 2000;
-		const plex = files.length && places[0]?.server ? await Promise.race([reached[0], wait(Math.max(patience, 6000), signal).then(() => undefined)]) : undefined;
+		const patience = asks ? 12_000 : 2000;
+		const wanted = places[0]?.server;
+		const plex = files.length && wanted ? await Promise.race([reached[0], wait(12_000, signal).then(() => undefined)]) : undefined;
+		let why: Why | undefined = plex?.url ? undefined : !files.length ? 'files' : !plex ? 'late' : !plex.ok ? 'none' : plex.how === 'relay' ? 'relay' : 'named';
 		await Promise.race([found, wait(patience, signal)]);
 
 		/** What was measured doesn't wait long for a service that hangs. */
@@ -163,10 +177,11 @@ export async function runTest(ticket: string, files: Piece[], places: Place[], a
 				return { measured: await measure({ ping: () => pingPlex(url, signal), read: (part, began) => readPlex(url, files, part, signal, began) }), found: await late(), plex: true };
 			} catch (error) {
 				if (signal.aborted) throw error;
+				why = error instanceof NoPing ? 'ping' : 'data';
 				// It answered, but gave nothing to measure. Then it's the way of this site after all.
 			}
 		}
-		return { measured: await measure({ ping: () => ping(ticket, signal), read: (part, began) => read(ticket, part, part === 'burst' ? BURST.ms : STEADY.ms, signal, began) }), found: await late(), plex: false };
+		return { measured: await measure({ ping: () => ping(ticket, signal), read: (part, began) => read(ticket, part, part === 'burst' ? BURST.ms : STEADY.ms, signal, began) }), found: await late(), plex: false, ...(wanted && { why }) };
 	} catch (error) {
 		if (signal.aborted) throw error;
 		throw new TestError('The test lost its connection to this site. Check your internet, then try again.', { cause: error });
@@ -176,8 +191,14 @@ export async function runTest(ticket: string, files: Piece[], places: Place[], a
 
 	async function measure(from: Source): Promise<Measured> {
 		const idle: number[] = [];
+		// On a phone one can get lost now and then.
+		let lost = 0;
 		for (let i = 0; i < 9; i++) {
-			idle.push(await from.ping());
+			try {
+				idle.push(await from.ping());
+			} catch (error) {
+				if (signal.aborted || ++lost > 2) throw new NoPing('No answer', { cause: error });
+			}
 			await wait(60, signal);
 		}
 		// The first one may also have had to set up the connection.

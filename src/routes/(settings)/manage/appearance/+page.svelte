@@ -7,7 +7,7 @@
 <form method="POST" enctype="multipart/form-data" class="panel stack" {@attach keep}>
 	<label class="field">Site name<input name="name" value={data.site.name} maxlength="40" placeholder={data.defaults.name} /></label>
 	<div>
-		<label class="switch"><span>Line on the sign-in page<small>Under the welcome, for everyone who opens the site</small></span><input type="checkbox" name="welcome" bind:checked={welcome} /></label>
+		<label class="switch"><span>Line on the sign-in page</span><input type="checkbox" name="welcome" bind:checked={welcome} /></label>
 		<!-- What it said is kept while it is off. -->
 		<div class="field" style:display={welcome ? null : 'none'}><input name="tagline" aria-label="What the line says" defaultValue={data.tagline} maxlength="100" placeholder={data.defaults.tagline} /></div>
 	</div>

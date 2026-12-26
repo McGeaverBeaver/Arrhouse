@@ -9,7 +9,7 @@
 	{#if next}
 		<div>
 			<h2>Version {next} is available</h2>
-			<p class="soft">This site runs {data.version?.is}. A container can’t update itself, so do it where you run it:</p>
+			<p class="soft">You have {data.version?.is}. To update:</p>
 		</div>
 		<ul>
 			<li><strong>Unraid:</strong> on the Docker page, choose <b>Check for Updates</b>, then <b>apply update</b> next to Arrhouse.</li>
@@ -28,7 +28,7 @@
 {#if !data.demo}
 	<section class="panel stack">
 		<form method="POST" action="?/turn" {@attach keep}>
-			<label class="switch"><span>Look for updates<small>Once a day this server asks GitHub for the newest version. It sends nothing about your site.</small></span><input type="checkbox" name="on" checked={data.on} onchange={auto} /></label>
+			<label class="switch"><span>Look for updates<small>Once a day, on GitHub</small></span><input type="checkbox" name="on" checked={data.on} onchange={auto} /></label>
 		</form>
 		{#if data.on}
 			<form method="POST" action="?/check" class="acts" {@attach keep}><button class="btn sec">Check now</button></form>

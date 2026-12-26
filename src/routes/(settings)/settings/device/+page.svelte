@@ -7,7 +7,7 @@
 	const natives = $derived(NATIVES.filter((n) => (n === 'plex' && data.plexApp) || data.natives.includes(n)));
 </script>
 
-<p class="soft">These are only for the phone or computer you’re using now.</p>
+<p class="soft">Only for this device.</p>
 {#if data.pushKey}<Notify key={data.pushKey} title="Notifications" />{/if}
 <InstallPanel />
 <OnThisPhone apps={natives} />

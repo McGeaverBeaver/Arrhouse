@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.20
+
+- **Fixed: at home, the streaming test often didn't measure Plex itself.** Many routers don't let a device at home use your home's outside address. The test waited for that one first, and then gave up on Plex too soon. Now it tries both at once.
+- When a test can't measure Plex, the container's log says why, without names or addresses.
+- **Less text:** the streaming test, **Test setup** and the other settings pages say what you need in a few words. The details are in the documentation.
+
 ## 1.0.19
 
 - **Notifications about requests:** admins get one when a request waits for approval, and pressing it opens the request. The person who asked gets one when it's approved or declined, also when that happened in Seerr itself. Nobody is told twice, or about what they just did themselves, and a request that is approved right away stays quiet. **It's ready to watch** works as before. All of it goes to devices where someone turned notifications on.

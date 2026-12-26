@@ -88,14 +88,17 @@
 	const idsAt = (q: URLSearchParams): Promise<[number, Picked][] | null> => fetch(`/library/ids?${q}`, { redirect: 'error' }).then(async (r) => (r.ok ? (await r.json()).ids : null), () => null);
 	async function pickAll() {
 		const asked = () => filtersOf() + f.q;
-		const at = asked();
+		const [at, mine] = [asked(), round];
 		const answer = await idsAt(new URLSearchParams(page.url.search));
 		// It can come late, and then it is about other titles than the ones on the page.
-		if (!selecting || at !== asked()) return;
+		if (!selecting || mine !== round || at !== asked()) return;
 		if (answer) picked = new Map([...picked, ...answer]);
 		else said = { ok: false, message: 'The site didn’t answer. Try again in a moment.' };
 	}
+	/** Goes up when selecting stops, so an answer from before counts for nothing. */
+	let round = 0;
 	function stop() {
+		round++;
 		selecting = false;
 		picked = new Map();
 	}

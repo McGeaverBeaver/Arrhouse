@@ -106,7 +106,7 @@
 </ul>
 
 {#if open.id === 'everyone' && data.mayEveryone}
-	<Drawer title="Limits for everyone" about="For each person without limits of their own. Admins have none." onleave={start}>
+	<Drawer title="Limits for everyone" about="For everyone without their own limits" onleave={start}>
 		<form method="POST" class="in" {@attach keep}>
 			<input type="hidden" name="id" value="everyone" />
 			<div class="part"><RuleFields rules={data.everyone} seerr={data.seerr !== null} /></div>
@@ -118,7 +118,7 @@
 		</form>
 	</Drawer>
 {:else if open.id === 'waiting' && data.strangers.length}
-	<Drawer title="Not here yet" about="They have a Seerr account and appear under People once they sign in. Until then, only Seerr’s own limits count for them." onleave={start}>
+	<Drawer title="Not here yet" about="They appear under People once they sign in." onleave={start}>
 		<ul class="part names">
 			{#each data.strangers as name, i (i)}<li><Face {name} size={34} />{name}</li>{/each}
 		</ul>
@@ -152,7 +152,7 @@
 						{/if}
 						{#if p.role !== 'admin'}
 							<label class="field">{data.server}
-								{#if !p.matched}<small class="warn">No account matches, so they see no movies or shows.</small>{/if}
+								{#if !p.matched}<small class="warn">No match, so they see no movies or shows.</small>{/if}
 								<select name="account" value={p.picked}>
 									<option value="">{p.withServer ? 'The one they sign in with' : data.byEmail ? 'Match by email' : 'None yet'}</option>
 									{#each data.accounts as a (a.id)}<option value={a.id}>{a.name}</option>{/each}{#if p.picked && !data.accounts.some((a) => a.id === p.picked)}<option value={p.picked}>{data.byEmail ? p.picked : 'An account that is gone'}</option>{/if}
@@ -161,7 +161,7 @@
 						{/if}
 						{#if data.seerr}
 							<label class="field">Seerr
-								{#if !p.asks}<small class="warn">No account matches, so they can’t request anything. If it isn’t in this list either, open Users in Seerr and choose Import {data.server} Users.</small>{/if}
+								{#if !p.asks}<small class="warn">No match, so they can’t request. Not in the list? Import them in Seerr, under Users.</small>{/if}
 								<select name="seerr" value={String(p.seerr)}>
 									<option value="0">Match by {data.byEmail ? `${p.withServer ? 'Plex account or ' : ''}email` : 'Jellyfin account or email'}</option>
 									{#each data.seerr as a (a.id)}<option value={String(a.id)}>{a.name}</option>{/each}
@@ -179,7 +179,7 @@
 						</div>
 						{#if own ?? p.own}<RuleFields rules={p.rules} seerr={data.seerr !== null} />{:else}<p class="soft">{data.everyoneWords}</p>{/if}
 						{#if p.used}<p class="soft">{p.used}.</p>{/if}
-						{#if p.above}<p class="warn">This person manages requests in Seerr, so Seerr approves everything they ask for, whatever is set here. Change that in Seerr first.</p>{/if}
+						{#if p.above}<p class="warn">They manage requests in Seerr, so these limits don’t count for them.</p>{/if}
 					</div>
 				{/if}
 				{#if data.giving && !p.owns}
@@ -196,7 +196,6 @@
 				<p class="part"><a class="txt" href="/manage/changes?q={encodeURIComponent(p.name)}">Recent changes with {p.name}</a></p>
 				{#if data.seerr || p.role !== 'admin' || p.withServer || (data.giving && !p.owns)}
 					<div class="foot">
-						{#if data.seerr && p.role !== 'admin'}<p class="soft">Saving limits also changes this person’s permissions in Seerr.</p>{/if}
 						{@render said()}
 						<div><button class="btn pri">Save</button></div>
 					</div>

@@ -380,7 +380,7 @@ it('goes on after a new key, and stops when somebody else changes the server', a
 	const asked = pretend.state.passwords;
 	expect((await enter('dana')).page.html).toContain('isn’t answering');
 	expect(pretend.state.passwords).toBe(asked);
-	expect((await owner.go('/manage/sign-in')).html).toContain('address or key of Jellyfin was changed');
+	expect((await owner.go('/manage/sign-in')).html).toContain('Jellyfin was changed in Connections');
 	sql("UPDATE settings SET value = ? WHERE name = 'login_jellyfin'", kept);
 });
 

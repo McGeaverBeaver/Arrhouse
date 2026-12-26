@@ -23,11 +23,11 @@
 	{:else}
 		{#if data.problem === 'unmatched'}
 			<div class="panel stack">
-				{#if data.admin}<p>Your sign-in isn’t linked to a Seerr account, so you can approve requests but not make them.</p>{#if data.manages.includes('people')}<div><a class="btn sec" href="/manage/people">Link accounts</a></div>{/if}
-				{:else}<p>Requests aren’t set up for your account yet. Ask the person who runs this site to link it.</p>{/if}
+				{#if data.admin}<p>Link your Seerr account to make requests.</p>{#if data.manages.includes('people')}<div><a class="btn sec" href="/manage/people">Link accounts</a></div>{/if}
+				{:else}<p>Requests aren’t set up for you yet. Ask the person who runs this site.</p>{/if}
 			</div>
 		{/if}
-		{#if data.late || data.problem === 'down'}<p class="warn">Requests can’t be updated right now, so this may be a little behind.</p>{/if}
+		{#if data.late || data.problem === 'down'}<p class="warn">This may be a little behind.</p>{/if}
 		{#if data.waiting.length}
 			<section><h2>Waiting for you</h2>{#each data.waiting as r (r.id)}<RequestRow {r} who actions />{/each}</section>
 		{/if}
@@ -45,7 +45,7 @@
 			<section><h2>Finished lately</h2>{#each data.done as r (r.id)}<RequestRow {r} who actions />{/each}</section>
 		{/if}
 		{#if nothing && !data.problem && !data.late}
-			<p class="soft big-text">{data.show === 'all' ? 'Nobody has asked for anything yet.' : 'You haven’t asked for anything yet. Search for a movie or show to get started.'}</p>
+			<p class="soft big-text">{data.show === 'all' ? 'Nobody has asked for anything yet.' : 'You haven’t asked for anything yet.'}</p>
 		{/if}
 		{#if data.pushKey}<Notify key={data.pushKey} />{/if}
 	{/if}

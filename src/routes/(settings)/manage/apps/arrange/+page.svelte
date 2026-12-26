@@ -3,7 +3,7 @@
 	let { data, form } = $props();
 </script>
 
-<p class="soft">The groups and order people start with on the Apps page. People who arranged their own keep it. Everyone only sees the apps they may open.</p>
+<p class="soft">What new people start with on the Apps page.</p>
 <AppArrange everyone groups={data.groups} said={form?.message} />
 
 <style>

@@ -522,7 +522,7 @@ describe('requests', () => {
 		const count = seerrState.requests.length;
 		const tried = await v.post('/title/movie-503?/request', { title: 'movie-503' });
 		expect(tried.status).toBe(400);
-		expect(tried.html).toContain('aren’t set up for your account yet');
+		expect(tried.html).toContain('aren’t set up for');
 		expect(seerrState.requests.length).toBe(count);
 		const admin = await as(PEOPLE.admin);
 		await admin.v.post('/manage/people', { id: 'u-family', account: '', seerr: '3' });
@@ -766,7 +766,7 @@ describe('requests', () => {
 			expect(seerrState.users[0].permissions).toBe(2);
 			// Someone Seerr itself trusts with requests can't be limited, and that is said.
 			dana().permissions = 16;
-			expect((await admin.go('/manage/people?who=u-friend')).html).toContain('This person manages requests in Seerr');
+			expect((await admin.go('/manage/people?who=u-friend')).html).toContain('They manage requests in Seerr');
 			dana().permissions = d;
 		});
 

@@ -71,7 +71,7 @@
 			if (mine.signal.aborted) return;
 			at = new Date().toLocaleTimeString('en-US', { timeStyle: 'short' });
 			phase = 'done';
-			void post('/test/done', { ticket, outcome, missing: missing.map((f) => f.name), relay: relayed, plex, facts }).catch(() => {});
+			void post('/test/done', { ticket, outcome, missing: missing.map((f) => f.name), relay: relayed, plex, why: ran.why, facts }).catch(() => {});
 		} catch (error) {
 			if (mine.signal.aborted) return;
 			problem = error instanceof TestError ? error.message : 'Something went wrong. Try again.';
@@ -85,12 +85,12 @@
 	<div class="on" aria-live="polite">
 		{#if phase === 'start'}
 			<h2>Will movies play well here?</h2>
-			<p>We’ll stream a short test to this device for about 20 seconds, then tell you how watching should feel.</p>
+			<p>A 20-second test on this device.</p>
 			{#if problem}<p class="warn" role="alert">{problem}</p>{/if}
 			<div><button class="btn pri big" onclick={start}>Start the test</button></div>
 		{:else if phase === 'queue'}
 			<h2>One moment…</h2>
-			<p>Others are testing right now. Yours starts by itself when they are done.</p>
+			<p>Someone else is testing. Yours starts next.</p>
 		{:else if phase === 'run'}
 			<h2>Testing…</h2>
 			<p>{stage}</p>
@@ -111,13 +111,13 @@
 {#if phase === 'start' || phase === 'queue'}
 	<div class="notes">
 		{#if data.places.length}
-			<p><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" /></svg><span><strong>At home?</strong> Your browser may ask to look for devices on your network. Choose Allow, so the test can check that {data.places[0].name} answers.</span></p>
+			<p><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" /></svg><span><strong>At home?</strong> Choose Allow if your browser asks about your network.</span></p>
 		{/if}
-		<p><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8a1.500 1.500 0 0 1 1.500 1.500v15A1.500 1.500 0 0 1 16 21H8a1.500 1.500 0 0 1-1.500-1.500v-15A1.500 1.500 0 0 1 8 3zM11 18h2" /></svg><span><strong>On mobile data?</strong> The test can use up to 200 MB.</span></p>
-		<p class="who">The admins of this site can see your result.</p>
+		<p><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8a1.500 1.500 0 0 1 1.500 1.500v15A1.500 1.500 0 0 1 16 21H8a1.500 1.500 0 0 1-1.500-1.500v-15A1.500 1.500 0 0 1 8 3zM11 18h2" /></svg><span><strong>On mobile data?</strong> Uses up to 200 MB.</span></p>
+		<p class="who">Admins can see your result.</p>
 	</div>
 {:else if phase === 'run'}
-	<p class="soft notes">Keep this page open. For the fairest result, stop other downloads first, or leave them on to see how it feels right now.</p>
+	<p class="soft notes">Keep this page open.</p>
 {:else if outcome}
 	<div class="after">
 		<section>
@@ -131,9 +131,9 @@
 					</li>
 				{/each}
 			</ul>
-			{#if inShort(facts)}<p class="soft">{inShort(facts)} The {data.server} app on the same device can often play more.</p>{/if}
+			{#if inShort(facts)}<p class="soft">{inShort(facts)}</p>{/if}
 			{#if outcome.level < 3}
-				<div class="tip"><h3>What usually helps</h3><p>Move closer to your Wi-Fi or plug in a cable, then test again. Until then, pick a lower quality while watching.</p></div>
+				<div class="tip"><h3>What usually helps</h3><p>Move closer to your Wi-Fi, plug in a cable, or pick a lower quality.</p></div>
 			{/if}
 		</section>
 		{#if found.length}
@@ -144,23 +144,22 @@
 						<li class="still short"><span class="main"><strong>{f.name}</strong>{#if f.how && HOW[f.how]}<span class="soft">{HOW[f.how]}</span>{/if}</span><span class={['how', f.how === 'relay' ? 'warn' : f.ok ? 'good' : 'bad']}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={f.how === 'relay' ? 'M12 5v9M12 18.500v.1' : f.ok ? MARKS.Smooth[0] : MARKS['Won’t play'][0]} /></svg>{f.how === 'relay' ? 'Low quality' : f.ok ? 'Working' : 'No answer'}</span></li>
 					{/each}
 				</ul>
-				{#if relayed}<p class="soft">This device can’t reach Plex directly, only through Plex’s relay, which is slow. Movies will look worse than the rating says. The person who runs this site can fix that.</p>{/if}
-				{#if lost?.runs === false}<p class="soft">{lost.name} doesn’t answer this site either, so it’s probably not running. The person who runs this site can look.</p>
-				{:else if lost}<p class="soft">{lost.name} is running, but the test couldn’t get to it from this device. Your browser may not be allowed to look on your network, or your router or VPN may block the way. While the internet at home is down, its address can’t always be looked up, so the {lost.name} app may still work.</p>
-				{:else if missing.length}<p class="soft">That doesn’t have to mean it’s down. Your browser may not be allowed to look on your network.</p>{/if}
+				{#if relayed}<p class="soft">Plex is only reachable through its slow relay, so movies will look worse. Tell the person who runs this site.</p>{/if}
+				{#if lost?.runs === false}<p class="soft">{lost.name} is probably not running. Tell the person who runs this site.</p>
+				{:else if lost}<p class="soft">{lost.name} is running, but this browser can’t reach it. The {lost.name} app may still work.</p>
+				{:else if missing.length}<p class="soft">Your browser may not be allowed to look on your network.</p>{/if}
 			</section>
 		{/if}
 		<details class="wide">
 			<summary>Nerd stats<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
 			<dl>{#each stats(outcome) as s (s.name)}<div><dt>{s.name}</dt><dd>{s.value}</dd></div>{/each}</dl>
-			<p class="soft">{data.demo ? 'The demo makes these numbers up.' : `Measured ${plex ? 'straight from Plex, the way movies come in' : 'through this site'}, at ${at}.${!plex && data.server === 'Plex' && found.some((f) => f.name === 'Plex') ? ' This device couldn’t measure Plex directly, so movies may come in faster or slower.' : ''} Pauses and start time are worked out from how the data came in.`}</p>
+			<p class="soft">{data.demo ? 'The demo makes these numbers up.' : `Measured ${plex ? 'straight from Plex' : 'through this site'} at ${at}`}</p>
 			{#if facts.length}
 				<h3>What this device can play</h3>
 				<dl>{#each facts as f (f.name)}<div><dt>{f.name}</dt><dd>{f.value}</dd></div>{/each}</dl>
-				<p class="soft">This is what your browser says. The {data.server} app on the same device can often play more, and a browser knows nothing about a receiver or soundbar.</p>
 			{/if}
 		</details>
-		<div class="acts wide"><button class="btn sec" onclick={start}>Test again</button><span class="soft">It can change with the time of day.</span></div>
+		<div class="acts wide"><button class="btn sec" onclick={start}>Test again</button></div>
 	</div>
 {/if}
 

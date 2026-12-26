@@ -12,14 +12,23 @@ const MOST = 8;
 const ENOUGH = 300_000;
 const LARGEST = 20_000_000;
 
+/** Without addresses, for whoever reads the log. */
+function nothing(why: string): Piece[] {
+	console.error(`The streaming test can’t measure Plex: ${why}.`);
+	return [];
+}
+
 export async function plexFiles(): Promise<Piece[]> {
 	const base = connection('plex')?.url.replace(/\/+$/, '');
 	if (!base) return [];
 	const ask = (path: string, method = 'GET') => fetch(base + path, { method, redirect: 'manual', headers: { 'accept-encoding': 'identity' }, signal: AbortSignal.timeout(3000) });
 	try {
 		const index = await ask('/web/index.html');
-		const page = index.ok ? (await index.text()).slice(0, 100_000) : '';
-		if (!index.ok) await index.body?.cancel();
+		if (!index.ok) {
+			await index.body?.cancel();
+			return nothing(`its web app answered with ${index.status}`);
+		}
+		const page = (await index.text()).slice(0, 100_000);
 		const paths = [...new Set([...page.matchAll(NAMED)].map((m) => m[1]))].filter((p) => !p.includes('..')).slice(0, MOST);
 		const files = await Promise.all(paths.map(async (path): Promise<Piece> => {
 			const response = await ask(path, 'HEAD');
@@ -27,8 +36,8 @@ export async function plexFiles(): Promise<Piece[]> {
 			return { path, size };
 		}));
 		const good = files.filter((f) => f.size > 10_000 && f.size <= LARGEST).sort((a, b) => a.size - b.size);
-		return good.some((f) => f.size >= ENOUGH) ? good : [];
-	} catch {
-		return [];
+		return good.some((f) => f.size >= ENOUGH) ? good : nothing(`its web app names ${paths.length} files, and ${files.filter((f) => f.size).length} of them say how big they are`);
+	} catch (error) {
+		return nothing(error instanceof Error && error.name === 'TimeoutError' ? 'its web app didn’t answer in time' : 'its web app didn’t answer');
 	}
 }

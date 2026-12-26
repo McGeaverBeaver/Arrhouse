@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { promisify } from 'node:util';
+import { chromium } from 'playwright-core';
 import { judge, KINDS, play, RATINGS, stats, STEADY, type Measured } from '../src/lib/streaming.ts';
 import { pick, readPlex, stepsOf } from '../src/lib/fromplex.ts';
 import { browserOf, goodFacts, inShort } from '../src/lib/plays.ts';
@@ -244,7 +246,7 @@ test('Plex is in the test by itself, at the addresses it has now', async () => {
 	try {
 		let admin = new Visitor(site.url);
 		await admin.post('/auth/local', { code: site.code() });
-		expect((await admin.go('/manage/test')).html).toContain('Connect Plex to also');
+		expect((await admin.go('/manage/test')).html).toContain('Connect Plex to check it too');
 		const house = { name: 'House', id: 'machine1', owned: true, urls: [services.plex] };
 		plexAccount.servers = [{ ...house, id: 'another', more: [{ uri: 'https://other.example.com', local: false, relay: false }] }];
 		await admin.post('/manage?/save', { id: 'plex', url: services.plex, key: KEYS.plex });
@@ -271,7 +273,7 @@ test('Plex is in the test by itself, at the addresses it has now', async () => {
 		expect(page).not.toContain(KEYS.plex);
 		expect(page.replace(/<script[\s\S]*?<\/script>/g, '')).not.toContain('plex.direct');
 		const setup = (await admin.go('/manage/test')).html;
-		expect(setup).toContain('stay up to date');
+		expect(setup).toContain('Ready');
 		expect(setup).not.toContain('plex.direct');
 
 		// An answer that makes no sense doesn't get to fill the page's header.
@@ -311,7 +313,7 @@ test('Plex is in the test by itself, at the addresses it has now', async () => {
 		await restart();
 		// The internet at home is down. What came before may still work there.
 		expect(await policy()).toContain('203-0-113-8');
-		expect((await admin.go('/manage/test')).html).toContain('the last addresses it gave');
+		expect((await admin.go('/manage/test')).html).toContain('Using the last known addresses');
 		const again = JSON.parse((await json(admin, '/test/start')).html) as { ticket: string };
 		expect((await admin.go(`/test/server?ticket=${again.ticket}`)).html).toBe('{"runs":true}');
 		expect((await admin.go('/test/server?ticket=made-up')).status).toBe(403);
@@ -323,3 +325,63 @@ test('Plex is in the test by itself, at the addresses it has now', async () => {
 		services.close();
 	}
 }, 40_000);
+
+const CHROME = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
+test.skipIf(!CHROME)('at home it measures Plex when the outside address leads nowhere, and otherwise says why not', { timeout: 90_000 }, async () => {
+	const services = await startStandIns();
+	const listen = async (server: Server) => {
+		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+		return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	};
+	// A router that doesn't let a device at home use the outside address.
+	const outside = createServer(() => {});
+	let broken = false;
+	const inside = createServer(async (req, res) => {
+		await new Promise((done) => setTimeout(done, req.url === '/' ? 1300 : 0));
+		if (broken && req.url!.startsWith('/web/')) return void req.socket.destroy();
+		const answer = await fetch(services.plex + req.url);
+		res.writeHead(answer.status, { 'content-type': 'text/javascript' }).end(Buffer.from(await answer.arrayBuffer()));
+	});
+	const [away, home] = [await listen(outside), await listen(inside)];
+	plexAccount.servers = [{ name: 'House', id: 'machine1', owned: true, urls: [services.plex], more: [{ uri: away, local: false, relay: false }, { uri: home, local: true, relay: false }] }];
+	const site = await new App({ PLEX_TV_URL: services.tv }).start({ LOCAL_LOGIN: 'true' });
+	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--no-proxy-server'] });
+	try {
+		const admin = new Visitor(site.url);
+		await admin.post('/auth/local', { code: site.code() });
+		await admin.post('/manage?/save', { id: 'plex', url: services.plex, key: KEYS.plex });
+		const context = await browser.newContext();
+		await context.addCookies([...admin.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: site.url })));
+		const page = await context.newPage();
+		// Through Cloudflare the site can't see that someone is at home, and the person allowed the browser to look there before.
+		await page.route(`${site.url}/settings/test`, async (r) => r.continue({ headers: { ...(await r.request().allHeaders()), 'cf-connecting-ip': '203.0.113.7' } }));
+		await page.addInitScript(() => {
+			navigator.permissions.query = async () => ({ state: 'granted' }) as PermissionStatus;
+		});
+		const run = async (start: string) => {
+			await page.getByRole('button', { name: start }).click();
+			await page.getByRole('heading', { name: 'Testing…' }).waitFor();
+			await page.getByText('Nerd stats').waitFor({ timeout: 40_000 });
+
+		};
+		await page.goto(`${site.url}/settings/test`, { waitUntil: 'networkidle' });
+		await page.route(`${services.plex}/**`, (r) => r.abort());
+		await run('Start the test');
+		expect(await page.locator('details').textContent()).toContain('Measured straight from Plex');
+		expect(site.log).not.toContain('went through this site');
+		broken = true;
+		await run('Test again');
+		expect(await page.locator('details').textContent()).toContain('Measured through this site');
+		await expect.poll(() => site.log).toContain('Plex answered, but no download came in');
+		expect(site.log.split('went through this site')[1]).not.toMatch(/127\.0\.0\.1|machine1/);
+	} finally {
+		await browser.close();
+		plexAccount.servers = [];
+		await site.stop();
+		services.close();
+		for (const s of [outside, inside]) {
+			s.closeAllConnections();
+			s.close();
+		}
+	}
+});

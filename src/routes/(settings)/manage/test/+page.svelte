@@ -27,7 +27,7 @@
 	</div>
 {/snippet}
 
-<p class="soft">Choose what the <a class="link" href="/settings/test" data-sveltekit-reload>streaming test</a> checks from each person’s own device.</p>
+<p class="soft">What the <a class="link" href="/settings/test" data-sveltekit-reload>streaming test</a> checks.</p>
 {#if open.said?.message && !one}<p class={['panel', open.said.ok ? 'good' : 'warn']} role="status">{open.said.message}</p>{/if}
 
 <div class="sides">
@@ -64,8 +64,7 @@
 					</li>
 				{/each}
 			</ul>
-			{#if data.own}<p class="soft empty">{data.own.name} is already connected, so there’s nothing to fill in. If people reach it at an address of your own too, add a service called {data.own.name} with that address. The test then tries both.</p>{/if}
-		{:else}<p class="soft empty">Nothing yet, so the test only measures the connection. Connect {data.server} to also check that people can reach it.</p>{/if}
+		{:else}<p class="soft empty">Nothing yet. Connect {data.server} to check it too.</p>{/if}
 
 		<form method="POST" action="?/save" class="panel stack" bind:this={adding} {@attach clearAfter}>
 			<h2>Add another service</h2>
@@ -73,7 +72,7 @@
 				<label class="field">From the app list<select onchange={take}><option value="">Or fill it in yourself</option>{#each data.apps as a, i (i)}<option value={i}>{a.name}</option>{/each}</select></label>
 			{/if}
 			{@render fields('', '', '')}
-			<p class="soft">People see only the name. Use the address that their own devices use.{data.secure ? ' It has to work with HTTPS, because this site does, and browsers block anything else from it.' : ''}</p>
+			{#if data.secure}<p class="soft">Needs an HTTPS address.</p>{/if}
 			{@render said('new')}
 			<div class="acts"><button class="btn pri">Check and add</button></div>
 		</form>
@@ -83,11 +82,9 @@
 		<h2>The test</h2>
 		<div class="panel stack">
 			<form method="POST" action="?/turn" {@attach keep}>
-				<label class="switch"><span>People can run the test<small>They find it in Settings, and when they report a problem</small></span><input type="checkbox" name="on" checked={data.on} onchange={auto} /></label>
+				<label class="switch"><span>People can run the test</span><input type="checkbox" name="on" checked={data.on} onchange={auto} /></label>
 				<noscript><button class="btn sec">Save</button></noscript>
 			</form>
-			<p class="soft limits">{data.server === 'Plex' ? 'The speed is measured straight from Plex, the way movies come in, also when this site is behind Cloudflare. There’s nothing to set up. A device that can’t reach Plex directly is tested through this site instead.' : 'The speed is measured through this site. When movies take another way, their speed can differ.'}</p>
-			<p class="soft limits">Only people who are signed in can run the test. Two can run it at the same time, and a third person waits until one is done. A test takes about 20 seconds and uses up to 200 MB.</p>
 		</div>
 
 		<h2>Latest results</h2>
@@ -101,7 +98,6 @@
 							<details>
 								<summary>What it can play<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
 								<dl>{#each [{ name: 'Speed measured', value: r.plex ? 'Straight from Plex' : 'Through this site' }, ...r.facts] as f (f.name)}<div><dt>{f.name}</dt><dd>{f.value}</dd></div>{/each}</dl>
-								<p class="soft">This is what the browser said. Apps on the same device can often play more.</p>
 							</details>
 						{/if}
 					</li>
@@ -221,18 +217,11 @@
 		margin: 0;
 		text-align: right;
 	}
-	details p {
-		font-size: 14px;
-	}
 	summary svg {
 		color: var(--soft);
 	}
 	details[open] summary svg {
 		rotate: 180deg;
-	}
-	.limits {
-		border-top: 1px solid var(--line);
-		padding-top: 12px;
 	}
 	.how {
 		flex: none;

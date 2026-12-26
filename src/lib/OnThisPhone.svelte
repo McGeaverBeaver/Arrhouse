@@ -19,9 +19,9 @@
 		<h2>Web apps on this phone</h2>
 		{#if phone.chrome >= OPENS_WEB_APPS}
 			<p class="soft">Sites you installed with Chrome open as their own app.</p>
-			<p class="soft">If one still opens as a website, hold its icon on your Home Screen and tap App info, then Open by default. Opening supported links has to be on. If there is no App info, remove the icon and install the site again from Chrome’s menu.</p>
+			<p class="soft">Still opens as a website? Hold its icon, then tap App info > Open by default, and turn on supported links.</p>
 		{:else}
-			<p class="soft">Sites you installed can only open as their own app with Chrome {OPENS_WEB_APPS} or newer. This phone has {phone.chrome}. Update Chrome in the Play Store.</p>
+			<p class="soft">Update Chrome to open installed sites as their own app.</p>
 		{/if}
 	</section>
 {/if}

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { SessionUser } from '#lib/types.ts';
 import type { Piece } from '#lib/fromplex.ts';
 import { goodFacts, type Fact } from '#lib/plays.ts';
-import type { Place, Way } from '#lib/runtest.ts';
+import { WHYS, type Place, type Way, type Why } from '#lib/runtest.ts';
 import { BURST, RATINGS, STEADY, STEADY_BYTES, type Outcome } from '#lib/streaming.ts';
 import { db, getSetting, setSetting } from './db.js';
 import { DEMO } from './env.js';
@@ -98,6 +98,15 @@ export async function serverWays(): Promise<{ ways: Way[]; problem: WaysProblem 
 	for (const kind of ['direct', 'home', 'relay'] as const) for (const w of said?.ways ?? []) if (kindOf(w) === kind) add(w.uri, kind);
 	add(saved, 'home');
 	return { ways: ways.slice(0, 20), problem: !said ? 'down' : said.old ? 'old' : ways.length ? '' : 'unlisted' };
+}
+
+/** For the admin who wonders why a test didn't measure Plex. Says nothing about who it was, or any address. */
+export function logWhy(why: unknown) {
+	if (mediaServer() !== 'plex' || typeof why !== 'string' || !Object.hasOwn(WHYS, why)) return;
+	void serverWays().then(({ ways }) => {
+		const count = (kind: Way['kind']) => ways.filter((w) => w.kind === kind).length;
+		console.log(`A streaming test went through this site: ${WHYS[why as Why]}. Plex has ${count('direct')} addresses for outside, ${ways.filter((w) => w.kind === 'direct' && w.straight).length} of them its own, ${count('home')} for at home and ${count('relay')} through its relay.`);
+	});
 }
 
 /** Everything the test looks for. */
