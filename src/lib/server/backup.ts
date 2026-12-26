@@ -19,7 +19,7 @@ import { isBare } from './tester.js';
  */
 
 /** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
-export const FORMAT = 7;
+export const FORMAT = 8;
 const MAGIC = Buffer.from('ARRHOUSE');
 const HEAD = MAGIC.length + 1 + 16 + 12;
 const TAG = 16;
@@ -81,6 +81,7 @@ export const TABLES: Record<string, Record<string, Check>> = {
 	choices: { user_id: text(500), tile_id: id, choice: text(20), at: whole },
 	put_away: { user_id: text(500), tile_id: id },
 	ready: { request_id: whole },
+	news: { request_id: whole, what: oneOf(['waiting', 'approved', 'declined']) },
 	reports: { id, user_id: text(500), who: text(), key: text(), title: text(), what: oneOf(Object.keys(TROUBLES)), note: text(), season: orNull(whole), episode: orNull(whole), at: whole, done: flag },
 	approvals: { id, user_id: text(500), kind: text(20), n: whole, at: whole },
 	seerr_before: { account: id, permissions: whole },
@@ -111,6 +112,7 @@ const SETTINGS: [RegExp, Check][] = [
 	[/^(test_(server_)?|update_)off$/, oneOf(['1'])],
 	[/^test_services$/, json(listOf((s) => typeof s === 'object' && s !== null && id((s as Row).id) && text(40)((s as Row).name) && (s as Row).name !== '' && bareAddress((s as Row).url) && typeof (s as Row).on === 'boolean'))],
 	[/^ready_seeded$/, oneOf(['1'])],
+	[/^news_from$/, webAddress],
 	[new RegExp(`^url:(${services.join('|')})$`), webAddress],
 	[new RegExp(`^app:(${services.join('|')})$`), like(/^\d+$/)],
 	[/^reports_aside:.{1,500}$/s, like(/^\d+$/)],

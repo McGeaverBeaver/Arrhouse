@@ -63,7 +63,10 @@ Jellyfin has to be version 10.10 or later. If people also watch away from home, 
 
 ## Notifications
 
-They tell someone when their request is ready, and go only to the person who asked. They need HTTPS. On an iPhone, the site has to be on the Home Screen first.
+- **For the person who asked:** when a request is approved or declined, and when it's ready to watch.
+- **For admins:** when a request waits for approval, when someone reports a problem, and when a backup fails.
+- It doesn't matter whether a request was approved here or in Seerr. Nobody is told twice, or about what they just did themselves, and a request that is approved right away stays quiet.
+- Everyone turns them on for each device, on the page with requests. They need HTTPS. On an iPhone, the site has to be on the Home Screen first.
 
 ## Activity
 
@@ -78,6 +81,7 @@ They tell someone when their request is ready, and go only to the person who ask
 ## The Library
 
 - It lists every movie in Radarr and every show in Sonarr. You can add titles, change several at once, rename files and see the history.
+- The filters take more than one choice. **Missing** and **Not monitored** together show titles that are both. Several qualities, genres or years show any of them. You can sort by title, date, year and file size.
 - Admins have it, and the owner can give it to anyone else in **Settings > People**.
 - Deleting files is possible here and on a title's own page. It always asks first.
 

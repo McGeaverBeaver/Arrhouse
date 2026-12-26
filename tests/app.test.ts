@@ -1834,3 +1834,87 @@ it('never sends a service key to the browser', async () => {
 	}
 	expect(LIBRARY['1'].items.length).toBe(9);
 });
+
+// Last, because the app goes on knowing these requests.
+it('tells admins that a request waits, and the person who asked what came of it, each once', async () => {
+	const file = join(app.config, 'pushed.txt');
+	writeFileSync(file, '');
+	await app.stop();
+	await app.start({ PUSH_FILE: file, NODE_OPTIONS: `--import=${join(import.meta.dirname, 'push-catcher.mjs')}` });
+	const phone = createECDH('prime256v1');
+	phone.generateKeys();
+	const auth = randomBytes(16);
+	const pushed = () => readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => {
+		const p = JSON.parse(l) as { path: string; body: string };
+		return { to: p.path.split('/').at(-1), ...JSON.parse(String(ece.decrypt(Buffer.from(p.body, 'base64'), { version: 'aes128gcm', privateKey: phone, authSecret: auth.toString('base64url') }))) };
+	});
+	const news = async (n: number) => {
+		await until(async () => pushed().length >= n);
+		// And nothing more after that.
+		await new Promise((r) => setTimeout(r, 200));
+		const all = pushed().sort((a, b) => a.to.localeCompare(b.to));
+		writeFileSync(file, '');
+		return all;
+	};
+	const kept = { users: seerrState.users, media: seerrState.media, requests: seerrState.requests };
+	seerrState.users = structuredClone(kept.users);
+	seerrState.users[0].email = PEOPLE.admin.email;
+	Object.assign(seerrState.users[1], { left: 99 });
+	seerrState.requests = [];
+	// Numbers that no request had before.
+	seerrState.next = 1000;
+	seerrState.media = [];
+	const [dana, admin] = [(await as(PEOPLE.friend)).v, (await as(PEOPLE.admin)).v];
+	for (const [v, path] of [[dana, 'dana'], [admin, 'alex']] as const) {
+		const body = JSON.stringify({ endpoint: `https://fcm.googleapis.com/fcm/send/${path}`, keys: { p256dh: phone.getPublicKey('base64url'), auth: auth.toString('base64url') } });
+		await v.go('/push', { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+	}
+	const ask = async (title: string, more: Record<string, string> = {}, v = dana) => {
+		expect((await v.post(`/title/${title}?/request`, { title, ...more })).status).toBe(200);
+		return seerrState.requests.at(-1)!;
+	};
+	const first = await ask('movie-501');
+	expect(await news(1)).toEqual([{ to: 'alex', title: 'The Harp Maker', body: 'Dana asked for it. It’s waiting for your approval.', url: '/requests' }]);
+	await admin.post('/requests?/decide', { id: String(first.id), choice: 'approve' });
+	expect(await news(1)).toEqual([{ to: 'dana', title: 'The Harp Maker', body: 'Your request was approved. You’ll hear when it’s ready to watch.', url: '/title/movie-501' }]);
+	// Changed in Seerr itself, and seen at the next look, which another request brings about.
+	const second = await ask('tv-502', { season: '1' });
+	expect((await news(1))[0]).toMatchObject({ to: 'alex', title: 'Harbourmouth', body: 'Dana asked for season 1. It’s waiting for your approval.' });
+	second.status = 3;
+	await ask('movie-503');
+	expect((await news(2)).map((p) => [p.to, p.title, p.body])).toEqual([['alex', 'Hard Water', expect.any(String)], ['dana', 'Harbourmouth', 'Your request was declined.']]);
+	// Back and forth isn't news again.
+	first.status = 1;
+	await admin.post('/requests?/decide', { id: String(first.id), choice: 'approve' });
+	expect(await news(0)).toEqual([]);
+	// Approved right away, by Seerr or by the rules here: whoever asked was just told.
+	seerrState.users[1].permissions = 32 | 128;
+	await ask('movie-504');
+	expect(await news(0)).toEqual([]);
+	seerrState.users[1].permissions = 32;
+	await admin.post('/manage/people', { id: 'u-friend', rules: 'own', apps: 'on', movies: 'auto', shows: 'auto', movieMax: '9', seasonMax: '9', days: '7' });
+	await ask('movie-9101');
+	expect(seerrState.requests.at(-1)!.status).toBe(2);
+	expect(await news(0)).toEqual([]);
+	await admin.post('/manage/people', { id: 'u-friend', rules: 'usual' });
+	// An admin's own request is for the others.
+	seerrState.users[0].permissions = 32;
+	await ask('movie-602', {}, admin);
+	expect(await news(0)).toEqual([]);
+	// The key works as this account, so it has to see everything again.
+	seerrState.users[0].permissions = 2;
+	// What is there when this arrives with an update stays quiet, and only what comes after it is told.
+	seerrState.users[1].permissions = 32;
+	await ask('movie-603');
+	await news(1);
+	await app.stop();
+	sql('DELETE FROM news');
+	sql("DELETE FROM settings WHERE name = 'news_from'");
+	await app.start({ PUSH_FILE: file, NODE_OPTIONS: `--import=${join(import.meta.dirname, 'push-catcher.mjs')}` });
+	await dana.go('/requests');
+	expect(await news(0)).toEqual([]);
+	await ask('movie-9102');
+	expect((await news(1)).map((p) => p.to)).toEqual(['alex']);
+	Object.assign(seerrState, kept);
+	sql('DELETE FROM pushes');
+}, 40_000);

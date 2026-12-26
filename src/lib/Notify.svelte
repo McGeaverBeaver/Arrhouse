@@ -49,10 +49,10 @@
 	<div class="panel stack">
 		{#if title}<h2>{title}</h2>{/if}
 		{#if phase === 'on'}
-			<p>This device will tell you when something you asked for is ready{page.data.admin ? ', and when someone reports a problem' : ''}.</p>
+			<p>This device will tell you when something you asked for is approved, declined or ready{page.data.admin ? ', when a request waits for your approval, and when someone reports a problem' : ''}.</p>
 			<div><button class="txt" onclick={turnOff}>Turn off notifications</button></div>
 		{:else if phase === 'off'}
-			<p>Want to know when something you asked for is ready{page.data.admin ? ', or when someone reports a problem' : ''}?</p>
+			<p>Want to know when something you asked for is approved or ready{page.data.admin ? ', when a request waits for your approval, or when someone reports a problem' : ''}?</p>
 			<div><button class="btn sec" onclick={turnOn}>Notify me on this device</button></div>
 		{:else if phase === 'install'}
 			<p>On an iPhone or iPad, notifications work once this site is on your Home Screen.</p>

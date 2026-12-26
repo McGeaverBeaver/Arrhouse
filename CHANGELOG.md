@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.19
+
+- **Notifications about requests:** admins get one when a request waits for approval, and pressing it opens the request. The person who asked gets one when it's approved or declined, also when that happened in Seerr itself. Nobody is told twice, or about what they just did themselves, and a request that is approved right away stays quiet. **It's ready to watch** works as before. All of it goes to devices where someone turned notifications on.
+- **Library filters take more than one choice:** pick **Missing** and **Not monitored** together to see titles that are both, or several qualities, genres and years to see any of them. The menus now look like the rest of the site.
+- **Sort the Library by file size:** **Biggest files first** and **Smallest files first**. Titles without a file come last.
+- When you change a filter while selecting titles, the ones it hides are no longer selected.
+- The search box at the top is as wide on the page of a title as on the other pages.
+
 ## 1.0.18
 
 - **The streaming test measures Plex itself:** the speed now comes from the connection to your Plex server, the way movies come in, and not from the way this site takes. So it's right behind Cloudflare too, with nothing to set up and no new address. Devices that can't reach Plex directly are still tested through this site, and the result says which way it was. With Jellyfin the test still goes through this site.

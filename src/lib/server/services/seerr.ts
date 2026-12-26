@@ -199,6 +199,12 @@ export const requestsStatus = () => ({ at: snapshot.at, error: snapshot.error })
 let latest: { at: number; open: string; list: Request[] } = { at: -Infinity, open: '', list: [] };
 const LATEST_FOR = 15 * 60_000;
 
+/** What happens after each reading, for the notifications. */
+let heard = () => {};
+export const afterReading = (work: () => void) => void (heard = work);
+/** How many requests are being made right now. One that is approved by itself waits for a moment first, and nobody has to hear of that. */
+let asking = 0;
+
 /** Seerr asks Sonarr and Radarr something for each list of requests, so every question here counts three times. */
 export function refreshRequests(): Promise<void> {
 	running ??= load().finally(() => (running = null));
@@ -226,6 +232,7 @@ async function load() {
 		// What is open was read last, so that counts.
 		const list = [...new Map([...latest.list, ...open].map((r) => [r.id, r])).values()].filter((r) => r.media && !r.is4k);
 		snapshot = { at: Date.now(), list: list.sort((a, b) => b.id - a.id), error: '' };
+		if (!asking) heard();
 	} catch (error) {
 		snapshot = { ...snapshot, error: error instanceof ServiceError ? error.message : 'Seerr answered in a way we did not expect.' };
 		console.error('Requests could not be updated:', error instanceof Error ? error.message : error);
@@ -250,6 +257,7 @@ function seasonsReady(r: Request): boolean {
 }
 export const isReady = (r: Request) => r.status === REQUEST.completed || (r.status === REQUEST.approved && (r.media.status === MEDIA.available || seasonsReady(r)));
 export const isPending = (r: Request) => r.status === REQUEST.pending;
+export const isDeclined = (r: Request) => r.status === REQUEST.declined;
 
 function left(minutes: number): string {
 	if (!Number.isFinite(minutes) || minutes <= 0) return '';
@@ -403,6 +411,7 @@ export async function givePermissions(account: number, rules: Rules | null, befo
  * `approve` is for a request that fits what an admin lets through by itself.
  */
 export async function ask(account: Account, kind: Kind, id: number, seasons: number[], approve = false): Promise<Outcome & { approved?: boolean }> {
+	asking++;
 	try {
 		const made = await call<Partial<Request>>('/request', {}, {
 			method: 'POST', as: account.id, timeout: 20_000,
@@ -434,6 +443,8 @@ export async function ask(account: Account, kind: Kind, id: number, seasons: num
 			if (error.status === 403) return { ok: false, message: 'Your account isn’t allowed to request this.' };
 		}
 		return { ok: false, message: 'Requests aren’t working right now. Please try again in a few minutes.' };
+	} finally {
+		if (!--asking) heard();
 	}
 }
 

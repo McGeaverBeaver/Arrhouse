@@ -1,0 +1,77 @@
+import { atomically, db, getSetting, setSetting } from './db.js';
+import { tell } from './push.js';
+import { decidedBy, nameOf, partOf } from './requests.js';
+import { connection } from './services/connections.js';
+import { accountFor, allRequests, isDeclined, isPending, isReady, requestsStatus, titleDetails, type Request } from './services/seerr.js';
+
+/**
+ * Notifications about requests: to admins when one waits for them, and to the person who asked when it is approved,
+ * declined or ready. It goes by what is in Seerr, so it doesn't matter where someone approved it, and everything is
+ * written down before it is sent, so nobody hears the same thing twice.
+ */
+
+type News = 'waiting' | 'approved' | 'declined';
+const stateOf = (r: Request): News => (isPending(r) ? 'waiting' : isDeclined(r) ? 'declined' : 'approved');
+
+/** Requests that became ready since the last look. The first look only takes note, so old ones stay quiet. */
+function newlyReady(): Request[] {
+	const add = db.prepare('INSERT OR IGNORE INTO ready (request_id) VALUES (?)');
+	const fresh = allRequests().filter(isReady).filter((r) => add.run(r.id).changes > 0);
+	const first = !getSetting('ready_seeded');
+	setSetting('ready_seeded', '1');
+	return first ? [] : fresh;
+}
+
+/** What changed for the others. Another Seerr has its own numbers, so then it starts again. */
+function newlyDecided(): { r: Request; news: News }[] {
+	const seerr = connection('seerr')?.url ?? '';
+	const first = getSetting('news_from') !== seerr;
+	if (first) {
+		db.exec('DELETE FROM news');
+		setSetting('news_from', seerr);
+	}
+	const known = db.prepare('SELECT 1 FROM news WHERE request_id = ? LIMIT 1');
+	const add = db.prepare('INSERT OR IGNORE INTO news (request_id, what) VALUES (?, ?)');
+	return allRequests().flatMap((r) => {
+		const news = stateOf(r);
+		const seen = known.get(r.id) !== undefined;
+		if (!add.run(r.id, news).changes || first) return [];
+		// One that is there for the first time and doesn't wait was approved right away, and whoever asked was told so.
+		if (news === 'waiting' ? seen : !seen) return [];
+		// Then that is the news.
+		return news === 'approved' && isReady(r) ? [] : [{ r, news }];
+	});
+}
+
+/** With more at once, such as after Seerr was away, one message says how many. */
+const MOST = 3;
+
+export async function tellAboutRequests() {
+	if (requestsStatus().error || !requestsStatus().at) return;
+	let ready: Request[] = [];
+	let decided: { r: Request; news: News }[] = [];
+	atomically(() => ([ready, decided] = [newlyReady(), newlyDecided()]));
+	if (!ready.length && !decided.length) return;
+	const people = db.prepare('SELECT DISTINCT u.id, u.email, u.role FROM users u JOIN pushes p ON p.user_id = u.id JOIN sessions s ON s.id = p.session').all() as { id: string; email: string; role: string }[];
+	const about = async (r: Request) => {
+		const d = await titleDetails(r.type, r.media.tmdbId).catch(() => null);
+		return { title: d?.title ?? d?.name ?? (r.type === 'movie' ? 'A movie' : 'A show'), url: `/title/${r.type}-${r.media.tmdbId}` };
+	};
+	for (const person of people) {
+		const account = await accountFor(person).catch(() => null);
+		const mine = (r: Request) => account !== null && r.requestedBy.id === account.id;
+		for (const r of ready.filter(mine)) await tell(person.id, { ...(await about(r)), body: 'It’s ready to watch.' });
+		for (const { r, news } of decided) {
+			if (news === 'waiting' || !mine(r) || decidedBy.get(r.id) === person.id) continue;
+			await tell(person.id, { ...(await about(r)), body: news === 'approved' ? 'Your request was approved. You’ll hear when it’s ready to watch.' : 'Your request was declined.' });
+		}
+		if (person.role !== 'admin') continue;
+		const waiting = decided.filter(({ r, news }) => news === 'waiting' && !mine(r)).map(({ r }) => r);
+		if (waiting.length > MOST) await tell(person.id, { title: `${waiting.length} new requests`, body: 'They wait for approval.', url: '/requests' }, true);
+		else for (const r of waiting) {
+			const which = partOf(r);
+			await tell(person.id, { title: (await about(r)).title, body: `${nameOf(r)} asked for ${which ? which.replace(/^S/, 's') : 'it'}. It’s waiting for your approval.`, url: '/requests' }, true);
+		}
+	}
+	for (const { r } of decided) decidedBy.delete(r.id);
+}

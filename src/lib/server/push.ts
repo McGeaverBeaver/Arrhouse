@@ -1,7 +1,6 @@
 import * as webpush from 'web-push';
 import { db, getSecret, getSetting, setSecret, setSetting } from './db.js';
 import { stillSignedIn } from './sessions.js';
-import { accountFor, allRequests, isReady, requestsStatus, titleDetails } from './services/seerr.js';
 
 /** Only the browsers' own push services, so a made-up subscription can't make the server call elsewhere. */
 const SERVICES = [/^fcm\.googleapis\.com$/, /\.push\.services\.mozilla\.com$/, /\.push\.apple\.com$/, /\.notify\.windows\.com$/];
@@ -56,28 +55,4 @@ export async function tell(userId: string, message: Message, adminsOnly = false)
 export async function tellAdmins(message: Message, except: string) {
 	const admins = db.prepare("SELECT id FROM users WHERE role = 'admin' AND id != ?").all(except) as { id: string }[];
 	await Promise.all(admins.map((a) => tell(a.id, message, true)));
-}
-
-/** Requests that became ready since the last look. The first look only takes note, so old ones stay quiet. */
-export function newlyReady() {
-	if (requestsStatus().error || !requestsStatus().at) return [];
-	const add = db.prepare('INSERT OR IGNORE INTO ready (request_id) VALUES (?)');
-	const fresh = allRequests().filter(isReady).filter((r) => add.run(r.id).changes > 0);
-	const first = !getSetting('ready_seeded');
-	setSetting('ready_seeded', '1');
-	return first ? [] : fresh;
-}
-
-export async function tellPeople() {
-	const fresh = newlyReady();
-	if (!fresh.length) return;
-	const people = db.prepare('SELECT DISTINCT u.id, u.email FROM users u JOIN pushes p ON p.user_id = u.id JOIN sessions s ON s.id = p.session').all() as { id: string; email: string }[];
-	for (const person of people) {
-		const account = await accountFor(person).catch(() => null);
-		for (const r of fresh.filter((r) => account && r.requestedBy.id === account.id)) {
-			const d = await titleDetails(r.type, r.media.tmdbId).catch(() => null);
-			const message = { title: d?.title ?? d?.name ?? 'Your request', body: 'It’s ready to watch.', url: `/title/${r.type}-${r.media.tmdbId}` };
-			await tell(person.id, message);
-		}
-	}
 }

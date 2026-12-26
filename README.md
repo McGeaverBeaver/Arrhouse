@@ -42,7 +42,7 @@ It feels like a streaming app, not a dashboard. You run it yourself, in one cont
   <img src="docs/images/phones.webp" alt="Three phones showing the sign-in page, Home and the Apps page">
 </p>
 
-Arrhouse installs like an app on Android and iPhone, and can send a notification when a request is ready.
+Arrhouse installs like an app on Android and iPhone, and can send notifications, such as when a request is approved or ready.
 
 ### For admins
 

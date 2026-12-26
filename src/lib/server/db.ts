@@ -97,6 +97,8 @@ CREATE TABLE IF NOT EXISTS put_away (
 );
 
 CREATE TABLE IF NOT EXISTS ready (request_id INTEGER PRIMARY KEY);
+-- What was noticed about each request: that it waits, was approved, or was declined.
+CREATE TABLE IF NOT EXISTS news (request_id INTEGER NOT NULL, what TEXT NOT NULL, PRIMARY KEY (request_id, what));
 
 CREATE TABLE IF NOT EXISTS pushes (
 	endpoint TEXT PRIMARY KEY,

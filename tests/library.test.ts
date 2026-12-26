@@ -116,7 +116,19 @@ it('finds, filters and sorts among thousands of titles', async () => {
 	expect(await list('quality=6')).toEqual(['Saltwater Road']);
 	expect(await list('genre=Mystery')).toEqual(['The Long Tide']);
 	expect(await list('year=2025')).toEqual(['The Long Tide']);
+	// Several of one kind are any of them, and different kinds narrow each other. Missing goes together with either of the other two.
+	expect(await list('genre=Mystery&genre=Drama')).toEqual(await list('genre=Drama'));
+	expect(await list('year=2025&genre=Mystery&genre=Archive')).toEqual(['The Long Tide']);
+	expect(await list('quality=6&quality=4&show=off')).toEqual(['Saltwater Road']);
+	expect(await list('show=missing&show=off')).toEqual([]);
+	expect(await list('show=missing&show=monitored')).toEqual(['Harbour Lights']);
+	expect(await list('show=missing&show=monitored&show=off')).toEqual(['Harbour Lights']);
+	expect(await list('show=monitored&show=off')).toEqual(await list(''));
 	expect((await list('sort=size'))[0]).toBe('The Long Tide');
+	// Without a file they are last in both directions.
+	const pages = Math.ceil((MANY + 4) / 60);
+	for (const sort of ['size', 'small']) expect((await list(`sort=${sort}&page=${pages}`)).slice(-2), sort).toEqual(['Copper Canyon', 'Harbour Lights']);
+	expect((await list('sort=small'))[0]).not.toBe('The Long Tide');
 	expect((await list('sort=added'))[0]).toBe(`Reel ${MANY - 1}`);
 	expect((await list(''))[0]).toBe('Copper Canyon');
 	expect(await list('page=2')).toHaveLength(60);
@@ -250,12 +262,63 @@ see('selects, asks with the number, and goes through a long list in parts', asyn
 	await page.context().close();
 }, 40_000);
 
+see('filters with the keyboard, and drops what a filter hides from the selection', async () => {
+	const page = await open(owner, '/library');
+	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	for (const name of [/^Harbour Lights/, /^Copper Canyon/]) await page.getByRole('button', { name }).click();
+	await page.getByText('2 selected').waitFor();
+	const show = page.getByRole('button', { name: /^Show/ });
+	await show.focus();
+	await page.keyboard.press('Enter');
+	await page.locator('input[value=missing]:focus').waitFor();
+	await page.keyboard.press('Space');
+	await page.waitForURL(/show=missing/);
+	await page.getByText('1 selected').waitFor();
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Space');
+	await page.waitForURL(/show=missing&show=monitored/);
+	await page.keyboard.press('Escape');
+	expect(await show.innerText()).toBe('Missing, monitored');
+	expect(await show.evaluate((b) => b === document.activeElement)).toBe(true);
+	expect(await page.getByRole('checkbox', { name: 'Missing' }).isVisible()).toBe(false);
+	await page.getByRole('button', { name: /^Order/ }).click();
+	await page.getByRole('radio', { name: 'Smallest files first' }).click();
+	await page.waitForURL(/sort=small/);
+	await page.getByRole('radio', { name: 'By title' }).waitFor({ state: 'hidden' });
+	await page.getByRole('link', { name: 'Clear' }).click();
+	await page.waitForURL(/library\?kind=movie$/);
+	expect(await show.innerText()).toBe('Everything');
+	await page.context().close();
+}, 40_000);
+
+see('has a search box as wide on a title as on Home, with and without someone watching', async () => {
+	for (const width of [900, 1280, 1768, 2560]) {
+		const page = await open(owner, '/', { width, height: 800 });
+		const box = async () => (await page.locator('header .find > *').first().boundingBox())!;
+		const home = await box();
+		await page.goto(app.url + '/title/101');
+		await page.waitForLoadState('networkidle');
+		expect(await box(), String(width)).toEqual(home);
+		await page.route('**/streams', (r) => r.fulfill({ json: { list: [], error: '', attention: 0 } }));
+		await page.reload();
+		await page.waitForLoadState('networkidle');
+		expect((await box()).width, String(width)).toBe(home.width);
+		await page.context().close();
+	}
+}, 40_000);
+
 see('filters, opens a title and adds one, on a phone too', async () => {
 	const page = await open(owner, '/library', { width: 390, height: 800 });
-	expect(await page.getByRole('combobox', { name: 'Genre' }).isVisible()).toBe(false);
+	expect(await page.getByRole('button', { name: /^Genre/ }).isVisible()).toBe(false);
 	await page.getByRole('button', { name: 'Filters' }).click();
-	await page.getByRole('combobox', { name: 'Genre' }).selectOption('Mystery');
+	const genre = page.getByRole('button', { name: /^Genre/ });
+	await genre.click();
+	await page.getByRole('checkbox', { name: 'Mystery' }).check();
 	await page.waitForURL(/genre=Mystery/);
+	await page.getByRole('checkbox', { name: 'Drama' }).check();
+	await page.waitForURL(/genre=Mystery&genre=Drama|genre=Drama&genre=Mystery/);
+	await page.getByRole('button', { name: 'Done' }).click();
+	expect(await genre.innerText()).toBe('2 genres');
 	await page.getByRole('button', { name: /^The Long Tide/ }).click();
 	await page.getByRole('button', { name: 'Rename files' }).click();
 	await page.getByText('New Name (2024).mkv').waitFor();

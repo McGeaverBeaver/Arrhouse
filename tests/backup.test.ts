@@ -48,7 +48,7 @@ const state = (site: App) => {
 	return {
 		settings: own("SELECT name, value FROM settings WHERE name NOT LIKE 'secret:%' AND name NOT IN ('setup', 'logo_version', 'plex_machine', 'plex_shares', 'owner_id', 'owner_named') AND name NOT LIKE 'backup_%' ORDER BY name"),
 		secrets: own("SELECT name FROM settings WHERE name LIKE 'secret:%' ORDER BY name"),
-		...Object.fromEntries(['tiles', 'choices', 'put_away', 'reports', 'approvals', 'seerr_before', 'ready'].map((t) => [t, own(`SELECT * FROM ${t} ORDER BY 1`)])),
+		...Object.fromEntries(['tiles', 'choices', 'put_away', 'reports', 'approvals', 'seerr_before', 'ready', 'news'].map((t) => [t, own(`SELECT * FROM ${t} ORDER BY 1`)])),
 		icons: own('SELECT tile_id, hex(bytes) FROM icons WHERE uploaded = 1'), users: own('SELECT id, name, email, role, rules, home_order, app_groups, app_order, parts FROM users ORDER BY id')
 	};
 };
@@ -110,7 +110,7 @@ beforeAll(async () => {
 	await dana.post('/settings/home?/order', { order: 'movies,week', for: 'me' });
 	robin = await signIn(ROBIN);
 	write(app, `INSERT INTO reports (user_id, who, key, title, what, note, season, at) VALUES ('u-dana', 'Dana Reed', '101', 'Low Orbit', 'sound', 'It’s in “French”', 2, 5);
-		INSERT INTO approvals (user_id, kind, n, at) VALUES ('u-dana', 'movie', 1, 5); INSERT INTO seerr_before VALUES (4, 32); INSERT INTO ready VALUES (77);
+		INSERT INTO approvals (user_id, kind, n, at) VALUES ('u-dana', 'movie', 1, 5); INSERT INTO seerr_before VALUES (4, 32); INSERT INTO ready VALUES (77); INSERT INTO news VALUES (77, 'waiting'), (77, 'approved');
 		INSERT INTO put_away VALUES ('u-dana', 2); INSERT INTO choices VALUES ('u-dana', 1, 'out', 5); UPDATE users SET rules = '{"apps":true,"movies":"auto","shows":"no","movieMax":2}' WHERE id = 'u-dana';`);
 }, 60_000);
 afterAll(async () => {
@@ -423,7 +423,7 @@ it('takes any schedule, and only makes a backup when there is something to prove
 	expect(count()).toBe(before);
 	// It comes along in a backup, and one from before this could be picked still opens.
 	const saved = Buffer.from(await (await download(robin)).arrayBuffer());
-	expect(saved[8]).toBe(7);
+	expect(saved[8]).toBe(8);
 	expect((await check(robin, saved)).html).toContain('Replace everything');
 	const old = seal(contents({ settings: { backup_to: 'folder', backup_every: 'month', backup_keep: '7' } }));
 	expect((await check(robin, old)).html).toContain('Backup of Test');

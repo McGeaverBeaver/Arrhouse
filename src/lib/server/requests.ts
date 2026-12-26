@@ -36,7 +36,7 @@ const READY: Status = { state: 'ready', step: 4, text: 'Ready to watch', percent
 export const fromLibrary = (item: Item): Found => ({ ...toCard(item), href: `/title/${item.key}`, status: READY, play: playUrl(item.key), request: '' });
 
 /** Seerr falls back to an email address for whoever has no name there, and that is not for everyone to see. */
-const nameOf = (r: Request) => (r.requestedBy.displayName ?? '').split('@')[0] || 'someone';
+export const nameOf = (r: Request) => (r.requestedBy.displayName ?? '').split('@')[0] || 'someone';
 
 /** "Dana (season 1) and you (season 3)". Whoever asked first comes first. */
 function whoAsked(all: Request[], asker: Asker, always = false): string {
@@ -141,6 +141,8 @@ export async function outside(kind: Kind, id: number, asker: Asker): Promise<{ t
 // ---- Request cards.
 
 const seasonsOf = (list: Request[]) => [...new Set(list.flatMap((r) => (r.seasons ?? []).map((s) => s.seasonNumber)))].sort((a, b) => a - b);
+/** "Seasons 1 and 2". */
+export const partOf = (r: Request) => part(seasonsOf([r]));
 function part(n: number[]): string {
 	if (!n.length) return '';
 	return n.length === 1 ? `Season ${n[0]}` : n.length < 4 ? `Seasons ${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : `${n.length} seasons`;
@@ -199,6 +201,9 @@ const readTitle = (value: string): { kind: Kind; id: number } | null => {
 };
 export const parseSlug = readTitle;
 
+/** Who approved or declined a request here. */
+export const decidedBy = new Map<number, string>();
+
 export const requestActions = {
 	request: async ({ request, locals }: RequestEvent) => {
 		const data = await request.formData();
@@ -245,7 +250,10 @@ export const requestActions = {
 		const r = allRequests().find((x) => x.id === id);
 		const profile = Number(text(data, 'quality') || 0);
 		if (!Number.isInteger(profile) || profile < 0) return fail(400, { slug: '', ok: false, message: 'That didn’t work.' });
+		// Nobody has to be told what they just did themselves.
+		decidedBy.set(id, locals.user.id);
 		const result = await decide(id, choice, profile);
+		if (!result.ok) decidedBy.delete(id);
 		if (result.ok) {
 			const d = r && (await titleDetails(r.type, r.media.tmdbId).catch(() => null));
 			audit(locals.user.name, `${{ approve: 'Approved', decline: 'Declined', retry: 'Retried' }[choice]} the request for ${d ? (d.title ?? d.name) : `number ${id}`}${r?.requestedBy.displayName ? ` by ${r.requestedBy.displayName}` : ''}`);

@@ -347,9 +347,11 @@
 			display: none;
 		}
 		.title .brand,
-		.title .find,
 		.title :global(.count) {
 			display: flex;
+		}
+		.title .find {
+			display: block;
 		}
 		.title .gear {
 			display: grid;

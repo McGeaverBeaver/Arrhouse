@@ -1,8 +1,9 @@
 <script lang="ts">
-	import type { Component } from 'svelte';
+	import { untrack, type Component } from 'svelte';
 	import { goto, refreshAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import BulkPanel from '#lib/BulkPanel.svelte';
+	import Choose from '#lib/Choose.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import Poster from '#lib/Poster.svelte';
 	import Toast from '#lib/Toast.svelte';
@@ -11,9 +12,10 @@
 	const f = $derived(data.filters);
 	const shown = $derived(data.shown);
 	const word = $derived(f.kind === 'movie' ? 'movies' : 'shows');
-	const SHOW = { all: 'Everything', missing: 'Missing', monitored: 'Monitored', off: 'Not monitored' };
-	const SORT = { title: 'By title', added: 'Added last', year: 'Newest', size: 'Largest' };
-	const filtered = $derived([f.show !== 'all', f.quality, f.genre, f.year].filter(Boolean).length);
+	const SHOW = { missing: 'Missing', monitored: 'Monitored', off: 'Not monitored' };
+	const SORT = { title: 'By title', added: 'Added last', year: 'Newest', size: 'Biggest files first', small: 'Smallest files first' };
+	const options = (all: Record<string, string>) => Object.entries(all).map(([value, label]) => ({ value, label }));
+	const filtered = $derived([f.show, f.quality, f.genre, f.year].filter((x) => x.length).length);
 
 	let form = $state<HTMLFormElement>();
 	let text = $derived(f.q);
@@ -24,7 +26,7 @@
 	function send() {
 		clearTimeout(timer);
 		if (!form) return;
-		const chosen = [...new FormData(form)].filter(([k, v]) => v !== '' && !(k === 'show' && v === 'all') && !(k === 'sort' && v === 'title')) as [string, string][];
+		const chosen = [...new FormData(form)].filter(([k, v]) => v !== '' && !(k === 'sort' && v === 'title')) as [string, string][];
 		void goto(`/library?${new URLSearchParams(chosen)}`, { replace: true, reset: false });
 	}
 	const typed = () => {
@@ -47,7 +49,7 @@
 		Panel ??= await import('#lib/ManagePanel.svelte').then((m) => m.default, () => (location.reload(), undefined));
 	}
 
-	// ---- Several at once. What is selected stays selected on other pages and with other filters.
+	// ---- Several at once. What is selected stays selected on other pages and while searching. With other filters, only what they show does.
 	let selecting = $state(false);
 	let picked = $state.raw<ReadonlyMap<number, number>>(new Map());
 	let changing = $state(false);
@@ -57,9 +59,29 @@
 		if (!next.delete(t.id)) next.set(t.id, t.size);
 		picked = next;
 	}
+	let checking = $state(false);
+	const filtersOf = () => JSON.stringify([f.show, f.quality, f.genre, f.year]);
+	let before = untrack(filtersOf);
+	$effect(() => {
+		const now = filtersOf();
+		if (now === before) return;
+		before = now;
+		if (untrack(() => picked.size)) void keepShown(now);
+	});
+	async function keepShown(now: string) {
+		checking = true;
+		const q = new URLSearchParams(page.url.search);
+		q.delete('q');
+		const answer = await idsAt(q);
+		if (now !== before) return;
+		const shown = new Set(answer?.map(([id]) => id));
+		picked = new Map([...picked].filter(([id]) => shown.has(id)));
+		checking = false;
+	}
+	const idsAt = (q: URLSearchParams): Promise<[number, number][] | null> => fetch(`/library/ids?${q}`, { redirect: 'error' }).then(async (r) => (r.ok ? (await r.json()).ids : null), () => null);
 	async function pickAll() {
-		const answer = await fetch(`/library/ids?${page.url.searchParams}`, { redirect: 'error' }).then((r) => (r.ok ? r.json() : null), () => null);
-		if (answer) picked = new Map([...picked, ...answer.ids]);
+		const answer = await idsAt(new URLSearchParams(page.url.search));
+		if (answer) picked = new Map([...picked, ...answer]);
 		else said = { ok: false, message: 'The site didn’t answer. Try again in a moment.' };
 	}
 	function stop() {
@@ -110,11 +132,11 @@
 			</div>
 			<button type="button" class="btn sec phone-only fold" aria-expanded={unfolded} aria-controls="filters" onclick={() => (unfolded = !unfolded)}>Filters{filtered ? ` (${filtered})` : ''}</button>
 			<div id="filters" class={['filters', unfolded && 'open']} onchange={send}>
-				<select name="show" aria-label="Show" value={f.show} class={{ set: f.show !== 'all' }}>{#each Object.entries(SHOW) as [id, name] (id)}<option value={id}>{name}</option>{/each}</select>
-				<select name="quality" aria-label="Quality" value={f.quality ? String(f.quality) : ''} class={{ set: f.quality }}><option value="">Any quality</option>{#each shown.profiles as p (p.id)}<option value={String(p.id)}>{p.name}</option>{/each}</select>
-				<select name="genre" aria-label="Genre" value={f.genre} class={{ set: f.genre }}><option value="">Any genre</option>{#each shown.genres as g (g)}<option value={g}>{g}</option>{/each}</select>
-				<select name="year" aria-label="Year" value={f.year ? String(f.year) : ''} class={{ set: f.year }}><option value="">Any year</option>{#each shown.years as y (y)}<option value={String(y)}>{y}</option>{/each}</select>
-				<select name="sort" aria-label="Order" value={f.sort}>{#each Object.entries(SORT) as [id, name] (id)}<option value={id}>{name}</option>{/each}</select>
+				<Choose name="show" label="Show" any="Everything" options={options(SHOW)} picked={f.show} />
+				<Choose name="quality" label="Quality" any="Any quality" many="qualities" options={shown.profiles.map((p) => ({ value: String(p.id), label: p.name }))} picked={f.quality.map(String)} />
+				<Choose name="genre" label="Genre" any="Any genre" many="genres" options={shown.genres.map((g) => ({ value: g, label: g }))} picked={f.genre} />
+				<Choose name="year" label="Year" any="Any year" many="years" options={shown.years.map((y) => ({ value: String(y), label: String(y) }))} picked={f.year.map(String)} />
+				<Choose name="sort" label="Order" any="By title" options={options(SORT)} picked={[f.sort]} single />
 			</div>
 		</form>
 
@@ -162,7 +184,7 @@
 		<strong role="status">{picked.size.toLocaleString('en')} selected</strong>
 		{#if shown.found && picked.size < shown.found}<button class="txt" onclick={pickAll}>Select all {shown.found.toLocaleString('en')}</button>
 		{:else if picked.size}<button class="txt" onclick={() => (picked = new Map())}>Select none</button>{/if}
-		<button class="btn pri" disabled={!picked.size} onclick={() => (changing = true)}>Change {picked.size === 1 ? 'it' : 'them'}</button>
+		<button class="btn pri" disabled={!picked.size || checking} onclick={() => (changing = true)}>Change {picked.size === 1 ? 'it' : 'them'}</button>
 	</div>
 {/if}
 {#if changing && shown}<BulkPanel kind={f.kind} app={data.app} {picked} profiles={shown.profiles} ondone={done} onclose={() => { changing = false; void refreshAll(); }} />{/if}
@@ -245,20 +267,6 @@
 	}
 	.open {
 		display: grid;
-	}
-	select {
-		width: 100%;
-		min-width: 0;
-		min-height: 46px;
-		padding: 0 12px;
-		border: 1px solid var(--line);
-		border-radius: 10px;
-		background: var(--card);
-		font-weight: 550;
-		text-overflow: ellipsis;
-	}
-	.set {
-		border-color: var(--acc);
 	}
 	.count {
 		display: flex;
@@ -402,11 +410,7 @@
 		.filters {
 			flex: 1 1 0;
 			display: flex;
-		}
-		select {
-			width: auto;
-			flex: 0 1 auto;
-			min-height: 48px;
+			flex-wrap: wrap;
 		}
 		.selecting {
 			padding-bottom: 60px;

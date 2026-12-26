@@ -2,12 +2,12 @@ import { backUpWhenDue } from './backups.js';
 import { refreshCalendar } from './services/calendar.js';
 import { prepareForYou } from './foryou.js';
 import { refreshIcons } from './icons.js';
-import { tellPeople } from './push.js';
+import { tellAboutRequests } from './request-news.js';
 import { agreeWithSeerr } from './rules.js';
 import { prepareLibrary } from './services/library.js';
 import { refreshRecordings } from './services/opendvr.js';
 import { syncLibrary } from './services/media.js';
-import { refreshRequests } from './services/seerr.js';
+import { afterReading, refreshRequests } from './services/seerr.js';
 import { refreshPopular } from './services/history.js';
 import { checkUpdateWhenDue } from './update.js';
 import { noticeWatched } from './watched.js';
@@ -53,6 +53,7 @@ export function startJobs() {
 	every(2, refreshRecordings, 10);
 	every(15, refreshPopular);
 	every(5, async () => void (await agreeWithSeerr().catch((error) => console.error('Permissions in Seerr could not be checked:', error instanceof Error ? error.message : error))));
+	afterReading(() => void tellAboutRequests().catch((error) => console.error('Notifications failed:', error instanceof Error ? error.message : error)));
 	let noticed = 0;
 	every(1, async () => {
 		await refreshRequests();
@@ -60,6 +61,5 @@ export function startJobs() {
 			noticed = Date.now();
 			void noticeWatched();
 		}
-		await tellPeople().catch((error) => console.error('Notifications failed:', error instanceof Error ? error.message : error));
 	}, 5);
 }

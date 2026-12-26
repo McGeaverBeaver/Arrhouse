@@ -121,28 +121,35 @@ export const keptTitle = async (kind: Kind, id: number) => (await shelf(kind)).l
 
 // ---- Searching, filtering and sorting.
 
-export const SHOW = { all: 'Everything', missing: 'Missing', monitored: 'Monitored', off: 'Not monitored' } as const;
-export const SORT = { title: 'By title', added: 'Added last', year: 'Newest', size: 'Largest' } as const;
+export const SHOW = { missing: 'Missing', monitored: 'Monitored', off: 'Not monitored' } as const;
+export const SORT = { title: 'By title', added: 'Added last', year: 'Newest', size: 'Biggest files first', small: 'Smallest files first' } as const;
 const PAGE = 60;
 
-export interface Filters { kind: Kind; q: string; show: keyof typeof SHOW; quality: number; genre: string; year: number; sort: keyof typeof SORT; page: number }
+/** Any of the qualities, genres and years, but all of the kinds of filters together. Empty means that it doesn't matter. */
+export interface Filters { kind: Kind; q: string; show: (keyof typeof SHOW)[]; quality: number[]; genre: string[]; year: number[]; sort: keyof typeof SORT; page: number }
 export function readFilters(url: URL): Filters {
 	const on = libraryOn();
 	const get = (name: string) => (url.searchParams.get(name) ?? '').trim().slice(0, 100);
-	const number = (name: string) => (/^\d{1,9}$/.test(get(name)) ? Number(get(name)) : 0);
+	const several = (name: string) => [...new Set(url.searchParams.getAll(name).map((v) => v.trim().slice(0, 100)))].filter(Boolean).slice(0, 200);
+	const numbers = (name: string) => several(name).filter((v) => /^\d{1,9}$/.test(v)).map(Number);
 	const one = <T extends object>(all: T, name: string, usual: keyof T) => (Object.hasOwn(all, get(name)) ? (get(name) as keyof T) : usual);
 	const kind = get('kind') === 'tv' || (!on.movie && on.tv && get('kind') !== 'movie') ? 'tv' : 'movie';
-	return { kind, q: get('q'), show: one(SHOW, 'show', 'all'), quality: number('quality'), genre: get('genre'), year: number('year'), sort: one(SORT, 'sort', 'title'), page: Math.max(1, number('page')) };
+	return { kind, q: get('q'), show: several('show').filter((v): v is keyof typeof SHOW => Object.hasOwn(SHOW, v)), quality: numbers('quality'), genre: several('genre'), year: numbers('year'), sort: one(SORT, 'sort', 'title'), page: Math.max(1, numbers('page')[0] ?? 1) };
 }
 
 const byTitle = (a: Kept, b: Kept) => (a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : a.year - b.year);
 const SORTS: Record<Filters['sort'], (a: Kept, b: Kept) => number> = {
-	title: byTitle, added: (a, b) => b.added - a.added || byTitle(a, b), year: (a, b) => b.year - a.year || byTitle(a, b), size: (a, b) => b.size - a.size || byTitle(a, b)
+	title: byTitle, added: (a, b) => b.added - a.added || byTitle(a, b), year: (a, b) => b.year - a.year || byTitle(a, b), size: (a, b) => b.size - a.size || byTitle(a, b),
+	// Without a file there is nothing small about it, so those come last here too.
+	small: (a, b) => (a.size || Infinity) - (b.size || Infinity) || byTitle(a, b)
 };
 
 function matching(all: Iterable<Kept>, f: Filters): { list: Kept[]; guessed: boolean } {
+	const has = <T>(list: T[], ...values: T[]) => !list.length || values.some((v) => list.includes(v));
+	// Missing goes together with monitored or not monitored. Those two can't both be true, so there either will do.
+	const watched = f.show.filter((s) => s !== 'missing');
 	const fits = [...all].filter((t) =>
-		(f.show === 'all' || (f.show === 'missing' ? t.missing : t.monitored === (f.show === 'monitored'))) && (!f.quality || t.profile === f.quality) && (!f.genre || t.genres.includes(f.genre)) && (!f.year || t.year === f.year));
+		(!f.show.includes('missing') || t.missing) && has(watched, t.monitored ? 'monitored' : 'off') && has(f.quality, t.profile) && has(f.genre, ...t.genres) && has(f.year, t.year));
 	const query = normalise(f.q);
 	if (!query) return { list: fits.sort(SORTS[f.sort]), guessed: false };
 	const words = query.split(' ');
