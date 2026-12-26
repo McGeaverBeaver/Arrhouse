@@ -424,7 +424,7 @@ it('takes any schedule, and only makes a backup when there is something to prove
 	expect(count()).toBe(before);
 	// It comes along in a backup, and one from before this could be picked still opens.
 	const saved = Buffer.from(await (await download(robin)).arrayBuffer());
-	expect(saved[8]).toBe(6);
+	expect(saved[8]).toBe(7);
 	expect((await check(robin, saved)).html).toContain('Replace everything');
 	const old = seal(contents({ settings: { backup_to: 'folder', backup_every: 'month', backup_keep: '7' } }));
 	expect((await check(robin, old)).html).toContain('Backup of Test');

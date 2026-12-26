@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.10
+
+- **Clearer alerts in Activity:** a download that needs you now says why in plain words, and shows what came next to what was expected. **What Sonarr said** (or Radarr) shows the original message.
+- **Get another release** deletes a download that waits for you, never uses that release again, and looks for a different one. **Delete download** only deletes it. Both ask first.
+- The same alerts and buttons are in the **Manage** panel of a title.
+- The **version** is at the bottom of the menu in **Settings**, for people who manage the site. It says **Update available** when a newer one is out, with what's new and how to update. The server asks GitHub for this once a day and sends nothing about your site. You can turn it off there.
+- Downloads that are still being unpacked are no longer called damaged.
+- Small fixes to the way the streaming test finds Plex.
+- Backups made by this version can't be restored on an older one.
+
 ## 1.0.9
 
 - The **streaming test** now checks Plex by itself when Plex is connected, with nothing to fill in. Its addresses come from Plex, so they stay right when your internet address changes.

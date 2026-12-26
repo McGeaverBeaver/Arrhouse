@@ -44,6 +44,10 @@ For SWAG and for nginx, there's a [complete site file](../README.md#open-it-from
 
 If you also turned on HTTPS in Arrhouse, the proxy should say who it is, with `X-Forwarded-Proto` or `X-Real-IP`. Arrhouse sends everyone else from port `80` on to HTTPS. Point the proxy at port `80`, not `443`: on `443`, Arrhouse ignores what is said about the visitor's address, because visitors can make that up.
 
+## Updates
+
+The version is at the bottom of the menu in **Settings**, for people who manage the site. Once a day, Arrhouse asks GitHub which version is the newest, and says **Update available** when that is newer than yours. It sends nothing about your site. Click the version to see what's new, or to turn this off. Arrhouse can't update its own container: do that in Unraid or Docker.
+
 ## HTTPS without a reverse proxy
 
 A reverse proxy such as SWAG is the better choice, because it gets and renews certificates by itself. Without one, Arrhouse can answer on port `443` with HTTPS:

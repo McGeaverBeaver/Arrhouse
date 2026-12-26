@@ -79,6 +79,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 		if (!event.locals.owner) error(403, 'Only the owner of this site can make and restore backups.');
 	} else if (Object.hasOwn(PART_AT, page)) {
 		if (!event.locals.manages.includes(PART_AT[page])) error(403, event.locals.user?.role === 'admin' ? 'The owner of this site hasn’t given you this part.' : 'This page is for admins.');
+	} else if (page === '/manage/version') {
+		if (!event.locals.manages.length) error(403, 'This page is for admins.');
 	} else if (LIBRARY.test(page)) {
 		if (!event.locals.library) error(403, 'This is for library managers. The owner of this site can make you one.');
 	} else if (/^\/(manage|activity)(\/|$)/.test(page) && event.locals.user?.role !== 'admin') error(403, 'This page is for admins.');

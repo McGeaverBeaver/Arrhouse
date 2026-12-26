@@ -1168,7 +1168,7 @@ describe('activity', () => {
 		expect(row(html, 'manual.2025')).toContain('Waiting');
 		expect(row(html, 'Hard Water')).toContain('The copy was damaged.');
 		// One download with two episodes is one row.
-		expect(row(html, 'Tin Whistle, season 1, episodes 1 to 2')).toContain('The file name doesn’t match a title.');
+		expect(row(html, 'Tin Whistle, season 1, episodes 1 to 2')).toContain('Sonarr can’t tell from the name which episode this is.');
 		expect(html.match(/<h3[^>]*>Tin Whistle/g)).toHaveLength(1);
 		expect(html).toContain('Movies and shows have 212 GB left');
 		expect(row(html, 'The Long Tide')).toContain('Dana · Living room TV · 41 minutes left');
@@ -1256,6 +1256,49 @@ describe('activity', () => {
 		expect(work.commands).toEqual([{ name: 'MoviesSearch', movieIds: [23] }]);
 		expect((await act('fix', 'radarr-3', 'again')).status).toBe(400);
 		expect(work.commands).toHaveLength(1);
+	});
+
+	it('says what came and what should have come, and gets another release', async () => {
+		const [tin] = work.rows.sonarr;
+		const stuck = (id: number, message: string, more: object) => ({ size: 2e9, sizeleft: 0, status: 'completed', trackedDownloadStatus: 'warning', trackedDownloadState: 'importBlocked', downloadId: `other-${id}`, id, statusMessages: [{ title: 'inside.mkv', messages: [message] }], ...more });
+		const SHOW = 'Tin.Whistle.and.the.Sample.S01E01.1080p.WEB-DL-GRP';
+		const FILM = 'The.Harp.Maker.Returns.2024.1080p.WEB-DL-GRP';
+		const byId = (what: string) => `Found matching ${what} via grab history, but release was matched to ${what} by ID.`;
+		const { movieId, movie } = work.rows.radarr[0];
+		work.rows.sonarr = [
+			stuck(60, byId('series'), { ...tin, id: 60, downloadId: 'other-60', title: SHOW, trackedDownloadState: 'importBlocked', statusMessages: [{ title: SHOW, messages: [byId('series')] }] }),
+			stuck(61, `Episode 1x02 was not found in the grabbed release: ${SHOW}`, { seriesId: 12, series: work.rows.sonarr[2].series, episode: work.rows.sonarr[2].episode, title: 'Kitchen.Rivals.S02E05-GRP' }),
+			stuck(62, 'Unknown Series', { title: 'who.knows.S01E01' })
+		];
+		work.rows.radarr = [
+			stuck(70, byId('movie'), { movieId, movie, title: FILM }),
+			stuck(71, 'Not an upgrade for existing movie file. Existing quality: Bluray-1080p. New Quality WEBDL-720p.', { movieId: 22, movie: { id: 22, title: 'Harlan’s Crossing', year: 2025 }, title: 'x' }),
+			stuck(72, 'Not enough free space', { movieId: 23, movie: { id: 23, title: 'Hard Water', year: 2025 }, title: 'y' })
+		];
+		await new Promise((r) => setTimeout(r, 3100));
+		const html = await see();
+		const show = row(html, 'Tin Whistle, season 1, episode 1');
+		expect(show).toMatch(/The name of this release doesn’t match the name of the show in Sonarr[^]*Got[^]*and\.the\.Sample[^]*Expected[^]*Tin Whistle, season 1, episode 1: Part 1[^]*What Sonarr said[^]*via grab history[^]*Add it now[^]*Pick the right show[^]*Get another release[^]*Delete download/);
+		expect(show).not.toContain('>File<');
+		const inside = row(html, 'Kitchen Rivals, season 2, episode 5');
+		expect(inside).toMatch(/The files inside aren’t what this release should hold[^]*>File<[^]*inside\.mkv/);
+		const film = row(html, 'The Harp Maker');
+		expect(film).toMatch(/the name of the movie in Radarr[^]*The\.Harp\.Maker\.Returns[^]*The Harp Maker \(2025\)/);
+		expect(row(html, 'Harlan’s Crossing')).toMatch(/just as good, or better[^]*WEBDL-720p[^]*Better than Bluray-1080p/);
+		// Another one can't be looked for when nobody knows what it is, and wouldn't help when the disk is full.
+		for (const name of ['who.knows.S01E01', 'Hard Water']) {
+			expect(row(html, name)).toContain('Delete download');
+			expect(row(html, name)).not.toContain('Get another release');
+		}
+
+		expect((await act('fix', 'sonarr-60', 'again')).html).toContain('Looking for another copy of Tin Whistle, season 1, episode 1.');
+		await act('fix', 'radarr-70', 'again');
+		expect(work.blocked).toEqual([60, 70]);
+		expect(work.commands).toEqual([{ name: 'EpisodeSearch', episodeIds: [31] }, { name: 'MoviesSearch', movieIds: [movieId] }]);
+		// Deleting only the download doesn't rule the release out.
+		expect((await act('fix', 'sonarr-61', 'remove')).html).toContain('The download of Kitchen Rivals, season 2, episode 5 was removed.');
+		expect(work.blocked).toHaveLength(2);
+		expect(work.rows.sonarr.map((r) => r.id)).toEqual([62]);
 	});
 
 	it('adds a stuck download, by itself or with help', async () => {

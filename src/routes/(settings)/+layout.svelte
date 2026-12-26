@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { entryAt, groups } from '#lib/menus.ts';
+	import { entryAt, groups, VERSION } from '#lib/menus.ts';
 	let { data, children } = $props();
 	const path = $derived(page.url.pathname);
 	const entry = $derived(entryAt(path));
@@ -34,6 +34,11 @@
 				</ul>
 			</div>
 		{/each}
+		{#if data.version}
+			<a href={VERSION.href} class={['version', entry === VERSION && 'on']} aria-current={path === VERSION.href ? 'page' : undefined}>
+				Version {data.version.is}{#if data.version.next}<b>Update available</b>{/if}
+			</a>
+		{/if}
 	</nav>
 	<main>{@render children()}</main>
 </div>
@@ -100,6 +105,24 @@
 	small {
 		font-size: 15px;
 		color: var(--soft);
+	}
+	nav .version {
+		flex-wrap: wrap;
+		gap: 4px 10px;
+		justify-self: start;
+		min-height: 44px;
+		margin-top: -14px;
+		padding: 6px 14px;
+		font-size: 15px;
+		color: var(--soft);
+	}
+	.version b {
+		padding: 3px 10px;
+		border-radius: 99px;
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--bg);
+		background: var(--acc);
 	}
 	.icon {
 		flex: none;
@@ -188,6 +211,10 @@
 		}
 		nav strong {
 			font-size: 16px;
+		}
+		nav .version {
+			padding: 6px 12px;
+			color: var(--soft);
 		}
 		nav a:hover {
 			background: var(--card);

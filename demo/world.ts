@@ -323,10 +323,10 @@ const fileName = (t: Known, part: number, quality: string) => {
 	return `${t.title.replace(/[^\w ]/g, '').replace(/ +/g, '.')}.${e ? `S${String(e.season).padStart(2, '0')}E${String(e.number).padStart(2, '0')}` : year(t)}.${quality.replace(/^(\w+)-(\d+p)$/, '$2.$1')}`;
 };
 const queued = (d: Download) => d.parts.map((p, i) => ({
-	id: d.id + i, downloadId: d.nzo, title: fileName(d.k.t, p, 'WEB-1080p'), size: d.size, sizeleft: d.trouble === 'unknown' ? 0 : d.left, timeleft: clock(d.left),
+	id: d.id + i, downloadId: d.nzo, title: d.trouble === 'unknown' ? fileName(d.k.t, p, 'WEB-1080p').replace('.S', '.and.the.Painted.River.S') : fileName(d.k.t, p, 'WEB-1080p'), size: d.size, sizeleft: d.trouble === 'unknown' ? 0 : d.left, timeleft: clock(d.left),
 	...(d.k.t.kind === 'movie' ? { movieId: d.k.t.n + 1, movie: arrTitle(d.k) } : { seriesId: d.k.t.n + 1, series: arrTitle(d.k), episode: partOf(d.k.t, p) }),
 	...(d.trouble === 'failed' ? { status: 'failed', trackedDownloadStatus: 'warning', trackedDownloadState: 'failedPending', errorMessage: 'Unpacking failed, archive is damaged' }
-		: d.trouble === 'unknown' ? { status: 'completed', trackedDownloadStatus: 'warning', trackedDownloadState: 'importPending', statusMessages: [{ title: 'copper.mkv', messages: ['Unable to parse file'] }] }
+		: d.trouble === 'unknown' ? { status: 'completed', trackedDownloadStatus: 'warning', trackedDownloadState: 'importBlocked', statusMessages: [{ title: fileName(d.k.t, p, 'WEB-1080p').replace('.S', '.and.the.Painted.River.S'), messages: ['Found matching series via grab history, but release was matched to series by ID. Automatic import is not possible. See the FAQ for details.'] }] }
 		: { status: d.paused ? 'paused' : 'downloading', trackedDownloadStatus: 'ok', trackedDownloadState: 'downloading' })
 }));
 const clock = (bytes: number) => {

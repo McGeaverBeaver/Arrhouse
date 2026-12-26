@@ -46,7 +46,7 @@ Under **Show more settings**, set **Self-signed HTTPS** to `true`, or choose you
 ## Back up and update
 
 - **Back up** in the site itself, under **Settings > Backup**. It makes one file, locked with a password, and can send it to Nextcloud by itself. See [Backup and restore](backup.md). You can also copy the whole `appdata/arrhouse` folder with the container stopped. That copy isn't locked and holds your saved keys, so keep it private.
-- **Update** from the Docker tab, like any other container. Settings are kept.
+- **Update** from the Docker tab, like any other container. Settings are kept. When a new version is out, **Settings** says **Update available** at the bottom of the menu.
 
 ## When something is wrong
 

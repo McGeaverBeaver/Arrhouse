@@ -7,6 +7,7 @@
 	import StreamRow from '#lib/StreamRow.svelte';
 	import Toast from '#lib/Toast.svelte';
 	import type { LeavingSoon } from '#lib/types.ts';
+	import Why from '#lib/Why.svelte';
 	let { data, form } = $props();
 	const a = $derived(data.activity);
 	live(() => true, 10);
@@ -78,15 +79,18 @@
 		<div>
 			{#each a.problems as p (p.id)}
 				<ActivityRow line={p} note={p.note} warn={p.reason}>
+					{#snippet more()}<Why problem={p} />{/snippet}
 					<form method="POST" action="?/fix" {@attach keep}>
 						<input type="hidden" name="id" value={p.id} />
 						{#if p.waiting}
 							<button class="btn sec" name="do" value="add" aria-label="Add {p.title} now">Add it now</button>
 							<a class="btn sec" href="/activity/pick?id={p.id}">Pick the right {p.id.startsWith('sonarr') ? 'show' : 'movie'}</a>
-						{:else if p.canRetry}
-							<button class="btn sec" name="do" value="again" aria-label="Try another copy of {p.title}">Try another copy</button>
+							{#if p.canRetry}<Remove title={p.title} what="Get another release" ask="Delete it and get another" value="again" words />{/if}
+							<Remove title={p.title} what="Delete download" words />
+						{:else}
+							{#if p.canRetry}<button class="btn sec" name="do" value="again" aria-label="Get another release of {p.title}">Get another release</button>{/if}
+							<Remove title={p.title} words />
 						{/if}
-						<Remove title={p.title} />
 					</form>
 				</ActivityRow>
 			{/each}

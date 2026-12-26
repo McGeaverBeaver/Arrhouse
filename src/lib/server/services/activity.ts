@@ -88,25 +88,78 @@ export function troubleWith({ all }: Job): Trouble {
 	return is((q) => upset(q) || q.status === 'warning') ? 'failed' : null;
 }
 
-const REASONS: [RegExp, string][] = [
-	[/not enough|free space|disk full/i, 'There isn’t enough space on the disk.'],
-	[/sample/i, 'The download only had a short sample in it.'],
-	[/not an? (custom format )?upgrade|already (exists|imported)/i, 'The copy you already have is just as good, or better.'],
-	[/no files? (were )?found|no video files|no audio/i, 'There was nothing in the download that can be played.'],
-	[/executable|dangerous/i, 'The download has a file in it that isn’t safe.'],
-	[/password|encrypted/i, 'The copy is locked with a password.'],
-	[/grab history|matched to \w+ by id/i, 'The file name is unusual, so it needs your yes first.'],
-	[/unpack|repair|damaged|corrupt|aborted|cannot be completed|incomplete|par2|crc/i, 'The copy was damaged.'],
-	[/stalled|no connections/i, 'The download has stopped moving.'],
-	[/unable to (parse|identify|determine)|unknown (series|movie|episode)|doesn.t match|not found in|unexpected/i, 'The file name doesn’t match a title.'],
-	[/permission|access to the path|denied/i, 'The library folder can’t be written to.'],
-	[/path.*(exist|access)|remote path/i, 'The downloaded files can’t be found.']
+interface Reason {
+	test: RegExp;
+	/** {app} is Sonarr or Radarr, {kind} a show or a movie, {part} an episode or a movie. */
+	words: string;
+	/** It's about names, so what came is shown next to what was expected. */
+	names?: true;
+	/** The download itself is fine, so a different one wouldn't help. */
+	fine?: true;
+}
+/** The first one that fits counts. Those whose message quotes a release name come first, because a name can hold any word. */
+const REASONS: Reason[] = [
+	{ test: /found in the grabbed release|unexpected considering/i, words: 'The files inside aren’t what this release should hold, so {app} won’t add them by itself.', names: true },
+	{ test: /grab history|matched to \w+ by id|title mismatch/i, words: 'The name of this release doesn’t match the name of the {kind} in {app}, so {app} won’t add it by itself. Check that it’s the right one.', names: true },
+	{ test: /multiple (series|movies)/i, words: 'The name fits more than one {kind}, so {app} can’t tell which one it is.', names: true },
+	{ test: /not enough|free space|disk full/i, words: 'There isn’t enough space on the disk.', fine: true },
+	{ test: /being unpacked/i, words: 'It’s still being unpacked. This usually sorts itself out.', fine: true },
+	{ test: /if file is a sample/i, words: '{app} can’t tell whether this is the whole {part} or only a short sample.' },
+	{ test: /sample/i, words: 'The download only had a short sample in it.' },
+	{ test: /not an? ([a-z]+ ){0,2}upgrade|already exists/i, words: 'The copy you already have is just as good, or better.' },
+	{ test: /already imported/i, words: 'This download was already added to the library once.' },
+	{ test: /contains more episodes/i, words: 'The file you already have holds more episodes than this one, so {app} won’t replace it.' },
+	{ test: /no files? (were )?found|no video files|no audio/i, words: 'There was nothing in the download that can be played.' },
+	{ test: /executable|dangerous|rejected extension/i, words: 'The download has a file in it that isn’t safe.' },
+	{ test: /password|encrypted/i, words: 'The copy is locked with a password.' },
+	{ test: /tba title|not have a title/i, words: 'The episode is so new that its name isn’t known yet. {app} usually adds it by itself once it is.', fine: true },
+	{ test: /multiple files|multi-part/i, words: 'It came in several pieces, and {app} can’t add those by itself.' },
+	{ test: /unpack|repair|damaged|corrupt|aborted|cannot be completed|\bincomplete|par2|crc/i, words: 'The copy was damaged.' },
+	{ test: /stalled|no connections/i, words: 'The download has stopped moving.' },
+	{ test: /unable to (parse|identify|determine)|(unknown|invalid) (series|season|movie|episode)|doesn.t match|contains all episodes|partial season|extras are not/i, words: '{app} can’t tell from the name which {part} this is.', names: true },
+	{ test: /permission|access to the path|denied/i, words: 'The library folder can’t be written to.', fine: true },
+	{ test: /path.*(exist|access)|remote path|valid local path/i, words: 'The downloaded files can’t be found.', fine: true },
+	// Sonarr says this along with what is wrong with each file, so it only counts alone.
+	{ test: /expected in this release/i, words: 'Some episodes are missing from this release, or {app} couldn’t add them.', names: true }
 ];
 
-export function reasonOf({ all }: Job, trouble: Trouble): string {
-	const said = all.flatMap((q) => [...(q.statusMessages ?? []).flatMap((m) => (m.messages?.length ? m.messages : [m.title ?? ''])), q.errorMessage ?? '']).filter(Boolean);
-	for (const [test, words] of REASONS) if (said.some((s) => test.test(s))) return words;
-	return said[0]?.slice(0, 200) ?? (trouble === 'waiting' ? 'It could not be added by itself.' : 'The download failed.');
+const saidOf = ({ all }: Job) => [
+	...new Map(all.flatMap((q) => [
+		...(q.statusMessages ?? []).flatMap((m) => (m.messages?.length ? m.messages.map((text) => ({ file: m.title ?? '', text })) : [{ file: '', text: m.title ?? '' }])),
+		{ file: '', text: q.errorMessage ?? '' }
+	]).filter((m) => m.text).map((m) => [`${m.file} ${m.text}`, m])).values()
+];
+
+function whyOf(job: Job): Reason | undefined {
+	const said = saidOf(job);
+	return REASONS.find(({ test }) => said.some((m) => test.test(m.text)));
+}
+
+export function reasonOf(job: Job, trouble: Trouble): string {
+	const show = job.arr === 'sonarr';
+	const words = whyOf(job)?.words ?? saidOf(job)[0]?.text.slice(0, 200) ?? (trouble === 'waiting' ? '{app} didn’t add it by itself, and doesn’t say why.' : 'The download failed.');
+	return words.replaceAll('{app}', SERVICES[job.arr].name).replaceAll('{kind}', show ? 'show' : 'movie').replaceAll('{part}', show ? 'episode' : 'movie');
+}
+
+/** What came and what should have come, for a problem with names or quality. */
+function comparison(job: Job): Pick<Problem, 'got' | 'file' | 'expected'> {
+	const { first, all } = job;
+	const why = whyOf(job);
+	const said = saidOf(job);
+	const none = { got: '', file: '', expected: '' };
+	const [, have, came] = said.map((m) => m.text.match(/existing quality: (.+?)\. new quality:? (.+?)\.?$/i)).find(Boolean) ?? [];
+	if (have) return { ...none, got: came, expected: `Better than ${have}` };
+	if (!why?.names) return none;
+	const work = first.series ?? first.movie;
+	const release = first.title ?? '';
+	const files = [...new Set(said.filter((m) => m.file && !(release && (m.file.startsWith(release) || release.startsWith(m.file))) && why.test.test(m.text)).map((m) => m.file))];
+	const episode = all.length === 1 && !/^tba$/i.test(first.episode?.title ?? '') ? first.episode?.title : '';
+	return {
+		// Without a title in Sonarr or Radarr, the release is already the name of the row.
+		got: work ? release : '',
+		file: files.length > 1 ? `${files[0]} and ${files.length - 1} more` : (files[0] ?? ''),
+		expected: !work ? '' : first.movie && work.year ? `${work.title} (${work.year})` : `${nameOf(job)}${episode ? `: ${episode}` : ''}`
+	};
 }
 
 const wanted = ({ arr, all }: Job) => [...new Set(all.map((q) => (arr === 'sonarr' ? q.episode?.id : q.movie?.id)).filter((n) => n !== undefined))];
@@ -195,7 +248,8 @@ const asProblems = (list: Job[], sections: string[]) =>
 		return {
 			id: job.id, title: nameOf(job), ...(await lookOfJob(job, sections)),
 			note: words(trouble === 'waiting' ? 'Downloaded, but not in the library yet' : '', asked ? `Asked for by ${asked.who}, ${asked.when}` : ''),
-			reason: reasonOf(job, trouble), waiting: trouble === 'waiting' && Boolean(job.first.downloadId), canRetry: wanted(job).length > 0
+			reason: reasonOf(job, trouble), ...comparison(job), app: SERVICES[job.arr].name, said: saidOf(job).map((m) => (m.file ? `${m.file}: ${m.text}` : m.text)),
+			waiting: trouble === 'waiting' && Boolean(job.first.downloadId), canRetry: wanted(job).length > 0 && !(trouble === 'waiting' && whyOf(job)?.fine)
 		};
 	}));
 
@@ -341,7 +395,13 @@ async function anotherCopy(job: Job): Promise<Done> {
 	const ids = wanted(job);
 	if (!ids.length) throw new ServiceError('It isn’t clear which title this is, so there is nothing to look for. Remove it instead.');
 	await drop(job.arr, job.first.id, true);
-	await lookAgain(job.arr, ids);
+	try {
+		await lookAgain(job.arr, ids);
+	} catch (error) {
+		if (!(error instanceof ServiceError)) throw error;
+		// The old one is gone by now, and saying only that it failed would hide that.
+		return { message: `The old copy of ${name} was removed, but the search for another one didn’t start. ${error.message}`, log: `Removed the download of ${name}. The search for another copy didn’t start` };
+	}
 	return { message: `Looking for another copy of ${name}.`, log: `Asked for another copy of ${name}` };
 }
 
@@ -350,7 +410,7 @@ export async function fixProblem(id: string, what: 'again' | 'remove'): Promise<
 	if (what === 'again') return anotherCopy(job);
 	const name = nameOf(job);
 	await drop(job.arr, job.first.id, false);
-	return { message: `${name} was removed.`, log: `Removed the failed download of ${name}` };
+	return { message: `The download of ${name} was removed.`, log: `Removed the download of ${name}` };
 }
 
 /** Clears every failed download at once. What is downloaded and only waits to be added stays, because that is still good. */

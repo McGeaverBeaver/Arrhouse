@@ -9,6 +9,7 @@ import { refreshRecordings } from './services/opendvr.js';
 import { syncLibrary } from './services/media.js';
 import { refreshRequests } from './services/seerr.js';
 import { refreshPopular } from './services/history.js';
+import { checkUpdateWhenDue } from './update.js';
 import { noticeWatched } from './watched.js';
 
 let started = false;
@@ -27,6 +28,7 @@ export function startJobs() {
 	});
 	every(1, () => backUpWhenDue().catch((error) => console.error('Backups could not be checked:', error instanceof Error ? error.message : error)));
 	every(10, refreshCalendar);
+	every(10, () => checkUpdateWhenDue().catch((error) => console.error('Updates could not be checked:', error instanceof Error ? error.message : error)));
 	every(60, refreshIcons);
 	void prepareLibrary();
 	every(2, refreshRecordings);

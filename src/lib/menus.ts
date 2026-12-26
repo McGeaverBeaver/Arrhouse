@@ -26,6 +26,9 @@ const TEST: Entry & { part: SitePart } = { part: 'connections', href: '/manage/t
 /** For the owner alone. */
 const BACKUP: Entry = { href: '/manage/backup', name: 'Backup', about: 'Save everything, or bring it back', icon: 'M4 7v10c0 1.700 3.600 3 8 3s8-1.300 8-3V7M4 7c0 1.700 3.600 3 8 3s8-1.300 8-3-3.600-3-8-3-8 1.300-8 3M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3' };
 
+/** At the end of the list, and only for people who manage a part of the site. */
+export const VERSION: Entry = { href: '/manage/version', name: 'Version', about: '', icon: '' };
+
 /** What each part is called, in the same order. */
 export const PART_NAMES = SITE.map(({ part, name, about }) => ({ part, name, about }));
 
@@ -37,4 +40,4 @@ export const groups = (manages: readonly SitePart[], apps: boolean, account: boo
 	{ name: 'You', links: [...(apps ? [YOU.menu] : []), YOU.home, ...(requests ? [YOU.requests] : []), YOU.device, ...(test ? [YOU.test] : []), ...(account ? [YOU.account] : [])] },
 	...(manages.length ? [{ name: 'Site', links: [...[...SITE.slice(0, 3), TEST, ...SITE.slice(3), CHANGES].filter((e) => manages.includes(e.part)), ...(owner ? [BACKUP] : [])].map((e) => named(e, server)) }] : [])
 ];
-export const entryAt = (path: string) => [...Object.values(YOU), ...SITE, TEST, CHANGES, BACKUP].find((e) => e.href === (path === '/manage/apps/arrange' ? '/manage/apps' : path));
+export const entryAt = (path: string) => [...Object.values(YOU), ...SITE, TEST, CHANGES, BACKUP, VERSION].find((e) => e.href === (path === '/manage/apps/arrange' ? '/manage/apps' : path));

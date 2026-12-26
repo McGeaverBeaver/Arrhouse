@@ -95,5 +95,12 @@
 		.does {
 			grid-column: auto;
 		}
+		/* A row with more to read keeps its buttons under it. */
+		.tall .does {
+			grid-column: 2 / -1;
+		}
+		.tall .words {
+			grid-column: 2 / -1;
+		}
 	}
 </style>

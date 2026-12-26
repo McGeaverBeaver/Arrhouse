@@ -158,6 +158,13 @@ export interface Problem extends Line {
 	/** Who asked for it, or where it is in the process. */
 	note: string;
 	reason: string;
+	/** What came and what should have come. Empty when the reason isn't about that. */
+	got: string;
+	file: string;
+	expected: string;
+	/** Sonarr or Radarr, and its own words. */
+	app: string;
+	said: string[];
 	/** Downloaded, but not added to the library. */
 	waiting: boolean;
 	canRetry: boolean;

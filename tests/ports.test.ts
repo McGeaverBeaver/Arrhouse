@@ -31,7 +31,7 @@ afterEach(() => {
 });
 async function start(env: Record<string, string>) {
 	const [port, tls] = [await free(), await free()];
-	const child = spawn('node', ['start.js'], { env: { PATH: process.env.PATH, NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(port), HTTPS_PORT: String(tls), ORIGIN: `https://localhost:${tls}`, CONFIG_DIR: folder(), CERT_CHECK_SECONDS: '0.2', ...env } });
+	const child = spawn('node', ['start.js'], { env: { PATH: process.env.PATH, NODE_ENV: 'production', GITHUB_API_URL: 'http://127.0.0.1:9', HOST: '127.0.0.1', PORT: String(port), HTTPS_PORT: String(tls), ORIGIN: `https://localhost:${tls}`, CONFIG_DIR: folder(), CERT_CHECK_SECONDS: '0.2', ...env } });
 	running.push(child);
 	const site = { port, tls, child, log: '' };
 	for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (site.log += d));

@@ -19,7 +19,7 @@ import { isBare } from './tester.js';
  */
 
 /** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
-export const FORMAT = 6;
+export const FORMAT = 7;
 const MAGIC = Buffer.from('ARRHOUSE');
 const HEAD = MAGIC.length + 1 + 16 + 12;
 const TAG = 16;
@@ -108,7 +108,7 @@ const SETTINGS: [RegExp, Check][] = [
 	[/^login_jellyfin$/, like(/^[\da-f]{32} [\da-f]{32}$/)],
 	[/^jellyfin_public$/, webAddress],
 	[/^push_public$/, like(/^[\w-]{80,100}$/)],
-	[/^test_(server_)?off$/, oneOf(['1'])],
+	[/^(test_(server_)?|update_)off$/, oneOf(['1'])],
 	[/^test_address$/, bareAddress],
 	[/^test_services$/, json(listOf((s) => typeof s === 'object' && s !== null && id((s as Row).id) && text(40)((s as Row).name) && (s as Row).name !== '' && bareAddress((s as Row).url) && typeof (s as Row).on === 'boolean'))],
 	[/^ready_seeded$/, oneOf(['1'])],
