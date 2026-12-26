@@ -219,7 +219,6 @@ it('refuses a file with something in it that no form would take', async () => {
 		['prototype', JSON.parse('{"made":1,"site":"x","logo":null,"settings":{"__proto__":"x"},"secrets":{},"tables":{}}')],
 		['test service', contents({ settings: { test_services: JSON.stringify([{ id: 1, name: 'A', url: 'https://a;script-src', on: true }]) } })],
 		['any test service', contents({ settings: { test_services: JSON.stringify([{ id: 1, name: 'A', url: 'https://*', on: true }]) } })],
-		['test address', contents({ settings: { test_address: "https://a'b" } })],
 		['list', []], ['nothing', null]
 	];
 	const site = await new App({ PLEX_TV_URL: services.tv }).start();
@@ -245,7 +244,7 @@ it('refuses a file with something in it that no form would take', async () => {
 	await begin();
 	await me.post('/manage/appearance?/save', { name: 'Still here', accent: '#88ccff' });
 	const before = state(site);
-	expect((await check(me, seal(contents({ settings: { site_name: 'Taken over' }, tables: { users: [user, user] } })), PASSWORD, '/setup?step=restore&/')).html).toContain('Backup of Test');
+	expect((await check(me, seal(contents({ settings: { site_name: 'Taken over', test_address: 'an old setting' }, tables: { users: [user, user] } })), PASSWORD, '/setup?step=restore&/')).html).toContain('Backup of Test');
 	const { html } = await me.post('/setup?step=restore&/restore', {});
 	expect(html).toContain('damaged');
 	expect(state(site)).toEqual(before);

@@ -1,6 +1,8 @@
 <script lang="ts">
+	import type { Piece } from '#lib/fromplex.ts';
 	import { afterNavigate } from '$app/navigation';
 	import { onDestroy } from 'svelte';
+	import { factsOf, inShort, type Fact } from '#lib/plays.ts';
 	import { pretend, runTest, TestError, type Found, type Ran } from '#lib/runtest.ts';
 	import { judge, KINDS, RATINGS, SECONDS, stats, type Outcome, type Plays } from '#lib/streaming.ts';
 	let { data } = $props();
@@ -14,7 +16,8 @@
 	let problem = $state('');
 	let outcome = $state.raw<Outcome>();
 	let found = $state.raw<Found[]>([]);
-	let direct = $state(false);
+	let plex = $state(false);
+	let facts = $state.raw<Fact[]>([]);
 	let at = $state('');
 	let stop: AbortController | undefined;
 	onDestroy(() => stop?.abort());
@@ -42,12 +45,13 @@
 		done = 0;
 		try {
 			let ticket = '';
+			let files: Piece[] = [];
 			while (!ticket) {
 				const r = await post('/test/start').catch(() => null);
 				if (mine.signal.aborted) return;
 				if (r?.status === 401) return location.reload();
 				if (!r?.ok) throw new TestError('This site didn’t answer. Try again in a moment.');
-				const said = (await r.json()) as { ticket?: string; full?: true };
+				const said = (await r.json()) as { ticket?: string; files?: Piece[]; full?: true };
 				if (said.full) throw new TestError('You have tested a lot this hour. Try again later.');
 				if (!said.ticket) {
 					phase = 'queue';
@@ -55,16 +59,19 @@
 					if (mine.signal.aborted) return;
 				}
 				ticket = said.ticket ?? '';
+				files = said.files ?? [];
 			}
 			phase = 'run';
 			const tell = (p: { stage: string; done: number }) => ([stage, done] = [p.stage, p.done]);
-			const ran: Ran = data.demo ? await pretend(data.places, tell, mine.signal) : await runTest(ticket, data.direct, data.places, data.atHome, tell, mine.signal);
+			const ran: Ran = data.demo ? await pretend(data.places, tell, mine.signal) : await runTest(ticket, files, data.places, data.atHome, tell, mine.signal);
 			outcome = judge(ran.measured);
 			found = ran.found;
-			direct = ran.direct;
+			plex = ran.plex;
+			facts = await factsOf().catch(() => []);
+			if (mine.signal.aborted) return;
 			at = new Date().toLocaleTimeString('en-US', { timeStyle: 'short' });
 			phase = 'done';
-			void post('/test/done', { ticket, outcome, missing: missing.map((f) => f.name), relay: relayed }).catch(() => {});
+			void post('/test/done', { ticket, outcome, missing: missing.map((f) => f.name), relay: relayed, plex, facts }).catch(() => {});
 		} catch (error) {
 			if (mine.signal.aborted) return;
 			problem = error instanceof TestError ? error.message : 'Something went wrong. Try again.';
@@ -124,6 +131,7 @@
 					</li>
 				{/each}
 			</ul>
+			{#if inShort(facts)}<p class="soft">{inShort(facts)} The {data.server} app on the same device can often play more.</p>{/if}
 			{#if outcome.level < 3}
 				<div class="tip"><h3>What usually helps</h3><p>Move closer to your Wi-Fi or plug in a cable, then test again. Until then, pick a lower quality while watching.</p></div>
 			{/if}
@@ -145,7 +153,12 @@
 		<details class="wide">
 			<summary>Nerd stats<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
 			<dl>{#each stats(outcome) as s (s.name)}<div><dt>{s.name}</dt><dd>{s.value}</dd></div>{/each}</dl>
-			<p class="soft">{data.demo ? 'The demo makes these numbers up.' : `Measured between this device and this site’s server, ${direct ? 'around the proxy' : 'the way this site reaches you'}, at ${at}. Pauses and start time are worked out from how the data came in.`}</p>
+			<p class="soft">{data.demo ? 'The demo makes these numbers up.' : `Measured ${plex ? 'straight from Plex, the way movies come in' : 'through this site'}, at ${at}.${!plex && data.server === 'Plex' && found.some((f) => f.name === 'Plex') ? ' This device couldn’t measure Plex directly, so movies may come in faster or slower.' : ''} Pauses and start time are worked out from how the data came in.`}</p>
+			{#if facts.length}
+				<h3>What this device can play</h3>
+				<dl>{#each facts as f (f.name)}<div><dt>{f.name}</dt><dd>{f.value}</dd></div>{/each}</dl>
+				<p class="soft">This is what your browser says. The {data.server} app on the same device can often play more, and a browser knows nothing about a receiver or soundbar.</p>
+			{/if}
 		</details>
 		<div class="acts wide"><button class="btn sec" onclick={start}>Test again</button><span class="soft">It can change with the time of day.</span></div>
 	</div>
@@ -301,6 +314,9 @@
 		padding: 18px;
 		color: #d4d4d2;
 	}
+	section > p + .tip {
+		margin-top: 16px;
+	}
 	.tip h3 {
 		margin-bottom: 6px;
 		font-size: 17px;
@@ -350,6 +366,10 @@
 		font-weight: 600;
 		text-align: right;
 		font-variant-numeric: tabular-nums;
+	}
+	details h3 {
+		margin: 8px 0 10px;
+		font-size: 17px;
 	}
 	details p {
 		padding: 10px 0 18px;

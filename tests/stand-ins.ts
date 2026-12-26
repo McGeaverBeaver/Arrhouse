@@ -80,6 +80,13 @@ const json = (res: ServerResponse, value: unknown, status = 200) => res.writeHea
 
 const plex: Handler = (req, res, url) => {
 	if (control.down.plex) return void res.writeHead(500).end();
+	// Its web app is for anyone, and a key has no business there.
+	if (url.pathname.startsWith('/web/')) {
+		if (req.headers['x-plex-token'] || url.search) return void res.writeHead(400).end();
+		const size = { '/web/js/vendor-1a.js': 400_000, '/web/js/main-1a.js': 3_000_000, '/web/main-1a.css': 5000 }[url.pathname];
+		if (size) return void res.writeHead(200, { 'content-length': size }).end();
+		return void res.writeHead(200).end('<link rel="stylesheet" href="/web/main-1a.css"><script src="/web/js/main-1a.js"></script><script src="/web/js/vendor-1a.js"></script><script src="/web/../gone.js"></script>');
+	}
 	if (url.pathname === '/identity') return void json(res, { MediaContainer: { machineIdentifier: 'machine1' } });
 	if (req.headers['x-plex-token'] !== KEYS.plex) return void res.writeHead(401).end();
 	const list = (all: unknown[]) => {

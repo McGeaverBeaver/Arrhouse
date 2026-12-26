@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { audit, setSetting } from '#lib/server/db.ts';
 import { text } from '#lib/server/form.ts';
-import { addressFrom, answers, directAddress, isUs, MOST_SERVICES, ownServer, portOf, results, saveServices, serverWays, services, testOn, turnServer, type Service } from '#lib/server/tester.ts';
+import { addressFrom, answers, MOST_SERVICES, ownServer, portOf, results, saveServices, serverWays, services, testOn, turnServer, type Service } from '#lib/server/tester.ts';
 import { allTiles } from '#lib/server/tiles.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -29,7 +29,7 @@ export const load: PageServerLoad = () => {
 	const list = services();
 	const taken = new Set(list.map((s) => new URL(s.url).origin));
 	return {
-		on: testOn(), secure: process.env.ORIGIN?.startsWith('https:') ?? false, direct: directAddress(), results: results(30),
+		on: testOn(), secure: process.env.ORIGIN?.startsWith('https:') ?? false, results: results(30),
 		own: own && { ...own, how: how(own.name) },
 		services: list.map((s) => ({ ...parts(s), ok: answers(s.url).then((wrong) => wrong) })),
 		// What is in the app list already, without having to type it again.
@@ -97,21 +97,5 @@ export const actions: Actions = {
 		setSetting('test_off', on ? '' : '1');
 		audit(locals.user!.name, `Turned the streaming test ${on ? 'on' : 'off'}`);
 		return { id: null, ok: true, message: '' };
-	},
-	direct: async ({ request, locals }) => {
-		const no = (message: string) => fail(400, { id: 'direct', ok: false, message });
-		const said = text(await request.formData(), 'address');
-		if (!said) {
-			setSetting('test_address', '');
-			audit(locals.user!.name, 'Let the streaming test go through this site’s normal address');
-			return { id: 'direct', ok: true, message: 'Saved. The test goes through this site’s normal address.' };
-		}
-		const url = addressFrom(said, '');
-		if (typeof url === 'string') return no(url);
-		const wrong = await isUs(url.origin);
-		if (wrong) return no(`${wrong} Nothing was changed.`);
-		setSetting('test_address', url.origin);
-		audit(locals.user!.name, 'Gave the streaming test an address of its own');
-		return { id: 'direct', ok: true, message: 'Saved. The test uses that address wherever it can be reached.' };
 	}
 };

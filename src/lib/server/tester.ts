@@ -1,11 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import type { SessionUser } from '#lib/types.ts';
+import type { Piece } from '#lib/fromplex.ts';
+import { goodFacts, type Fact } from '#lib/plays.ts';
 import type { Place, Way } from '#lib/runtest.ts';
 import { BURST, RATINGS, STEADY, STEADY_BYTES, type Outcome } from '#lib/streaming.ts';
 import { db, getSetting, setSetting } from './db.js';
 import { DEMO } from './env.js';
 import { connection, mediaServer, serverName } from './services/connections.js';
 import { explain } from './services/http.js';
+import { plexFiles } from './services/plex-files.js';
 import { plexWays, type PlexWay } from './services/plex-ways.js';
 import { ago } from './text.js';
 
@@ -23,8 +26,6 @@ export const MOST_SERVICES = 20;
 export const testOn = () => getSetting('test_off') === '';
 export const services = (): Service[] => (getSetting('test_services') ? (JSON.parse(getSetting('test_services')) as Service[]) : []);
 export const saveServices = (list: Service[]) => setSetting('test_services', list.length ? JSON.stringify(list) : '');
-/** Another address of this same site, for the data, so it takes the way that movies take. */
-export const directAddress = () => getSetting('test_address');
 
 const secureSite = () => (process.env.ORIGIN ?? '').startsWith('https:');
 /** Only a name or an IP address. The rest of what an address may hold, such as ; or *, means something in a security policy. */
@@ -58,16 +59,6 @@ export async function answers(url: string): Promise<string | null> {
 		return explain(error, new URL(url));
 	}
 }
-/** Whether an address leads to this very site. */
-export async function isUs(url: string): Promise<string | null> {
-	try {
-		const response = await fetch(new URL('/health', url), { redirect: 'manual', signal: AbortSignal.timeout(5000) });
-		await response.body?.cancel();
-		return response.headers.get('x-home') === '1' ? null : 'Something else answers there, not this site.';
-	} catch (error) {
-		return explain(error, new URL(url));
-	}
-}
 
 // ---- Plex or Jellyfin itself, which is connected already, so nobody has to type its address.
 
@@ -85,12 +76,16 @@ export async function serverRuns(): Promise<boolean> {
 
 /** 'old' means that plex.tv is down and these came before, 'down' that there are none from before either, 'unlisted' a server it doesn't know, and 'http' an address that browsers don't ask from a site with HTTPS. */
 export type WaysProblem = '' | 'old' | 'down' | 'unlisted' | 'http';
+/** Addresses that Plex makes for itself, and plain IP addresses. Behind any other name can be a proxy, or a service such as Cloudflare. */
+const isStraight = (url: string) => /(\.plex\.direct|^[\d.]+|\])$/.test(new URL(url).hostname);
+/** What there is to download from Plex, for the speed. Nothing with Jellyfin, or when Plex is left out of the test. */
+export const testFiles = async (): Promise<Piece[]> => (!PRETEND && mediaServer() === 'plex' && ownServer()?.on ? plexFiles() : []);
 export async function serverWays(): Promise<{ ways: Way[]; problem: WaysProblem }> {
 	const id = mediaServer();
 	const ways: Way[] = [];
 	const add = (address: string, kind: Way['kind']) => {
 		const url = URL.parse(address)?.origin ?? '';
-		if (isBare(url) && (url.startsWith('https:') || !secureSite()) && !ways.some((w) => w.url === url)) ways.push({ url, kind });
+		if (isBare(url) && (url.startsWith('https:') || !secureSite()) && !ways.some((w) => w.url === url)) ways.push({ url, kind, ...(id === 'plex' && kind !== 'relay' && isStraight(url) && { straight: true }) });
 	};
 	const saved = connection(id)?.url ?? '';
 	if (id === 'jellyfin') {
@@ -117,7 +112,7 @@ export async function places(): Promise<Place[]> {
 	];
 }
 /** The addresses that the page with the test may ask, for its security policy. */
-export const reaches = async () => (testOn() ? [...new Set([...(await places()).flatMap((p) => p.ways.map((w) => w.url)), directAddress()])].filter(isBare) : []);
+export const reaches = async () => (testOn() ? [...new Set((await places()).flatMap((p) => p.ways.map((w) => w.url)))].filter(isBare) : []);
 
 // ---- Taking turns. Two tests at once could still tell something. More would only measure each other.
 
@@ -206,10 +201,10 @@ export function goodOutcome(v: unknown): Outcome | null {
 	return o;
 }
 
-export function saveResult(user: SessionUser, home: boolean, device: string, o: Outcome, missing: string[], relay: boolean) {
+export function saveResult(user: SessionUser, home: boolean, device: string, o: Outcome, missing: string[], relay: boolean, plex: boolean, facts: Fact[]) {
 	const known = [serverName(), ...services().map((s) => s.name)];
-	db.prepare('INSERT INTO tests (user_id, who, at, device, home, level, speed, slowest, idle, busy, missing, relay) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-		.run(user.id, user.name, Date.now(), device, Number(home), o.level, o.speed, o.slowest, o.idle, o.busy, missing.filter((m) => known.includes(m)).join(', '), Number(relay));
+	db.prepare('INSERT INTO tests (user_id, who, at, device, home, level, speed, slowest, idle, busy, missing, relay, plex, facts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+		.run(user.id, user.name, Date.now(), device, Number(home), o.level, o.speed, o.slowest, o.idle, o.busy, missing.filter((m) => known.includes(m)).join(', '), Number(relay), Number(plex), JSON.stringify(facts));
 	db.prepare('DELETE FROM tests WHERE id NOT IN (SELECT id FROM tests ORDER BY id DESC LIMIT ?)').run(KEPT);
 }
 
@@ -225,9 +220,9 @@ export function deviceOf(agent: string): string {
 	return /Linux/.test(agent) ? 'Linux' : 'Other device';
 }
 
-interface Row { id: number; who: string; at: number; device: string; home: number; level: number; speed: number; slowest: number; idle: number; busy: number; missing: string; relay: number }
+interface Row { id: number; who: string; at: number; device: string; home: number; level: number; speed: number; slowest: number; idle: number; busy: number; missing: string; relay: number; plex: number; facts: string }
 export const results = (most: number) =>
 	(db.prepare('SELECT * FROM tests ORDER BY id DESC LIMIT ?').all(most) as unknown as Row[]).map((r) => ({
-		id: r.id, who: r.who, where: `${r.device}, ${r.home ? 'at home' : 'away'}, ${ago(r.at)}`, level: r.level, speed: r.speed, idle: r.idle, missing: r.missing, relay: r.relay === 1
+		id: r.id, who: r.who, where: `${r.device}, ${r.home ? 'at home' : 'away'}, ${ago(r.at)}`, level: r.level, speed: r.speed, idle: r.idle, missing: r.missing, relay: r.relay === 1, plex: r.plex === 1, facts: goodFacts(JSON.parse(r.facts))
 	}));
 

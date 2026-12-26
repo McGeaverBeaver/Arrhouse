@@ -234,6 +234,13 @@ if (!(db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'app_ord
 // Until 1.0.8. Whether Plex only answered through its relay.
 if (!(db.prepare("SELECT 1 FROM pragma_table_info('tests') WHERE name = 'relay'").get()))
 	db.exec('ALTER TABLE tests ADD COLUMN relay INTEGER NOT NULL DEFAULT 0');
+// Until 1.0.17. Whether the speed came straight from Plex, and what the browser said about the device.
+if (!(db.prepare("SELECT 1 FROM pragma_table_info('tests') WHERE name = 'facts'").get())) {
+	db.exec('ALTER TABLE tests ADD COLUMN plex INTEGER NOT NULL DEFAULT 0');
+	db.exec("ALTER TABLE tests ADD COLUMN facts TEXT NOT NULL DEFAULT '[]'");
+	// The address that led around a proxy isn't needed anymore.
+	db.exec("DELETE FROM settings WHERE name = 'test_address'");
+}
 
 if (!(db.prepare("SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'groups'").get())) {
 	db.exec("ALTER TABLE sessions ADD COLUMN groups TEXT NOT NULL DEFAULT '[]'");

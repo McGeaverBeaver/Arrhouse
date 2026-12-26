@@ -1,15 +1,23 @@
+import { pingPlex, readPlex, type Piece } from './fromplex.js';
 import { BURST, SECONDS, STEADY, STEP, type Measured } from './streaming.js';
 
 /** The streaming test, as it runs in someone's browser. */
 
 /** 'home' only leads there from inside the house, or over a VPN into it. 'relay' is Plex's own detour for when nothing else works, which is slow. 'own' is an address that an admin typed, which can be any of these. */
-export interface Way { url: string; kind: 'own' | 'direct' | 'home' | 'relay' }
+export interface Way {
+	url: string;
+	kind: 'own' | 'direct' | 'home' | 'relay';
+	/** Leads to Plex itself, with nothing in between that could keep its files or make them smaller. */
+	straight?: boolean;
+}
 /** `server` is Plex or Jellyfin, which this site can look at from its own side as well. */
 export interface Place { name: string; server?: boolean; ways: Way[] }
 /** `how` is the way that worked. Without one, `runs` says whether the server does answer this site. */
 export interface Found { name: string; ok: boolean; how?: Way['kind']; runs?: boolean }
+interface Reached extends Found { url?: string }
 export interface Progress { stage: string; done: number }
-export interface Ran { measured: Measured; found: Found[]; direct: boolean }
+/** `plex` is whether the numbers come straight from Plex, and not from this site. */
+export interface Ran { measured: Measured; found: Found[]; plex: boolean }
 
 /** For when there's no point in going on. The message is for whoever is testing. */
 export class TestError extends Error {}
@@ -41,18 +49,23 @@ async function answers(url: string, most: number, signal: AbortSignal): Promise<
 }
 
 /** Tries the ways to one service. */
-async function reach({ name, server, ways }: Place, ticket: string, atHome: boolean, signal: AbortSignal): Promise<Found> {
-	const any = (kinds: Way['kind'][], most: number) =>
-		Promise.any(ways.filter((w) => kinds.includes(w.kind)).map(async (w) => {
-			if (await answers(w.url, most, signal)) return w.kind;
+async function reach({ name, server, ways }: Place, ticket: string, atHome: boolean, signal: AbortSignal): Promise<Reached> {
+	const any = (kinds: Way['kind'][], most: number, from = ways) =>
+		Promise.any(from.filter((w) => kinds.includes(w.kind)).map(async (w) => {
+			if (await answers(w.url, most, signal)) return w;
 			throw new Error('No answer');
 		})).catch(() => undefined);
 	const others = ways.some((w) => w.kind === 'home' || w.kind === 'relay');
 	const outside = any(['own', 'direct'], others && !atHome ? 5000 : 15_000);
 	const relay = any(['relay'], 15_000);
 	// Addresses inside the house make some browsers ask the person for permission. Away from home that is only worth it when nothing else worked, such as over a VPN while the internet at home is down.
-	const how = (atHome ? undefined : await outside) ?? (await any(['home'], atHome ? 15_000 : 10_000)) ?? (await outside) ?? (await relay);
-	if (how || !server) return { name, ok: how !== undefined, how };
+	const way = (atHome ? undefined : await outside) ?? (await any(['home'], atHome ? 15_000 : 10_000)) ?? (await outside) ?? (await relay);
+	if (server && way && !way.straight && way.kind !== 'relay') {
+		// One that an admin typed was the quickest. Another one may still lead straight to Plex.
+		const straight = await any(atHome ? ['direct', 'home'] : ['direct'], 3000, ways.filter((w) => w.straight));
+		return { name, ok: true, how: way.kind, url: straight?.url };
+	}
+	if (way || !server) return { name, ok: way !== undefined, how: way?.kind, url: way?.straight ? way.url : undefined };
 	const said = await fetch(`/test/server?ticket=${ticket}`, { cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) }).then((r) => (r.ok ? r.json() : null), () => null) as { runs: boolean } | null;
 	return { name, ok: false, runs: said?.runs };
 }
@@ -63,16 +76,16 @@ async function mayAsk(): Promise<boolean> {
 	return states.includes('prompt');
 }
 
-async function ping(base: string, ticket: string, signal: AbortSignal): Promise<number> {
+async function ping(ticket: string, signal: AbortSignal): Promise<number> {
 	const from = performance.now();
-	const r = await fetch(`${base}/test/ping?ticket=${ticket}`, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) });
+	const r = await fetch(`/test/ping?ticket=${ticket}`, { cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) });
 	await r.arrayBuffer();
 	if (!r.ok) throw new Error(String(r.status));
 	return performance.now() - from;
 }
 
 /** Reads one part, and notes in every step how much came. */
-async function read(base: string, ticket: string, part: 'burst' | 'steady', most: number, signal: AbortSignal, began: () => void): Promise<{ steps: number[]; wait: number }> {
+async function read(ticket: string, part: 'burst' | 'steady', most: number, signal: AbortSignal, began: () => void): Promise<{ steps: number[]; wait: number }> {
 	const stop = new AbortController();
 	const both = AbortSignal.any([signal, stop.signal]);
 	const asked = performance.now();
@@ -82,7 +95,7 @@ async function read(base: string, ticket: string, part: 'burst' | 'steady', most
 	// Also when nothing at all comes anymore.
 	const timer = setTimeout(() => stop.abort(), most + 4000);
 	try {
-		const response = await fetch(`${base}/test/data?part=${part}&ticket=${ticket}`, { cache: 'no-store', credentials: 'omit', signal: both });
+		const response = await fetch(`/test/data?part=${part}&ticket=${ticket}`, { cache: 'no-store', signal: both });
 		if (!response.ok || !response.body) throw new Error(String(response.status));
 		const from = response.body.getReader();
 		for (;;) {
@@ -112,7 +125,13 @@ async function read(base: string, ticket: string, part: 'burst' | 'steady', most
 	return { steps, wait: first - asked };
 }
 
-export async function runTest(ticket: string, direct: string, places: Place[], atHome: boolean, tell: (p: Progress) => void, signal: AbortSignal): Promise<Ran> {
+/** What is measured: this site, or Plex. */
+interface Source {
+	ping(): Promise<number>;
+	read(part: 'burst' | 'steady', began: () => void): Promise<{ steps: number[]; wait: number }>;
+}
+
+export async function runTest(ticket: string, files: Piece[], places: Place[], atHome: boolean, tell: (p: Progress) => void, signal: AbortSignal): Promise<Ran> {
 	const total = SECONDS * 1000;
 	let from = 0;
 	let since = performance.now();
@@ -130,48 +149,64 @@ export async function runTest(ticket: string, direct: string, places: Place[], a
 	try {
 		const reached = places.map((p) => reach(p, ticket, atHome, signal));
 		const found = Promise.all(reached);
-		// The data goes over the address that skips the proxy, if there is one and this device can reach it.
-		let base = '';
-		if (direct) base = await ping(direct, ticket, signal).then(() => direct, () => '');
-		const idle: number[] = [];
-		for (let i = 0; i < 9; i++) {
-			idle.push(await ping(base, ticket, signal));
-			await wait(60, signal);
-		}
-		// The first one also had to set up the connection. A service that doesn't answer isn't waited for, but whoever is asked by the browser about their network gets the time for that.
-		idle.shift();
-		await Promise.race([found, wait((await mayAsk()) ? 12_000 : 2000, signal)]);
+		// A service that doesn't answer isn't waited for, but whoever is asked by the browser about their network gets the time for that. Plex gets a little more, because movies come from there.
+		const patience = (await mayAsk()) ? 12_000 : 2000;
+		const plex = files.length && places[0]?.server ? await Promise.race([reached[0], wait(Math.max(patience, 6000), signal).then(() => undefined)]) : undefined;
+		await Promise.race([found, wait(patience, signal)]);
 
 		/** What was measured doesn't wait long for a service that hangs. */
 		const late = () => Promise.all(reached.map((r, i) => Promise.race([r, wait(3000, signal).then((): Found => ({ name: places[i].name, ok: false }))])));
 
+		if (plex?.url) {
+			const { url } = plex;
+			try {
+				return { measured: await measure({ ping: () => pingPlex(url, signal), read: (part, began) => readPlex(url, files, part, signal, began) }), found: await late(), plex: true };
+			} catch (error) {
+				if (signal.aborted) throw error;
+				// It answered, but gave nothing to measure. Then it's the way of this site after all.
+			}
+		}
+		return { measured: await measure({ ping: () => ping(ticket, signal), read: (part, began) => read(ticket, part, part === 'burst' ? BURST.ms : STEADY.ms, signal, began) }), found: await late(), plex: false };
+	} catch (error) {
+		if (signal.aborted) throw error;
+		throw new TestError('The test lost its connection to this site. Check your internet, then try again.', { cause: error });
+	} finally {
+		clearInterval(clock);
+	}
+
+	async function measure(from: Source): Promise<Measured> {
+		const idle: number[] = [];
+		for (let i = 0; i < 9; i++) {
+			idle.push(await from.ping());
+			await wait(60, signal);
+		}
+		// The first one may also have had to set up the connection.
+		idle.shift();
 		const busy: number[] = [];
 		let streaming = false;
 		let over = false;
 		const pings = (async () => {
 			while (!over && !signal.aborted) {
 				await wait(350, signal);
-				if (streaming) await ping(base, ticket, signal).then((ms) => streaming && busy.push(ms), () => {});
+				if (streaming) await from.ping().then((ms) => streaming && busy.push(ms), () => {});
 			}
 		})();
-		enter('Playing a test movie in HD', total - BURST.ms - STEADY.ms - 500);
-		const burst = await read(base, ticket, 'burst', BURST.ms, signal, () => (streaming = true));
-		streaming = false;
-		enter('Playing a test movie in 4K', total - STEADY.ms - 300);
-		const steady = await read(base, ticket, 'steady', STEADY.ms, signal, () => (streaming = true)).catch((error) => {
-			if (signal.aborted) throw error;
-			// It worked a moment ago and now nothing comes. That is what a movie would run into as well.
-			return { steps: Array<number>(STEADY.ms / STEP).fill(0), wait: 0 };
-		});
-		over = true;
-		streaming = false;
-		await pings;
-		return { measured: { burst: burst.steps, steady: steady.steps, wait: burst.wait, idle, busy }, found: await late(), direct: base !== '' };
-	} catch (error) {
-		if (signal.aborted) throw error;
-		throw new TestError('The test lost its connection to this site. Check your internet, then try again.', { cause: error });
-	} finally {
-		clearInterval(clock);
+		try {
+			enter('Playing a test movie in HD', total - BURST.ms - STEADY.ms - 500);
+			const burst = await from.read('burst', () => (streaming = true));
+			streaming = false;
+			enter('Playing a test movie in 4K', total - STEADY.ms - 300);
+			const steady = await from.read('steady', () => (streaming = true)).catch((error) => {
+				if (signal.aborted) throw error;
+				// It worked a moment ago and now nothing comes. That is what a movie would run into as well.
+				return { steps: Array<number>(STEADY.ms / STEP).fill(0) };
+			});
+			return { burst: burst.steps, steady: steady.steps, wait: burst.wait, idle, busy };
+		} finally {
+			over = true;
+			streaming = false;
+			await pings;
+		}
 	}
 }
 
@@ -187,5 +222,5 @@ export async function pretend(places: Place[], tell: (p: Progress) => void, sign
 		signal.throwIfAborted();
 	}
 	const wave = (n: number) => Array.from({ length: n }, (_, i) => 64 + 9 * Math.sin(i * 0.9) + 5 * Math.sin(i * 2.3));
-	return { measured: { burst: wave(20), steady: wave(36), wait: 60, idle: [17, 18, 19], busy: [38, 41, 44] }, found: places.map((p) => ({ name: p.name, ok: true, how: p.server ? 'home' : 'own' })), direct: false };
+	return { measured: { burst: wave(20), steady: wave(36), wait: 60, idle: [17, 18, 19], busy: [38, 41, 44] }, found: places.map((p) => ({ name: p.name, ok: true, how: p.server ? 'home' : 'own' })), plex: places.some((p) => p.server) };
 }

@@ -109,7 +109,6 @@ const SETTINGS: [RegExp, Check][] = [
 	[/^jellyfin_public$/, webAddress],
 	[/^push_public$/, like(/^[\w-]{80,100}$/)],
 	[/^(test_(server_)?|update_)off$/, oneOf(['1'])],
-	[/^test_address$/, bareAddress],
 	[/^test_services$/, json(listOf((s) => typeof s === 'object' && s !== null && id((s as Row).id) && text(40)((s as Row).name) && (s as Row).name !== '' && bareAddress((s as Row).url) && typeof (s as Row).on === 'boolean'))],
 	[/^ready_seeded$/, oneOf(['1'])],
 	[new RegExp(`^url:(${services.join('|')})$`), webAddress],
@@ -215,6 +214,8 @@ export async function openBackup(file: Buffer, password: string): Promise<Conten
 	} catch {
 		throw new BackupError(DAMAGED);
 	}
+	// It was a setting until 1.0.17, and nothing uses it anymore.
+	delete contents?.settings?.test_address;
 	const bad = wrong(contents);
 	if (bad) {
 		console.error('A backup was refused because of', bad);

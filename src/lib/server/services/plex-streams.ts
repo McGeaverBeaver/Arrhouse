@@ -122,10 +122,11 @@ function sourceSound(original: Media | undefined, playing: Track | undefined, fi
 const struggles = ({ session: { TranscodeSession: t, Player } }: Stream) =>
 	Player?.state !== 'paused' && (t?.videoDecision === 'transcode' || t?.audioDecision === 'transcode') && !yes(t.throttled) && !yes(t.complete) && Number(t.speed ?? 0) > 0 && Number(t.speed) < 1;
 
-function nameOf(s: Session): string {
+/** Not everyone may see every episode of a show, so only admins get to read what an episode is called. */
+function nameOf(s: Session, admin = true): string {
 	if (!s.grandparentTitle) return s.title;
 	if (s.type === 'track') return `${s.title}, ${s.grandparentTitle}`;
-	return s.parentIndex !== undefined && s.index !== undefined ? `${s.grandparentTitle}, season ${Number(s.parentIndex)}, episode ${Number(s.index)}` : `${s.grandparentTitle}, ${s.title}`;
+	return s.parentIndex !== undefined && s.index !== undefined ? `${s.grandparentTitle}, season ${Number(s.parentIndex)}, episode ${Number(s.index)}` : admin ? `${s.grandparentTitle}, ${s.title}` : s.grandparentTitle;
 }
 
 export async function watching(user: Pick<SessionUser, 'id' | 'email' | 'role'>): Promise<{ list: Watching[]; error: string }> {
@@ -141,7 +142,7 @@ export async function watching(user: Pick<SessionUser, 'id' | 'email' | 'role'>)
 		const [length, at] = [Number(s.duration ?? 0), Number(s.viewOffset ?? 0)];
 		const left = length > 0 ? about((length - at) / 60_000).replace('about ', '') : '';
 		return [{
-			id: s.sessionKey, title: nameOf(s), poster: item ? toCard(item).poster : '', href: item ? `/title/${item.key}` : '',
+			id: s.sessionKey, title: nameOf(s, admin), poster: item ? toCard(item).poster : '', href: item ? `/title/${item.key}` : '',
 			percent: length > 0 ? Math.min(100, Math.max(0, Math.round((at / length) * 100))) : null,
 			who: admin ? (s.User?.title ?? '') : '',
 			// People give their devices names, so that is for admins too.

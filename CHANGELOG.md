@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.18
+
+- **The streaming test measures Plex itself:** the speed now comes from the connection to your Plex server, the way movies come in, and not from the way this site takes. So it's right behind Cloudflare too, with nothing to set up and no new address. Devices that can't reach Plex directly are still tested through this site, and the result says which way it was. With Jellyfin the test still goes through this site.
+- **What the device can play:** the result says whether the browser can play 4K and HDR. **Nerd stats** lists the video and sound formats, the screen and the browser. Admins see it with each result in **Settings > Test setup**.
+- **Send the test around the proxy** in **Test setup** is gone, because it isn't needed anymore. Older backups that have it can still be restored.
+- **Watching now:** people who aren't admins no longer see what an episode is called, only the show, season and episode. With Jellyfin, a title that was just hidden from someone is gone there within 15 minutes, and one odd session no longer empties the list.
+
 ## 1.0.17
 
 - **Watching now is for everyone:** each person who is signed in sees how many streams are playing, and can open the list with the title, time left, quality, app and bandwidth. It only holds titles from libraries they can see themselves.

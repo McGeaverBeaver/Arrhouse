@@ -4,6 +4,8 @@ import { createServer, type Server } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { promisify } from 'node:util';
 import { judge, KINDS, play, RATINGS, stats, STEADY, type Measured } from '../src/lib/streaming.ts';
+import { pick, stepsOf } from '../src/lib/fromplex.ts';
+import { browserOf, goodFacts, inShort } from '../src/lib/plays.ts';
 import { isBare } from '../src/lib/server/tester.ts';
 import { App, Visitor } from './app.ts';
 import { control, KEYS, plexAccount, startStandIns } from './stand-ins.ts';
@@ -143,12 +145,39 @@ test('a result is taken once, at the end of a real test, and shown to admins', a
 	expect(page).not.toContain('made up');
 });
 
-test('the address around the proxy has to be this site', async () => {
-	const direct = (address: string) => me.post('/manage/test?/direct', { address });
-	expect((await direct(`http://127.0.0.1:${at()}`)).html).toContain('not this site');
-	expect((await direct(app.url)).html).toContain('wherever it can be reached');
-	expect((await me.go('/settings/test')).headers.get('content-security-policy')).toContain(app.url);
-	expect((await direct('')).html).toContain('through this site’s normal address');
+test('what a browser says about a device is for admins, and has to make sense', async () => {
+	const outcome = { level: 3, speed: 65, slowest: 48, idle: 18, busy: 41 };
+	const facts = [{ name: 'HEVC (H.265)', value: '4K' }, { name: 'Made up', value: 'nonsense' }, { name: 'Screen', value: 'x'.repeat(500) }, { name: 'AV1', value: 4 }, null];
+	await json(me, '/test/done', { ticket: await start(), outcome, plex: true, facts });
+	const page = (await me.go('/manage/test')).html.replace(/<script[\s\S]*?<\/script>/g, '');
+	expect(page).toContain('Straight from Plex');
+	expect(page).toContain('HEVC (H.265)');
+	expect(page).not.toMatch(/nonsense|x{61}|AV1/);
+	expect(goodFacts('no')).toEqual([]);
+});
+
+test('browsers are told apart', () => {
+	expect(browserOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0')).toBe('Edge 159 on Windows');
+	expect(browserOf('Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1')).toBe('Safari 26.1 on iPhone');
+	expect(browserOf('Mozilla/5.0 (Linux; Android 16; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36')).toBe('Chrome 159 on Android');
+	expect(browserOf('')).toBe('Another browser');
+	expect(inShort([{ name: 'H.264', value: '4K' }, { name: 'HEVC 10-bit', value: '4K' }, { name: 'HDR10', value: 'Yes' }, { name: 'HDR screen', value: 'Yes' }])).toContain('4K with HDR');
+	expect(inShort([{ name: 'H.264', value: '4K' }, { name: 'HEVC 10-bit', value: 'Not in this browser' }])).toContain('plays HD movies');
+	expect(inShort([])).toBe('');
+});
+
+test('files from Plex are turned into what came in every step', () => {
+	// 250 kB in a second is 2 Mbps.
+	expect(stepsOf([{ from: 100, to: 1100, bytes: 250_000 }], 1100)).toEqual([2, 2, 2, 2]);
+	// Two at once count together, and one that never came counts for nothing.
+	const steps = stepsOf([{ from: 0, to: 500, bytes: 125_000 }, { from: 0, to: 1000, bytes: 250_000 }, { from: 600, to: Infinity, bytes: 9_000_000 }], 1000);
+	expect(steps).toEqual([4, 4, 2, 2]);
+	expect(stepsOf([{ from: 0, to: 100, bytes: 1_250_000 }], 90)).toEqual([100]);
+	const files = [100_000, 500_000, 3_000_000].map((size) => ({ path: '/web/a.js', size }));
+	expect(pick(files, 0).size).toBe(100_000);
+	expect(pick(files, 100_000, 100_000).size).toBe(500_000);
+	expect(pick(files, 100_000, 500_000).size).toBe(3_000_000);
+	expect(pick(files, 1300, 3_000_000).size).toBe(500_000);
 });
 
 test('nobody can go on testing forever, and it can be turned off', async () => {
@@ -213,12 +242,15 @@ test('Plex is in the test by itself, at the addresses it has now', async () => {
 		expect(await policy()).not.toContain('203-0-113-7');
 
 		// What only the relay reached is said, and is a yes.
-		const { ticket } = JSON.parse((await json(admin, '/test/start')).html) as { ticket: string };
+		const { ticket, files } = JSON.parse((await json(admin, '/test/start')).html) as { ticket: string; files: object[] };
+		// Asked without a key, and from small to large.
+		expect(files).toEqual([{ path: '/web/js/vendor-1a.js', size: 400_000 }, { path: '/web/js/main-1a.js', size: 3_000_000 }]);
 		await json(admin, '/test/done', { ticket, relay: true, missing: [], outcome: { level: 3, speed: 64, slowest: 48, idle: 18, busy: 41 } });
 		expect((await admin.go('/manage/test')).html).toContain('Plex only through its relay');
 
 		await admin.post('/manage/test?/own', {});
 		expect(await policy()).toBe("'self'");
+		expect((await json(admin, '/test/start')).html).toContain('"files":[]');
 		await admin.post('/manage/test?/own', { on: 'on' });
 		expect(await policy()).toContain('203-0-113-8');
 		// One that was typed is tried as well, and isn't a second Plex.

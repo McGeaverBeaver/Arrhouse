@@ -1246,6 +1246,13 @@ describe('activity', () => {
 		const family = (await as({ ...PEOPLE.family, sub: 'u-half', email: 'sam.plex@example.com' })).v;
 		expect((await seen(family)).list.map((s) => s.title)).toEqual(['Little Foxes, season 1, episode 3']);
 		expect((await family.go('/')).html).toMatch(/streams:\s*true/);
+		// Without numbers, only admins read what the episode is called.
+		const foxes = work.streams.at(-1)!;
+		const { parentIndex, index } = foxes;
+		Object.assign(foxes, { parentIndex: undefined, index: undefined });
+		await expect.poll(async () => (await seen(family)).list.map((s) => s.title), { timeout: 5000 }).toEqual(['Little Foxes']);
+		expect((await seen(admin)).list.map((s) => s.title)).toContain('Little Foxes, The Den');
+		Object.assign(foxes, { parentIndex, index });
 		// And someone without an account in Plex hears of nothing.
 		expect((await seen((await as(PEOPLE.family)).v)).list).toEqual([]);
 		expect((await friend.go('/manage/streams', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: '1', message: '' }) })).status).toBe(403);

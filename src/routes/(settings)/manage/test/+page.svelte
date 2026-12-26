@@ -4,7 +4,7 @@
 	import { picked } from '#lib/picked.svelte.ts';
 	import { mbps, RATINGS } from '#lib/streaming.ts';
 	let { data, form } = $props();
-	const open = picked('service', () => (form?.id === 'new' || form?.id === 'direct' ? null : form));
+	const open = picked('service', () => (form?.id === 'new' ? null : form));
 	const one = $derived(data.services.find((s) => String(s.id) === open.id));
 	const auto = (e: Event & { currentTarget: HTMLInputElement }) => e.currentTarget.form?.requestSubmit();
 
@@ -86,15 +86,7 @@
 				<label class="switch"><span>People can run the test<small>They find it in Settings, and when they report a problem</small></span><input type="checkbox" name="on" checked={data.on} onchange={auto} /></label>
 				<noscript><button class="btn sec">Save</button></noscript>
 			</form>
-			<details open={form?.id === 'direct'}>
-				<summary>{data.direct ? 'Goes around the proxy' : 'Send the test around the proxy'}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
-				<form method="POST" action="?/direct" class="stack" {@attach keep}>
-					<p class="soft">The test measures the way this site reaches people. If movies take another way, for example because this site is behind Cloudflare and {data.server} isn’t, give an address that leads straight to this site. Leave it empty to test through this site’s normal address.</p>
-					<label class="field">Address straight to this site<input name="address" inputmode="url" defaultValue={data.direct} placeholder="https://direct.{data.example}:3443" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
-					{@render said('direct')}
-					<div><button class="btn sec">Save</button></div>
-				</form>
-			</details>
+			<p class="soft limits">{data.server === 'Plex' ? 'The speed is measured straight from Plex, the way movies come in, also when this site is behind Cloudflare. There’s nothing to set up. A device that can’t reach Plex directly is tested through this site instead.' : 'The speed is measured through this site. When movies take another way, their speed can differ.'}</p>
 			<p class="soft limits">Only people who are signed in can run the test. Two can run it at the same time, and a third person waits until one is done. A test takes about 20 seconds and uses up to 200 MB.</p>
 		</div>
 
@@ -105,6 +97,13 @@
 					<li class="still">
 						<span class="main"><strong>{r.who}</strong><span class="soft">{r.where}</span>{#if r.relay}<span class="warn">Plex only through its relay</span>{/if}{#if r.missing}<span class="warn">No answer from {r.missing}</span>{/if}</span>
 						<span class="how"><strong style:color={RATINGS[r.level].color}>{RATINGS[r.level].name}</strong><span class="soft">{mbps(r.speed)}, {Math.round(r.idle)} ms</span></span>
+						{#if r.facts.length}
+							<details>
+								<summary>What it can play<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
+								<dl>{#each [{ name: 'Speed measured', value: r.plex ? 'Straight from Plex' : 'Through this site' }, ...r.facts] as f (f.name)}<div><dt>{f.name}</dt><dd>{f.value}</dd></div>{/each}</dl>
+								<p class="soft">This is what the browser said. Apps on the same device can often play more.</p>
+							</details>
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -181,13 +180,49 @@
 	.empty {
 		margin-bottom: 18px;
 	}
+	.results li {
+		flex-wrap: wrap;
+		align-items: flex-start;
+	}
+	/* Beside the rating, also when there's more in it than fits. */
+	.results .main {
+		flex: 1 0 0;
+	}
+	.results details {
+		flex: 1 0 100%;
+	}
 	summary {
-		display: flex;
+		display: inline-flex;
 		align-items: center;
-		justify-content: space-between;
+		gap: 6px;
 		min-height: 44px;
-		font-weight: 600;
+		list-style: none;
 		cursor: pointer;
+	}
+	summary::-webkit-details-marker {
+		display: none;
+	}
+	dl {
+		margin: 0 0 10px;
+	}
+	dl div {
+		display: flex;
+		justify-content: space-between;
+		gap: 14px;
+		padding: 6px 0;
+		border-top: 1px solid var(--line);
+		font-size: 15px;
+	}
+	dt {
+		flex: none;
+		color: var(--soft);
+	}
+	dd {
+		margin: 0;
+		text-align: right;
+	}
+	details p {
+		font-size: 14px;
 	}
 	summary svg {
 		color: var(--soft);
@@ -195,7 +230,6 @@
 	details[open] summary svg {
 		rotate: 180deg;
 	}
-	details,
 	.limits {
 		border-top: 1px solid var(--line);
 		padding-top: 12px;

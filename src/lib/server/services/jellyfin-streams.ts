@@ -17,7 +17,7 @@ interface Session {
 	Id: string; UserName?: string; Client?: string; DeviceName?: string; RemoteEndPoint?: string;
 	SupportsMediaControl?: boolean; SupportedCommands?: string[];
 	NowPlayingItem?: {
-		Id: string; Name: string; Type: string; SeriesId?: string; SeriesName?: string; ParentIndexNumber?: number | null; IndexNumber?: number | null;
+		Id?: string; Name: string; Type: string; SeriesId?: string; SeriesName?: string; ParentIndexNumber?: number | null; IndexNumber?: number | null;
 		Album?: string; RunTimeTicks?: number; MediaStreams?: Track[];
 	};
 	PlayState?: { PositionTicks?: number; IsPaused?: boolean; AudioStreamIndex?: number; SubtitleStreamIndex?: number; PlayMethod?: string };
@@ -86,10 +86,11 @@ const struggles = (s: Playing) => {
 	return !s.PlayState?.IsPaused && speed > 0 && speed < 1 && (s.TranscodingInfo?.CompletionPercentage ?? 100) - (progress(s) ?? 0) < 1;
 };
 
-function nameOf({ NowPlayingItem: i }: Playing): string {
+/** Not everyone may see every episode of a show, so only admins get to read what an episode is called. */
+function nameOf({ NowPlayingItem: i }: Playing, admin = true): string {
 	if (i.Type === 'Audio') return i.Album ? `${i.Name}, ${i.Album}` : i.Name;
 	if (!i.SeriesName) return i.Name;
-	return i.ParentIndexNumber != null && i.IndexNumber != null ? `${i.SeriesName}, season ${i.ParentIndexNumber}, episode ${i.IndexNumber}` : `${i.SeriesName}, ${i.Name}`;
+	return i.ParentIndexNumber != null && i.IndexNumber != null ? `${i.SeriesName}, season ${i.ParentIndexNumber}, episode ${i.IndexNumber}` : admin ? `${i.SeriesName}, ${i.Name}` : i.SeriesName;
 }
 
 export async function watching(user: Pick<SessionUser, 'id' | 'email' | 'role'>): Promise<{ list: Watching[]; error: string }> {
@@ -99,13 +100,13 @@ export async function watching(user: Pick<SessionUser, 'id' | 'email' | 'role'>)
 	const { sections } = await sectionsFor(user, true);
 	const list = answer.value.flatMap((s): Watching[] => {
 		const i = s.NowPlayingItem;
-		const item = getItem(i.SeriesId ?? i.Id, sections);
+		const item = getItem(i.SeriesId ?? i.Id ?? '', sections);
 		// Others only hear of titles that they can see in the library themselves.
 		if (!item && !admin) return [];
 		const percent = progress(s);
 		const left = percent === null ? '' : about((i.RunTimeTicks! - (s.PlayState?.PositionTicks ?? 0)) / TICKS / 60).replace('about ', '');
 		return [{
-			id: s.Id, title: nameOf(s), poster: item ? toCard(item).poster : '', href: item ? `/title/${item.key}` : '',
+			id: s.Id, title: nameOf(s, admin), poster: item ? toCard(item).poster : '', href: item ? `/title/${item.key}` : '',
 			percent: percent === null ? null : Math.round(percent),
 			who: admin ? (s.UserName ?? '') : '',
 			// People give their devices names, so that is for admins too.
