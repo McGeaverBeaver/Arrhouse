@@ -32,13 +32,13 @@ const HOST = /^(\[[\da-f:.]+\]|[a-z\d]([a-z\d.-]*[a-z\d])?)$/i;
 /** Whether it is only scheme, name and port, so it can go into the security policy of a page. */
 export function isBare(address: string): boolean {
 	const url = URL.parse(address);
-	return url !== null && /^https?:$/.test(url.protocol) && HOST.test(url.hostname) && url.origin === address;
+	return url !== null && /^https?:$/.test(url.protocol) && HOST.test(url.hostname) && url.hostname.length <= 253 && url.origin === address;
 }
 /** Turns what someone typed into an address a browser may ask from this site. A string says what is wrong with it. */
 export function addressFrom(said: string, port: string): URL | string {
 	const typed = /^[a-z][a-z\d+.-]*:\/\//i.test(said) ? said : `${secureSite() ? 'https' : 'http'}://${said}`;
 	const url = URL.parse(typed);
-	if (!url || !/^https?:$/.test(url.protocol) || !HOST.test(url.hostname) || url.username || url.password) return 'That isn’t an address. Use a name such as plex.example.com, or an IP address.';
+	if (!url || !/^https?:$/.test(url.protocol) || !HOST.test(url.hostname) || url.hostname.length > 253 || url.username || url.password) return 'That isn’t an address. Use a name such as plex.example.com, or an IP address.';
 	if (url.protocol === 'http:' && secureSite()) return 'It has to be an https:// address. This site uses HTTPS, and browsers block anything else from it.';
 	if (port) {
 		if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65_535) return 'A port is a number from 1 to 65535.';

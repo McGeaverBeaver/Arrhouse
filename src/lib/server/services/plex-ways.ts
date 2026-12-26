@@ -11,6 +11,9 @@ import { plexHeaders, plexTv } from './plextv.js';
 export interface PlexWay { uri: string; local: boolean; relay: boolean }
 interface Device { clientIdentifier: string; connections?: PlexWay[] }
 
+/** Far more than a server has. They end up in the header of a page, so the answer isn't taken for whatever size it is. */
+const MOST = 20;
+const LONGEST = 300;
 const FRESH = 5 * 60_000;
 /** After it went wrong, so nobody waits for plex.tv again and again. */
 const AGAIN = 60_000;
@@ -32,7 +35,9 @@ export function plexWays(now = Date.now()): Promise<PlexWays | null> {
 	async function ask() {
 		try {
 			const all = await getJson<Device[]>(plexTv('/api/v2/resources', { includeHttps: '1', includeRelay: '1', includeIPv6: '1' }), plexHeaders(c!.key), 5000);
-			const ways = (all.find((d) => d.clientIdentifier === id)?.connections ?? []).map(({ uri, local, relay }) => ({ uri, local, relay }));
+			const listed = (all.find((d) => d.clientIdentifier === id)?.connections ?? []).filter((c) => typeof c.uri === 'string' && c.uri.length <= LONGEST);
+			// The few that aren't inside the house first, so a long list doesn't push them out.
+			const ways = [...listed.filter((c) => !c.local), ...listed.filter((c) => c.local)].slice(0, MOST).map(({ uri, local, relay }) => ({ uri, local, relay }));
 			const text = JSON.stringify({ id, ways });
 			if (getSetting('plex_ways') !== text) setSetting('plex_ways', text);
 			return { ways, old: false };

@@ -128,7 +128,7 @@ test('someone who stops reading is let go when the turn is over', async () => {
 
 test('only a plain address gets into the security policy', () => {
 	for (const good of ['https://plex.example.com', 'http://192.168.1.5:32400', 'https://[fd00::1]:8443']) expect(isBare(good), good).toBe(true);
-	for (const bad of ['https://a;script-src', 'https://*', "https://a'b", 'https://a,b', 'https://a.example.com/', 'https://a.example.com/x', 'https://u:p@a.example.com', 'ftp://a.example.com', 'a.example.com', '']) expect(isBare(bad), bad).toBe(false);
+	for (const bad of ['https://a;script-src', 'https://*', "https://a'b", 'https://a,b', 'https://a.example.com/', 'https://a.example.com/x', 'https://u:p@a.example.com', 'ftp://a.example.com', 'a.example.com', `https://${'long.'.repeat(60)}com`, '']) expect(isBare(bad), bad).toBe(false);
 });
 
 test('a result is taken once, at the end of a real test, and shown to admins', async () => {
@@ -196,6 +196,15 @@ test('Plex is in the test by itself, at the addresses it has now', async () => {
 		const setup = (await admin.go('/manage/test')).html;
 		expect(setup).toContain('stay up to date');
 		expect(setup).not.toContain('plex.direct');
+
+		// An answer that makes no sense doesn't get to fill the page's header.
+		const many = Array.from({ length: 20_000 }, (_, i) => ({ uri: `https://a${i}.abc.plex.direct:32400`, local: true, relay: false }));
+		plexAccount.servers = [{ ...house, more: [{ uri: `https://${'long.'.repeat(300)}com`, local: false, relay: false }, ...many, { uri: 'https://203-0-113-7.abc.plex.direct:32400', local: false, relay: false }] }];
+		await restart();
+		const few = await policy();
+		expect(few).toContain('203-0-113-7');
+		expect(few).not.toContain('long.');
+		expect(few.split(' ').length).toBeLessThan(25);
 
 		// The address of the house changed.
 		plexAccount.servers = [{ ...house, more: [{ uri: 'https://203-0-113-8.abc.plex.direct:32400', local: false, relay: false }] }];
