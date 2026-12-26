@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { chromium } from 'playwright-core';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { Visitor } from './app.ts';
 
@@ -87,8 +88,52 @@ it('signs out to a sign-in page where both buttons lead back in', async () => {
 	expect((await v.go('/auth/login?with=authentik&quiet')).url).toBe('/auth/checked?no');
 });
 
+/** The welcome and the walk past the pages, in a real browser. It goes along with another test, because one address only gets a few copies. */
+async function tour(v: Visitor) {
+	const path = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
+	if (!path) return;
+	const browser = await chromium.launch({ executablePath: path, args: ['--no-sandbox', '--no-proxy-server'] });
+	try {
+		const context = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+		await context.addCookies([...v.cookies].map(([name, value]) => ({ name, value, url })));
+		const page = await context.newPage();
+		page.setDefaultTimeout(8000);
+		const wrong: string[] = [];
+		page.on('pageerror', (e) => wrong.push(String(e)));
+		const at = (title: string) => page.locator('.tour').getByRole('heading', { name: title }).waitFor();
+		await page.goto(url);
+		await page.getByRole('heading', { name: 'Stop sending people five different links.' }).waitFor();
+		await page.locator('dialog[open]').getByRole('button', { name: 'Show me around' }).click();
+		await at('What’s new comes first');
+		// With the keys alone, over pages that change.
+		for (const [title, where] of [['One search for everything', '/'], ['Your other apps', '/apps'], ['Your side of it', '/activity'], ['Make it yours', '/settings'], ['Now look around', '/']]) {
+			await page.locator('.tour .hole').waitFor();
+			await page.waitForFunction(() => document.activeElement?.closest('.tour'));
+			await page.keyboard.press('ArrowRight');
+			await at(title);
+			await page.waitForURL(url + where);
+		}
+		await page.waitForFunction(() => document.activeElement?.closest('.tour'));
+		await page.keyboard.press('ArrowLeft');
+		await at('Make it yours');
+		await page.keyboard.press('Escape');
+		await page.locator('.tour').waitFor({ state: 'detached' });
+		// Once on each device, and again when asked for.
+		await page.goto(url);
+		await page.waitForLoadState('networkidle');
+		expect(await page.locator('dialog[open]').count()).toBe(0);
+		await page.getByRole('button', { name: 'Demo', exact: true }).click();
+		await page.locator('dialog[open]').getByRole('button', { name: 'Show me around' }).click();
+		await at('What’s new comes first');
+		expect(wrong).toEqual([]);
+	} finally {
+		await browser.close();
+	}
+}
+
 it('shows what a friend sees, and goes back to the admin', async () => {
 	const v = await come();
+	await tour(v);
 	expect((await v.post('/demo/person', {})).html).not.toContain('href="/activity"');
 	expect((await v.go('/settings')).html).toContain('Dana Reed');
 	expect((await v.go('/manage/people')).status).toBe(403);

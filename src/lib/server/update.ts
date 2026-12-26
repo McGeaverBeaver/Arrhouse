@@ -42,7 +42,8 @@ export async function checkUpdate(): Promise<string> {
 		setSetting('update_at', String(Date.now()));
 		return '';
 	} catch (error) {
-		if (!(error instanceof ServiceError)) throw error;
+		// It can also start an answer and never finish it, or say something else than expected.
+		if (!(error instanceof ServiceError)) console.error('GitHub gave no usable answer:', error instanceof Error ? error.message : error);
 		return 'GitHub couldn’t be reached. It tries again by itself.';
 	}
 }

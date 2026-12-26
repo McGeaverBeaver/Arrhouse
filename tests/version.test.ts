@@ -9,9 +9,11 @@ let services: Awaited<ReturnType<typeof startStandIns>>;
 let app: App;
 let admin: Visitor;
 let answer: object | null = null;
+let raw = '';
 const asked: { path: string; headers: IncomingHttpHeaders }[] = [];
 const github = createServer((req, res) => {
 	asked.push({ path: req.url!, headers: req.headers });
+	if (raw) return void res.writeHead(200).end(raw);
 	res.writeHead(answer ? 200 : 503).end(JSON.stringify(answer ?? {}));
 });
 const [major, minor, patch] = pkg.version.split('.').map(Number);
@@ -62,6 +64,10 @@ it('stays quiet when GitHub doesn’t answer, and keeps what it knew', async () 
 	await check();
 	answer = null;
 	expect((await check()).html).toContain('GitHub couldn’t be reached.');
+	raw = 'null';
+	const odd = await check();
+	expect([odd.status, odd.html.includes('GitHub couldn’t be reached.')]).toEqual([502, true]);
+	raw = '';
 	expect(await see()).toContain('Update available');
 });
 
@@ -83,6 +89,8 @@ it('is only for people who manage the site', async () => {
 	const { html } = await dana.go('/settings');
 	expect(html).toContain('Home page');
 	expect(html).not.toContain(pkg.version);
+	// That one is for the public demo alone.
+	expect(html).not.toContain('Show me around');
 	expect((await dana.go('/manage/version')).status).toBe(403);
 	expect((await dana.post('/manage/version?/turn', { on: 'on' })).status).toBe(403);
 });

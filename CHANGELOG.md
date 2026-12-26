@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.11
+
+- The public demo at [arrhouse.app](https://arrhouse.app) greets new visitors, and **Show me around** walks them past the main pages. The **Demo** button starts that tour again. It's only in the demo, not on your own site.
+- **Check now** in **Settings > Version** says so when GitHub gives an odd answer, instead of showing an error page.
+
 ## 1.0.10
 
 - **Clearer alerts in Activity:** a download that needs you now says why in plain words, and shows what came next to what was expected. **What Sonarr said** (or Radarr) shows the original message.
