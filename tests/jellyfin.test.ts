@@ -287,14 +287,17 @@ it('knows who is watching, and can stop them', async () => {
 	await ask('POST', '/Sessions/Capabilities/Full', { PlayableMediaTypes: ['Video'], SupportedCommands: ['DisplayMessage'], SupportsMediaControl: true }, token, 'tv');
 	await ask('POST', '/Sessions/Playing', play, token, 'tv');
 	await ask('POST', '/Sessions/Playing/Progress', play, token, 'tv');
-	const now = JSON.parse((await owner.go('/manage/streams')).html) as { list: { id: string; title: string; who: string; note: string; percent: number; href: string; canStop: boolean; facts: { name: string; value: string }[] }[] };
+	const now = JSON.parse((await owner.go('/streams')).html) as { list: { id: string; title: string; who: string; note: string; percent: number; href: string; canStop: boolean; facts: { name: string; value: string }[] }[] };
 	expect(now.list).toHaveLength(1);
 	const [s] = now.list;
 	expect(s).toMatchObject({ title: 'The Long Tide', percent: 50, href: `/title/${tide}`, canStop: true });
 	expect([s.who, s.note]).toEqual(['dana', 'Living room · 5 minutes left']);
 	expect(Object.fromEntries(s.facts.map((f) => [f.name, f.value]))).toMatchObject({ Playing: 'Direct play', Video: '360p H.264', Audio: 'AAC mono', Device: 'Arrhouse' });
 	expect((await owner.go('/activity')).html).toContain('The Long Tide');
-	expect((await (await enter('dana')).v.go('/manage/streams')).status).toBe(403);
+	// Dana may see it in the library, but not who plays it, and where.
+	const others = JSON.parse((await (await enter('dana')).v.go('/streams')).html) as typeof now;
+	expect(others.list.map((x) => [x.id, x.title, x.who, x.note, x.canStop])).toEqual([['0', 'The Long Tide', '', '5 minutes left', false]]);
+	expect(JSON.stringify(others)).not.toMatch(/Living room|[Hh]ome|Location|LAN|127\.0|"dana/);
 	const stopped = await owner.go('/manage/streams', { method: 'POST', body: JSON.stringify({ id: s.id, message: 'Dinner is ready' }), headers: { 'content-type': 'application/json' } });
 	expect(stopped.html).toContain('Jellyfin is stopping it for dana');
 	await until(() => (real ? told : pretend.state.told).length === 2);

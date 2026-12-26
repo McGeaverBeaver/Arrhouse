@@ -221,12 +221,12 @@ const accountOf = (user: Pick<SessionUser, 'id'>) => {
 	return picked || own;
 };
 
-export async function sectionsFor(user: Pick<SessionUser, 'id' | 'email'>): Promise<{ sections: string[]; matched: boolean }> {
+export async function sectionsFor(user: Pick<SessionUser, 'id' | 'email'>, calm = false): Promise<{ sections: string[]; matched: boolean }> {
 	const who = accountOf(user);
 	if (!who || !connection('jellyfin')) return { sections: [], matched: false };
 	const age = Date.now() - (allViews().get(who)?.at ?? 0);
-	if (age > STALE) await look(who);
-	else if (age > FRESH) void look(who);
+	if (age > (calm ? 60 * 60_000 : STALE)) await look(who);
+	else if (!calm && age > FRESH) void look(who);
 	const v = allViews().get(who);
 	// Without any answer yet, nobody can say that the account isn't there.
 	return { sections: v?.on ? [viewOf(who)] : [], matched: v?.on ?? true };

@@ -21,7 +21,7 @@ async function admin() {
 const connect = (id: 'sonarr' | 'radarr' | 'sabnzbd') => one.post('/manage?/save', { id, url: services[id], key: KEYS[id] });
 const press = (id: string, what: string, v = one) => v.post('/activity?/fix', { id, do: what });
 const alerts = async (v = one) => ((await v.go('/activity')).html.split('Needs attention</h2>')[1] ?? '').split('</section>')[0];
-const count = async (v = one) => (JSON.parse((await v.go('/manage/streams')).html) as { attention: number }).attention;
+const count = async (v = one) => (JSON.parse((await v.go('/streams')).html) as { attention: number }).attention;
 
 beforeAll(async () => {
 	services = await startStandIns();

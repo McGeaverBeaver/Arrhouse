@@ -215,9 +215,9 @@ it('keeps requests within reach, and tells admins that some wait', async () => {
 	expect(page).toMatch(/<a href="\/requests"[^>]*aria-current="page"/);
 	expect(page).toContain('href="/settings/home"');
 	expect(page.match(/<main/g)).toHaveLength(1);
-	const before = Number((await owner.go('/manage/streams')).html.match(/"attention":(\d+)/)![1]);
+	const before = Number((await owner.go('/streams')).html.match(/"attention":(\d+)/)![1]);
 	expect((await friend.post('/title/movie-501?/request', { title: 'movie-501' })).html).toContain('Waiting for approval');
-	expect((await owner.go('/manage/streams')).html).toContain(`"attention":${before + 1}`);
+	expect((await owner.go('/streams')).html).toContain(`"attention":${before + 1}`);
 	expect((await owner.go('/activity')).html).toMatch(/requests? waits? for approval/);
 });
 

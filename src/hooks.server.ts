@@ -59,7 +59,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const page = event.route.id?.replace(/\/\([^/]+\)/g, '') || url.pathname;
 	event.locals.user = url.pathname === '/health' ? null : await readSession(cookies, secure);
 
-	if (event.locals.user) someoneIsHere();
+	// A page that is only open asks for this by itself.
+	if (event.locals.user && page !== '/streams') someoneIsHere();
 	Object.assign(event.locals, accessOf(event.locals.user));
 
 	if (request.body && !(event.locals.owner && TAKES_BACKUP.includes(page))) Object.assign(event, { request: await notTooBig(request) });

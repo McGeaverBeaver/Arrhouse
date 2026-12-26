@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.17
+
+- **Watching now is for everyone:** each person who is signed in sees how many streams are playing, and can open the list with the title, time left, quality, app and bandwidth. It only holds titles from libraries they can see themselves.
+- Only admins see who is watching, on which device, whether they are at home, their location and address. Those details aren't even sent to anyone else. Stopping a stream stays with admins too.
+- The texts in **Settings > Test setup** say more clearly who can run the streaming test, and which way it goes.
+
 ## 1.0.16
 
 - **Your requests** on Home: on a computer, **See all** is now a bright button right beside the heading, and the heading opens the list too.

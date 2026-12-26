@@ -1,14 +1,10 @@
 import { json } from '@sveltejs/kit';
-import { attentionCount } from '#lib/server/attention.ts';
 import { audit } from '#lib/server/db.ts';
 import { ServiceError } from '#lib/server/services/http.ts';
-import { stopStream, watching } from '#lib/server/services/streams.ts';
+import { stopStream } from '#lib/server/services/streams.ts';
 import type { RequestHandler } from './$types';
 
-/** For the counts in the top menu. Only admins get here, like everything under /manage. */
-export const GET: RequestHandler = async ({ locals }) => json({ ...(await watching(locals.user!)), attention: attentionCount() });
-
-/** Stops one stream, with a message for the person who is watching. */
+/** Stops one stream, with a message for the person who is watching. Only admins get here, like everything under /manage. */
 export const POST: RequestHandler = async ({ request, locals }) => {
 	// Another site can't send this type without asking first, and it is never allowed.
 	const body = request.headers.get('content-type')?.startsWith('application/json') ? await request.json().catch(() => null) : null;

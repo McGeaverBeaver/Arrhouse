@@ -1196,7 +1196,7 @@ describe('activity', () => {
 
 	it('tells admins how each stream plays, and nobody else', async () => {
 		type Now = { list: { title: string; warn: string; facts: { name: string; value: string }[] }[]; error: string };
-		const now = async () => JSON.parse((await admin.go('/manage/streams')).html) as Now;
+		const now = async () => JSON.parse((await admin.go('/streams')).html) as Now;
 		Object.assign(work.streams[1].Player, { state: 'playing' });
 		await new Promise((r) => setTimeout(r, 3100));
 		// The place arrives a moment after the stream.
@@ -1219,13 +1219,43 @@ describe('activity', () => {
 		expect((await about({ remotePublicAddress: '203.0.113.9:32400' }))[1]).toContain('203.0.113.9');
 		expect(await about({ remotePublicAddress: undefined, address: '192.168.1.60' })).toEqual(['4.2 Mbps', 'LAN - 192.168.1.60']);
 		expect(await about({ address: '127.0.0.1' })).toEqual(['Away from home · 4.2 Mbps']);
-		const friend = (await as(PEOPLE.friend)).v;
-		expect((await friend.go('/manage/streams')).status).toBe(403);
-		expect((await friend.go('/')).html).not.toMatch(/streams:\s*true/);
 		work.streams = [];
 		await new Promise((r) => setTimeout(r, 3100));
 		expect(await now()).toMatchObject({ list: [], error: '' });
 	}, 25_000);
+
+	it('shows everyone what is playing, without who, where and on whose device', async () => {
+		type Seen = { list: { id: string; title: string; who: string; note: string; canStop: boolean; href: string; facts: { name: string; value: string }[] }[]; error: string; attention?: number };
+		const seen = async (v: Visitor) => JSON.parse((await v.go('/streams')).html) as Seen;
+		expect((await fetch(`${app.url}/streams`, { redirect: 'manual' })).status).toBe(303);
+		await new Promise((r) => setTimeout(r, 300));
+		// Something that isn't in the library, such as live TV, has a name of its own that says nothing about who may see it.
+		work.streams.unshift({ ...work.streams[0], sessionKey: '9', ratingKey: '999', title: 'Not in the library' });
+		const friend = (await as(PEOPLE.friend)).v;
+		const { list, ...rest } = await seen(friend);
+		expect(rest).toEqual({ error: '' });
+		expect(list.map((s) => [s.id, s.title, s.who, s.note, s.canStop])).toEqual([['0', 'The Long Tide', '', '41 minutes left', false], ['1', 'Little Foxes, season 1, episode 3', '', 'paused', false]]);
+		expect(Object.fromEntries(list[0].facts.map((f) => [f.name, f.value]))).toEqual({ Playing: 'Direct play', Video: '4K HEVC HDR', Audio: 'Dolby Digital Plus 5.1', Device: 'Plex for LG · webOS', Connection: '24 Mbps' });
+		expect(list[1].facts.find((f) => f.name === 'Connection')?.value).toBe('4.2 Mbps');
+		const SECRET = /Dana|"Sam|Living room|iPhone|[Hh]ome|Location|LAN|Near|198\.51|203\.0|192\.168|sessionKey/;
+		expect(JSON.stringify(list)).not.toMatch(SECRET);
+		expect(JSON.stringify(await seen(admin))).toMatch(SECRET);
+		expect((await seen(admin)).list).toHaveLength(3);
+		expect((await seen(admin)).attention).toBeGreaterThan(0);
+		// Someone with fewer libraries doesn't hear of the movie, not even in the count.
+		const family = (await as({ ...PEOPLE.family, sub: 'u-half', email: 'sam.plex@example.com' })).v;
+		expect((await seen(family)).list.map((s) => s.title)).toEqual(['Little Foxes, season 1, episode 3']);
+		expect((await family.go('/')).html).toMatch(/streams:\s*true/);
+		// And someone without an account in Plex hears of nothing.
+		expect((await seen((await as(PEOPLE.family)).v)).list).toEqual([]);
+		expect((await friend.go('/manage/streams', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: '1', message: '' }) })).status).toBe(403);
+		control.down.plex = true;
+		await new Promise((r) => setTimeout(r, 300));
+		expect(await seen(friend)).toEqual({ list: [], error: '' });
+		expect((await seen(admin)).error).not.toBe('');
+		control.down.plex = false;
+		await new Promise((r) => setTimeout(r, 400));
+	});
 
 	it('pauses, moves and removes downloads', async () => {
 		expect((await act('all', '', 'pause')).html).toContain('All downloads are paused.');

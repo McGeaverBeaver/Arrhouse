@@ -70,7 +70,8 @@ type Stream = { session: Session; original?: Media };
 const resolution = (r = '') => (/^\d+$/.test(r) ? `${r}p` : /^(4k|8k|sd)$/i.test(r) ? r.toUpperCase() : r);
 const range = (t?: Track) => (yes(t?.DOVIPresent) ? 'Dolby Vision' : t?.colorTrc === 'smpte2084' || t?.colorTrc === 'arib-std-b67' ? 'HDR' : '');
 
-function facts({ session: s, original }: Stream): Watching['facts'] {
+/** What anyone may know is how it plays. Where someone is, and at which address, is for admins only. */
+function facts({ session: s, original }: Stream, admin: boolean): Watching['facts'] {
 	const t = s.TranscodeSession;
 	const now = chosen(s.Media);
 	const [video, audio, subtitles] = [track(now, 1), track(now, 2), track(now, 3)];
@@ -91,18 +92,23 @@ function facts({ session: s, original }: Stream): Watching['facts'] {
 		audio: converts.audio ? sourceSound(original, audio, oldAudio, t?.sourceAudioCodec) : ''
 	};
 	const mbps = Number(s.Session?.bandwidth ?? 0) / 1000;
+	const rate = mbps > 0 && `${mbps < 10 ? mbps.toFixed(1) : Math.round(mbps)} Mbps`;
+	const plays = [
+		{ name: 'Playing', value: words(how, chip, pace) },
+		{ name: 'Video', value: change(was.video, picture) },
+		{ name: 'Audio', value: change(was.audio, sound) },
+		{ name: 'Subtitles', value: subtitles ? words(subtitles.language || codec(subtitles.codec), t?.subtitleDecision === 'burn' && 'burned into the picture') : '' },
+		{ name: 'Device', value: words(s.Player?.product, !s.Player?.product?.includes(s.Player.platform ?? '') && s.Player?.platform) }
+	];
+	if (!admin) return [...plays, { name: 'Connection', value: words(rate) }].filter((f) => f.value);
 	const home = s.Session?.location ? s.Session.location === 'lan' : yes(s.Player?.local);
 	const ip = home ? '' : publicAddress(s.Player?.remotePublicAddress, s.Player?.address);
 	const place = placeOf(ip);
 	// Plex can call a stream remote and still only know an address on this network. Then the address says it all.
 	const lan = ip ? '' : lanAddress(s.Player?.address, s.Player?.remotePublicAddress);
 	return [
-		{ name: 'Playing', value: words(how, chip, pace) },
-		{ name: 'Video', value: change(was.video, picture) },
-		{ name: 'Audio', value: change(was.audio, sound) },
-		{ name: 'Subtitles', value: subtitles ? words(subtitles.language || codec(subtitles.codec), t?.subtitleDecision === 'burn' && 'burned into the picture') : '' },
-		{ name: 'Device', value: words(s.Player?.product, !s.Player?.product?.includes(s.Player.platform ?? '') && s.Player?.platform) },
-		{ name: 'Connection', value: words(home ? 'At home' : !lan && 'Away from home', yes(s.Player?.relayed) && 'through Plex Relay', mbps > 0 && `${mbps < 10 ? mbps.toFixed(1) : Math.round(mbps)} Mbps`) },
+		...plays,
+		{ name: 'Connection', value: words(home ? 'At home' : !lan && 'Away from home', yes(s.Player?.relayed) && 'through Plex Relay', rate) },
 		// Providers often hand out addresses from another town, so the city is never more than a guess.
 		{ name: 'Location', value: lan ? `LAN - ${lan}` : words(place && `Near ${place}`, ip) }
 	].filter((f) => f.value);
@@ -123,19 +129,25 @@ function nameOf(s: Session): string {
 }
 
 export async function watching(user: Pick<SessionUser, 'id' | 'email' | 'role'>): Promise<{ list: Watching[]; error: string }> {
-	const [answer, { sections }] = await Promise.all([streams.get(), sectionsFor(user)]);
-	const list = (answer.value ?? []).map((stream): Watching => {
+	const admin = user.role === 'admin';
+	const answer = await streams.get();
+	if (!answer.value?.length) return { list: [], error: admin ? answer.error : '' };
+	const { sections } = await sectionsFor(user, true);
+	const list = answer.value.flatMap((stream): Watching[] => {
 		const s = stream.session;
 		const item = getItem(s.grandparentRatingKey ?? '', sections) ?? getItem(s.ratingKey ?? '', sections);
+		// Others only hear of titles that they can see in the library themselves.
+		if (!item && !admin) return [];
 		const [length, at] = [Number(s.duration ?? 0), Number(s.viewOffset ?? 0)];
 		const left = length > 0 ? about((length - at) / 60_000).replace('about ', '') : '';
-		return {
+		return [{
 			id: s.sessionKey, title: nameOf(s), poster: item ? toCard(item).poster : '', href: item ? `/title/${item.key}` : '',
 			percent: length > 0 ? Math.min(100, Math.max(0, Math.round((at / length) * 100))) : null,
-			who: s.User?.title ?? '',
-			note: words(s.Player?.title || s.Player?.product, yes(s.live) && 'live TV', s.Player?.state === 'paused' ? 'paused' : left && `${left} left`),
-			facts: facts(stream), canStop: Boolean(s.Session?.id), warn: struggles(stream) ? 'The server can’t convert this fast enough, so it may stop to load.' : ''
-		};
+			who: admin ? (s.User?.title ?? '') : '',
+			// People give their devices names, so that is for admins too.
+			note: words(admin && (s.Player?.title || s.Player?.product), yes(s.live) && 'live TV', s.Player?.state === 'paused' ? 'paused' : left && `${left} left`),
+			facts: facts(stream, admin), canStop: admin && Boolean(s.Session?.id), warn: struggles(stream) ? 'The server can’t convert this fast enough, so it may stop to load.' : ''
+		}];
 	});
 	return { list, error: answer.error };
 }

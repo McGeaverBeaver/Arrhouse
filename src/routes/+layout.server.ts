@@ -23,7 +23,7 @@ export const load: LayoutServerLoad = ({ locals }) => {
 		site: appearance(), iconVersion: iconVersion(), user: locals.user && { name: locals.user.name, email: locals.user.email }, admin, manages: locals.manages, library: locals.library, shelves, requests, apps,
 		tv: admin && connection('opendvr') !== null,
 		attention: admin ? attentionCount() : 0,
-		streams: admin && mediaReady(), server: serverName(), localLogin: admin && LOCAL_LOGIN, settingUp: admin && settingUp(),
+		streams: locals.user !== null && mediaReady(), server: serverName(), localLogin: admin && LOCAL_LOGIN, settingUp: admin && settingUp(),
 		plexApp: mediaServer() === 'plex' && getSetting('plex_app') !== 'off', test: testOn(), demo: DEMO, example: EXAMPLE,
 		menu: locals.user ? menuFor(locals.user) : [],
 		// The bar on a phone holds six: Home, Apps and Settings, the Library for who manages it, and then the first of the person's own apps.

@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import type { Watching } from './types.js';
 	import StreamRow from './StreamRow.svelte';
-	let { onlook }: { /** How many things need an admin. */ onlook: (attention: number) => void } = $props();
+	let { onlook }: { /** How many things need an admin. Only admins are told. */ onlook: (attention: number) => void } = $props();
 	let now = $state.raw<{ list: Watching[]; error: string }>({ list: [], error: '' });
 	let open = $state(false);
 	let dialog = $state<HTMLDialogElement>();
@@ -13,10 +13,10 @@
 		let gone = false;
 		const look = async () => {
 			if (document.visibilityState !== 'visible') return;
-			const answer = await fetch('/manage/streams', { redirect: 'error' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+			const answer = await fetch('/streams', { redirect: 'error' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 			if (gone) return;
 			now = answer ?? { list: [], error: 'The site didn’t answer.' };
-			if (answer) onlook(answer.attention);
+			if (answer?.attention !== undefined) onlook(answer.attention);
 		};
 		void look();
 		const timer = setInterval(look, open ? 15_000 : 30_000);

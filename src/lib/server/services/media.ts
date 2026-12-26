@@ -106,9 +106,10 @@ export function forgetLibrary() {
 /**
  * What this person may see: everything for admins, otherwise what the server gives them. Plex shares whole libraries,
  * and Jellyfin can also leave out single titles. For those the list holds "sees:" and their account.
+ * `calm` is for pages that ask again and again by themselves: an answer from a while ago will do.
  */
-export async function sectionsFor(user: Pick<SessionUser, 'id' | 'email' | 'role'>): Promise<{ sections: string[]; matched: boolean }> {
-	const { sections, matched } = user.role === 'admin' ? { sections: 'all' as const, matched: true } : await server().sectionsFor(user);
+export async function sectionsFor(user: Pick<SessionUser, 'id' | 'email' | 'role'>, calm = false): Promise<{ sections: string[]; matched: boolean }> {
+	const { sections, matched } = user.role === 'admin' ? { sections: 'all' as const, matched: true } : await server().sectionsFor(user, calm);
 	return { matched, sections: sections === 'all' ? (db.prepare('SELECT DISTINCT section FROM items').all() as { section: string }[]).map((r) => r.section) : sections };
 }
 

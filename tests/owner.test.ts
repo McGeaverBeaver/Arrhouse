@@ -72,7 +72,7 @@ it('keeps the site’s settings to the owner, who gives parts of them to others'
 	expect(await parts(second)).toBe('');
 	// The everyday tools stay with every admin.
 	expect((await second.go('/activity')).status).toBe(200);
-	expect((await second.go('/manage/streams')).status).toBe(200);
+	expect((await second.go('/streams')).status).toBe(200);
 	for (const path of ['/%6danage', '/auth/plex', '/auth/plex/back']) expect((await second.go(path)).status, path).toBe(403);
 	for (const [path, fields] of Object.entries<Record<string, string>>({ '/manage/appearance?/save': { name: 'Mine' }, '/manage/people': { id: 'everyone' }, '/manage/apps?/save': { id: '0', name: 'X', url: 'https://x.example.com', minRole: 'viewer' }, '/manage?/remove': { id: 'plex' }, '/manage/sign-in?/save': { adminGroups: 'arrhouse-users' } }))
 		expect((await second.post(path, fields)).status, path).toBe(403);

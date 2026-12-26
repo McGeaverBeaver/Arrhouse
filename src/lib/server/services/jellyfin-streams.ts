@@ -49,7 +49,8 @@ function speedOf(s: Playing): number {
 	return video && t?.Framerate && rate ? t.Framerate / rate : 0;
 }
 
-function facts(s: Playing): Watching['facts'] {
+/** What anyone may know is how it plays. Where someone is, and at which address, is for admins only. */
+function facts(s: Playing, admin: boolean): Watching['facts'] {
 	const { t, ...converts } = converting(s);
 	const tracks = s.NowPlayingItem.MediaStreams ?? [];
 	const pick = (type: string, index?: number) => tracks.find((m) => m.Type === type && m.Index === index);
@@ -73,9 +74,9 @@ function facts(s: Playing): Watching['facts'] {
 		{ name: 'Audio', value: converts.audio ? change(was.audio, join2(codec(t?.AudioCodec), channels(t?.AudioChannels ?? audio?.Channels))) : was.audio },
 		{ name: 'Subtitles', value: subtitles ? subtitles.Language || codec(subtitles.Codec) : '' },
 		{ name: 'Device', value: words(s.Client) },
-		{ name: 'Connection', value: words(ip ? 'Away from home' : lan && 'At home', mbps > 0 && `${mbps < 10 ? mbps.toFixed(1) : Math.round(mbps)} Mbps`) },
+		{ name: 'Connection', value: words(admin && (ip ? 'Away from home' : lan && 'At home'), mbps > 0 && `${mbps < 10 ? mbps.toFixed(1) : Math.round(mbps)} Mbps`) },
 		// Behind a proxy that Jellyfin wasn't told about, this is the address of that proxy.
-		{ name: 'Location', value: lan ? `LAN - ${lan}` : ip }
+		{ name: 'Location', value: !admin ? '' : lan ? `LAN - ${lan}` : ip }
 	].filter((f) => f.value);
 }
 
@@ -92,20 +93,26 @@ function nameOf({ NowPlayingItem: i }: Playing): string {
 }
 
 export async function watching(user: Pick<SessionUser, 'id' | 'email' | 'role'>): Promise<{ list: Watching[]; error: string }> {
-	const [answer, { sections }] = await Promise.all([streams.get(), sectionsFor(user)]);
-	const list = (answer.value ?? []).map((s): Watching => {
+	const admin = user.role === 'admin';
+	const answer = await streams.get();
+	if (!answer.value?.length) return { list: [], error: admin ? answer.error : '' };
+	const { sections } = await sectionsFor(user, true);
+	const list = answer.value.flatMap((s): Watching[] => {
 		const i = s.NowPlayingItem;
 		const item = getItem(i.SeriesId ?? i.Id, sections);
+		// Others only hear of titles that they can see in the library themselves.
+		if (!item && !admin) return [];
 		const percent = progress(s);
 		const left = percent === null ? '' : about((i.RunTimeTicks! - (s.PlayState?.PositionTicks ?? 0)) / TICKS / 60).replace('about ', '');
-		return {
+		return [{
 			id: s.Id, title: nameOf(s), poster: item ? toCard(item).poster : '', href: item ? `/title/${item.key}` : '',
 			percent: percent === null ? null : Math.round(percent),
-			who: s.UserName ?? '',
-			note: words(s.DeviceName || s.Client, i.Type === 'TvChannel' && 'live TV', s.PlayState?.IsPaused ? 'paused' : left && `${left} left`),
+			who: admin ? (s.UserName ?? '') : '',
+			// People give their devices names, so that is for admins too.
+			note: words(admin && (s.DeviceName || s.Client), i.Type === 'TvChannel' && 'live TV', s.PlayState?.IsPaused ? 'paused' : left && `${left} left`),
 			// Not every app listens to the server. For those there is nothing to press.
-			facts: facts(s), canStop: s.SupportsMediaControl === true, warn: struggles(s) ? 'The server can’t convert this fast enough, so it may stop to load.' : ''
-		};
+			facts: facts(s, admin), canStop: admin && s.SupportsMediaControl === true, warn: struggles(s) ? 'The server can’t convert this fast enough, so it may stop to load.' : ''
+		}];
 	});
 	return { list, error: answer.error };
 }
