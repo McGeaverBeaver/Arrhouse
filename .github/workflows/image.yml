@@ -3,7 +3,10 @@ name: Container image
 # Every push to main builds the image and checks that it starts.
 # When package.json has a version that isn't out yet, that push also releases it: the image as that version and as
 # latest, then the tag and the release, with what CHANGELOG.md says about it.
-# Every Monday the newest version is built again, so fixes in Node and Alpine reach people between versions.
+# Every Monday the newest version is built again, so fixes in Node, Alpine and the packages it uses reach people between
+# versions. Packages only move within what package.json allows, so never to the next major version, and only when all
+# tests pass. Otherwise the ones that the version came with stay, and the run fails, so GitHub sends an email. Nothing is
+# committed. Started by hand, it does the same with main and publishes nothing.
 on:
   push:
     branches: [main]
@@ -20,9 +23,62 @@ concurrency:
   group: image
 
 jobs:
+  # Apart from what publishes, because new packages run here and get no say there.
+  packages:
+    if: github.server_url == 'https://github.com' && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      lock: ${{ steps.keep.outputs.lock }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Update
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            tag="$(git tag --list 'v*' --sort=-v:refname | head -1)"
+            if [ -z "$tag" ]; then echo "No version yet"; exit 0; fi
+            git checkout --quiet "$tag"
+          fi
+          list() { jq -r '.packages | to_entries[] | select(.key != "") | "\(.key | sub(".*node_modules/"; "")) \(.value.version)"' package-lock.json | sort -u; }
+          list > "$RUNNER_TEMP/old"
+          # A bad release is usually found and taken back within days, so nothing newer than three days gets in.
+          if ! npm update --package-lock-only --ignore-scripts --before="$(date -ud '3 days ago' +%FT%TZ)"; then
+            git checkout --quiet package-lock.json
+            # npm also refuses when the version came with something newer than that. Then this week has nothing to add. Anything else is a real problem.
+            npm update --package-lock-only --ignore-scripts
+            git checkout --quiet package-lock.json
+            echo "What this version came with is newer than three days, so it stays." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          list > "$RUNNER_TEMP/new"
+          if cmp -s "$RUNNER_TEMP/old" "$RUNNER_TEMP/new"; then echo "Nothing to update." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          { echo '```diff'; diff -U0 "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" | grep '^[-+][^-+]' || true; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "UPDATED=yes" >> "$GITHUB_ENV"
+      - name: Test
+        if: env.UPDATED
+        run: |
+          npm ci
+          npm run check
+          npm run build
+          # Some tests depend on timing, so they get a second chance.
+          npx vitest run || npx vitest run
+      - name: Keep
+        id: keep
+        if: env.UPDATED
+        run: echo "lock=$(gzip -9nc package-lock.json | base64 -w0)" >> "$GITHUB_OUTPUT"
+
   image:
-    # A copy of this repository elsewhere, such as on Gitea, doesn't publish.
-    if: github.server_url == 'https://github.com'
+    needs: packages
+    # A copy of this repository elsewhere, such as on Gitea, doesn't publish. Without tested packages it goes on with the ones it has.
+    if: ${{ !cancelled() && github.server_url == 'https://github.com' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -46,6 +102,11 @@ jobs:
             git checkout --quiet "$tag"
           fi
           echo "VERSION=${tag#v}" >> "$GITHUB_ENV"
+      - name: Packages
+        if: needs.packages.outputs.lock != ''
+        env:
+          LOCK: ${{ needs.packages.outputs.lock }}
+        run: echo "$LOCK" | base64 -d | gunzip > package-lock.json
       - name: Build
         run: |
           docker build --pull \
@@ -80,3 +141,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$NEW" --target "$GITHUB_SHA" --title "Arrhouse $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest
+      # Last, so it never keeps a build back. A fix that needs the next major version has to be done by hand.
+      - name: Known holes that are left
+        if: github.event_name != 'push'
+        run: npm audit --package-lock-only --omit=dev --audit-level=high
