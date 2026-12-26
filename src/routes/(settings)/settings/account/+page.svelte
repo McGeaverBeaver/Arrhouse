@@ -3,8 +3,9 @@
 	let { data, form } = $props();
 </script>
 
-<section class="panel stack">
-	<h2>Ways to sign in</h2>
+<section class="panel">
+	<header><h2>Ways to sign in</h2></header>
+	<div class="stack">
 	{#if data.kind === 'local'}
 		<p class="soft">You’re signed in with the emergency code.</p>
 	{:else}
@@ -21,4 +22,5 @@
 		{/if}
 	{/if}
 	{#if form?.message}<p class={form.ok ? 'good' : 'warn'} role="status">{form.message}</p>{/if}
+	</div>
 </section>

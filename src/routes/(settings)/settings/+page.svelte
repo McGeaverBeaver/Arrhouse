@@ -20,9 +20,8 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 14px 20px;
-		padding: 18px;
-		border-radius: 14px;
-		background: var(--card);
+		padding: 18px 0;
+		border-block: 1px solid var(--line);
 		overflow-wrap: anywhere;
 	}
 	p {

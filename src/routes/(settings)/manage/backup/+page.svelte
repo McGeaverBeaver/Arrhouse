@@ -30,30 +30,31 @@
 	});
 </script>
 
-<p class="soft lead">Everything on this site in one file, locked with a password. Movies and shows aren’t in it.</p>
-
-<section class="panel stack">
-	<h2>Download a backup</h2>
+<section class="panel">
+	<header><h2>Download</h2><p>One file, locked with a password.</p></header>
 	<form method="POST" action="/manage/backup/file" class="stack" data-sveltekit-reload>
 		<div class="two">
 			<label class="field">Password<input name="password" type="password" minlength={data.least} maxlength="500" autocomplete="new-password" required /></label>
 			<label class="field">The same again<input name="again" type="password" minlength={data.least} maxlength="500" autocomplete="new-password" required /></label>
 		</div>
-		<p class="soft">At least {data.least} characters. The file holds the keys to your other apps, and nobody can open it without the password.</p>
+		<p class="soft">At least {data.least} characters. The file holds the keys to your other apps, and only opens with this password.</p>
 		{#if data.problem && !form}<p class="warn" role="alert">{data.problem}</p>{/if}
 		<div><button class="btn pri">Download</button></div>
 	</form>
 </section>
 
-<section class="panel stack">
-	<div class="top">
-		<div>
-			<h2>Automatic backups</h2>
-			<p class="soft">{p ? `Saved to ${place} ${inWords(p)}. ${p.keep === 1 ? 'Only the newest is kept.' : `The newest ${p.keep} are kept.`}` : 'To Nextcloud, another WebDAV folder, or the config folder.'}</p>
-		</div>
-		<span class={['tag', p && (data.error ? 'warn' : 'good')]}>{!p ? 'Off' : data.error ? 'Failed' : 'On'}</span>
-	</div>
+<section class="panel">
+	<header>
+		<h2>Automatic</h2>
+		<p>{p ? `Saved ${inWords(p)}. ${p.keep === 1 ? 'Only the newest is kept.' : `The newest ${p.keep} are kept.`}` : 'To Nextcloud, another WebDAV folder, or the config folder.'}</p>
+	</header>
+	<div class="stack">
 	{#if p}
+		<div class="top">
+			<button type="button" class="toggle" role="switch" aria-checked="true" aria-label="Automatic backups" onclick={() => (stopping = !stopping)}></button>
+			<strong>To {place}</strong>
+			{#if data.error}<span class="tag warn">Failed</span>{/if}
+		</div>
 		{#if data.error}<p class="warn" role="status">{data.error} It tries again every hour.</p>{/if}
 		<p>{data.last ? `Last one ${data.last}.` : 'None made yet.'}{data.error ? '' : ` The next one is ${data.next}.`}</p>
 	{/if}
@@ -66,13 +67,14 @@
 	{:else}
 		<form method="POST" action="?/now" class="acts" {@attach keep}>
 			<a class={['btn', p ? 'sec' : 'pri']} href={open.link('plan')} data-sveltekit-reset="false" onclick={open.forget}>{p ? 'Change' : 'Set up'}</a>
-			{#if p}<button class="btn sec">Back up now</button><button type="button" class="txt" onclick={() => (stopping = true)}>Turn off</button>{/if}
+			{#if p}<button class="btn sec">Back up now</button>{/if}
 		</form>
 	{/if}
+	</div>
 </section>
 
-<section class="panel stack">
-	<h2>Restore a backup</h2>
+<section class="panel">
+	<header><h2>Restore</h2><p>You see what’s in it before anything changes.</p></header>
 	<Restore found={data.found} said={restoring} at="?/" />
 </section>
 
@@ -149,12 +151,6 @@
 {/if}
 
 <style>
-	.lead {
-		max-width: 680px;
-	}
-	.panel {
-		max-width: 680px;
-	}
 	.two {
 		display: grid;
 		gap: 16px;
@@ -213,8 +209,8 @@
 	}
 	.top {
 		display: flex;
-		align-items: start;
-		justify-content: space-between;
+		flex-wrap: wrap;
+		align-items: center;
 		gap: 14px;
 	}
 	@media (min-width: 600px) {

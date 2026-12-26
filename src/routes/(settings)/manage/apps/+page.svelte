@@ -44,8 +44,7 @@
 
 {#if ordered.length > 1}
 	<section class="panel">
-		<h2>The order in the menu</h2>
-		<p class="soft">What new people start with.</p>
+		<header><h2>The order in the menu</h2><p>What new people start with.</p></header>
 		<AppOrder apps={ordered} action="?/order" everyone />
 	</section>
 {/if}
@@ -119,10 +118,6 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 10px 18px;
-		margin-bottom: 18px;
-	}
-	section {
-		max-width: 620px;
 		margin-bottom: 18px;
 	}
 	.rows {

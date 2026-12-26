@@ -6,11 +6,11 @@
 </script>
 
 {#if install.way}
-	<section class="panel stack">
-		<div>
+	<section class="panel">
+		<header>
 			<h2>{here ? 'The app is on this phone' : 'Install the app'}</h2>
-			<p class="soft">{here ? `You can use ${name} full screen.` : `Put ${name} on ${install.phone ? 'your Home Screen' : 'this computer'}. It opens full screen, like an app.`}</p>
-		</div>
+			<p>{here ? `You can use ${name} full screen.` : `Put ${name} on ${install.phone ? 'your Home Screen' : 'this computer'}. It opens full screen, like an app.`}</p>
+		</header>
 		<div>
 			{#if install.way === 'button'}<button class="btn sec" onclick={startInstall}>Install</button>
 			{:else}<button class="btn sec" onclick={() => (install.asking = true)}>{here ? 'Open the app' : 'Show me how'}</button>{/if}

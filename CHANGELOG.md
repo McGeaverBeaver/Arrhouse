@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.23
+
+- **A new look for Settings:** thin lines instead of grey boxes, and a picture at the top of each page. The menu is unchanged.
+- **Recent changes** shows each day apart, with a label on every change and filters for requests, library, people, apps, connections and settings.
+- **Backup:** drop a file anywhere in the frame to restore it, and turn automatic backups on or off with a switch.
+
 ## 1.0.22
 
 - **Invite people to Plex or Jellyfin:** admins find it in **Settings > People**. Enter who it is and pick the libraries they get. No email server is needed.

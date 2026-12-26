@@ -54,3 +54,25 @@ it('finds changes by person and by word', async () => {
 	expect(await text('/manage/changes?q=0%25+sure_')).toContain('1 change with');
 	expect(await text('/manage/changes?q=%25%25')).toContain('Nothing fits that.');
 });
+
+it('knows what each change is about, whatever the names in it', async () => {
+	const about = {
+		Requests: ['Approved the request for Added the app by Dana', 'Got 2 seasons approved automatically', 'Fixed the problem Dana reported with Signal'],
+		Library: ['Added The App to Radarr, in HD', 'Took Changed the appearance out of Radarr and kept its files', 'Set Harbour News on Channel 5 to record', 'Stopped Signal for Robin'],
+		People: ['Signed in with Plex for the first time', 'Invited kim@example.com to Plex, with Movies', 'Library is no longer a library manager', 'Made Kim an admin when signing in with Plex', 'Made Kim a library manager', 'Let Kim manage App list', 'Set Kim to match Seerr by email', 'Changed what everyone may do. Movies: 2 a week', 'Kim is the owner now'],
+		Apps: ['Removed the app Photos', 'Arranged the Apps page people start with'],
+		Connections: ['Saved the Seerr connection', 'Took Photos out of the streaming test', 'Turned the streaming test off', 'Connected Plex by signing in'],
+		Settings: ['Changed the appearance', 'Turned signing in with Plex on', 'Turned on looking for updates', 'Turned automatic backups off', 'Changed the default order of Home: New movies', 'Downloaded a backup']
+	};
+	const db = new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
+	db.exec('DELETE FROM audit');
+	for (const action of Object.values(about).flat()) db.prepare('INSERT INTO audit (at, who, action) VALUES (?, ?, ?)').run(Date.now(), 'Alex', action);
+	db.close();
+	for (const [kind, actions] of Object.entries(about)) {
+		const html = await text(`/manage/changes?kind=${kind}`);
+		for (const [of, all] of Object.entries(about)) for (const action of all) expect(html.includes(`<p>${action}`) || html.includes(`>${action.replace(/(\.|:) .*/, '')}<`), `${action} under ${kind}`).toBe(of === kind);
+		expect(count(html, '<li')).toBeGreaterThanOrEqual(actions.length);
+	}
+	expect(await text('/manage/changes?kind=People&q=seerr')).toContain('1 change with');
+	expect(await text('/manage/changes?kind=nonsense')).toContain('Saved the Seerr connection');
+});

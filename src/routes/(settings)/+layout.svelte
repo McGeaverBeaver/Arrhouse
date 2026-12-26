@@ -16,7 +16,12 @@
 			<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Settings
 		</a>
 	{/if}
-	<h1 class={{ quiet: path === '/settings/test' }}>{name}</h1>
+	{#if entry?.art}
+		<header>
+			<img src="/settings/{entry.art}.webp" alt="" width="1280" height="720" fetchpriority="high" />
+			<div><h1>{name}</h1>{#if entry.lead}<p>{entry.lead}</p>{/if}</div>
+		</header>
+	{:else}<h1 class={{ quiet: path === '/settings/test' }}>{name}</h1>{/if}
 	<nav aria-label="Settings">
 		{#each groups(data.manages, data.hasApps, data.hasAccount, data.requests, data.owner, data.server, data.test) as g (g.name)}
 			<div>
@@ -58,6 +63,46 @@
 	}
 	h1 {
 		margin-bottom: 22px;
+	}
+	/* Each page starts with a drawing that fades into it. */
+	header {
+		position: relative;
+		display: flex;
+		align-items: flex-end;
+		height: 200px;
+		margin: 0 calc(var(--side) * -1) 22px;
+		padding: 0 var(--side) 14px;
+		overflow: hidden;
+	}
+	header img {
+		position: absolute;
+		inset: 0 0 auto auto;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		translate: 13%;
+		mask-image: linear-gradient(to right, transparent, #000 40%);
+	}
+	header::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(to top, var(--bg) 0, rgb(17 17 19 / 0.6) 34%, transparent 72%);
+	}
+	header div {
+		position: relative;
+		z-index: 1;
+	}
+	header h1 {
+		margin: 0;
+		font-size: 38px;
+		letter-spacing: -0.03em;
+	}
+	header p {
+		margin-top: 8px;
+		font-size: 17px;
+		line-height: 1.4;
+		color: #d9d9d6;
 	}
 	nav {
 		display: grid;
@@ -132,7 +177,7 @@
 		color: var(--soft);
 	}
 	main {
-		max-width: 980px;
+		max-width: 1120px;
 		align-content: start;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
@@ -146,15 +191,69 @@
 	main > :global(p) {
 		margin-bottom: 18px;
 	}
+	/* Lines between the parts of a page, not boxes. What it is on the left, and what to do about it on the right. */
 	main :global(.panel) {
-		margin-bottom: 16px;
-		padding: 20px;
+		padding: 28px 0;
+		border-top: 1px solid var(--line);
+	}
+	main > :global(.panel:first-child) {
+		padding-top: 6px;
+		border-top: 0;
+	}
+	main :global(p.panel) {
+		margin: 0;
+		padding: 16px 0;
 		border: 0;
-		border-radius: 16px;
-		background: var(--card);
 	}
 	main :global(.panel h2) {
-		font-size: 20px;
+		font-size: 21px;
+	}
+	main :global(.panel > header) {
+		margin-bottom: 18px;
+	}
+	main :global(.panel > header p) {
+		margin-top: 6px;
+		line-height: 1.45;
+		color: var(--soft);
+	}
+	main :global(.panel .panel) {
+		padding: 0;
+		border: 0;
+	}
+	main :global(.rows) {
+		margin-inline: -14px;
+		border-radius: 0;
+		background: none;
+	}
+	main :global(.rows > li) {
+		position: relative;
+	}
+	main :global(.rows > li + li) {
+		border: 0;
+	}
+	main :global(.rows > li + li::before) {
+		content: '';
+		position: absolute;
+		inset: 0 14px auto;
+		border-top: 1px solid var(--line);
+	}
+	main :global(.rows :is(a.row, .still)),
+	main :global(.rows > .still) {
+		padding-inline: 14px;
+	}
+	main :global(.rows a.row:hover) {
+		border-radius: 12px;
+		background: var(--card);
+	}
+	@media (min-width: 1100px) {
+		main :global(.panel:has(> header)) {
+			display: grid;
+			grid-template-columns: 264px minmax(0, 1fr);
+			column-gap: 56px;
+		}
+		main :global(.panel > header) {
+			margin: 0;
+		}
 	}
 	@media (max-width: 899px) {
 		.one nav {
@@ -173,8 +272,27 @@
 		.next {
 			display: none;
 		}
-		h1 {
+		h1,
+		header {
 			grid-column: 2;
+		}
+		header {
+			height: 212px;
+			margin: -24px calc(var(--side) * -1) 26px 0;
+			padding: 0 var(--side) 18px 0;
+		}
+		header img {
+			top: -40px;
+			width: auto;
+			height: 316px;
+			translate: 0;
+			mask-image: linear-gradient(to right, transparent, #000 45%);
+		}
+		header::after {
+			background: linear-gradient(to top, var(--bg) 0, transparent 48%);
+		}
+		header h1 {
+			font-size: 44px;
 		}
 		/* That page starts with a picture and a title of its own. */
 		.quiet {

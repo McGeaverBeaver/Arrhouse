@@ -5,6 +5,7 @@
 	let { found, said, at, isNew = false }: { found: Summary | null; said: { ok: boolean; message: string } | null; /** Where the forms go, up to the name of the action. */ at: string; isNew?: boolean } = $props();
 	const count = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 	let going = $state(false);
+	let file = $state('');
 </script>
 
 {#if found}
@@ -28,11 +29,16 @@
 	</div>
 {:else}
 	<form method="POST" action="{at}check" enctype="multipart/form-data" class="stack" {@attach keep}>
-		<label class="field">Backup file<small>It ends with .arrhouse</small><input name="file" type="file" required /></label>
+		<label class="file">
+			<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.500 8.500L12 4l4.500 4.500M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" /></svg>
+			<span><strong>{file || 'Choose a backup'}</strong><small>{file ? 'Press to pick another' : 'It ends with .arrhouse'}</small></span>
+			<!-- It covers the frame, so a file can be dropped anywhere on it. -->
+			<input name="file" type="file" aria-label="Backup file" required onchange={(e) => (file = e.currentTarget.files?.[0]?.name ?? '')} />
+		</label>
 		<label class="field">Password of the backup<input name="password" type="password" autocomplete="off" data-1p-ignore data-bwignore required /></label>
 		{#if said?.message}<p class="warn" role="alert">{said.message}</p>{/if}
 		<div><button class={['btn', isNew ? 'pri' : 'sec']}>Look inside</button></div>
-		<p class="soft">Nothing changes yet. You see what is in it first.</p>
+		{#if isNew}<p class="soft">Nothing changes yet. You see what is in it first.</p>{/if}
 	</form>
 {/if}
 
@@ -40,6 +46,60 @@
 	.found {
 		display: grid;
 		gap: 16px;
+	}
+	/* The frame of the logo. */
+	.file {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 18px;
+		min-height: 104px;
+		padding: 18px 28px;
+		line-height: 1.4;
+	}
+	.file::before,
+	.file::after {
+		content: '';
+		position: absolute;
+		inset-block: 0;
+		width: 26px;
+		border: 3px solid #77777d;
+	}
+	.file::before {
+		left: 0;
+		border-right: 0;
+	}
+	.file::after {
+		right: 0;
+		border-left: 0;
+	}
+	.file:hover::before,
+	.file:hover::after,
+	.file:has(:focus-visible)::before,
+	.file:has(:focus-visible)::after {
+		border-color: var(--ink);
+	}
+	.file svg {
+		flex: none;
+		color: var(--acc);
+	}
+	.file strong {
+		font-weight: 600;
+		overflow-wrap: anywhere;
+	}
+	.file small {
+		display: block;
+		font-size: 15px;
+		color: var(--soft);
+	}
+	.file input {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		width: 100%;
+		height: 100%;
+		opacity: 0;
+		cursor: pointer;
 	}
 	h3 {
 		font-size: 19px;

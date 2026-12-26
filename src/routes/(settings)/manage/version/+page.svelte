@@ -5,35 +5,40 @@
 	const next = $derived(data.version?.next);
 </script>
 
-<section class="panel stack">
+<section class="panel">
 	{#if next}
-		<div>
+		<header>
 			<h2>Version {next} is available</h2>
-			<p class="soft">You have {data.version?.is}. To update:</p>
-		</div>
+			<p>You have {data.version?.is}. To update:</p>
+		</header>
+		<div class="stack">
 		<ul>
 			<li><strong>Unraid:</strong> on the Docker page, choose <b>Check for Updates</b>, then <b>apply update</b> next to Arrhouse.</li>
 			<li><strong>Docker Compose:</strong> <code>docker compose pull && docker compose up -d</code></li>
 			<li><strong>Built from the repository:</strong> <code>git pull && docker compose up -d --build</code></li>
 		</ul>
 		<div class="acts"><a class="btn pri" href={data.notes} target="_blank" rel="noopener noreferrer">What’s new in {next}</a></div>
-	{:else}
-		<div>
-			<h2>Version {data.version?.is}</h2>
-			{#if data.on && data.at}<p class="soft">No newer version was found. Last checked {data.at}.</p>{/if}
 		</div>
+	{:else}
+		<header>
+			<h2>Version {data.version?.is}</h2>
+			{#if data.on && data.at}<p>No newer version was found. Last checked {data.at}.</p>{/if}
+		</header>
 		<div><a class="txt" href={data.notes} target="_blank" rel="noopener noreferrer">What’s new in this version</a></div>
 	{/if}
 </section>
 {#if !data.demo}
-	<section class="panel stack">
+	<section class="panel">
+		<header><h2>Look for updates</h2><p>Once a day, on GitHub.</p></header>
+		<div class="stack">
 		<form method="POST" action="?/turn" {@attach keep}>
-			<label class="switch"><span>Look for updates<small>Once a day, on GitHub</small></span><input type="checkbox" name="on" checked={data.on} onchange={auto} /></label>
+			<label class="switch"><input type="checkbox" aria-label="Look for updates" name="on" checked={data.on} onchange={auto} /></label>
 		</form>
 		{#if data.on}
 			<form method="POST" action="?/check" class="acts" {@attach keep}><button class="btn sec">Check now</button></form>
 		{/if}
 		{#if form?.message}<p class={form.ok ? 'good' : 'warn'} role="status">{form.message}</p>{/if}
+		</div>
 	</section>
 {/if}
 

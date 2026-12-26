@@ -46,8 +46,9 @@
 </script>
 
 {#if phase !== 'unknown'}
-	<div class="panel stack">
-		{#if title}<h2>{title}</h2>{/if}
+	<div class="panel">
+		{#if title}<header><h2>{title}</h2></header>{/if}
+		<div class="stack">
 		{#if phase === 'on'}
 			<p>This device will tell you when something you asked for is approved, declined or ready{page.data.admin ? ', when a request waits for your approval, and when someone reports a problem' : ''}.</p>
 			<div><button class="txt" onclick={turnOff}>Turn off notifications</button></div>
@@ -61,5 +62,6 @@
 			<p>Notifications are blocked for this site. You can allow them in your browser’s settings.</p>
 		{/if}
 		{#if problem}<p class="warn" role="alert">{problem}</p>{/if}
+		</div>
 	</div>
 {/if}

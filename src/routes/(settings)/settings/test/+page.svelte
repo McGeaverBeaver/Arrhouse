@@ -265,8 +265,9 @@
 	.notes {
 		display: grid;
 		gap: 18px;
-		max-width: 680px;
 		margin-top: 22px;
+		padding-top: 22px;
+		border-top: 1px solid var(--line);
 		color: var(--soft);
 	}
 	.notes p {
@@ -312,11 +313,10 @@
 	}
 	.tip,
 	details {
-		border-radius: 16px;
-		background: var(--card);
+		border-top: 1px solid var(--line);
 	}
 	.tip {
-		padding: 18px;
+		padding: 18px 0 0;
 		color: #d4d4d2;
 	}
 	section > p + .tip {
@@ -329,7 +329,7 @@
 		color: var(--ink);
 	}
 	details {
-		padding: 0 18px;
+		border-bottom: 1px solid var(--line);
 	}
 	summary {
 		display: flex;
@@ -385,16 +385,26 @@
 	}
 	@media (min-width: 900px) {
 		.hero {
-			height: 460px;
-			margin-inline: 0;
-			border-radius: 18px;
+			height: 500px;
+			margin: -24px calc(var(--side) * -1) 0 0;
 		}
 		.on {
-			padding: 32px;
-			background: linear-gradient(to top, rgb(17 17 19 / 0.94) 0%, rgb(17 17 19 / 0.78) 34%, rgb(17 17 19 / 0.3) 62%, transparent 82%);
+			padding: 32px var(--side) 26px 0;
+			background: linear-gradient(to top, var(--bg) 0, rgb(17 17 19 / 0.35) 45%, transparent 75%), linear-gradient(to right, var(--bg) 0, rgb(17 17 19 / 0.82) 26%, rgb(17 17 19 / 0.25) 56%, transparent 75%);
+		}
+		.on > :not(div) {
+			max-width: 700px;
 		}
 		.on h2 {
-			font-size: 52px;
+			max-width: 10em;
+			font-size: clamp(44px, 4.4vw, 62px);
+			line-height: 1;
+		}
+		.on .scale {
+			width: 100%;
+		}
+		.notes {
+			grid-template-columns: 1fr 1fr;
 		}
 		.on .word {
 			font-size: 112px;

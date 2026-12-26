@@ -50,25 +50,29 @@
 {@render said('quick-media')}
 {#if starting}
 	{#if !main.hasKey || data.plex.servers.length}
-		<section class="panel stack">
-			<div>
+		<section class="panel">
+			<header>
 				<h2>1. {main.name}</h2>
-				<p class="soft">{jellyfin ? 'Make an API key in Jellyfin under Dashboard > API Keys.' : 'Sign in with the account that owns your server.'}</p>
-			</div>
+				<p>{jellyfin ? 'Make an API key in Jellyfin under Dashboard > API Keys.' : 'Sign in with the account that owns your server.'}</p>
+			</header>
+			<div class="stack">
 			{#if jellyfin}<div><a class="btn pri" href={open.link('jellyfin')} data-sveltekit-reset="false" onclick={open.forget}>Connect Jellyfin</a></div>
 			{:else}{@render signIn()}{/if}
 			{@render change()}
+			</div>
 		</section>
 	{/if}
 	{#if rest.length || form?.id === 'quick-seerr'}
-		<form method="POST" action="?/fill" class="panel stack" {@attach keep}>
-			<div>
+		<form method="POST" action="?/fill" class="panel" {@attach keep}>
+			<header>
 				<h2>{main.hasKey ? '' : '2. '}Seerr, Sonarr and Radarr</h2>
-				<p class="soft">{data.owner && !jellyfin ? 'Reads the rest from Seerr. Only its address is needed.' : 'Reads the rest from Seerr. Connect Seerr below first.'}</p>
-			</div>
+				<p>{data.owner && !jellyfin ? 'Reads the rest from Seerr. Only its address is needed.' : 'Reads the rest from Seerr. Connect Seerr below first.'}</p>
+			</header>
+			<div class="stack">
 			<label class="field">Seerr’s address on your network<input name="url" type="url" inputmode="url" value={seerr.url} placeholder={seerr.example} autocomplete="off" required /></label>
 			{@render said('quick-seerr')}
 			<div><button class={['btn', main.hasKey ? 'pri' : 'sec']}>Connect all three</button></div>
+			</div>
 		</form>
 	{/if}
 {/if}

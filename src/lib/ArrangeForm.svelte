@@ -12,7 +12,6 @@
 </script>
 
 <form method="POST" action="?/order" {@attach keep}>
-	<p class="soft">Drag to change the order.</p>
 	<input type="hidden" name="order" value={toSave(ids, hidden)} />
 	<Sortable bind:ids nameOf={(id) => SECTIONS[id]}>
 		{#snippet row(id)}<span class={{ soft: hidden.includes(id) }}>{SECTIONS[id]}</span>{/snippet}

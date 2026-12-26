@@ -30,9 +30,17 @@
 <p class="soft">What the <a class="link" href="/settings/test" data-sveltekit-reload>streaming test</a> checks.</p>
 {#if open.said?.message && !one}<p class={['panel', open.said.ok ? 'good' : 'warn']} role="status">{open.said.message}</p>{/if}
 
-<div class="sides">
+<section class="panel">
+	<header><h2>The test</h2></header>
+	<form method="POST" action="?/turn" {@attach keep}>
+		<label class="switch"><span>People can run the test</span><input type="checkbox" name="on" checked={data.on} onchange={auto} /></label>
+		<noscript><button class="btn sec">Save</button></noscript>
+	</form>
+</section>
+
+<section class="panel">
+	<header><h2>Services to check</h2></header>
 	<div>
-		<h2>Services to check</h2>
 		{#if data.own || data.services.length}
 			<ul class="rows">
 				{#if data.own}
@@ -66,28 +74,24 @@
 			</ul>
 		{:else}<p class="soft empty">Nothing yet. Connect {data.server} to check it too.</p>{/if}
 
-		<form method="POST" action="?/save" class="panel stack" bind:this={adding} {@attach clearAfter}>
-			<h2>Add another service</h2>
+	</div>
+</section>
+
+<section class="panel">
+	<header><h2>Add another service</h2>{#if data.secure}<p>Needs an HTTPS address.</p>{/if}</header>
+		<form method="POST" action="?/save" class="stack" bind:this={adding} {@attach clearAfter}>
 			{#if data.apps.length}
 				<label class="field">From the app list<select onchange={take}><option value="">Or fill it in yourself</option>{#each data.apps as a, i (i)}<option value={i}>{a.name}</option>{/each}</select></label>
 			{/if}
 			{@render fields('', '', '')}
-			{#if data.secure}<p class="soft">Needs an HTTPS address.</p>{/if}
 			{@render said('new')}
 			<div class="acts"><button class="btn pri">Check and add</button></div>
 		</form>
-	</div>
+</section>
 
+<section class="panel">
+	<header><h2>Latest results</h2></header>
 	<div>
-		<h2>The test</h2>
-		<div class="panel stack">
-			<form method="POST" action="?/turn" {@attach keep}>
-				<label class="switch"><span>People can run the test</span><input type="checkbox" name="on" checked={data.on} onchange={auto} /></label>
-				<noscript><button class="btn sec">Save</button></noscript>
-			</form>
-		</div>
-
-		<h2>Latest results</h2>
 		{#if data.results.length}
 			<ul class="rows results">
 				{#each data.results as r (r.id)}
@@ -105,7 +109,7 @@
 			</ul>
 		{:else}<p class="soft empty">Nobody has tested yet.</p>{/if}
 	</div>
-</div>
+</section>
 
 {#if one}
 	{const s = $derived(one)}
@@ -122,22 +126,6 @@
 {/if}
 
 <style>
-	.sides {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
-		gap: 12px 32px;
-		align-items: start;
-	}
-	.sides > div {
-		min-width: 0;
-	}
-	.sides h2 {
-		margin: 14px 0 12px;
-		font-size: 20px;
-	}
-	.panel h2 {
-		margin: 0;
-	}
 	.link {
 		text-decoration: underline;
 		text-underline-offset: 4px;
@@ -169,12 +157,8 @@
 	.name {
 		grid-column: 1 / -1;
 	}
-	.panel .soft,
 	.empty {
 		font-size: 15px;
-	}
-	.empty {
-		margin-bottom: 18px;
 	}
 	.results li {
 		flex-wrap: wrap;

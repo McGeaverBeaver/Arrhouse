@@ -118,4 +118,4 @@ Anyone who is signed in can open **Settings > Streaming test** to see how well m
 - Everyone who is signed in sees how many streams are playing, and how they play: the title, the quality, the kind of app and the bandwidth. Only titles from libraries they can see themselves are in there.
 - Only admins see who is watching, on which device, from where and at which address, and only they can stop a stream.
 - Only admins see what someone watched lately, and when a title was last watched.
-- What admins change is written to **Settings > Recent changes**.
+- What admins change is written to **Settings > Recent changes**. Search it, or filter by kind, such as Requests or People.
