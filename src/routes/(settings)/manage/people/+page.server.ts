@@ -11,8 +11,10 @@ import { isAboveRules } from '#lib/server/services/permissions.ts';
 import { ago, plural } from '#lib/server/text.ts';
 import { mediaServer, serverName } from '#lib/server/services/connections.ts';
 import { historyReady } from '#lib/server/services/history.ts';
+import { ServiceError } from '#lib/server/services/http.ts';
+import { invite } from '#lib/server/services/invites.ts';
 import { linkedTo } from '#lib/server/services/linked.ts';
-import { accountsThere, sectionsFor } from '#lib/server/services/media.ts';
+import { accountsThere, mediaReady, sectionsFor } from '#lib/server/services/media.ts';
 import { accountFor, forgetAccounts, accountName, accounts, seerrReady } from '#lib/server/services/seerr.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -31,6 +33,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		serverRoles: serverRoles(locals),
 		// Someone who isn't an admin has these limits themselves.
 		history: locals.user!.role === 'admin' && historyReady(),
+		mayInvite: locals.user!.role === 'admin' && mediaReady(),
 		mayEveryone: locals.owner || locals.user!.role === 'admin',
 		// Until the owner is known every admin manages everything, so there is nothing to give.
 		giving: locals.owner && ownerStatus().known ? PART_NAMES : null,
@@ -68,6 +71,23 @@ const locked = (locals: App.Locals, id: string) => !locals.owner && (id === loca
 /** What someone may be when they sign in with an account on the server. Only the owner makes admins, and nobody gives more than they have. */
 const serverRoles = (locals: App.Locals): Role[] => (locals.owner ? [...ROLES] : ROLES.slice(0, Math.min(ROLES.indexOf(locals.user!.role), ROLES.indexOf('family')) + 1));
 
+/** For admins only, also when somebody else may manage people. A password is in this answer and nowhere else. */
+async function sendInvite(data: FormData, by: string) {
+	const id = 'invite';
+	const who = text(data, 'who');
+	const libraries = data.getAll('library').map(String);
+	if (!who || who.length > 100 || /\p{Cc}/u.test(who)) return fail(400, { id, ok: false, message: mediaServer() === 'jellyfin' ? 'Enter a username.' : 'Enter their email or Plex username.' });
+	if (!libraries.length) return fail(400, { id, ok: false, message: 'Pick at least one library.' });
+	try {
+		const { shelves, password } = await invite(who, libraries);
+		audit(by, `${password ? 'Made a Jellyfin account for' : 'Invited'} ${who}${password ? '' : ' to Plex'}, with ${shelves.join(', ')}`);
+		return { id, ok: true, message: password ? '' : `Invite sent to ${who}.`, account: password ? { name: who, password } : undefined };
+	} catch (error) {
+		if (!(error instanceof ServiceError)) throw error;
+		return fail(502, { id, ok: false, message: error.message });
+	}
+}
+
 const WRONG = 'Check the numbers. Limits go from 0 to 999, and days from 1 to 365.';
 
 async function tellSeerr(): Promise<string> {
@@ -77,9 +97,14 @@ async function tellSeerr(): Promise<string> {
 }
 
 export const actions: Actions = {
-	default: async ({ request, locals }) => {
+	default: async ({ request, locals, setHeaders }) => {
 		const data = await request.formData();
 		const id = text(data, 'id');
+		if (id === 'invite') {
+			if (locals.user!.role !== 'admin') return fail(403, { id, ok: false, message: 'Only admins can invite people.' });
+			setHeaders({ 'cache-control': 'no-store' });
+			return sendInvite(data, locals.user!.name);
+		}
 		if (id === 'everyone') {
 			if (!locals.owner && locals.user!.role !== 'admin') return fail(403, { id, ok: false, message: 'These limits are yours too, so an admin has to change them.' });
 			const rules = readRules(data);

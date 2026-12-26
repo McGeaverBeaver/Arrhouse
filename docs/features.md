@@ -30,6 +30,15 @@ Most things work the same with both. These differ:
 
 Jellyfin has to be version 10.10 or later. If people also watch away from home, enter the address they use there under **Address that people open**.
 
+## Inviting people
+
+Admins can invite someone in **Settings > People**. They pick the libraries that person gets, and nothing is picked beforehand.
+
+- **Plex:** enter an email address or a Plex username. Plex sends the invite, and the person accepts it with their own Plex account. Until then it waits in Plex under **Manage Library Access**.
+- **Jellyfin:** it has no invites, so Arrhouse makes the account. It shows a first password once, for you to pass on, and doesn't keep it. The person can change it in Jellyfin.
+
+To change someone's libraries later, or to remove them, use Plex or Jellyfin itself. **Recent changes** shows who invited whom.
+
 ## Requests
 
 ![Searching, with suggestions while typing](images/search.webp)

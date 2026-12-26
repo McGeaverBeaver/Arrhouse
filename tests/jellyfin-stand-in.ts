@@ -50,7 +50,7 @@ const DOT = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP/////////////////////
 export async function startJellyfin() {
 	const users = [user('alex', { IsAdministrator: true }), user('dana', { EnableAllFolders: false, EnabledFolders: [MOVIES, SHOWS] }), user('kid', { MaxParentalRating: 10 }), user('gone'), user('home', { EnableRemoteAccess: false }), user('Zoë Ünal')];
 	/** What happens on it, and what the tests can change. */
-	const state = { users, down: false, version: '12.4.0', product: 'Jellyfin Server', quick: true, key: JELLYFIN_KEY, tokens: new Map<string, { user: string; device: string }>(), told: [] as string[], passwords: 0 };
+	const state = { users, down: false, version: '12.4.0', product: 'Jellyfin Server', quick: true, key: JELLYFIN_KEY, tokens: new Map<string, { user: string; device: string }>(), told: [] as string[], passwords: 0, /** Takes no change of what someone may do. */ stubborn: false };
 	const codes = new Map<string, { code: string; user: string }>();
 	const played = new Map<string, { LastPlayedDate?: string; PlayCount: number; Played: boolean; PlayedPercentage?: number }>();
 	const sessions = new Map<string, { Id: string; DeviceId: string; UserId: string; item?: string; ticks: number; play?: object; control: boolean; commands: string[] }>();
@@ -152,10 +152,19 @@ export async function startJellyfin() {
 
 		if (at === '/Library/VirtualFolders') return json([['Shows', SHOWS, 'tvshows'], ['Movies', MOVIES, 'movies'], ['Kids movies', KIDS, 'movies'], ['Songs', id('Songs'), 'music']].map(([Name, ItemId, CollectionType]) => ({ Name, ItemId, CollectionType })));
 		if (at === '/Users') return json(users.map(({ password: _, ...x }) => x));
+		if (at === '/Users/New') {
+			if (users.some((x) => x.Name.toLowerCase() === data.Name.toLowerCase())) return stop(400);
+			const made = { ...user(data.Name), password: data.Password };
+			users.push(made);
+			const { password: _, ...rest } = made;
+			return json(rest);
+		}
 		const one = at.match(/^\/Users\/(\w+)(\/Policy)?$/);
 		if (one) {
 			const x = users.find((y) => y.Id === one[1]);
 			if (!x) return stop(404);
+			if (req.method === 'DELETE') return void (users.splice(users.indexOf(x), 1), json(undefined, 204));
+			if (one[2] && state.stubborn) return stop(500);
 			if (one[2]) return void (Object.assign(x.Policy, data), json(undefined, 204));
 			const { password: _, ...rest } = x;
 			return json(rest);

@@ -18,6 +18,8 @@
 	// A new report shows up by itself.
 	live(() => data.admin && !moving, 60);
 	const f = $derived(data.feature);
+	/** In the demo, the first movie turns out to be about installing Arrhouse. */
+	const bottle = $derived(data.demo && f?.title === 'The Long Tide');
 	const empty = $derived(!f && !data.movies.length && !data.episodes.length);
 
 	let coming = $state.raw<Coming | null>(null);
@@ -63,8 +65,15 @@
 		<section class="pad words" aria-label="Newest movie">
 			<h2>{f.title}</h2>
 			<p class="meta">{f.meta}</p>
-			<p class="text">{f.summary}</p>
-			<div class="acts"><Play href={f.play} /><a class="btn sec" href="/title/{f.key}">More about it</a></div>
+			{#if bottle}
+				<p class="text whole">A lighthouse keeper on a remote coast finds a message in a bottle, written in her own handwriting:</p>
+				<p class="note"><code>docker compose up -d</code></p>
+				<p class="text whole">By nightfall, the whole family is streaming.</p>
+				<div class="acts"><Play href={f.play} /><a class="btn sec" href="https://github.com/McGeaverBeaver/Arrhouse#install" target="_blank" rel="noopener" data-out>Install Arrhouse</a></div>
+			{:else}
+				<p class="text">{f.summary}</p>
+				<div class="acts"><Play href={f.play} /><a class="btn sec" href="/title/{f.key}">More about it</a></div>
+			{/if}
 		</section>
 	</div>
 {:else}
@@ -210,6 +219,44 @@
 		-webkit-line-clamp: 3;
 		line-clamp: 3;
 		overflow: hidden;
+	}
+	.whole {
+		display: block;
+	}
+	/* What was in the bottle, as if somebody types it. */
+	.note {
+		width: fit-content;
+		padding: 10px 14px;
+		border-radius: 8px;
+		background: rgb(17 17 19 / 0.8);
+	}
+	.note code {
+		padding: 0;
+		border-radius: 0;
+		background: none;
+		color: var(--acc);
+		font-size: 16px;
+		display: block;
+		width: 20ch;
+		overflow: hidden;
+		border-right: 0.55ch solid var(--acc);
+		white-space: nowrap;
+		box-sizing: content-box;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.note code {
+			animation: typed 1.6s steps(20) 0.7s backwards, waits 1.1s steps(1) 2.3s infinite;
+		}
+		@keyframes typed {
+			from {
+				width: 0;
+			}
+		}
+		@keyframes waits {
+			50% {
+				border-color: transparent;
+			}
+		}
 	}
 	.hero .acts {
 		margin-top: 8px;

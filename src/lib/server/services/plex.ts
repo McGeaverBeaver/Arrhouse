@@ -99,11 +99,11 @@ export function groupEpisodes(section: string, episodes: Pick<Meta, 'grandparent
 interface Share { /** Their Plex account number. */ id: string; names: string[]; sections: string[] }
 let shares: { at: number; list: Share[]; /** When plex.tv last really answered. */ good: number } | null = null;
 
-const unescape = (s: string) =>
+export const unescape = (s: string) =>
 	s.replace(/&(?:#(\d+)|#x([\da-f]+)|(amp|lt|gt|quot|apos));/gi, (_, d, h, n) =>
 		n ? { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[n.toLowerCase() as 'amp']! : String.fromCodePoint(parseInt(d ?? h, d ? 10 : 16))
 	);
-const attributes = (tag: string) => Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1], unescape(m[2])]));
+export const attributes = (tag: string) => Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1], unescape(m[2])]));
 
 export function parseShares(xml: string): Share[] {
 	return [...xml.matchAll(/<SharedServer\b([^>]*)>([\s\S]*?)<\/SharedServer>/g)].map(([, head, body]) => {
@@ -188,6 +188,9 @@ export function forget() {
 	setSetting('plex_machine', '');
 	setSetting('plex_shares', '');
 }
+
+/** After someone was invited. The next look at who the server is shared with asks plex.tv. */
+export const askAgain = () => void (shares && (shares.at = 0));
 
 /** False while plex.tv never said who the server is shared with. Someone who isn't found then may well be there. */
 export function known(): boolean {

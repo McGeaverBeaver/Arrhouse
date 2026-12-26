@@ -98,6 +98,9 @@ interface Folder { Name: string; ItemId: string; CollectionType?: string | null 
 /** A library for movies, for shows, or for both. The last kind has no type, or is called mixed. */
 const isVideo = (f: Folder) => !f.CollectionType || ['movies', 'tvshows', 'mixed'].includes(f.CollectionType);
 
+/** Every library, for giving someone a few of them. */
+export const folders = async () => (await api<Folder[]>('/Library/VirtualFolders')).map((f) => ({ id: f.ItemId, name: f.Name }));
+
 const SOURCES = [['Tmdb', 'tmdb'], ['Tvdb', 'tvdb'], ['Imdb', 'imdb']] as const;
 /** The same way of writing them as Plex, so the rest of the app knows only one. */
 const guidsOf = (m: Meta) => SOURCES.flatMap(([name, short]) => (m.ProviderIds?.[name] ? [`${short}://${m.ProviderIds[name]}`] : [])).join(' ');
@@ -240,6 +243,9 @@ export function everyone(): Promise<Person[]> {
 	mine.list.catch(() => people === mine && (people = null));
 	return (people = mine).list;
 }
+
+/** After an account was made. */
+export const lookAgain = () => void (people = null);
 
 export const known = () => true;
 export const accountsThere = async (): Promise<Account[]> =>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Invite from '#lib/Invite.svelte';
 	import Watched from '#lib/Watched.svelte';
 	import Drawer from '#lib/Drawer.svelte';
 	import Face from '#lib/Face.svelte';
@@ -54,6 +55,7 @@
 {#snippet next()}<svg class="next" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>{/snippet}
 {#snippet said()}{#if open.said?.message}<p class={open.said.ok ? 'good' : 'warn'} role="status">{open.said.message}</p>{/if}{/snippet}
 
+{#if data.mayInvite}<p class="invite"><a class="btn sec" href={open.link('invite')} data-sveltekit-reset="false" onclick={start}>Invite to {data.server}</a></p>{/if}
 {#if data.people.length > 5}
 	<div class="find">
 		<input type="search" bind:value={q} placeholder="Find someone" aria-label="Find someone" autocomplete="off" />
@@ -105,7 +107,11 @@
 	{/if}
 </ul>
 
-{#if open.id === 'everyone' && data.mayEveryone}
+{#if open.id === 'invite' && data.mayInvite}
+	<Drawer title="Invite to {data.server}" about={data.byEmail ? 'Plex sends the invite. They accept it with their Plex account.' : 'Makes them a Jellyfin account.'} onleave={start}>
+		<Invite server={data.server} said={open.said} account={open.said && 'account' in open.said ? open.said.account : undefined} />
+	</Drawer>
+{:else if open.id === 'everyone' && data.mayEveryone}
 	<Drawer title="Limits for everyone" about="For everyone without their own limits" onleave={start}>
 		<form method="POST" class="in" {@attach keep}>
 			<input type="hidden" name="id" value="everyone" />
@@ -207,6 +213,9 @@
 {/if}
 
 <style>
+	.invite {
+		margin: 0 0 20px;
+	}
 	.find {
 		display: grid;
 		gap: 12px;

@@ -140,7 +140,9 @@ export interface PlexPersona { id: number; name: string; email: string }
 export const plexSignIn = { person: null as PlexPersona | null, removed: new Set<number>(), pins: 100, agreed: new Map<number, PlexPersona | null>() };
 export const PLEX_OWNER: PlexPersona = { id: 1, name: 'Plex Owner', email: 'owner@example.com' };
 export const plexAccount = { agreed: true, servers: [] as { name: string; id: string; owned: boolean; urls: string[]; more?: { uri: string; local: boolean; relay: boolean }[] }[], asked: 0 };
-const tv: Handler = (req, res, url) => {
+/** Invites that plex.tv got, and what it says instead of taking one. */
+export const invites = { sent: [] as { who: string; ids: number[]; to: string }[], fail: '' };
+const tv: Handler = (req, res, url, body) => {
 	if (control.down.tv) return void res.writeHead(500).end();
 	// Plex's own page. A real browser needs something to show.
 	if (url.pathname.startsWith('/auth')) return void res.writeHead(200, { 'content-type': 'text/html' }).end('Plex');
@@ -177,6 +179,15 @@ const tv: Handler = (req, res, url) => {
 		if (req.headers['x-plex-token'] !== KEYS.plex) return void res.writeHead(401).end();
 		if (url.searchParams.get('ip_address') !== '203.0.113.9') throw new Error('Only addresses outside the house may be looked up.');
 		return void res.writeHead(200, { 'content-type': 'application/xml' }).end('<?xml version="1.0" encoding="UTF-8"?>\n<location code="FR" continent_code="EU" country="France" city="Besan&#231;on" time_zone="Europe/Paris" postal_code="25000" subdivisions="Doubs" coordinates="47.24, 6.02"/>');
+	}
+	if (url.pathname === '/api/servers/machine1' && req.headers['x-plex-token'] === KEYS.plex)
+		return void res.writeHead(200, { 'content-type': 'application/xml' }).end(`<?xml version="1.0"?><MediaContainer size="1"><Server name="House" machineIdentifier="machine1">${[...Object.entries(LIBRARY).map(([key, s]) => [key, s.title, s.type]), ['9', 'Tom &amp; music', 'artist']].map(([key, title, type]) => `<Section id="7${key}" key="${key}" type="${type}" title="${title}"/>`).join('')}</Server></MediaContainer>`);
+	if (url.pathname === '/api/servers/machine1/shared_servers' && req.method === 'POST' && req.headers['x-plex-token'] === KEYS.plex) {
+		if (invites.fail === 'silent') return void req.socket.destroy();
+		if (invites.fail) return void res.writeHead(400, { 'content-type': 'application/xml' }).end(invites.fail);
+		const said = JSON.parse(body);
+		invites.sent.push({ who: said.shared_server.invited_email, ids: said.shared_server.library_section_ids, to: said.server_id });
+		return void res.writeHead(201, { 'content-type': 'application/xml' }).end('<MediaContainer/>');
 	}
 	control.counts.shares++;
 	if (url.pathname !== '/api/servers/machine1/shared_servers' || req.headers['x-plex-token'] !== KEYS.plex) return void res.writeHead(401).end();

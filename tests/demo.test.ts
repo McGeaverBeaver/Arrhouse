@@ -43,6 +43,7 @@ it('opens right away, as the admin, with a house full of made-up things', async 
 	const { html, status } = await v.go('/');
 	expect(status).toBe(200);
 	for (const words of ['The Long Tide', 'Your requests', 'Coming this week', 'Popular here', 'Demo']) expect(html).toContain(words);
+	expect(html).toContain('href="https://github.com/McGeaverBeaver/Arrhouse#install"');
 	expect((await v.go('/activity')).html).toContain('Tin Whistle');
 	expect((await v.go('/manage/people')).html).toContain('Nina Park');
 	expect((await v.go('/search?q=glas+mountan')).html).toContain('Glass Mountain');

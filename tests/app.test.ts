@@ -8,7 +8,7 @@ import ece from 'http_ece';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { App, Visitor } from './app.ts';
-import { control, home, KEYS, LIBRARY, PEOPLE, plays, plexAccount, png, resetSeerr, resetWork, seerrState, site, startStandIns, work, type Persona, resetShelf, shelf } from './stand-ins.ts';
+import { control, home, invites, KEYS, LIBRARY, PEOPLE, plays, plexAccount, png, resetSeerr, resetWork, seerrState, site, startStandIns, work, type Persona, resetShelf, shelf } from './stand-ins.ts';
 
 let services: Awaited<ReturnType<typeof startStandIns>>;
 let app: App;
@@ -266,6 +266,30 @@ describe('what each person can see', () => {
 		expect(home).not.toContain('/title/101');
 		// They have no movie library, so no new movies are announced either.
 		expect(home).not.toContain('Deep Field');
+	});
+
+	it('invites someone to Plex with only the picked libraries, for admins alone', async () => {
+		const { v } = await as(PEOPLE.family);
+		expect((await v.go('/manage/people/libraries')).status).toBe(403);
+		expect((await v.post('/manage/people', { id: 'invite', who: 'new@example.com', library: '71' })).status).toBe(403);
+		const admin = await as(PEOPLE.admin);
+		const { list } = JSON.parse((await admin.v.go('/manage/people/libraries')).html) as { list: { id: string; name: string }[] };
+		expect(list.at(-1)).toEqual({ id: '79', name: 'Tom & music' });
+		const invite = (who: string, library: string) => admin.v.post('/manage/people', { id: 'invite', who, library });
+		expect((await invite('new@example.com', '')).html).toContain('Those libraries changed');
+		expect((await admin.v.post('/manage/people', { id: 'invite', who: 'new@example.com' })).html).toContain('Pick at least one library');
+		expect((await invite('', '71')).html).toContain('Enter their email or Plex username');
+		expect((await invite('new@example.com', '99')).html).toContain('Those libraries changed');
+		expect((await invite('Dana@example.com', '71')).html).toContain('already has access');
+		invites.fail = '<?xml version="1.0"?><Response code="1" status="You&apos;re already sharing with this user."/>';
+		expect((await invite('new@example.com', '71')).html).toMatch(/Plex said: You('|&#39;)re already sharing/);
+		invites.fail = 'silent';
+		expect((await invite('new@example.com', '71')).html).toContain('whether the invite went out');
+		invites.fail = '';
+		expect(invites.sent).toEqual([]);
+		expect((await invite('new@example.com', '71')).html).toContain('Invite sent to new@example.com.');
+		expect(invites.sent).toEqual([{ who: 'new@example.com', ids: [71], to: 'machine1' }]);
+		expect((await admin.v.go('/manage/changes')).html).toContain('Invited new@example.com to Plex, with ');
 	});
 
 	it('shows the week ahead without titles they cannot watch', async () => {
@@ -1111,6 +1135,9 @@ describe('what was watched', () => {
 		// Somebody who may manage people isn't an admin yet.
 		sql("UPDATE users SET parts = 'people' WHERE id = 'u-friend'");
 		expect((await watched(v, 'u-friend')).status).toBe(403);
+		expect((await v.go('/manage/people')).html).not.toContain('Invite to Plex');
+		expect((await v.go('/manage/people/libraries')).status).toBe(403);
+		expect((await v.post('/manage/people', { id: 'invite', who: 'new@example.com', library: '71' })).status).toBe(403);
 		sql("UPDATE users SET parts = '' WHERE id = 'u-friend'");
 
 		const admin = (await as(PEOPLE.admin)).v;

@@ -412,6 +412,38 @@ it('comes back from a backup on another site', async () => {
 	}
 });
 
+it('makes an account with a first password and only the picked libraries', async () => {
+	const { list } = JSON.parse((await owner.go('/manage/people/libraries')).html) as { list: { id: string; name: string }[] };
+	const of = (name: string) => list.find((l) => l.name === name)!.id;
+	expect(list.map((l) => l.name)).toEqual(expect.arrayContaining(['Movies', 'Shows', 'Kids movies']));
+	const invite = (who: string, library: string) => owner.post('/manage/people', { id: 'invite', who, library });
+	const there = async () => (await ask<{ Id: string; Name: string; Policy: { EnableAllFolders: boolean; EnabledFolders: string[]; IsAdministrator: boolean } }[]>('GET', '/Users')).find((u) => u.Name === 'Ana-Lía 2');
+	// Left from an earlier run against a real one.
+	const old = await there();
+	if (old) await ask('DELETE', `/Users/${old.Id}`);
+	expect((await invite('dana', of('Shows'))).html).toContain('already has an account');
+	expect((await invite('no/slash', of('Shows'))).html).toContain('Use only letters');
+	const made = await invite('Ana-Lía 2', of('Shows'));
+	const password = made.html.match(/<code[^>]*>([a-z\d]{4}-[a-z\d]{4}-[a-z\d]{4})<\/code>/)![1];
+	expect(made.headers.get('cache-control')).toBe('no-store');
+	expect((await there())!.Policy).toMatchObject({ EnableAllFolders: false, EnabledFolders: [of('Shows')], IsAdministrator: false });
+	const { v } = await enter('Ana-Lía 2', password);
+	expect((await v.go(`/title/${await keyOf('Signal')}`)).status).toBe(200);
+	expect((await v.go(`/title/${await keyOf('The Long Tide')}`)).status).toBe(404);
+	// Shown once, and kept nowhere.
+	expect((await owner.go('/manage/people?who=invite')).html).not.toContain(password);
+	expect(app.log).not.toContain(password);
+	expect(JSON.stringify([...sql('SELECT * FROM audit'), ...sql('SELECT * FROM settings'), ...sql('SELECT * FROM users')])).not.toContain(password);
+	expect((await owner.go('/manage/changes')).html).toContain('Made a Jellyfin account for Ana-Lía 2, with Shows');
+	if (!real) {
+		pretend.state.stubborn = true;
+		expect((await invite('Lee', of('Shows'))).html).toContain('no account was made');
+		expect(pretend.state.users.some((u) => u.Name === 'Lee')).toBe(false);
+		pretend.state.stubborn = false;
+	}
+	await ask('DELETE', `/Users/${(await there())!.Id}`);
+});
+
 it('goes to Plex and back without losing anyone', async () => {
 	expect((await owner.post('/manage?/media', { to: 'plex' })).html).toContain('You’re signed in with Jellyfin now');
 	const admin = await viaAuthentik(PEOPLE.admin);

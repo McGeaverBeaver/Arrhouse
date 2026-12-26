@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.22
+
+- **Invite people to Plex or Jellyfin:** admins find it in **Settings > People**. Enter who it is and pick the libraries they get. No email server is needed.
+    - With Plex, Plex itself sends the invite, and they accept it with their own Plex account.
+    - Jellyfin has no invites, so Arrhouse makes their account and shows a first password once, for you to pass on. Arrhouse doesn't keep it.
+- Smaller packages that Arrhouse is built with are updated.
+
 ## 1.0.21
 
 - **Fixed: the streaming test didn't measure Plex behind some proxies.** When a proxy adds its own security header, the browser wasn't allowed to download from Plex. The test now uses pictures from Plex then, when that header allows them. Nothing has to change on the proxy.

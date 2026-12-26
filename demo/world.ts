@@ -293,6 +293,7 @@ const plexTv: Service = ({ path, headers }) => {
 	if (path === '/api/v2/user') return json(plexAccount(PEOPLE.find((p) => token === `demo-${p.plex}`) ?? PEOPLE[0]));
 	if (path === '/api/v2/resources') return json([{ name: 'House', provides: 'server', owned: true, clientIdentifier: 'demo', connections: [{ protocol: 'https', address: '192.168.1.10', port: 32400, uri: 'https://192-168-1-10.demo.plex.direct:32400', local: true, relay: false }, { protocol: 'https', address: '192.0.2.10', port: 32400, uri: `https://plex.${DOMAIN}:32400`, local: false, relay: false }] }]);
 	if (path === '/api/v2/geoip') return xml('<location code="US" country="United States" city="Springfield" subdivisions="Anywhere"/>');
+	if (path === '/api/servers/demo') return xml('<MediaContainer><Server name="House"><Section id="1" key="1" title="Movies" type="movie"/><Section id="2" key="2" title="Shows" type="show"/></Server></MediaContainer>');
 	if (path === '/api/servers/demo/shared_servers')
 		return xml(`<MediaContainer machineIdentifier="demo">${PEOPLE.slice(1).map((p, i) => `<SharedServer id="${i + 1}" username="${plexAccount(p).username}" email="${p.email}" userID="${p.plex}"><Section key="1" title="Movies" type="movie" shared="1"/><Section key="2" title="Shows" type="show" shared="1"/></SharedServer>`).join('')}</MediaContainer>`);
 };
