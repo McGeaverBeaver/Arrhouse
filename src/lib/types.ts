@@ -257,6 +257,8 @@ export interface Past { what: string; when: string; name: string }
 // ---- The Library, for library managers.
 
 export interface LibraryItem { id: number; /** For the Manage panel. */ at: string; title: string; year: string; copy: string; missing: boolean; monitored: boolean; poster: string; /** In bytes. */ size: number }
+/** A title that is selected in the Library. The name goes along with a change, so the server can see that it is about the same title. */
+export interface Picked { title: string; /** In bytes. */ size: number }
 export type Bulk = { do: 'monitor'; on: boolean } | { do: 'profile'; profile: number } | { do: 'search' } | { do: 'rename' } | { do: 'rescan' } | { do: 'remove'; files: boolean };
 /** How many titles go in one call. Deleting takes long, and Cloudflare gives up after 100 seconds. */
 export const chunkFor = (kind: 'movie' | 'tv', c: Bulk['do']) => (c === 'remove' || (c === 'search' && kind === 'tv') ? 25 : 200);

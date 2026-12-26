@@ -138,7 +138,7 @@ export const seerrReady = () => connection('seerr') !== null;
 
 export function forgetSeerr() {
 	for (const kept of [accountsKept, detailsKept, searchesKept, trendingKept, knownKept, alikeKept, qualitiesKept]) kept.clear();
-	snapshot = { at: 0, list: [], error: '' };
+	snapshot = { at: 0, from: '', list: [], error: '' };
 	latest = { at: -Infinity, open: '', list: [] };
 	lastAccounts = null;
 	slow.at = silent = -Infinity;
@@ -190,10 +190,11 @@ export const mayRequest = (a: Account | null, kind: Kind) => a !== null && (a.pe
 
 // ---- Requests. One copy for everyone, refreshed every minute.
 
-let snapshot: { at: number; list: Request[]; error: string } = { at: 0, list: [], error: '' };
+let snapshot: { at: number; /** The Seerr it came from. */ from: string; list: Request[]; error: string } = { at: 0, from: '', list: [], error: '' };
+const address = () => connection('seerr')?.url ?? '';
 let running: Promise<void> | null = null;
 
-export const requestsStatus = () => ({ at: snapshot.at, error: snapshot.error });
+export const requestsStatus = () => ({ at: snapshot.at, error: snapshot.error, current: snapshot.from === address() });
 
 /** The latest hundred, with the finished ones. They only change when one of the open ones does, so mostly they needn't be asked for. */
 let latest: { at: number; open: string; list: Request[] } = { at: -Infinity, open: '', list: [] };
@@ -222,18 +223,23 @@ async function unfinished(): Promise<Request[]> {
 	return all;
 }
 
-async function load() {
+async function load(): Promise<void> {
 	if (!seerrReady()) return;
+	const from = address();
+	if (snapshot.from !== from) latest.at = -Infinity;
 	try {
 		const open = await unfinished();
 		const now = JSON.stringify(open.map((r) => [r.id, r.status, r.media?.status]).sort());
 		if (now !== latest.open || Date.now() - latest.at > LATEST_FOR)
 			latest = { at: Date.now(), open: now, list: (await call<{ results: Request[] }>('/request', { take: '100', filter: 'all', sort: 'modified' }, { timeout: 20_000 })).results };
+		// Half of it could be from another Seerr, when the address was changed in the meantime.
+		if (address() !== from) return load();
 		// What is open was read last, so that counts.
 		const list = [...new Map([...latest.list, ...open].map((r) => [r.id, r])).values()].filter((r) => r.media && !r.is4k);
-		snapshot = { at: Date.now(), list: list.sort((a, b) => b.id - a.id), error: '' };
+		snapshot = { at: Date.now(), from, list: list.sort((a, b) => b.id - a.id), error: '' };
 		if (!asking) heard();
 	} catch (error) {
+		if (address() !== from) return load();
 		snapshot = { ...snapshot, error: error instanceof ServiceError ? error.message : 'Seerr answered in a way we did not expect.' };
 		console.error('Requests could not be updated:', error instanceof Error ? error.message : error);
 	}

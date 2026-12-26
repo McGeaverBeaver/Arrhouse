@@ -22,10 +22,12 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	const body = request.headers.get('content-type')?.startsWith('application/json') ? await request.json().catch(() => null) : null;
 	const change = body && typeof body === 'object' ? read(body) : null;
 	const ids: unknown = body?.ids;
-	if (!change || (body.kind !== 'movie' && body.kind !== 'tv') || !Array.isArray(ids) || !ids.every(whole) || new Set(ids).size !== ids.length)
+	const titles: unknown = body?.titles;
+	if (!change || (body.kind !== 'movie' && body.kind !== 'tv') || !Array.isArray(ids) || !ids.every(whole) || new Set(ids).size !== ids.length
+		|| !Array.isArray(titles) || titles.length !== ids.length || !titles.every((t) => typeof t === 'string'))
 		return json({ message: 'That didn’t work. Reload the page and try again.' }, { status: 400 });
 	try {
-		const { done, log } = await changeSeveral(body.kind, ids, change);
+		const { done, log } = await changeSeveral(body.kind, ids, titles, change);
 		audit(locals.user!.name, log);
 		return json({ done });
 	} catch (error) {

@@ -2,10 +2,10 @@
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { gigabytes } from './size.js';
-	import { chunkFor, MOST_SEARCHES, type Bulk } from './types.js';
+	import { chunkFor, MOST_SEARCHES, type Bulk, type Picked } from './types.js';
 	/** Changes everything that is selected in the Library. Always says how many titles, and asks before it begins. */
 	let { kind, app, picked, profiles, ondone, onclose }: {
-		kind: 'movie' | 'tv'; app: string; /** Their numbers, with their size in bytes. */ picked: ReadonlyMap<number, number>; profiles: { id: number; name: string }[];
+		kind: 'movie' | 'tv'; app: string; /** By their numbers. */ picked: ReadonlyMap<number, Picked>; profiles: { id: number; name: string }[];
 		/** What is finished by now. */ ondone: (ids: number[], removed: boolean) => void; onclose: () => void;
 	} = $props();
 
@@ -18,7 +18,7 @@
 	const all = untrack(() => [...picked]);
 	const word = (n: number) => `${n.toLocaleString('en')} ${kind === 'movie' ? (n === 1 ? 'movie' : 'movies') : n === 1 ? 'show' : 'shows'}`;
 	const them = $derived(word(all.length));
-	const bytes = all.reduce((n, [, size]) => n + size, 0);
+	const bytes = all.reduce((n, [, t]) => n + t.size, 0);
 
 	let what = $state<What | null>(null);
 	let profile = $state(untrack(() => profiles[0]?.id ?? 0));
@@ -66,8 +66,9 @@
 		// One call after another, so a long list can't run into a time limit.
 		try {
 			for (let i = 0; i < all.length && !stopped; i += size) {
-				const ids = all.slice(i, i + size).map(([id]) => id);
-				const r = await fetch('/library/change', { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...change, kind, ids }) });
+				const some = all.slice(i, i + size);
+				const ids = some.map(([id]) => id);
+				const r = await fetch('/library/change', { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...change, kind, ids, titles: some.map(([, t]) => t.title) }) });
 				const answer = await r.json().catch(() => null);
 				if (!r.ok) throw new Error(answer?.message);
 				done += ids.length;

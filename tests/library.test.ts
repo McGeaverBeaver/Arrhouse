@@ -26,7 +26,8 @@ const as = async (person: Persona) => {
 };
 const titles = (html: string) => [...html.matchAll(/<strong[^>]*>([^<]+)<\/strong> <span class="soft/g)].map((m) => m[1]);
 const list = async (query: string) => titles((await owner.go(`/library?${query}`)).html);
-const change = (v: Visitor, body: object) => v.go('/library/change', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const change = (v: Visitor, body: { kind: 'movie' | 'tv'; ids: unknown[]; [key: string]: unknown }) => v.go('/library/change', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ titles: (body.ids as number[]).map((id) => NAMES[body.kind](id)), ...body }) });
+const NAMES = { movie: (id: number) => ['', 'The Long Tide'][id] ?? `Reel ${String(id - 100).padStart(4, '0')}`, tv: (id: number) => (id === 12 ? 'Kitchen Rivals' : 'Little Foxes') };
 const give = (id: string, on: boolean, more: Record<string, string> = {}) => owner.post('/manage/people', { id, giving: '1', givingLibrary: '1', ...(on && { library: 'on' }), ...more });
 const open = async (who: Visitor, path: string, viewport = { width: 1280, height: 800 }): Promise<Page> => {
 	const context = await browser!.newContext({ viewport });
@@ -147,7 +148,7 @@ it('finds, filters and sorts among thousands of titles', async () => {
 });
 
 it('changes many at once, and checks each call itself', async () => {
-	const { ids } = JSON.parse((await owner.go('/library/ids?genre=Archive')).html) as { ids: [number, number][] };
+	const { ids } = JSON.parse((await owner.go('/library/ids?genre=Archive')).html) as { ids: [number, { title: string; size: number }][] };
 	expect(ids).toHaveLength(MANY);
 	const some = ids.slice(0, 3).map(([id]) => id);
 	const ok = async (body: object) => expect((await change(owner, { kind: 'movie', ids: some, ...body })).html).toBe(`{"done":3}`);
@@ -162,6 +163,10 @@ it('changes many at once, and checks each call itself', async () => {
 	for (const a of movies.asked) expect(a.body.movieIds).toEqual(some);
 	expect(movies.asked.at(-1)!.body).toMatchObject({ deleteFiles: false, addImportExclusion: false });
 	expect(await list('q=reel 0001')).toEqual([]);
+	// Numbers from the other kind are refused, so nothing is done to titles nobody chose.
+	expect((await change(owner, { kind: 'tv', ids: [12, 13], titles: ['The Long Tide', 'Harbour Lights'], do: 'remove', files: true })).status).toBe(400);
+	expect((await change(owner, { kind: 'tv', ids: [12, 13], titles: undefined, do: 'remove', files: true })).status).toBe(400);
+	expect(shows.asked).toEqual([]);
 	await change(owner, { kind: 'tv', ids: [12, 13], do: 'search' });
 	expect(shows.asked.map((a) => a.body)).toEqual([{ name: 'SeriesSearch', seriesId: 12 }, { name: 'SeriesSearch', seriesId: 13 }]);
 	const log = (await owner.go('/manage/changes')).html;
@@ -288,6 +293,59 @@ see('filters with the keyboard, and drops what a filter hides from the selection
 	await page.getByRole('link', { name: 'Clear' }).click();
 	await page.waitForURL(/library\?kind=movie$/);
 	expect(await show.innerText()).toBe('Everything');
+	await page.context().close();
+}, 40_000);
+
+see('drops a late answer to Select all, and keeps the button off while a filter loads', async () => {
+	const page = await open(owner, '/library?kind=movie');
+	const slow = async (what: RegExp) => page.route(what, async (r) => {
+		await new Promise((done) => setTimeout(done, 1000));
+		await r.continue().catch(() => {});
+	});
+	const change = page.getByRole('button', { name: /^Change (it|them)/ });
+	const late = async (then: () => Promise<unknown>) => {
+		const answer = page.waitForResponse((r) => r.url().includes('/library/ids'));
+		await page.getByRole('button', { name: /^Select all/ }).click();
+		await then();
+		await answer;
+		await page.waitForTimeout(300);
+	};
+	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	await slow(/library\/ids/);
+	// A movie and a show can have the same number.
+	await late(async () => {
+		await page.getByRole('link', { name: 'TV shows' }).click();
+		await page.waitForURL(/kind=tv/);
+	});
+	await page.getByText('0 selected').waitFor();
+	await page.getByRole('link', { name: 'Movies', exact: true }).click();
+	await page.waitForURL(/kind=movie/);
+	await late(async () => {
+		await page.getByRole('button', { name: /^Show/ }).click();
+		await page.getByRole('checkbox', { name: 'Missing' }).check();
+		await page.waitForURL(/show=missing/);
+		await page.keyboard.press('Escape');
+	});
+	await page.getByText('0 selected').waitFor();
+	// Emptied while the check runs, and filtered again: it can still be used after that.
+	await page.getByRole('button', { name: /^Harbour Lights/ }).click();
+	await page.getByRole('button', { name: /^Show/ }).click();
+	await page.getByRole('checkbox', { name: 'Monitored', exact: true }).check();
+	await page.waitForURL(/show=monitored/);
+	await page.keyboard.press('Escape');
+	expect(await change.isDisabled()).toBe(true);
+	await page.getByRole('button', { name: /^Harbour Lights/ }).click();
+	await page.getByRole('link', { name: 'Clear' }).click();
+	await page.waitForURL(/library\?kind=movie$/);
+	await page.getByRole('button', { name: /^Harbour Lights/ }).click();
+	await page.waitForTimeout(1300);
+	expect(await change.isEnabled()).toBe(true);
+	// While the page with the new filter is on its way, what is selected can still be something else.
+	await slow(/__data\.json/);
+	await page.getByRole('button', { name: /^Show/ }).click();
+	await page.getByRole('checkbox', { name: 'Missing' }).check();
+	await page.waitForTimeout(100);
+	expect(await change.isDisabled()).toBe(true);
 	await page.context().close();
 }, 40_000);
 

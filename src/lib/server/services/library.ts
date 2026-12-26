@@ -1,4 +1,4 @@
-import { chunkFor, MOST_SEARCHES, type Added, type Bulk, type LibraryItem, type NewTitle } from '#lib/types.ts';
+import { chunkFor, MOST_SEARCHES, type Added, type Bulk, type LibraryItem, type NewTitle, type Picked } from '#lib/types.ts';
 import { gigabytes, normalise, plural } from '../text.js';
 import { distance } from '../typos.js';
 import { read, send, type Arr } from './arr.js';
@@ -184,18 +184,20 @@ function gigabytesOf(list: Kept[]): string {
 	return bytes ? gigabytes(bytes) : '';
 }
 /** All of them with their sizes, also the ones on other pages, for "Select all". */
-export const idsOf = async (f: Filters) => matching((await shelf(f.kind)).list.values(), f).list.map((t): [number, number] => [t.id, t.size]);
+export const idsOf = async (f: Filters) => matching((await shelf(f.kind)).list.values(), f).list.map((t): [number, Picked] => [t.id, { title: t.title, size: t.size }]);
 
 // ---- Changing several at once.
 
 const names = (list: Kept[]) => (list.length < 4 ? list.map((t) => t.title).join(', ') : `${list.slice(0, 3).map((t) => t.title).join(', ')} and ${list.length - 3} more`);
 
-export async function changeSeveral(kind: Kind, ids: number[], c: Bulk): Promise<{ done: number; log: string }> {
+export async function changeSeveral(kind: Kind, ids: number[], titles: string[], c: Bulk): Promise<{ done: number; log: string }> {
 	if (!ids.length || ids.length > chunkFor(kind, c.do) || (c.do === 'search' && ids.length > MOST_SEARCHES)) throw new ServiceError('That is too much at once.');
 	const { list, profiles } = await shelf(kind);
 	const some = ids.flatMap((id) => list.get(id) ?? []);
 	// Nothing is done to a part of them without saying so.
 	if (some.length !== ids.length) throw new ServiceError('Some of these titles are gone by now. Reload the page and select them again.');
+	// A movie and a show can have the same number, so the name has to fit too.
+	if (some.some((t, i) => t.title !== titles[i])) throw new ServiceError('These titles aren’t what they were when you selected them. Reload the page and select them again.');
 	const [arr, app, movie] = [ARR[kind], APP[kind], kind === 'movie'];
 	const what = plural(ids.length, kind === 'movie' ? 'movie' : 'show');
 	const which = `${what}: ${names(some)}`;

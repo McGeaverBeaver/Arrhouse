@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { createECDH, randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 // @ts-expect-error It comes with web-push and has no types.
@@ -1915,6 +1916,30 @@ it('tells admins that a request waits, and the person who asked what came of it,
 	expect(await news(0)).toEqual([]);
 	await ask('movie-9102');
 	expect((await news(1)).map((p) => p.to)).toEqual(['alex']);
+	// Another Seerr has other requests under the same numbers. A list of the first one that arrives after the change says nothing about them.
+	const other = createServer(async (req, res) => {
+		const answer = await fetch(services.seerr + req.url, { headers: { 'x-api-key': KEYS.seerr } });
+		let body = await answer.text();
+		if (req.url!.startsWith('/api/v1/request?')) {
+			await new Promise((r) => setTimeout(r, 500));
+			body = JSON.stringify({ results: (JSON.parse(body) as { results: object[] }).results.map((r) => ({ ...r, status: 1 })) });
+		}
+		res.writeHead(answer.status, { 'content-type': 'application/json' }).end(body);
+	});
+	await new Promise<void>((r) => other.listen(0, '127.0.0.1', r));
+	const connect = async (url: string) => expect((await admin.post('/manage?/save', { id: 'seerr', url, key: KEYS.seerr })).html).toContain('Saved. Connected');
+	const slow = `http://127.0.0.1:${(other.address() as { port: number }).port}`;
+	await connect(slow);
+	await new Promise((r) => setTimeout(r, 1500));
+	// This starts a reading, which is still going on when the address changes.
+	await connect(slow);
+	await connect(services.seerr);
+	await new Promise((r) => setTimeout(r, 2000));
+	other.close();
+	expect(await news(0)).toEqual([]);
+	// The next reading only brings what is new.
+	await ask('movie-601');
+	expect((await news(1)).map((p) => [p.to, p.title])).toEqual([['alex', 'Glass Weather']]);
 	Object.assign(seerrState, kept);
 	sql('DELETE FROM pushes');
 }, 40_000);

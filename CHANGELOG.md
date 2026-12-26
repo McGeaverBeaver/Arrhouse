@@ -5,6 +5,7 @@
 - **Notifications about requests:** admins get one when a request waits for approval, and pressing it opens the request. The person who asked gets one when it's approved or declined, also when that happened in Seerr itself. Nobody is told twice, or about what they just did themselves, and a request that is approved right away stays quiet. **It's ready to watch** works as before. All of it goes to devices where someone turned notifications on.
 - **Library filters take more than one choice:** pick **Missing** and **Not monitored** together to see titles that are both, or several qualities, genres and years to see any of them. The menus now look like the rest of the site.
 - **Sort the Library by file size:** **Biggest files first** and **Smallest files first**. Titles without a file come last.
+- **Fixed: Select all could select titles you didn't choose.** On a slow connection, pressing **Select all** and then switching between movies and TV shows, or changing a filter, could select other titles than the ones on the page. A late answer is now ignored, and the server refuses a change when the names don't fit the titles.
 - When you change a filter while selecting titles, the ones it hides are no longer selected.
 - The search box at the top is as wide on the page of a title as on the other pages.
 

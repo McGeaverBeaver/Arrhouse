@@ -47,7 +47,8 @@ function newlyDecided(): { r: Request; news: News }[] {
 const MOST = 3;
 
 export async function tellAboutRequests() {
-	if (requestsStatus().error || !requestsStatus().at) return;
+	const { at, error, current } = requestsStatus();
+	if (error || !at || !current) return;
 	let ready: Request[] = [];
 	let decided: { r: Request; news: News }[] = [];
 	atomically(() => ([ready, decided] = [newlyReady(), newlyDecided()]));

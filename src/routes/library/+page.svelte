@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { untrack, type Component } from 'svelte';
 	import { goto, refreshAll } from '$app/navigation';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import BulkPanel from '#lib/BulkPanel.svelte';
 	import Choose from '#lib/Choose.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import Poster from '#lib/Poster.svelte';
 	import Toast from '#lib/Toast.svelte';
-	import type { LibraryItem } from '#lib/types.ts';
+	import type { LibraryItem, Picked } from '#lib/types.ts';
 	let { data } = $props();
 	const f = $derived(data.filters);
 	const shown = $derived(data.shown);
@@ -51,22 +51,29 @@
 
 	// ---- Several at once. What is selected stays selected on other pages and while searching. With other filters, only what they show does.
 	let selecting = $state(false);
-	let picked = $state.raw<ReadonlyMap<number, number>>(new Map());
+	let picked = $state.raw<ReadonlyMap<number, Picked>>(new Map());
 	let changing = $state(false);
 	let said = $state.raw<{ ok: boolean; message: string } | null>(null);
 	function pick(t: LibraryItem) {
 		const next = new Map(picked);
-		if (!next.delete(t.id)) next.set(t.id, t.size);
+		if (!next.delete(t.id)) next.set(t.id, { title: t.title, size: t.size });
 		picked = next;
 	}
 	let checking = $state(false);
-	const filtersOf = () => JSON.stringify([f.show, f.quality, f.genre, f.year]);
+	const filtersOf = () => JSON.stringify([f.kind, f.show, f.quality, f.genre, f.year]);
 	let before = untrack(filtersOf);
+	let kind = untrack(() => f.kind);
 	$effect(() => {
 		const now = filtersOf();
 		if (now === before) return;
 		before = now;
-		if (untrack(() => picked.size)) void keepShown(now);
+		checking = false;
+		if (kind !== f.kind) {
+			// Movies and shows are changed in different places, and their numbers are the same.
+			kind = f.kind;
+			picked = new Map();
+			changing = false;
+		} else if (untrack(() => picked.size)) void keepShown(now);
 	});
 	async function keepShown(now: string) {
 		checking = true;
@@ -78,9 +85,13 @@
 		picked = new Map([...picked].filter(([id]) => shown.has(id)));
 		checking = false;
 	}
-	const idsAt = (q: URLSearchParams): Promise<[number, number][] | null> => fetch(`/library/ids?${q}`, { redirect: 'error' }).then(async (r) => (r.ok ? (await r.json()).ids : null), () => null);
+	const idsAt = (q: URLSearchParams): Promise<[number, Picked][] | null> => fetch(`/library/ids?${q}`, { redirect: 'error' }).then(async (r) => (r.ok ? (await r.json()).ids : null), () => null);
 	async function pickAll() {
+		const asked = () => filtersOf() + f.q;
+		const at = asked();
 		const answer = await idsAt(new URLSearchParams(page.url.search));
+		// It can come late, and then it is about other titles than the ones on the page.
+		if (!selecting || at !== asked()) return;
 		if (answer) picked = new Map([...picked, ...answer]);
 		else said = { ok: false, message: 'The site didn’t answer. Try again in a moment.' };
 	}
@@ -88,12 +99,6 @@
 		selecting = false;
 		picked = new Map();
 	}
-	let kind = $derived(f.kind);
-	$effect(() => {
-		// Movies and shows are changed in different places.
-		void kind;
-		picked = new Map();
-	});
 	function done(ids: number[], removed: boolean) {
 		if (removed) picked = new Map([...picked].filter(([id]) => !ids.includes(id)));
 	}
@@ -184,7 +189,7 @@
 		<strong role="status">{picked.size.toLocaleString('en')} selected</strong>
 		{#if shown.found && picked.size < shown.found}<button class="txt" onclick={pickAll}>Select all {shown.found.toLocaleString('en')}</button>
 		{:else if picked.size}<button class="txt" onclick={() => (picked = new Map())}>Select none</button>{/if}
-		<button class="btn pri" disabled={!picked.size || checking} onclick={() => (changing = true)}>Change {picked.size === 1 ? 'it' : 'them'}</button>
+		<button class="btn pri" disabled={!picked.size || checking || navigating.to !== null} onclick={() => (changing = true)}>Change {picked.size === 1 ? 'it' : 'them'}</button>
 	</div>
 {/if}
 {#if changing && shown}<BulkPanel kind={f.kind} app={data.app} {picked} profiles={shown.profiles} ondone={done} onclose={() => { changing = false; void refreshAll(); }} />{/if}
