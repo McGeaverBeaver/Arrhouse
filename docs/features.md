@@ -35,7 +35,7 @@ Jellyfin has to be version 10.10 or later. If people also watch away from home, 
 ![Searching, with suggestions while typing](images/search.webp)
 
 - Requests go through Seerr with one key, kept on the server. Nobody signs in to Seerr.
-- Each request is made as the person's own Seerr account, so Seerr's limits and approval rules apply. You can set other limits per person in **Settings > People**.
+- Each request is made as the person's own Seerr account, so Seerr's limits and approval rules apply. You can set other limits per person in **Settings > People**. Arrhouse then also changes that person's permissions in Seerr to match.
 - Accounts are matched by email, or by Jellyfin account. You can also pick one by hand. Someone without a Seerr account can't request. Arrhouse never uses the owner's account instead.
 - **Your requests** on Home shows how far each one is. A finished one leaves once that person has watched it, or after two days. With Plex, knowing what they watched needs Tautulli.
 - Everyone can see the full list in **Settings > Requests**. Only admins approve, decline or retry.

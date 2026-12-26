@@ -196,6 +196,7 @@
 				<p class="part"><a class="txt" href="/manage/changes?q={encodeURIComponent(p.name)}">Recent changes with {p.name}</a></p>
 				{#if data.seerr || p.role !== 'admin' || p.withServer || (data.giving && !p.owns)}
 					<div class="foot">
+						{#if data.seerr && p.role !== 'admin'}<p class="soft">New limits also change their permissions in Seerr.</p>{/if}
 						{@render said()}
 						<div><button class="btn pri">Save</button></div>
 					</div>

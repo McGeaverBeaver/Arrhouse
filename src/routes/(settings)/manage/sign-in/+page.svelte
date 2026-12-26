@@ -5,7 +5,7 @@
 	let { data, form } = $props();
 	/** "server" is an account on Plex or Jellyfin, whichever this site uses. */
 	const WAYS = $derived([
-		{ way: 'authentik', other: 'server', name: 'authentik', about: 'Your own accounts and groups', off: 'Everyone who signed in with authentik is signed out.' },
+		{ way: 'authentik', other: 'server', name: 'authentik', about: 'Your own accounts and groups', off: `Everyone who signed in with authentik is signed out. People without a ${data.server} account can’t come back.` },
 		{ way: 'server', other: 'authentik', name: data.server, about: data.server === 'Plex' ? 'People your server is shared with' : 'People with an account on your server', off: `Everyone who signed in with ${data.server} is signed out. People without an authentik account can’t come back.` }
 	] as const);
 	/** Turning a way off signs people out, so that is asked first. */

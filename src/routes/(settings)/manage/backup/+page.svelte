@@ -39,7 +39,7 @@
 			<label class="field">Password<input name="password" type="password" minlength={data.least} maxlength="500" autocomplete="new-password" required /></label>
 			<label class="field">The same again<input name="again" type="password" minlength={data.least} maxlength="500" autocomplete="new-password" required /></label>
 		</div>
-		<p class="soft">At least {data.least} characters. Without the password, nobody can open the file.</p>
+		<p class="soft">At least {data.least} characters. The file holds the keys to your other apps, and nobody can open it without the password.</p>
 		{#if data.problem && !form}<p class="warn" role="alert">{data.problem}</p>{/if}
 		<div><button class="btn pri">Download</button></div>
 	</form>

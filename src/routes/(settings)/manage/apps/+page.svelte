@@ -70,7 +70,7 @@
 				{#key `${t.people} ${t.only}`}
 					<fieldset class="people">
 						<legend>Who can see it</legend>
-						<p class="soft">Only they see it, not even other admins.</p>
+						<p class="soft">Only they see it. Admins still find it on this page.</p>
 						<Picks name="people" options={data.people.filter((p) => p.value.startsWith('id:') || t.people.includes(p.value))} picked={t.people} />
 						<label class="field">Someone who hasn’t signed in yet<small>Email addresses, with commas between</small><input name="emails" inputmode="email" maxlength="1000" placeholder="name@{data.example}" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
 					</fieldset>

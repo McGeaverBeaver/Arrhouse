@@ -20,7 +20,7 @@ export interface Progress { stage: string; done: number }
 export interface Ran { measured: Measured; found: Found[]; plex: boolean; /** Why it couldn't be Plex, for the log. */ why?: Why }
 /** What kept the test from measuring Plex. */
 export const WHYS = {
-	files: 'this site found nothing to download from Plex', none: 'no address of Plex answered the device', late: 'Plex took too long to answer the device', relay: 'the device only got to Plex through its relay',
+	files: 'this site found nothing to download from Plex', none: 'no address of Plex answered the device', late: 'the device got no direct answer from Plex in time', relay: 'the device only got to Plex through its relay',
 	named: 'the device got to Plex only at a name of its own, which can have a proxy in between', ping: 'Plex answered at first, but then not in time', data: 'Plex answered, but no download came in'
 } as const;
 export type Why = keyof typeof WHYS;

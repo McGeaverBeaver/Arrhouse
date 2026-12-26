@@ -2,7 +2,7 @@
 
 ## 1.0.20
 
-- **Fixed: at home, the streaming test often didn't measure Plex itself.** Many routers don't let a device at home use your home's outside address. The test waited for that one first, and then gave up on Plex too soon. Now it tries both at once.
+- **Fixed: at home, the streaming test could give up on Plex too soon.** When your home's outside address doesn't work from inside, the test waited for that one first. Now it tries both at once.
 - When a test can't measure Plex, the container's log says why, without names or addresses.
 - **Less text:** the streaming test, **Test setup** and the other settings pages say what you need in a few words. The details are in the documentation.
 
