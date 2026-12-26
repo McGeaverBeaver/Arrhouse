@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.6
+
+- **Streaming test:** everyone can see in about 15 seconds how well movies should play on their device, from Potato to Superb. It's in **Settings**, runs in the browser, and has the numbers under **Nerd stats**.
+- Admins choose which services it checks, such as Plex, in **Settings > Test setup**. People only see their names. The latest results are there too.
+- Someone who reports a problem with playing or the picture gets a link to the test.
+- Backups made by this version can't be restored on an older one.
+
 ## 1.0.5
 
 - The site now runs on port `80` in the container, made for a reverse proxy such as SWAG. **You don't have to change anything:** port `3000` still answers too, so your port mapping and proxy keep working.

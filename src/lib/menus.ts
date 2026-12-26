@@ -3,11 +3,12 @@ import type { SitePart } from './types.js';
 /** The pages of Settings, in the order of the list. */
 export interface Entry { href: string; name: string; about: string; icon: string }
 
-const YOU: Record<'menu' | 'requests' | 'home' | 'device' | 'account', Entry> = {
+const YOU: Record<'menu' | 'requests' | 'home' | 'device' | 'test' | 'account', Entry> = {
 	menu: { href: '/settings/menu', name: 'My apps', about: 'Which ones you see, and their order', icon: 'M4 6h16M4 12h16M4 18h10' },
 	requests: { href: '/requests', name: 'Requests', about: 'Everything that was asked for, by you and others', icon: 'M5 4h14v16l-7-4-7 4z' },
 	home: { href: '/settings/home', name: 'Home page', about: 'What comes first on Home', icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
 	device: { href: '/settings/device', name: 'This device', about: 'Notifications and opening apps', icon: 'M8 3h8a1.500 1.500 0 0 1 1.500 1.500v15A1.500 1.500 0 0 1 16 21H8a1.500 1.500 0 0 1-1.500-1.500v-15A1.500 1.500 0 0 1 8 3zM11 18h2' },
+	test: { href: '/settings/test', name: 'Streaming test', about: 'How well movies should play on this device', icon: 'M3 5h18v12H3zM8 21h8M10 8.500l4.500 2.500-4.500 2.500z' },
 	account: { href: '/settings/account', name: 'My account', about: 'The ways you sign in', icon: 'M12 11.500a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21v-1.500a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5V21' }
 };
 const SITE: (Entry & { part: SitePart })[] = [
@@ -20,6 +21,8 @@ const SITE: (Entry & { part: SitePart })[] = [
 
 const CHANGES: Entry & { part: SitePart } = { part: 'people', href: '/manage/changes', name: 'Recent changes', about: 'Who changed what, and when', icon: 'M12 7v5l3.500 2M4.500 9a8 8 0 1 1-.5 3M4 5v4h4' };
 
+const TEST: Entry & { part: SitePart } = { part: 'connections', href: '/manage/test', name: 'Test setup', about: 'What the streaming test checks, and how it went', icon: YOU.test.icon };
+
 /** For the owner alone. */
 const BACKUP: Entry = { href: '/manage/backup', name: 'Backup', about: 'Save everything, or bring it back', icon: 'M4 7v10c0 1.700 3.600 3 8 3s8-1.300 8-3V7M4 7c0 1.700 3.600 3 8 3s8-1.300 8-3-3.600-3-8-3-8 1.300-8 3M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3' };
 
@@ -30,8 +33,8 @@ export const PART_NAMES = SITE.map(({ part, name, about }) => ({ part, name, abo
 const named = (e: Entry, server: string): Entry => ({ ...e, about: e.about.replace('Plex', server) });
 
 /** Someone without apps has no menu to choose, one way to sign in leaves nothing to connect, there are no requests without Seerr, and people see only the parts of the site they may manage. */
-export const groups = (manages: readonly SitePart[], apps: boolean, account: boolean, requests: boolean, owner: boolean, server: string) => [
-	{ name: 'You', links: [...(apps ? [YOU.menu] : []), YOU.home, ...(requests ? [YOU.requests] : []), YOU.device, ...(account ? [YOU.account] : [])] },
-	...(manages.length ? [{ name: 'Site', links: [...[...SITE, CHANGES].filter((e) => manages.includes(e.part)), ...(owner ? [BACKUP] : [])].map((e) => named(e, server)) }] : [])
+export const groups = (manages: readonly SitePart[], apps: boolean, account: boolean, requests: boolean, owner: boolean, server: string, test: boolean) => [
+	{ name: 'You', links: [...(apps ? [YOU.menu] : []), YOU.home, ...(requests ? [YOU.requests] : []), YOU.device, ...(test ? [YOU.test] : []), ...(account ? [YOU.account] : [])] },
+	...(manages.length ? [{ name: 'Site', links: [...[...SITE.slice(0, 3), TEST, ...SITE.slice(3), CHANGES].filter((e) => manages.includes(e.part)), ...(owner ? [BACKUP] : [])].map((e) => named(e, server)) }] : [])
 ];
-export const entryAt = (path: string) => [...Object.values(YOU), ...SITE, CHANGES, BACKUP].find((e) => e.href === (path === '/manage/apps/arrange' ? '/manage/apps' : path));
+export const entryAt = (path: string) => [...Object.values(YOU), ...SITE, TEST, CHANGES, BACKUP].find((e) => e.href === (path === '/manage/apps/arrange' ? '/manage/apps' : path));

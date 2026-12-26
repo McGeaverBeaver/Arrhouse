@@ -18,7 +18,7 @@ import { appearance } from './settings.js';
  */
 
 /** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
-export const FORMAT = 4;
+export const FORMAT = 5;
 const MAGIC = Buffer.from('ARRHOUSE');
 const HEAD = MAGIC.length + 1 + 16 + 12;
 const TAG = 16;
@@ -42,6 +42,8 @@ const like = (pattern: RegExp): Check => (v) => typeof v === 'string' && v.lengt
 const orNull = (check: Check): Check => (v) => v === null || check(v);
 const orEmpty = (check: Check): Check => (v) => v === '' || check(v);
 const webAddress: Check = (v) => typeof v === 'string' && v.length <= 5000 && /^https?:$/.test(URL.parse(v)?.protocol ?? '');
+/** Goes into the security policy of a page, so nothing may come after the port. */
+const bareAddress: Check = (v) => webAddress(v) && URL.parse(v as string)!.origin === v;
 const listOf = (check: Check): Check => (v) => Array.isArray(v) && v.every(check);
 const json = (check: Check): Check => (v) => {
 	if (typeof v !== 'string') return false;
@@ -83,8 +85,8 @@ export const TABLES: Record<string, Record<string, Check>> = {
 	seerr_before: { account: id, permissions: whole },
 	audit: { id, at: whole, who: text(), action: text() }
 };
-/** Left out on purpose: who is signed in where, their devices, and the copy of the library. */
-export const LEFT_OUT = ['sessions', 'pushes', 'items', 'sees', 'settings'];
+/** Left out on purpose: who is signed in where, their devices, how their connections were, and the copy of the library. */
+export const LEFT_OUT = ['sessions', 'pushes', 'items', 'sees', 'settings', 'tests'];
 /** Pictures the site found by itself are found again. */
 const ONLY: Record<string, string> = { icons: 'WHERE uploaded = 1 AND bytes IS NOT NULL' };
 
@@ -105,6 +107,9 @@ const SETTINGS: [RegExp, Check][] = [
 	[/^login_jellyfin$/, like(/^[\da-f]{32} [\da-f]{32}$/)],
 	[/^jellyfin_public$/, webAddress],
 	[/^push_public$/, like(/^[\w-]{80,100}$/)],
+	[/^test_off$/, oneOf(['1'])],
+	[/^test_address$/, bareAddress],
+	[/^test_services$/, json(listOf((s) => typeof s === 'object' && s !== null && id((s as Row).id) && text(40)((s as Row).name) && (s as Row).name !== '' && bareAddress((s as Row).url) && typeof (s as Row).on === 'boolean'))],
 	[/^ready_seeded$/, oneOf(['1'])],
 	[new RegExp(`^url:(${services.join('|')})$`), webAddress],
 	[new RegExp(`^app:(${services.join('|')})$`), like(/^\d+$/)],
@@ -243,7 +248,7 @@ export function putBack(c: Contents, also: () => void) {
 	try {
 		atomically(() => {
 			const pushKey = getSetting('push_public');
-			for (const table of [...Object.keys(TABLES).reverse(), 'sessions', 'items', 'sees']) db.exec(`DELETE FROM ${table}`);
+			for (const table of [...Object.keys(TABLES).reverse(), 'sessions', 'items', 'sees', 'tests']) db.exec(`DELETE FROM ${table}`);
 			const names = (db.prepare('SELECT name FROM settings').all() as { name: string }[]).map((s) => s.name);
 			for (const name of names) if (SETTINGS.some(([which]) => which.test(name)) || name.startsWith('secret:')) setSetting(name, '');
 			for (const [name, value] of Object.entries(c.settings)) setSetting(name, value);

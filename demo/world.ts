@@ -717,6 +717,7 @@ const webdav: Service = ({ method, url, path }) => {
 const HOSTS: Record<string, Service> = {
 	...Object.fromEntries(Object.entries({ plex, sonarr: arr('tv'), radarr: arr('movie'), seerr, tautulli, sabnzbd, prunerrxt, opendvr }).map(([id, answer]) => [new URL(PLACES[id as keyof typeof PLACES]).host, answer])),
 	'plex.tv': plexTv, 'image.tmdb.org': ({ path }) => pictureAt(path), 'artworks.thetvdb.com': ({ path }) => pictureAt(path), [new URL(SIGN_IN).host]: signIn,
+	[`plex.${DOMAIN}:32400`]: () => new Response('ok'),
 	...Object.fromEntries(Object.keys(glyphs).map((site) => [`${site}.${DOMAIN}`, app(site)]))
 };
 

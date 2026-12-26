@@ -9,6 +9,7 @@ import { seerrReady } from '#lib/server/services/seerr.ts';
 import { rulesFor } from '#lib/server/rules.ts';
 import { menuFor } from '#lib/server/tiles.ts';
 import { getSetting } from '#lib/server/db.ts';
+import { testOn } from '#lib/server/tester.ts';
 import { appearance } from '#lib/server/settings.ts';
 import type { LayoutServerLoad } from './$types';
 
@@ -23,7 +24,7 @@ export const load: LayoutServerLoad = ({ locals }) => {
 		tv: admin && connection('opendvr') !== null,
 		attention: admin ? attentionCount() : 0,
 		streams: admin && mediaReady(), server: serverName(), localLogin: admin && LOCAL_LOGIN, settingUp: admin && settingUp(),
-		plexApp: mediaServer() === 'plex' && getSetting('plex_app') !== 'off', demo: DEMO, example: EXAMPLE,
+		plexApp: mediaServer() === 'plex' && getSetting('plex_app') !== 'off', test: testOn(), demo: DEMO, example: EXAMPLE,
 		menu: locals.user ? menuFor(locals.user) : [],
 		// The bar on a phone holds six: Home, Apps and Settings, the Library for who manages it, and then the first of the person's own apps.
 		phoneRoom: 4 - Number(shelves) - Number(apps)

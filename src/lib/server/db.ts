@@ -128,6 +128,22 @@ CREATE TABLE IF NOT EXISTS approvals (
 
 CREATE TABLE IF NOT EXISTS seerr_before (account INTEGER PRIMARY KEY, permissions INTEGER NOT NULL);
 
+-- How the streaming test went, for admins. The newest few hundred.
+CREATE TABLE IF NOT EXISTS tests (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id TEXT NOT NULL,
+	who TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	device TEXT NOT NULL,
+	home INTEGER NOT NULL,
+	level INTEGER NOT NULL,
+	speed REAL NOT NULL,
+	slowest REAL NOT NULL,
+	idle REAL NOT NULL,
+	busy REAL NOT NULL,
+	missing TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS audit (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	at INTEGER NOT NULL,

@@ -1,0 +1,172 @@
+import { randomBytes } from 'node:crypto';
+import type { SessionUser } from '#lib/types.ts';
+import { BURST, RATINGS, STEADY, STEADY_BYTES, type Outcome } from '#lib/streaming.ts';
+import { db, getSetting, setSetting } from './db.js';
+import { DEMO } from './env.js';
+import { explain } from './services/http.js';
+import { ago } from './text.js';
+
+/** The streaming test: what it looks at, who may run it when, the data it sends, and how it went. */
+
+// ---- What an admin sets.
+
+/** `url` is only scheme, name and port. People get to see the name alone. */
+export interface Service { id: number; name: string; url: string; on: boolean }
+export const MOST_SERVICES = 20;
+
+export const testOn = () => getSetting('test_off') === '';
+export const services = (): Service[] => (getSetting('test_services') ? (JSON.parse(getSetting('test_services')) as Service[]) : []);
+export const saveServices = (list: Service[]) => setSetting('test_services', list.length ? JSON.stringify(list) : '');
+/** Another address of this same site, for the data, so it takes the way that movies take. */
+export const directAddress = () => getSetting('test_address');
+
+const secureSite = () => (process.env.ORIGIN ?? '').startsWith('https:');
+/** Turns what someone typed into an address a browser may ask from this site. A string says what is wrong with it. */
+export function addressFrom(said: string, port: string): URL | string {
+	const typed = /^[a-z][a-z\d+.-]*:\/\//i.test(said) ? said : `${secureSite() ? 'https' : 'http'}://${said}`;
+	const url = URL.parse(typed);
+	if (!url || !/^https?:$/.test(url.protocol) || !/^(\[[\da-f:.]+\]|[a-z\d]([a-z\d.-]*[a-z\d])?)$/i.test(url.hostname) || url.username || url.password) return 'That isn’t an address. Use a name such as plex.example.com, or an IP address.';
+	if (url.protocol === 'http:' && secureSite()) return 'It has to be an https:// address. This site uses HTTPS, and browsers block anything else from it.';
+	if (port) {
+		if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65_535) return 'A port is a number from 1 to 65535.';
+		url.port = port;
+	}
+	return url;
+}
+export const portOf = (url: URL) => url.port || (url.protocol === 'https:' ? '443' : '80');
+
+/** Asks an address from the server. Any answer will do, because every service has its own. Null when there is one, or else what is wrong. */
+export async function answers(url: string): Promise<string | null> {
+	try {
+		const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(5000) });
+		await response.body?.cancel();
+		return null;
+	} catch (error) {
+		return explain(error, new URL(url));
+	}
+}
+/** Whether an address leads to this very site. */
+export async function isUs(url: string): Promise<string | null> {
+	try {
+		const response = await fetch(new URL('/health', url), { redirect: 'manual', signal: AbortSignal.timeout(5000) });
+		await response.body?.cancel();
+		return response.headers.get('x-home') === '1' ? null : 'Something else answers there, not this site.';
+	} catch (error) {
+		return explain(error, new URL(url));
+	}
+}
+
+/** The addresses that the page with the test may ask, for its security policy. */
+export const reaches = () => (testOn() ? [...new Set([...services().filter((s) => s.on).map((s) => s.url), ...(directAddress() ? [directAddress()] : [])])] : []);
+
+// ---- Taking turns. Two tests at once could still tell something. More would only measure each other.
+
+const AT_ONCE = 2;
+/** A test takes less than this. A page that was closed gives its turn back by then. */
+const TURN = 40_000;
+/** For each person, because a test uses a lot of data. */
+const EACH = 12;
+const HOUR = 3_600_000;
+
+interface Turn { user: string; until: number; left: Record<Part, number> }
+export type Part = 'burst' | 'steady';
+const turns = new Map<string, Turn>();
+const runs: { user: string; at: number }[] = [];
+
+const clean = (now: number) => {
+	for (const [ticket, t] of turns) if (t.until <= now) turns.delete(ticket);
+	while (runs.length && now - runs[0].at >= HOUR) runs.shift();
+};
+/** A ticket for one test, or why there is none yet. */
+export function takeTurn(user: string, now = Date.now()): { ticket: string } | { wait: true } | { full: true } {
+	clean(now);
+	// Someone who starts again, or opens a second window, ends their own first.
+	for (const [ticket, t] of turns) if (t.user === user) turns.delete(ticket);
+	if (runs.filter((r) => r.user === user).length >= EACH) return { full: true };
+	if (turns.size >= AT_ONCE) return { wait: true };
+	const ticket = randomBytes(18).toString('base64url');
+	turns.set(ticket, { user, until: now + TURN, left: { burst: 1, steady: 1 } });
+	runs.push({ user, at: now });
+	return { ticket };
+}
+export const hasTurn = (ticket: string, now = Date.now()) => (turns.get(ticket)?.until ?? 0) > now;
+export function endTurn(ticket: string, user: string): boolean {
+	const mine = turns.get(ticket)?.user === user;
+	if (mine) turns.delete(ticket);
+	return mine;
+}
+
+/** Random, so nothing on the way can make it smaller. */
+let noise: Uint8Array | undefined;
+const CHUNK = 65_536;
+
+/** One part of the data, once for each ticket. Null when it was sent already. */
+export function dataFor(ticket: string, part: Part): ReadableStream<Uint8Array> | null {
+	const turn = turns.get(ticket);
+	if (!turn || !hasTurn(ticket) || turn.left[part]-- < 1) return null;
+	const all = (noise ??= randomBytes(4 * 1024 * 1024));
+	const most = part === 'burst' ? BURST.bytes : STEADY_BYTES;
+	const started = Date.now();
+	const ends = started + (part === 'burst' ? BURST.ms : STEADY.ms) + 2000;
+	let sent = 0;
+	let stopped = false;
+	return new ReadableStream<Uint8Array>({
+		async pull(to) {
+			if (part === 'steady') {
+				// A little ahead of the pace, as a server that sends a movie in pieces is.
+				const early = ((sent - CHUNK) * 8) / (STEADY.mbps * 1000) - (Date.now() - started);
+				if (early > 0) await new Promise((done) => setTimeout(done, early));
+			}
+			if (stopped) return;
+			if (sent >= most || Date.now() > ends || !turns.has(ticket)) return to.close();
+			const from = sent % all.length;
+			const size = Math.min(CHUNK, most - sent);
+			to.enqueue(all.subarray(from, from + size));
+			sent += size;
+		},
+		cancel() {
+			stopped = true;
+		}
+	}, { highWaterMark: 0 });
+}
+
+// ---- How it went.
+
+const KEPT = 200;
+const between = (v: unknown, most: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= most;
+
+/** What the browser says. It only ever shows up in the list for admins, but still has to make sense. */
+export function goodOutcome(v: unknown): Outcome | null {
+	const o = v as Outcome;
+	if (!o || typeof o !== 'object' || !Number.isInteger(o.level) || !RATINGS[o.level]) return null;
+	if (![o.speed, o.slowest].every((n) => between(n, 1e6)) || ![o.idle, o.busy].every((n) => between(n, 60_000))) return null;
+	return o;
+}
+
+export function saveResult(user: SessionUser, home: boolean, device: string, o: Outcome, missing: string[]) {
+	const known = services().map((s) => s.name);
+	db.prepare('INSERT INTO tests (user_id, who, at, device, home, level, speed, slowest, idle, busy, missing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+		.run(user.id, user.name, Date.now(), device, Number(home), o.level, o.speed, o.slowest, o.idle, o.busy, missing.filter((m) => known.includes(m)).join(', '));
+	db.prepare('DELETE FROM tests WHERE id NOT IN (SELECT id FROM tests ORDER BY id DESC LIMIT ?)').run(KEPT);
+}
+
+/** "Android phone" and the like. Only a rough idea, for whoever reads the list. */
+export function deviceOf(agent: string): string {
+	if (/SMART-TV|SmartTV|Tizen|Web0S|WebOS|AFT[A-Z]|BRAVIA|GoogleTV|Android TV/i.test(agent)) return 'TV';
+	if (/iPhone/.test(agent)) return 'iPhone';
+	if (/iPad/.test(agent)) return 'iPad';
+	if (/Android/.test(agent)) return /Mobile/.test(agent) ? 'Android phone' : 'Android tablet';
+	if (/Windows/.test(agent)) return 'Windows';
+	if (/Macintosh/.test(agent)) return 'Mac';
+	if (/CrOS/.test(agent)) return 'Chromebook';
+	return /Linux/.test(agent) ? 'Linux' : 'Other device';
+}
+
+interface Row { id: number; who: string; at: number; device: string; home: number; level: number; speed: number; slowest: number; idle: number; busy: number; missing: string }
+export const results = (most: number) =>
+	(db.prepare('SELECT * FROM tests ORDER BY id DESC LIMIT ?').all(most) as unknown as Row[]).map((r) => ({
+		id: r.id, who: r.who, where: `${r.device}, ${r.home ? 'at home' : 'away'}, ${ago(r.at)}`, level: r.level, speed: r.speed, idle: r.idle, missing: r.missing
+	}));
+
+/** In the demo nothing is really sent. */
+export const PRETEND = DEMO;

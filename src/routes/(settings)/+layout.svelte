@@ -16,15 +16,15 @@
 			<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Settings
 		</a>
 	{/if}
-	<h1>{name}</h1>
+	<h1 class={{ quiet: path === '/settings/test' }}>{name}</h1>
 	<nav aria-label="Settings">
-		{#each groups(data.manages, data.hasApps, data.hasAccount, data.requests, data.owner, data.server) as g (g.name)}
+		{#each groups(data.manages, data.hasApps, data.hasAccount, data.requests, data.owner, data.server, data.test) as g (g.name)}
 			<div>
 				<h2 class={{ alone: !data.manages.length }}>{g.name}</h2>
 				<ul>
 					{#each g.links as l (l.href)}
 						<li>
-							<a href={l.href} class={{ on: entry?.href === l.href }} aria-current={path === l.href ? 'page' : undefined}>
+							<a href={l.href} data-sveltekit-reload={l.href === '/settings/test' ? '' : undefined} class={{ on: entry?.href === l.href }} aria-current={path === l.href ? 'page' : undefined}>
 								<svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={l.icon} /></svg>
 								<span><strong>{l.name}</strong><small>{l.about}</small></span>
 								<svg class="next" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
@@ -152,6 +152,14 @@
 		}
 		h1 {
 			grid-column: 2;
+		}
+		/* That page starts with a picture and a title of its own. */
+		.quiet {
+			position: absolute;
+			clip-path: inset(50%);
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
 		}
 		nav {
 			grid-area: 1 / 1 / 3 / 2;

@@ -179,6 +179,7 @@ async function fillHouse(first: Copy, folder: string): Promise<Jar> {
 	await first.fill('/auth/local', { code });
 	for (const [id, url] of Object.entries(PLACES)) await first.fill('/manage?/save', { id, url, key: keyFor(id) });
 	for (const a of APPS) await first.fill('/manage/apps?/save', { id: '0', name: a.name, url: `https://${a.site}.${DOMAIN}/`, minRole: 'viewer', description: a.about, group: a.group });
+	for (const [name, port] of [['Plex', '32400'], ['Photos', ''], ['Files', '']]) await first.fill('/manage/test?/save', { name, host: `${name.toLowerCase()}.${DOMAIN}`, port });
 	await first.fill('/manage/sign-in?/save', { issuer: SIGN_IN, clientId: 'arrhouse', secret: 'demo', viewerGroups: 'friends', familyGroups: 'family', adminGroups: 'admins' });
 	await first.become(ADMIN.name);
 	await first.fill('/manage/sign-in?/ways', { way: 'server', on: '1' });
@@ -208,11 +209,15 @@ const HISTORY: [hoursAgo: number, who: string, what: string][] = [
 	[75, ADMIN.name, 'Declined the request for Uphill Both Ways by Jo Winters'], [98, ADMIN.name, 'Arranged the Apps page people start with'], [122, 'Jo Winters', 'Signed in with Plex for the first time'], [170, ADMIN.name, 'Changed the appearance'],
 	[171, ADMIN.name, 'Turned signing in with Plex on'], [172, ADMIN.name, 'Finished setting up the site']
 ];
+const TESTS: [hoursAgo: number, who: string, device: string, home: number, level: number, speed: number, slowest: number, idle: number][] = [
+	[3, 'Dana Reed', 'iPhone', 0, 4, 212, 168, 9], [6, 'Sam Ellis', 'TV', 1, 3, 64, 48, 18], [29, 'Jo Winters', 'Windows', 0, 0, 1.6, 0.4, 120]
+];
 /** Everything was set up a moment ago. This makes it look like people have been here for a while. */
 function liveIn(file: string) {
 	const db = new DatabaseSync(file);
 	db.exec('DELETE FROM audit');
 	for (const [hours, who, what] of HISTORY.toReversed()) db.prepare('INSERT INTO audit (at, who, action) VALUES (?, ?, ?)').run(Date.now() - hours * 60 * MINUTE, who, what);
+	for (const [hours, who, device, home, level, speed, slowest, idle] of TESTS.toReversed()) db.prepare("INSERT INTO tests (user_id, who, at, device, home, level, speed, slowest, idle, busy, missing) VALUES ('', ?, ?, ?, ?, ?, ?, ?, ?, ?, '')").run(who, Date.now() - hours * 60 * MINUTE, device, home, level, speed, slowest, idle, idle * 2);
 	for (const [i, p] of PEOPLE.entries()) if (i) db.prepare('UPDATE users SET last_seen = ?, signed_in = ? WHERE name = ?').run(Date.now() - [0, 0.7, 5, 28, 74][i] * 60 * MINUTE, Date.now() - i * 50 * 60 * MINUTE, p.name);
 	db.close();
 }

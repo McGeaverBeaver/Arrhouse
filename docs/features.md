@@ -78,6 +78,17 @@ They tell someone when their request is ready, and go only to the person who ask
 - Admins have it, and the owner can give it to anyone else in **Settings > People**.
 - Deleting files is possible here and on a title's own page. It always asks first.
 
+## Streaming test
+
+Anyone who is signed in can open **Settings > Streaming test** to see how well movies should play on the device in their hand. Nothing has to be installed.
+
+- The site streams data to the browser for about 15 seconds, first as fast as it can and then at the pace of a big 4K movie. From that it works out how long a movie takes to start and how often it would stop.
+- The answer is one of five words: Potato, Shaky, Okay, Good or Superb. The numbers are under **Nerd stats**.
+- It also checks whether the device can reach your services, such as Plex. Admins choose those in **Settings > Test setup**, with a name, an address and a port. People only see the name.
+- **What it measures:** the connection between the device and Arrhouse. If Plex takes another route, for example when Arrhouse is behind Cloudflare and Plex isn't, its speed can differ. **Send the test around the proxy** in **Test setup** is for that. It doesn't test how fast Plex can convert a movie.
+- **Browser rules:** when Arrhouse uses HTTPS, the services need an HTTPS address too. A browser only tells whether a service answers, not why it doesn't. At home, it may ask to look for devices on the network.
+- **Limits:** two tests run at once, 12 per person in an hour, and one uses up to 200 MB. You can turn the test off in **Test setup**.
+
 ## What admins can see
 
 ![Connections to other apps](images/settings-connections.webp)

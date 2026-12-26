@@ -38,7 +38,7 @@ export async function getJson<T>(url: URL, headers: Record<string, string>, time
 	}
 }
 
-function explain(error: unknown, url: URL): string {
+export function explain(error: unknown, url: URL): string {
 	if (error instanceof Error && error.name === 'TimeoutError') return `Nothing answered at ${url.host} in time.`;
 	const code = (error as { cause?: { code?: string } })?.cause?.code ?? '';
 	if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return `The name ${url.hostname} could not be found. Check the address.`;

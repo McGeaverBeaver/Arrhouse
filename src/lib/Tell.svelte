@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
 	import { keep } from './keep.ts';
 	import { TROUBLES } from './types.js';
 	/** Lets anyone say that something is wrong with a title. */
@@ -44,6 +45,7 @@
 				<textarea name="note" rows="3" maxlength="500" required={what === 'other'}></textarea>
 			</label>
 		{/if}
+		{#if page.data.test && (what === 'play' || what === 'picture')}<p class="soft">It could be the connection. The <a href="/settings/test" data-sveltekit-reload>streaming test</a> tells in 20 seconds.</p>{/if}
 		{#if form?.about === 'report' && !form.ok}<p class="warn" role="alert">{form.message}</p>{/if}
 		<div class="acts">
 			<button class="btn pri" disabled={!what}>Send</button>
@@ -62,6 +64,11 @@
 		font-size: 24px;
 		line-height: 1.25;
 		overflow-wrap: anywhere;
+	}
+	p a {
+		color: var(--ink);
+		text-decoration: underline;
+		text-underline-offset: 4px;
 	}
 	fieldset {
 		border: 0;

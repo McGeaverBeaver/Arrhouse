@@ -7,6 +7,7 @@ import { startJobs } from '#lib/server/jobs.ts';
 import { oidcOrigins } from '#lib/server/oidc.ts';
 import { announceLocalLogin } from '#lib/server/local-login.ts';
 import { oidcOn, serverOn } from '#lib/server/server-login.ts';
+import { reaches } from '#lib/server/tester.ts';
 import type { SitePart } from '#lib/types.ts';
 import { endLocalSessions, readSession } from '#lib/server/sessions.ts';
 
@@ -24,7 +25,7 @@ export const init: ServerInit = () => {
 };
 
 /** The pages about the site itself. Everything else under /manage is for all admins. */
-const PART_AT: Record<string, SitePart> = { '/manage': 'connections', '/manage/people': 'people', '/manage/changes': 'people', '/manage/apps': 'apps', '/manage/apps/arrange': 'apps', '/manage/sign-in': 'sign-in', '/manage/appearance': 'appearance' };
+const PART_AT: Record<string, SitePart> = { '/manage': 'connections', '/manage/people': 'people', '/manage/changes': 'people', '/manage/apps': 'apps', '/manage/apps/arrange': 'apps', '/manage/sign-in': 'sign-in', '/manage/appearance': 'appearance', '/manage/test': 'connections' };
 
 /** Only a backup is bigger than this. The server itself would take more, so the rest is stopped here, before it is read. */
 const BIGGEST = 3_000_000;
@@ -33,7 +34,8 @@ const TAKES_BACKUP = ['/manage/backup', '/setup'];
 /** Managing titles, for which someone doesn't have to be an admin. */
 const LIBRARY = /^\/(library|manage\/title|img\/(library|tvdb))(\/|$)/;
 
-const OPEN = ['/health', '/logo', '/manifest.webmanifest', '/offline'];
+/** The last two want a ticket, which only someone who is signed in gets. */
+const OPEN = ['/health', '/logo', '/manifest.webmanifest', '/offline', '/test/ping', '/test/data'];
 const isOpen = (page: string) => page.startsWith('/auth/') || page.startsWith('/app-icon/') || OPEN.includes(page);
 
 /** Most requests say how big they are. Some proxies leave that out, and then it is counted. */
@@ -86,8 +88,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	const response = await resolve(event);
 	// The sign-in page asks authentik in a frame whether someone is signed in there.
-	const policy = page === '/auth/choose' && response.headers.get('content-security-policy');
-	if (policy) response.headers.set('content-security-policy', `${policy}; frame-src 'self' ${oidcOrigins().join(' ')}`);
+	const policy = response.headers.get('content-security-policy');
+	if (policy && page === '/auth/choose') response.headers.set('content-security-policy', `${policy}; frame-src 'self' ${oidcOrigins().join(' ')}`);
+	// The streaming test asks the services themselves whether they answer.
+	if (policy && page === '/settings/test') response.headers.set('content-security-policy', policy.replace("connect-src 'self'", ["connect-src 'self'", ...reaches()].join(' ')));
 	// Tells the app on a phone that an answer comes from here, and not from a server in between.
 	response.headers.set('x-home', '1');
 	response.headers.set('x-content-type-options', 'nosniff');

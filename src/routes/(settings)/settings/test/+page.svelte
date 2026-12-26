@@ -1,0 +1,381 @@
+<script lang="ts">
+	import { afterNavigate } from '$app/navigation';
+	import { onDestroy } from 'svelte';
+	import { pretend, runTest, TestError, type Found, type Ran } from '#lib/runtest.ts';
+	import { judge, KINDS, RATINGS, SECONDS, stats, type Outcome, type Plays } from '#lib/streaming.ts';
+	let { data } = $props();
+
+	// Which services this page may ask is settled when the browser loads it. Coming from another page of the site doesn't do that.
+	afterNavigate(({ type }) => type !== 'enter' && location.reload());
+
+	let phase = $state<'start' | 'queue' | 'run' | 'done'>('start');
+	let stage = $state('');
+	let done = $state(0);
+	let problem = $state('');
+	let outcome = $state.raw<Outcome>();
+	let found = $state.raw<Found[]>([]);
+	let direct = $state(false);
+	let at = $state('');
+	let stop: AbortController | undefined;
+	onDestroy(() => stop?.abort());
+
+	const rating = $derived(outcome ? RATINGS[outcome.level] : RATINGS[4]);
+	/** Gets sharper while it runs, and stays the way the result is. */
+	const picture = $derived(phase === 'done' ? outcome!.level + 1 : phase === 'run' ? Math.min(5, 1 + Math.floor(done * 5)) : 5);
+	const left = $derived(Math.max(1, Math.ceil((1 - done) * SECONDS)));
+	const missing = $derived(found.filter((f) => !f.ok));
+	const MARKS: Record<Plays, [string, string]> = {
+		Smooth: ['M5 12.500l4.500 4.500L19 7.500', '#8fd3a5'], 'Some pauses': ['M9 6v12M15 6v12', '#f2c879'],
+		'Keeps stopping': ['M9 6v12M15 6v12', '#ff9d8a'], 'Won’t play': ['M7 7l10 10M17 7L7 17', '#ff9d8a']
+	};
+
+	const post = (path: string, body: object = {}) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+	async function start() {
+		stop?.abort();
+		const mine = (stop = new AbortController());
+		problem = '';
+		done = 0;
+		try {
+			let ticket = '';
+			while (!ticket) {
+				const r = await post('/test/start').catch(() => null);
+				if (mine.signal.aborted) return;
+				if (r?.status === 401) return location.reload();
+				if (!r?.ok) throw new TestError('This site didn’t answer. Try again in a moment.');
+				const said = (await r.json()) as { ticket?: string; full?: true };
+				if (said.full) throw new TestError('You have tested a lot this hour. Try again later.');
+				if (!said.ticket) {
+					phase = 'queue';
+					await new Promise((next) => setTimeout(next, 2500));
+					if (mine.signal.aborted) return;
+				}
+				ticket = said.ticket ?? '';
+			}
+			phase = 'run';
+			const tell = (p: { stage: string; done: number }) => ([stage, done] = [p.stage, p.done]);
+			const ran: Ran = data.demo ? await pretend(data.places, tell, mine.signal) : await runTest(ticket, data.direct, data.places, tell, mine.signal);
+			outcome = judge(ran.measured);
+			found = ran.found;
+			direct = ran.direct;
+			at = new Date().toLocaleTimeString('en-US', { timeStyle: 'short' });
+			phase = 'done';
+			void post('/test/done', { ticket, outcome, missing: missing.map((f) => f.name) }).catch(() => {});
+		} catch (error) {
+			if (mine.signal.aborted) return;
+			problem = error instanceof TestError ? error.message : 'Something went wrong. Try again.';
+			phase = 'start';
+		}
+	}
+</script>
+
+<section class="hero" aria-label="Streaming test">
+	<img src="/test/{picture}.webp" alt="" />
+	<div class="on" aria-live="polite">
+		{#if phase === 'start'}
+			<h2>Will movies play well here?</h2>
+			<p>We’ll stream a short test to this device for about 20 seconds, then tell you how watching should feel.</p>
+			{#if problem}<p class="warn" role="alert">{problem}</p>{/if}
+			<div><button class="btn pri big" onclick={start}>Start the test</button></div>
+		{:else if phase === 'queue'}
+			<h2>One moment…</h2>
+			<p>Others are testing right now. Yours starts by itself when they are done.</p>
+		{:else if phase === 'run'}
+			<h2>Testing…</h2>
+			<p>{stage}</p>
+			<div class="bar" role="progressbar" aria-label="Test" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.floor(done * 10) * 10}><span style:width="{Math.min(100, done * 100 + 14)}%"></span><span class="played" style:width="{done * 100}%"></span></div>
+			<p class="left" aria-live="off">{left} {left === 1 ? 'second' : 'seconds'} left</p>
+		{:else}
+			<h2 class="word" style:color={rating.color}>{rating.name}</h2>
+			<p class="line">{rating.line}</p>
+			<ol class="scale" aria-label="From worst to best">
+				{#each RATINGS as r, i (r.name)}
+					<li class={{ on: i === outcome!.level }} aria-current={i === outcome!.level ? 'true' : undefined}><span style:background={i <= outcome!.level ? rating.color : null}></span>{r.name}</li>
+				{/each}
+			</ol>
+		{/if}
+	</div>
+</section>
+
+{#if phase === 'start' || phase === 'queue'}
+	<div class="notes">
+		{#if data.places.length}
+			<p><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" /></svg><span><strong>At home?</strong> Your browser may ask to look for devices on your network. Choose Allow, so the test can check that {data.places[0].name} answers.</span></p>
+		{/if}
+		<p><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8a1.500 1.500 0 0 1 1.500 1.500v15A1.500 1.500 0 0 1 16 21H8a1.500 1.500 0 0 1-1.500-1.500v-15A1.500 1.500 0 0 1 8 3zM11 18h2" /></svg><span><strong>On mobile data?</strong> The test can use up to 200 MB.</span></p>
+		<p class="who">The admins of this site can see your result.</p>
+	</div>
+{:else if phase === 'run'}
+	<p class="soft notes">Keep this page open. For the fairest result, stop other downloads first, or leave them on to see how it feels right now.</p>
+{:else if outcome}
+	<div class="after">
+		<section>
+			<h3>What should play</h3>
+			<ul class="rows">
+				{#each KINDS as k, i (k.name)}
+					{const how = $derived(outcome.plays[i])}
+					<li class="still">
+						<span class="main"><strong>{k.name}</strong><span class="soft">{k.about}</span></span>
+						<span class="how" style:color={MARKS[how][1]}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={MARKS[how][0]} /></svg>{how}</span>
+					</li>
+				{/each}
+			</ul>
+			{#if outcome.level < 3}
+				<div class="tip"><h3>What usually helps</h3><p>Move closer to your Wi-Fi or plug in a cable, then test again. Until then, pick a lower quality while watching.</p></div>
+			{/if}
+		</section>
+		{#if found.length}
+			<section>
+				<h3>What this device can reach</h3>
+				<ul class="rows">
+					{#each found as f (f.name)}
+						<li class="still short"><span class="main"><strong>{f.name}</strong></span><span class={['how', f.ok ? 'good' : 'bad']}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={f.ok ? MARKS.Smooth[0] : MARKS['Won’t play'][0]} /></svg>{f.ok ? 'Working' : 'No answer'}</span></li>
+					{/each}
+				</ul>
+				{#if missing.length}<p class="soft">No answer can also mean that your browser wasn’t allowed to look on your network.</p>{/if}
+			</section>
+		{/if}
+		<details class="wide">
+			<summary>Nerd stats<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
+			<dl>{#each stats(outcome) as s (s.name)}<div><dt>{s.name}</dt><dd>{s.value}</dd></div>{/each}</dl>
+			<p class="soft">{data.demo ? 'The demo makes these numbers up.' : `Measured between this device and this site’s server, ${direct ? 'around the proxy' : 'the way this site reaches you'}, at ${at}. Pauses and start time are worked out from how the data came in.`}</p>
+		</details>
+		<div class="acts wide"><button class="btn sec" onclick={start}>Test again</button><span class="soft">It can change with the time of day.</span></div>
+	</div>
+{/if}
+
+<style>
+	.hero {
+		position: relative;
+		overflow: hidden;
+		height: 430px;
+		margin-inline: calc(var(--side) * -1);
+	}
+	.hero img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: 64% 50%;
+	}
+	.on {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+		gap: 16px;
+		padding: 20px var(--side);
+		background: linear-gradient(to top, var(--bg) 0%, rgb(17 17 19 / 0.78) 34%, rgb(17 17 19 / 0.3) 62%, transparent 82%);
+	}
+	.on h2 {
+		font-size: 38px;
+		line-height: 1.05;
+		letter-spacing: -0.03em;
+	}
+	.on p {
+		max-width: 34em;
+		font-size: 18px;
+		line-height: 1.4;
+	}
+	.on .left {
+		font-size: 16px;
+		color: #d4d4d2;
+		font-variant-numeric: tabular-nums;
+	}
+	.on .word {
+		font-size: 76px;
+		line-height: 0.95;
+		font-weight: 700;
+		letter-spacing: -0.045em;
+	}
+	.on .line {
+		font-size: 19px;
+		font-weight: 500;
+		text-wrap: balance;
+	}
+	.bar {
+		position: relative;
+		height: 8px;
+		border-radius: 8px;
+		background: #55555b;
+		overflow: hidden;
+	}
+	.bar span {
+		position: absolute;
+		inset: 0 auto 0 0;
+		background: #a8a8a8;
+	}
+	.bar .played {
+		background: var(--acc);
+	}
+	.scale {
+		display: grid;
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		gap: 6px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-size: 14px;
+		line-height: 1.2;
+		text-align: center;
+		color: var(--soft);
+	}
+	.scale .on {
+		position: static;
+		display: block;
+		padding: 0;
+		background: none;
+		font-weight: 700;
+		color: var(--ink);
+	}
+	.scale span {
+		display: block;
+		height: 8px;
+		margin-bottom: 8px;
+		border-radius: 8px;
+		background: #38383e;
+	}
+	.notes {
+		display: grid;
+		gap: 18px;
+		max-width: 680px;
+		margin-top: 22px;
+		color: var(--soft);
+	}
+	.notes p {
+		display: flex;
+		gap: 14px;
+	}
+	.notes .who {
+		font-size: 15px;
+	}
+	.notes strong {
+		font-weight: 600;
+		color: var(--ink);
+	}
+	.notes svg {
+		flex: none;
+	}
+	.after {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 30px;
+		margin-top: 26px;
+	}
+	h3 {
+		margin-bottom: 12px;
+		font-size: 20px;
+		letter-spacing: -0.02em;
+	}
+	.after .rows {
+		margin-bottom: 12px;
+	}
+	.short.still {
+		min-height: 54px;
+	}
+	.how {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		font-weight: 600;
+	}
+	.bad {
+		color: #ff9d8a;
+	}
+	.tip,
+	details {
+		border-radius: 16px;
+		background: var(--card);
+	}
+	.tip {
+		padding: 18px;
+		color: #d4d4d2;
+	}
+	.tip h3 {
+		margin-bottom: 6px;
+		font-size: 17px;
+		letter-spacing: 0;
+		color: var(--ink);
+	}
+	details {
+		padding: 0 18px;
+	}
+	summary {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		min-height: 58px;
+		font-weight: 600;
+		list-style: none;
+		cursor: pointer;
+	}
+	summary::-webkit-details-marker {
+		display: none;
+	}
+	summary svg {
+		color: var(--soft);
+	}
+	details[open] summary svg {
+		rotate: 180deg;
+	}
+	dl {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+		gap: 0 36px;
+		margin: 0;
+	}
+	dl div {
+		display: flex;
+		justify-content: space-between;
+		gap: 14px;
+		padding: 9px 0;
+		border-top: 1px solid var(--line);
+		font-size: 15px;
+	}
+	dt {
+		color: var(--soft);
+	}
+	dd {
+		margin: 0;
+		font-weight: 600;
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+	}
+	details p {
+		padding: 10px 0 18px;
+		font-size: 14px;
+	}
+	.acts {
+		align-items: center;
+	}
+	@media (min-width: 900px) {
+		.hero {
+			height: 460px;
+			margin-inline: 0;
+			border-radius: 18px;
+		}
+		.on {
+			padding: 32px;
+			background: linear-gradient(to top, rgb(17 17 19 / 0.94) 0%, rgb(17 17 19 / 0.78) 34%, rgb(17 17 19 / 0.3) 62%, transparent 82%);
+		}
+		.on h2 {
+			font-size: 52px;
+		}
+		.on .word {
+			font-size: 112px;
+		}
+		.on .line {
+			font-size: 21px;
+		}
+		.after {
+			grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+			gap: 28px 32px;
+		}
+		.wide {
+			grid-column: 1 / -1;
+		}
+	}
+</style>
