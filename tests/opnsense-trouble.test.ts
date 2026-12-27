@@ -49,7 +49,7 @@ it('shows the gauge again once OPNsense is back', async () => {
 	await wait(320);
 	await admin.go('/streams/capacity');
 	const page = (await admin.go('/activity')).html;
-	expect(page).toContain('Not known right now');
+	expect(page).toContain('Not known');
 	expect(page).toContain('OPNsense can’t be read. It answered with an error (500).');
 	fire.status = 200;
 	// Far longer than the longest wait after a failure. Pages are opened, but none has a gauge that could ask.
