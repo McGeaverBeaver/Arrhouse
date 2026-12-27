@@ -1,13 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import https from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { chromium } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { App, Visitor } from './app.ts';
 import { control, KEYS, startStandIns, work } from './stand-ins.ts';
 
+const CHROME = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
 const folder = mkdtempSync(join(tmpdir(), 'opnsense-'));
 /** The way OPNsense makes one for itself: nobody vouches for it, and it's for another name. */
 const certificate = (name: string) => {
@@ -39,7 +41,7 @@ let friend: Visitor;
 let url = '';
 type Answer = { left: number | null; live?: true; used?: number; total?: number; home?: object; warn?: string } | null;
 const gauge = async (v: Visitor, now = false) => JSON.parse((await v.go(`/streams/capacity${now ? '?now' : ''}`)).html) as Answer;
-const save = (more: object = {}, action = 'save') => admin.post(`/manage?/${action}`, { id: 'opnsense', url, key: KEY, secret: SECRET, speed: '1000', way: '', ...more });
+const save = (more: object = {}, action = 'save') => admin.post(`/manage?/${action}`, Object.fromEntries(Object.entries({ id: 'opnsense', url, key: KEY, secret: SECRET, speed: '1000', way: '', ...more }).filter(([, v]) => v !== undefined)));
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 beforeAll(async () => {
@@ -75,7 +77,10 @@ it('shows what is left from Plex alone until OPNsense is connected, and asks it 
 });
 
 it('remembers its certificate and picks the way out, whatever that is called', async () => {
+	expect((await save({ speed: '0' })).html).toContain('Enter the upload speed of your internet in Mbps');
+	control.upload = 0;
 	expect((await save({ speed: '' })).html).toContain('Enter the upload speed of your internet in Mbps');
+	control.upload = 800_000;
 	expect((await save({ secret: '' })).html).toContain('Enter both the key and the secret.');
 	expect((await save({ secret: 'wrong' }, 'test')).html).toContain('did not accept the key and secret');
 	fire.status = 403;
@@ -185,6 +190,44 @@ it('holds on to the certificate when the rest of saving fails', async () => {
 	expect((await save()).html).toContain('Saved. Connected.');
 	expect((await save({ key: '', secret: '' })).html).toContain('Saved. Connected.');
 });
+
+it('goes by the limit in Plex when no other speed is given', async () => {
+	expect((await save({ speed: '' })).html).toContain('Saved. Connected.');
+	fire.out = 200_000;
+	await gauge(admin, true);
+	await wait(320);
+	expect(await gauge(admin)).toEqual({ left: 75, live: true, used: 200, total: 800 });
+	expect((await save()).html).toContain('Saved. Connected.');
+	// The box comes after the rest of the form. Sent without it, the saved speed stays.
+	expect((await save({ speed: undefined })).html).toContain('Saved. Connected.');
+	fire.out = 700_000;
+	await wait(320);
+	expect(await gauge(admin)).toMatchObject({ total: 1000 });
+});
+
+it.skipIf(!CHROME)('says where the limit comes from, and asks for the speed only when Plex has none', async () => {
+	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--no-proxy-server'] });
+	const context = await browser.newContext();
+	await context.addCookies([...admin.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: site.url })));
+	const page = await context.newPage();
+	const box = page.getByLabel('Upload speed of your internet, in Mbps');
+	const needed = async () => {
+		await page.goto(`${site.url}/manage?app=opnsense`);
+		await box.waitFor({ timeout: 8000 });
+		return box.evaluate((i: HTMLInputElement) => i.required);
+	};
+	expect(await needed()).toBe(false);
+	expect(await page.locator('.limit').innerText()).toMatch(/800 Mbps\s+From Plex’s settings/);
+	if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/set.png` });
+	expect(await box.inputValue()).toBe('1000');
+	control.upload = 0;
+	expect(await needed()).toBe(true);
+	expect(await page.locator('.limit').count()).toBe(0);
+	await page.getByText('Plex has no upload limit set.').waitFor();
+	if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/none.png` });
+	control.upload = 800_000;
+	await browser.close();
+}, 40_000);
 
 it('works without an upload speed in Plex, and asks which way out when there is no usual one', async () => {
 	control.upload = 0;

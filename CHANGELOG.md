@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.31
+
+- The OPNsense form shows the upload limit from Plex's settings and uses it. The upload speed of your internet is now optional. It's only required when Plex has no limit, and the form says so.
+- When `ORIGIN` isn't a complete address, Arrhouse says what's wrong in its log when it starts.
+
 ## 1.0.30
 
 - **Fixed:** the site could stop when a library manager who isn't an admin opened a title while Radarr or Sonarr gave an error. One failed question in the background no longer stops the site for everyone.

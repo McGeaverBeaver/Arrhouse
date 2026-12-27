@@ -1,4 +1,4 @@
-import type { Capacity } from '#lib/types.ts';
+import type { Capacity, PlexLimit } from '#lib/types.ts';
 import { connection, mediaServer } from './connections.js';
 import { getJson, join, ServiceError } from './http.js';
 import { line, look } from './internet.js';
@@ -29,6 +29,14 @@ async function setAside(): Promise<number | null> {
 	return now?.filter((s) => takesUpload(s.session)).reduce((sum, { session: s }) => sum + (Number(s.Session?.bandwidth) || 0), 0) ?? null;
 }
 
+/** For the form of OPNsense, asked now, because somebody may just have changed it in Plex. */
+export async function plexLimit(): Promise<PlexLimit> {
+	if (mediaServer() !== 'plex' || !connection('plex')) return { state: 'other' };
+	upload.forget();
+	const { value } = await upload.get();
+	return value === null ? { state: 'unknown' } : value ? { state: 'set', mbps: mbps(value) } : { state: 'none' };
+}
+
 const mbps = (kbps: number) => (kbps > 0 && kbps < 10_000 ? Number((kbps / 1000).toFixed(1)) : Math.round(kbps / 1000));
 
 /**
@@ -39,9 +47,11 @@ export async function capacity(admin: boolean): Promise<Capacity | null> {
 	const plex = mediaServer() === 'plex' && connection('plex') !== null;
 	const [speed, used] = plex ? await Promise.all([upload.get(), setAside()]) : [null, 0];
 	const [mine, home] = [speed?.value || 0, line()];
-	if (used === null || (!mine && !home)) return null;
-	const limits = [{ used, total: mine && home ? Math.min(mine, home.total) : mine || home!.total }];
-	if (home && home.out !== null) limits.push({ used: home.out, total: home.total });
+	// Without a speed of its own, the whole line is as big as the limit in Plex.
+	const whole = home?.total || mine;
+	if (used === null || !whole) return null;
+	const limits = [{ used, total: mine ? Math.min(mine, whole) : whole }];
+	if (home && home.out !== null) limits.push({ used: home.out, total: whole });
 	// The one with the least left, so the numbers always belong to the percentage.
 	const { at, used: taken, total } = limits.map((l) => ({ ...l, at: Math.min(100, Math.max(0, Math.round((1 - l.used / l.total) * 100))) })).toSorted((a, b) => a.at - b.at)[0];
 	const left = !mine && home?.out == null ? null : admin ? at : Math.round(at / 10) * 10;

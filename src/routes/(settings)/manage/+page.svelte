@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Drawer from '#lib/Drawer.svelte';
 	import { keep } from '#lib/keep.ts';
+	import { arrived } from '#lib/live.svelte.ts';
 	import { picked } from '#lib/picked.svelte.ts';
 	let { data, form } = $props();
 	const jellyfin = $derived(data.kind === 'jellyfin');
@@ -11,6 +12,9 @@
 
 	const open = picked('app', () => (form?.id.startsWith('quick') ? null : form));
 	const chosen = $derived(data.connections.find((c) => c.id === open.id));
+	/** Stays while a new one is on its way, so the box and what was typed in it do too. */
+	const limit = arrived(() => data.limit, () => data.kind);
+	const SPEED = { none: 'Plex has no upload limit set. Enter the upload speed you pay your internet provider for.', unknown: 'Plex can’t be read right now. Enter the upload speed you pay your internet provider for.', other: 'The upload speed you pay your internet provider for.', set: 'Optional. Fill it in if your line is faster than the limit in Plex.' };
 	/** Once everything important is connected, the first steps are only in the way. */
 	const starting = $derived(!main.hasKey || rest.length > 0 || data.plex.servers.length > 0 || form?.id === 'quick-seerr');
 </script>
@@ -132,7 +136,10 @@
 				<label class="field">{c.keyLabel}{#if c.keyHelp}<small>{c.keyHelp}</small>{/if}<input name="key" type="password" placeholder={c.hasKey ? 'Saved. Leave empty to keep it' : ''} autocomplete="new-password" data-1p-ignore data-bwignore /></label>
 				{#if c.secretLabel}<label class="field">{c.secretLabel}<input name="secret" type="password" placeholder={c.hasKey ? 'Saved. Leave empty to keep it' : ''} autocomplete="new-password" data-1p-ignore data-bwignore /></label>{/if}
 				{#if c.id === 'opnsense'}
-					<label class="field">Upload speed of your internet, in Mbps<input name="speed" inputmode="numeric" maxlength="6" defaultValue={data.internet.speed} placeholder="50" autocomplete="off" required /></label>
+					{#if limit.value}
+						{#if limit.value.state === 'set'}<p class="limit">Upload limit<strong>{limit.value.mbps} Mbps</strong><small>From Plex’s settings</small></p>{/if}
+						<label class="field">Upload speed of your internet, in Mbps<small>{SPEED[limit.value.state]}</small><input name="speed" inputmode="numeric" maxlength="6" defaultValue={data.internet.speed} placeholder="50" autocomplete="off" required={limit.value.state !== 'set'} /></label>
+					{/if}
 					{#if c.hasKey && data.internet.interfaces.length}
 						<label class="field">Interface that goes to the internet
 							<select name="way" value={data.internet.chosen}>
@@ -172,6 +179,18 @@
 {/if}
 
 <style>
+	.limit {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		gap: 2px 16px;
+		font-weight: 600;
+	}
+	.limit small {
+		grid-column: 1 / -1;
+		font-size: 14px;
+		font-weight: 400;
+		color: var(--soft);
+	}
 	summary {
 		display: flex;
 		align-items: center;

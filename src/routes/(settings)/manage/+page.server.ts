@@ -2,6 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { audit, getSecret, getSetting, setSetting } from '#lib/server/db.ts';
 import { EXAMPLE } from '#lib/server/env.ts';
 import { text } from '#lib/server/form.ts';
+import { plexLimit } from '#lib/server/services/capacity.ts';
 import { cleanUrl, connection, isService, isUsed, listConnections, mediaServer, removeConnection, saveConnection, serverName, SERVICES, testConnection, type ServiceId } from '#lib/server/services/connections.ts';
 import { internet, settle, unsettle } from '#lib/server/services/internet.ts';
 import { syncStatus } from '#lib/server/services/media.ts';
@@ -27,7 +28,7 @@ export const load: PageServerLoad = ({ url, locals }) => {
 		connections, byName: byName(locals.owner).map((id) => SERVICES[id].name), kind: mediaServer(), publicUrl: getSetting('jellyfin_public'),
 		/** Whoever came in with the account of the server would be out after going to another one. */
 		mayChange: locals.owner && locals.user!.kind !== mediaServer(),
-		owner: locals.owner, internet: internet(),
+		owner: locals.owner, internet: internet(), limit: plexLimit(),
 		// Asked now, and sent after the page: a saved key says nothing about whether it still works.
 		health: Object.fromEntries(connections.map((c) => [c.id, check(c.id)])) as Record<ServiceId, Promise<{ ok: boolean; message: string }> | null>,
 		apps: allTiles().map(({ id, name }) => ({ id, name })),
@@ -36,7 +37,7 @@ export const load: PageServerLoad = ({ url, locals }) => {
 	};
 };
 
-function read(data: FormData) {
+async function read(data: FormData) {
 	const id = data.get('id');
 	if (!isService(id) || !isUsed(id)) return { stop: fail(400, { id: '', ok: false, message: 'Unknown service.' }) };
 	const no = (message: string) => ({ stop: fail(400, { id, ok: false, message }) });
@@ -45,8 +46,9 @@ function read(data: FormData) {
 	const parts = 'secretLabel' in SERVICES[id] ? [text(data, 'key', 500), text(data, 'secret', 500)] : null;
 	if (parts && !parts[0] !== !parts[1]) return no('Enter both the key and the secret.');
 	const typed = parts ? parts.filter(Boolean).join(':') : text(data, 'key', 500);
-	const speed = text(data, 'speed', 12);
-	if (id === 'opnsense' && !/^[1-9]\d{0,5}$/.test(speed)) return no('Enter the upload speed of your internet in Mbps, such as 50.');
+	// The box comes a moment after the rest of the form, so it can be missing.
+	const speed = data.has('speed') ? text(data, 'speed', 12) : getSetting('opnsense_speed');
+	if (id === 'opnsense' && !/^[1-9]\d{0,5}$/.test(speed) && (speed || (await plexLimit()).state !== 'set')) return no('Enter the upload speed of your internet in Mbps, such as 50.');
 	const saved = getSetting(`url:${id}`);
 	// A saved key only ever goes to the address it was saved for.
 	const sameHost = saved !== '' && new URL(saved).origin === new URL(url).origin;
@@ -99,12 +101,12 @@ export const actions: Actions = {
 		return { id: 'quick-numbers', ok, message: lines.join(' ') };
 	},
 	test: async ({ request }) => {
-		const form = read(await request.formData());
+		const form = await read(await request.formData());
 		if (form.stop) return form.stop;
 		return { id: form.id, ...(await testConnection(form.id, form.url, form.key)) };
 	},
 	save: async ({ request, locals }) => {
-		const form = read(await request.formData());
+		const form = await read(await request.formData());
 		if (form.stop) return form.stop;
 		saveConnection(form.id, form.url, form.typed);
 		if (form.id === 'jellyfin') setSetting('jellyfin_public', form.open);

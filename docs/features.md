@@ -102,9 +102,10 @@ Plex only knows about Plex. With OPNsense, a big upload somewhere else at home m
 
 1. In OPNsense, open **System > Access > Users** and add a user for Arrhouse. Give it one privilege: **Reporting: Traffic**. It can then see traffic, and can't change anything.
 2. Make an API key for that user. OPNsense gives you a small file with the key and the secret, once.
-3. In Arrhouse, open **Settings > Connections > OPNsense**. Fill in the address, the key, the secret and the upload speed of your internet line.
+3. In Arrhouse, open **Settings > Connections > OPNsense**. Fill in the address, the key and the secret. When Plex has an upload limit, the form shows it, and the upload speed of your line is optional. Without that limit, fill in the upload speed you pay your internet provider for.
 4. After saving, check that the right interface is chosen. That's the one that goes to the internet, usually WAN.
 
+- When your line is faster than the limit in Plex, fill in its speed too. OPNsense counts everything at home, so without it a big backup makes the gauge look empty while the line still has room.
 - Arrhouse asks for one thing only, the counters behind OPNsense's own traffic graph. It does so every 30 seconds, while somebody has a gauge open, and once for everybody who looks. Nothing runs in the background and nothing is kept.
 - The higher of the last two readings counts, so a short pause doesn't look like free room.
 - OPNsense usually has a certificate it made itself. Arrhouse remembers it when you type the key and save, and sends the saved key to no other. After you renew the certificate, type the key and secret again and save.
