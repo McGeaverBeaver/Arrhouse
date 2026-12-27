@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.24
+
+- **The search box** and the icons beside it are easy to see on any picture, bright or dark.
+- **Demo:** the big pictures are sharper.
+
 ## 1.0.23
 
 - **A new look for Settings:** thin lines instead of grey boxes, and a picture at the top of each page. The menu is unchanged.

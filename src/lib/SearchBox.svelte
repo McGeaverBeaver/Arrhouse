@@ -147,7 +147,7 @@
 
 <form
 	bind:this={form}
-	class="sbox"
+	class="sbox glass"
 	role="search"
 	action="/search"
 	onsubmit={(e) => (e.preventDefault(), go())}
@@ -193,7 +193,6 @@
 		height: 46px;
 		padding: 0 2px 0 14px;
 		border-radius: 23px;
-		background: rgb(56 56 61 / 0.88);
 	}
 	.sbox:focus-within {
 		outline: 2px solid var(--ink);
@@ -214,7 +213,7 @@
 		text-overflow: ellipsis;
 	}
 	input::placeholder {
-		color: #cfcfcd;
+		color: #e2e2e0;
 		opacity: 1;
 	}
 	input::-webkit-search-cancel-button {

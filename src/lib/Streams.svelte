@@ -35,7 +35,7 @@
 </script>
 
 {#if count}
-	<button class="count" aria-haspopup="dialog" aria-label="{count} watching now, show details" onclick={() => (open = true)}>
+	<button class="count glass" aria-haspopup="dialog" aria-label="{count} watching now, show details" onclick={() => (open = true)}>
 		<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3.500v17l14-8.500z" /></svg>
 		{count}<span class="word">watching</span>
 	</button>
@@ -64,6 +64,7 @@
 
 <style>
 	.count {
+		position: relative;
 		flex: none;
 		display: flex;
 		align-items: center;
@@ -71,6 +72,7 @@
 		gap: 7px;
 		min-width: 44px;
 		height: 44px;
+		border-radius: 22px;
 		font-size: 16px;
 		font-weight: 600;
 	}
@@ -113,6 +115,9 @@
 	@media (min-width: 1280px) {
 		.word {
 			display: inline;
+		}
+		.count {
+			padding: 0 16px;
 		}
 	}
 </style>

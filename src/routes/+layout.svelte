@@ -109,7 +109,7 @@
 			</nav>
 			{#if data.streams}<Streams onlook={(n) => (counted = n)} />{/if}
 			{#if data.admin}
-				<a class={['pulse phone-only', isOn('/activity') && 'on']} href="/activity" aria-label="Activity{attention ? `, ${attention} need attention` : ''}" aria-current={isOn('/activity') ? 'page' : undefined}>
+				<a class={['pulse glass phone-only', isOn('/activity') && 'on']} href="/activity" aria-label="Activity{attention ? `, ${attention} need attention` : ''}" aria-current={isOn('/activity') ? 'page' : undefined}>
 					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={PULSE} /></svg>
 					{#if attention}<span class="need">{attention}</span>{/if}
 				</a>
@@ -161,7 +161,7 @@
 		top: 0;
 		display: flex;
 		align-items: center;
-		gap: 14px;
+		gap: 10px;
 		height: var(--head);
 		padding: var(--top) var(--side) 0;
 	}
@@ -219,17 +219,15 @@
 		margin: 0 -8px;
 		display: grid;
 		place-items: center;
-		color: #d4d4d2;
 	}
 	.pulse {
 		position: relative;
 		flex: none;
 		width: 44px;
 		height: 44px;
-		margin: 0 -10px;
+		border-radius: 50%;
 		display: grid;
 		place-items: center;
-		color: #d4d4d2;
 	}
 	.need {
 		min-width: 20px;
@@ -244,8 +242,8 @@
 	}
 	.pulse .need {
 		position: absolute;
-		top: 1px;
-		right: -1px;
+		top: -4px;
+		right: -4px;
 	}
 	.title .brand,
 	.title .find,
@@ -384,7 +382,7 @@
 			min-height: 44px;
 			padding: 0;
 			font-size: 16px;
-			color: #d4d4d2;
+			color: #ececea;
 		}
 		.tab {
 			flex: none;

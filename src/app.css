@@ -146,6 +146,18 @@ code {
 .big {
 	min-height: 52px;
 }
+/* What floats on a picture. It has to be easy to see on snow, at night and on everything between. */
+.glass::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: 0;
+	border-radius: inherit;
+	background: rgb(20 20 23 / 0.84);
+	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+	-webkit-backdrop-filter: blur(16px);
+	backdrop-filter: blur(16px);
+}
 /* The wheel was clicked, and scrolls the page until the next click. */
 .paging,
 .paging * {
