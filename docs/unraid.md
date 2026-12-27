@@ -7,7 +7,7 @@ You need one of these two:
 - **Plex:** a Plex server, and the Plex account that owns it.
 - **Jellyfin:** a Jellyfin server, version 10.10 or later, and an API key. You make one in Jellyfin under **Dashboard > API Keys**.
 
-Seerr, Sonarr, Radarr, SABnzbd, PrunerrXT and OpenDVR are optional. So is Tautulli, which only works with Plex.
+Seerr, Sonarr, Radarr, SABnzbd, PrunerrXT, OpenDVR and OPNsense are optional. So is Tautulli, which only works with Plex.
 
 ## Install
 

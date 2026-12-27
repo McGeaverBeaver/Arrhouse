@@ -19,7 +19,7 @@ import { isBare } from './tester.js';
  */
 
 /** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
-export const FORMAT = 8;
+export const FORMAT = 9;
 const MAGIC = Buffer.from('ARRHOUSE');
 const HEAD = MAGIC.length + 1 + 16 + 12;
 const TAG = 16;
@@ -115,6 +115,10 @@ const SETTINGS: [RegExp, Check][] = [
 	[/^news_from$/, webAddress],
 	[new RegExp(`^url:(${services.join('|')})$`), webAddress],
 	[new RegExp(`^app:(${services.join('|')})$`), like(/^\d+$/)],
+	[/^opnsense_cert$/, like(/^([\dA-F]{2}:){31}[\dA-F]{2}$/)],
+	[/^opnsense_interface$/, like(/^\w{1,40}$/)],
+	[/^opnsense_interfaces$/, json(listOf((i) => typeof i === 'object' && i !== null && like(/^\w{1,40}$/)((i as Row).id) && text(60)((i as Row).name)))],
+	[/^opnsense_speed$/, like(/^[1-9]\d{0,5}$/)],
 	[/^reports_aside:.{1,500}$/s, like(/^\d+$/)],
 	[/^backup_to$/, oneOf(['folder', 'nextcloud', 'webdav'])],
 	[/^backup_every$/, oneOf(['day', 'week', 'month'])],

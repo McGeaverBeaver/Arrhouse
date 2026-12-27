@@ -1,6 +1,6 @@
 import { error, json } from '@sveltejs/kit';
 import { goodFacts } from '#lib/plays.ts';
-import { free } from '#lib/server/services/streams.ts';
+import { capacity } from '#lib/server/services/capacity.ts';
 import { atHome } from '#lib/server/limits.ts';
 import { deviceOf, endTurn, goodOutcome, health, logWhy, PRETEND, saveResult } from '#lib/server/tester.ts';
 import type { RequestHandler } from './$types';
@@ -17,5 +17,5 @@ export const POST: RequestHandler = async (event) => {
 	const admin = locals.user!.role === 'admin';
 	const plex = await health();
 	// Why is for admins, and so are the numbers behind the bandwidth that is left.
-	return json({ health: plex && { healthy: plex.healthy, ...(admin && plex.why && { why: plex.why }) }, capacity: plex && (await free(admin)) });
+	return json({ health: plex && { healthy: plex.healthy, ...(admin && plex.why && { why: plex.why }) }, capacity: plex && (await capacity(admin)) });
 };

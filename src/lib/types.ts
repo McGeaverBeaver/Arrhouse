@@ -174,8 +174,11 @@ export interface Problem extends Line {
 	canRetry: boolean;
 }
 export interface Download extends Line { note: string; percent: number; paused: boolean; canPause: boolean; canMove: boolean; canRetry: boolean }
-/** How much of the upload at home is left, in percent. The numbers behind it, in Mbps, are for admins. */
-export interface Capacity { left: number; used?: number; total?: number }
+/**
+ * How much of the upload at home is left, in percent, or null as long as that is being counted. The numbers behind it,
+ * in Mbps, are for admins: what streams use, and what the whole home sends. `live` when there is more to ask than Plex.
+ */
+export interface Capacity { left: number | null; live?: true; used?: number; total?: number; home?: { used: number; total: number }; warn?: string }
 export interface Watching extends Line {
 	/** The name of the person, which stands out from the rest. */
 	who: string;

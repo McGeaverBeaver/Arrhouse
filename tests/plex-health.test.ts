@@ -65,7 +65,7 @@ it('says the same as the page about remote access in Plex', async () => {
 });
 
 it('counts the upload that is left the way Plex does, and never guesses', async () => {
-	const { capacity, upload } = await import('../src/lib/server/services/plex-capacity.ts');
+	const { capacity, upload } = await import('../src/lib/server/services/capacity.ts');
 	const { streams } = await import('../src/lib/server/services/plex-streams.ts');
 	connections.saveConnection('plex', services.plex, KEYS.plex);
 	const before = work.streams;

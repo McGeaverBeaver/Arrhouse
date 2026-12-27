@@ -87,6 +87,29 @@ To change someone's libraries later, or to remove them, use Plex or Jellyfin its
 - **Keep it** protects a title in PrunerrXT.
 - TV recordings from OpenDVR have their own tab. On Home, their row follows one of your apps: the same people see it.
 
+## Capacity
+
+A fuel gauge in **Watching now**, in **Activity** and at the end of the streaming test. It's full when nothing at home is using your upload, and it empties as more goes out. It never changes the rating of the streaming test. Press it to check again. That works once in ten seconds, for everybody together.
+
+- **The size of the tank** is the **Internet upload speed** under **Remote Access** in Plex's own settings.
+- **What Plex uses** is what it sets aside for each stream away from home that isn't paused. That stays the same during a movie, so the gauge doesn't jump. Streams at home don't count.
+- Admins see the numbers. Everyone else sees steps of 10%.
+- Without the upload speed in Plex, and without OPNsense, there's no gauge.
+
+### Count everything at home, with OPNsense
+
+Plex only knows about Plex. With OPNsense, a big upload somewhere else at home makes the gauge go down too. OPNsense counts Plex's traffic as well, so the two aren't added up: the one that leaves the least room decides. This also works with Jellyfin, in **Watching now** and **Activity**.
+
+1. In OPNsense, open **System > Access > Users** and add a user for Arrhouse. Give it one privilege: **Reporting: Traffic**. It can then see traffic, and can't change anything.
+2. Make an API key for that user. OPNsense gives you a small file with the key and the secret, once.
+3. In Arrhouse, open **Settings > Connections > OPNsense**. Fill in the address, the key, the secret and the upload speed of your internet line.
+4. After saving, check that the right interface is chosen. That's the one that goes to the internet, usually WAN.
+
+- Arrhouse asks for one thing only, the counters behind OPNsense's own traffic graph. It does so every 30 seconds, while somebody has a gauge open, and once for everybody who looks. Nothing runs in the background and nothing is kept.
+- The higher of the last two readings counts, so a short pause doesn't look like free room.
+- OPNsense usually has a certificate it made itself. Arrhouse remembers it when you save, and sends the key to no other. After you renew it, save the connection again.
+- When OPNsense doesn't answer, the gauge goes by Plex alone, and admins see why.
+
 ## The Library
 
 - It lists every movie in Radarr and every show in Sonarr. You can add titles, change several at once, rename files and see the history.
@@ -118,6 +141,6 @@ Anyone who is signed in can open **Settings > Streaming test** to see how well m
 
 - Everyone who is signed in sees how many streams are playing, and how they play: the title, the quality, the kind of app and the bandwidth. Only titles from libraries they can see themselves are in there.
 - Only admins see who is watching, on which device, from where and at which address, and only they can stop a stream.
-- **Capacity** in **Watching now** shows how much of your upload is left, like a fuel gauge: full when nobody away from home is watching. The whole of it is the **Internet upload speed** that you fill in under **Remote Access** in Plex's own settings. Without it there's no gauge. What's in use is what Plex sets aside for each stream away from home that isn't paused, so it's an estimate, and it doesn't count anything else that uses your internet. Admins see the numbers, and everyone else sees steps of 10%. The streaming test shows it too, and it doesn't change the rating. Jellyfin doesn't have this.
+- **Capacity** shows how much of your upload is left. See [Capacity](#capacity).
 - Only admins see what someone watched lately, and when a title was last watched.
 - What admins change is written to **Settings > Recent changes**. Search it, or filter by kind, such as Requests or People.

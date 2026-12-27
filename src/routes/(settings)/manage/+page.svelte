@@ -130,6 +130,18 @@
 				{#if c.id === 'plex'}<h3>By hand</h3>{/if}
 				<label class="field">Address<input name="url" type="url" inputmode="url" value={c.url} placeholder={c.example} autocomplete="off" required /></label>
 				<label class="field">{c.keyLabel}{#if c.keyHelp}<small>{c.keyHelp}</small>{/if}<input name="key" type="password" placeholder={c.hasKey ? 'Saved. Leave empty to keep it' : ''} autocomplete="new-password" data-1p-ignore data-bwignore /></label>
+				{#if c.secretLabel}<label class="field">{c.secretLabel}<input name="secret" type="password" placeholder={c.hasKey ? 'Saved. Leave empty to keep it' : ''} autocomplete="new-password" data-1p-ignore data-bwignore /></label>{/if}
+				{#if c.id === 'opnsense'}
+					<label class="field">Upload speed of your internet, in Mbps<input name="speed" inputmode="numeric" maxlength="6" defaultValue={data.internet.speed} placeholder="50" autocomplete="off" required /></label>
+					{#if c.hasKey && data.internet.interfaces.length}
+						<label class="field">Interface that goes to the internet
+							<select name="way" value={data.internet.chosen}>
+								{#if !data.internet.chosen}<option value="">Choose one</option>{/if}
+								{#each data.internet.interfaces as i (i.id)}<option value={i.id}>{i.name}</option>{/each}
+							</select>
+						</label>
+					{/if}
+				{/if}
 				{#if c.id === 'jellyfin'}
 					<label class="field">Address that people open
 						<small>For Play. Empty if it’s the same.</small>

@@ -3,6 +3,7 @@ import { audit, getSecret, getSetting, setSetting } from '#lib/server/db.ts';
 import { EXAMPLE } from '#lib/server/env.ts';
 import { text } from '#lib/server/form.ts';
 import { cleanUrl, connection, isService, isUsed, listConnections, mediaServer, removeConnection, saveConnection, serverName, SERVICES, testConnection, type ServiceId } from '#lib/server/services/connections.ts';
+import { internet, settle, unsettle } from '#lib/server/services/internet.ts';
 import { syncStatus } from '#lib/server/services/media.ts';
 import { ServiceError } from '#lib/server/services/http.ts';
 import { goesByName } from '#lib/server/services/look.ts';
@@ -15,8 +16,8 @@ function check(id: ServiceId) {
 	return c && testConnection(id, c.url, c.key);
 }
 
-/** Connections that go by a name. Signing in with Jellyfin holds on to its address, so only the owner moves that one. */
-const byName = (owner: boolean) => listConnections().filter((c) => c.hasKey && c.url && goesByName(c.url) && (owner || c.id !== 'jellyfin')).map((c) => c.id);
+/** Connections that go by a name. Signing in with Jellyfin holds on to its address, so only the owner moves that one. The certificate of OPNsense can be for its name. */
+const byName = (owner: boolean) => listConnections().filter((c) => c.hasKey && c.url && c.id !== 'opnsense' && goesByName(c.url) && (owner || c.id !== 'jellyfin')).map((c) => c.id);
 
 export const load: PageServerLoad = ({ url, locals }) => {
 	const outcome = url.searchParams.get('plex') ?? '';
@@ -26,7 +27,7 @@ export const load: PageServerLoad = ({ url, locals }) => {
 		connections, byName: byName(locals.owner).map((id) => SERVICES[id].name), kind: mediaServer(), publicUrl: getSetting('jellyfin_public'),
 		/** Whoever came in with the account of the server would be out after going to another one. */
 		mayChange: locals.owner && locals.user!.kind !== mediaServer(),
-		owner: locals.owner,
+		owner: locals.owner, internet: internet(),
 		// Asked now, and sent after the page: a saved key says nothing about whether it still works.
 		health: Object.fromEntries(connections.map((c) => [c.id, check(c.id)])) as Record<ServiceId, Promise<{ ok: boolean; message: string }> | null>,
 		apps: allTiles().map(({ id, name }) => ({ id, name })),
@@ -41,7 +42,11 @@ function read(data: FormData) {
 	const no = (message: string) => ({ stop: fail(400, { id, ok: false, message }) });
 	const url = cleanUrl(text(data, 'url', 500));
 	if (!url) return no(`Enter a full address, such as ${SERVICES[id].example}`);
-	const typed = text(data, 'key', 500);
+	const parts = 'secretLabel' in SERVICES[id] ? [text(data, 'key', 500), text(data, 'secret', 500)] : null;
+	if (parts && !parts[0] !== !parts[1]) return no('Enter both the key and the secret.');
+	const typed = parts ? parts.filter(Boolean).join(':') : text(data, 'key', 500);
+	const speed = text(data, 'speed', 12);
+	if (id === 'opnsense' && !/^[1-9]\d{0,5}$/.test(speed)) return no('Enter the upload speed of your internet in Mbps, such as 50.');
 	const saved = getSetting(`url:${id}`);
 	// A saved key only ever goes to the address it was saved for.
 	const sameHost = saved !== '' && new URL(saved).origin === new URL(url).origin;
@@ -51,7 +56,7 @@ function read(data: FormData) {
 	const open = typedPublic ? cleanUrl(typedPublic) : '';
 	if (open === null) return no(`Enter the full address that people open, such as https://jellyfin.${EXAMPLE}`);
 	const app = Number(text(data, 'app', 12));
-	return { open, id, url, key, typed, app: allTiles().some((t) => t.id === app) ? String(app) : '' };
+	return { open, speed, way: text(data, 'way', 40), id, url, key, typed, app: allTiles().some((t) => t.id === app) ? String(app) : '' };
 }
 
 export const actions: Actions = {
@@ -104,8 +109,12 @@ export const actions: Actions = {
 		saveConnection(form.id, form.url, form.typed);
 		if (form.id === 'jellyfin') setSetting('jellyfin_public', form.open);
 		if ('row' in SERVICES[form.id]) setSetting(`app:${form.id}`, form.app);
+		if (form.id === 'opnsense') {
+			setSetting('opnsense_speed', form.speed);
+			if (/^\w+$/.test(form.way)) setSetting('opnsense_interface', form.way);
+		}
 		audit(locals.user!.name, `Saved the ${SERVICES[form.id].name} connection`);
-		const result = await testConnection(form.id, form.url, form.key);
+		const result = await (form.id === 'opnsense' ? settle(form.url, form.key) : testConnection(form.id, form.url, form.key));
 		connectionChanged(form.id);
 		if (form.id === 'jellyfin' && locals.owner && result.ok) await keepJellyfinLogin();
 		return { id: form.id, ok: result.ok, message: result.ok ? `Saved. ${result.message}` : `Saved, but there is a problem. ${result.message}` };
@@ -114,6 +123,7 @@ export const actions: Actions = {
 		const id = (await request.formData()).get('id');
 		if (!isService(id)) return fail(400, { id: '', ok: false, message: 'Unknown service.' });
 		removeConnection(id);
+		if (id === 'opnsense') unsettle();
 		audit(locals.user!.name, `Removed the ${SERVICES[id].name} connection`);
 		connectionChanged(id);
 		return { id, ok: true, message: 'Removed.' };

@@ -78,6 +78,7 @@ You need Plex or Jellyfin, one of the two. Connect what else you have, and skip 
 | **authentik**, or another OpenID Connect provider | Signing in with your own accounts and groups |
 | **PrunerrXT** | What leaves the library soon |
 | **OpenDVR** | TV recordings |
+| **OPNsense** | Counts all traffic at home in the [capacity gauge](docs/features.md#capacity) |
 
 ## Install
 

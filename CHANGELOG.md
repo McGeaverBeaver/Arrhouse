@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.26
+
+- **Capacity counts the whole home:** connect OPNsense under **Connections**, and the fuel gauge also counts everything else at home that uses your internet. It needs a key with one privilege, and the docs say how to make it (Features in detail > Capacity). Without OPNsense nothing changes.
+- Press the gauge to check again right away.
+
 ## 1.0.25
 
 - **Streaming test:** it also says whether the Plex server itself is healthy. Admins see what's wrong under **Nerd stats**.

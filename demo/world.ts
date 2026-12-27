@@ -20,7 +20,7 @@ const on = (days: number, hour: number, minute = 0) => {
 
 const HOUSE = 'http://192.168.1.10';
 /** Where each service is, as it is shown under Connections. */
-export const PLACES = { plex: `${HOUSE}:32400`, sonarr: `${HOUSE}:8989`, radarr: `${HOUSE}:7878`, seerr: `${HOUSE}:5055`, tautulli: `${HOUSE}:8181`, sabnzbd: `${HOUSE}:8080`, prunerrxt: `${HOUSE}:3000`, opendvr: `${HOUSE}:8089` };
+export const PLACES = { plex: `${HOUSE}:32400`, sonarr: `${HOUSE}:8989`, radarr: `${HOUSE}:7878`, seerr: `${HOUSE}:5055`, tautulli: `${HOUSE}:8181`, sabnzbd: `${HOUSE}:8080`, prunerrxt: `${HOUSE}:3000`, opendvr: `${HOUSE}:8089`, opnsense: `${HOUSE}:8443` };
 export const keyFor = (id: string) => (id === 'opendvr' ? 'odvr_demo' : 'demo');
 /** The made-up apps and people are at the demo’s own domain. Demo.svelte keeps clicks on them inside. */
 export const DOMAIN = 'arrhouse.app';
@@ -706,6 +706,15 @@ const app = (site: string): Service => ({ path }) => {
 	if (path === '/') return new Response(`<head><title>${APPS.find((a) => a.site === site)!.name}</title><link rel="icon" type="image/svg+xml" sizes="any" href="/icon.svg"></head>`, { headers: { 'content-type': 'text/html' } });
 };
 
+// ---- OPNsense. The rest of the house sends about 7 Mbps.
+
+const opnsense: Service = ({ path }) => {
+	if (path !== '/api/diagnostics/traffic/interface') return;
+	const time = Date.now() / 1000;
+	const wan = Math.round(((time - start / 1000) * 11_600_000 + 900_000 * Math.sin(time / 40)) / 8);
+	return json({ interfaces: { lan: { name: 'LAN', 'bytes transmitted': String(wan * 6) }, wan: { name: 'WAN', 'bytes transmitted': String(wan) } }, time });
+};
+
 // ---- Anywhere a backup is sent.
 
 const folder = new Set<string>();
@@ -718,7 +727,7 @@ const webdav: Service = ({ method, url, path }) => {
 };
 
 const HOSTS: Record<string, Service> = {
-	...Object.fromEntries(Object.entries({ plex, sonarr: arr('tv'), radarr: arr('movie'), seerr, tautulli, sabnzbd, prunerrxt, opendvr }).map(([id, answer]) => [new URL(PLACES[id as keyof typeof PLACES]).host, answer])),
+	...Object.fromEntries(Object.entries({ plex, sonarr: arr('tv'), radarr: arr('movie'), seerr, tautulli, sabnzbd, prunerrxt, opendvr, opnsense }).map(([id, answer]) => [new URL(PLACES[id as keyof typeof PLACES]).host, answer])),
 	'plex.tv': plexTv, 'image.tmdb.org': ({ path }) => pictureAt(path), 'artworks.thetvdb.com': ({ path }) => pictureAt(path), [new URL(SIGN_IN).host]: signIn,
 	[`plex.${DOMAIN}:32400`]: () => new Response('ok'),
 	...Object.fromEntries(Object.keys(glyphs).map((site) => [`${site}.${DOMAIN}`, app(site)]))

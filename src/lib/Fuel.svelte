@@ -1,26 +1,75 @@
 <script lang="ts">
 	import type { Capacity } from './types.js';
-	/** How much upload is left, as a tank: full when nobody away from home is watching. */
+	/** How much upload is left, as a tank: full when nothing at home is using it. */
 	let { of }: { of: Capacity } = $props();
-	const level = $derived(of.left >= 50 ? { word: 'Lots available', color: '#8fd3a5' } : of.left >= 20 ? { word: 'Some available', color: '#f2c879' } : { word: 'Almost empty', color: '#ff9d8a' });
+	/** What the page knows, until this has asked for itself. */
+	let now = $derived(of);
+	let busy = $state(false);
+	const level = $derived(now.left === null ? { word: 'Checking…', color: 'var(--soft)' } : now.left >= 50 ? { word: 'Lots available', color: '#8fd3a5' } : now.left >= 20 ? { word: 'Some available', color: '#f2c879' } : { word: 'Almost empty', color: '#ff9d8a' });
+
+	async function look(pressed = false) {
+		if (busy || document.visibilityState !== 'visible') return;
+		busy = pressed;
+		const [answer] = await Promise.all([fetch(`/streams/capacity${pressed ? '?now' : ''}`, { redirect: 'error' }).then((r) => (r.ok ? (r.json() as Promise<Capacity | null>) : null)).catch(() => null), pressed && new Promise((r) => setTimeout(r, 500))]);
+		if (answer) now = answer;
+		busy = false;
+	}
+	// Only when there is more to ask than what the page brings along by itself.
+	const live = $derived(Boolean(of.live));
+	$effect(() => {
+		if (!live) return;
+		void look();
+		const timer = setInterval(look, 30_000);
+		return () => clearInterval(timer);
+	});
 </script>
 
-<div class="fuel">
+<div class={['fuel', { busy }]}>
 	<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V5.500A1.500 1.500 0 0 1 6.500 4h6A1.500 1.500 0 0 1 14 5.500V20M3.500 20h12M7.500 7.500h4v3.500h-4zM14 12h1.500a1.500 1.500 0 0 1 1.500 1.500V16a1.500 1.500 0 0 0 3 0V9l-3-3" /></svg>
 	<div>
 		<p><strong>Capacity</strong><span style:color={level.color}>{level.word}</span></p>
-		<div class="tank" role="meter" aria-label="Bandwidth available" aria-valuemin="0" aria-valuemax="100" aria-valuenow={of.left} aria-valuetext="{of.left}%, {level.word}"><span style:width="{of.left}%" style:background={level.color}></span></div>
-		<p class="soft"><span>{of.left}% left</span>{#if of.total !== undefined}<span>{of.used} of {of.total} Mbps in use</span>{/if}</p>
+		<div class="tank" role="meter" aria-label="Bandwidth available" aria-valuemin="0" aria-valuemax="100" aria-valuenow={now.left ?? 0} aria-valuetext={now.left === null ? level.word : `${now.left}%, ${level.word}`}><span style:width="{now.left ?? 0}%" style:background={level.color}></span></div>
+		<p class="soft">
+			<span>{now.left === null ? '' : `${now.left}% left`}</span>
+			{#if now.home}<span class="both">{#if now.total !== undefined}<span>Plex {now.used} of {now.total} Mbps</span>{/if}<span>Home {now.home.used} of {now.home.total} Mbps</span></span>
+			{:else if now.total !== undefined && now.left !== null}<span>{now.used} of {now.total} Mbps in use</span>{/if}
+		</p>
+		{#if now.warn}<p class="warn">{now.warn}</p>{/if}
 	</div>
+	<button class="again" type="button" aria-label="Check the capacity again" title="Check again" onclick={() => look(true)}></button>
 </div>
 
 <style>
 	.fuel {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: 16px;
 		padding: 14px 0 16px;
 		border-top: 1px solid var(--line);
+	}
+	/* The whole gauge can be pressed. */
+	.again {
+		position: absolute;
+		inset: 4px -8px;
+		border-radius: 12px;
+	}
+	.tank,
+	svg {
+		transition: opacity 0.2s;
+	}
+	.busy .tank,
+	.busy svg {
+		opacity: 0.45;
+	}
+	.soft > span:first-child {
+		flex: none;
+	}
+	.both {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: end;
+		gap: 0 18px;
 	}
 	svg {
 		flex: none;

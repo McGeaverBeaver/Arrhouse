@@ -1,6 +1,7 @@
 import { getSecret, getSetting, hasSecret, setSecret, setSetting } from '../db.js';
 import { tryDvr } from './opendvr.js';
 import { getJson, join, ServiceError } from './http.js';
+import { tryOpnsense } from './internet.js';
 import { tryJellyfin } from './jellyfin.js';
 import { tryTautulli } from './tautulli.js';
 
@@ -8,6 +9,8 @@ interface Definition {
 	name: string;
 	use: string;
 	keyLabel: string;
+	/** For a service whose key comes in two parts. They're kept as one, with a colon between them. */
+	secretLabel?: string;
 	/** Where to find the key, when that isn't obvious. */
 	keyHelp?: string;
 	example: string;
@@ -86,6 +89,11 @@ export const SERVICES = {
 		keyHelp: 'In OpenDVR, open Admin and create a token under API token. It starts with odvr_ and is shown only once. If that page lists allowed addresses, add the address of this app too. The older MCP token doesn’t work here.',
 		example: 'http://192.168.1.10:8089', row: 'Recorded from TV',
 		test: tryDvr
+	},
+	opnsense: {
+		name: 'OPNsense', use: 'Counts all traffic at home in Capacity', keyLabel: 'Key', secretLabel: 'Secret',
+		keyHelp: 'Use a separate OPNsense user with one privilege, “Reporting: Traffic”.',
+		example: 'https://192.168.1.1', test: tryOpnsense
 	}
 } satisfies Record<string, Definition>;
 
@@ -118,8 +126,8 @@ export function connection(id: ServiceId): { url: string; key: string } | null {
 /** What the Manage page may see. The key itself is never included. */
 export const listConnections = () =>
 	(Object.keys(SERVICES) as ServiceId[]).filter(isUsed).map((id) => {
-		const { name, use, keyLabel, keyHelp, example, row }: Definition = SERVICES[id];
-		return { id, row: row ?? '', app: Number(getSetting(`app:${id}`)), name, use, keyLabel, keyHelp: keyHelp ?? '', example, url: getSetting(`url:${id}`), hasKey: hasSecret(id) };
+		const { name, use, keyLabel, secretLabel, keyHelp, example, row }: Definition = SERVICES[id];
+		return { id, row: row ?? '', app: Number(getSetting(`app:${id}`)), name, use, keyLabel, secretLabel: secretLabel ?? '', keyHelp: keyHelp ?? '', example, url: getSetting(`url:${id}`), hasKey: hasSecret(id) };
 	});
 
 /** Returns the tidied address, or null when it isn't a web address. */
