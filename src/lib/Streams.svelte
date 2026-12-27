@@ -72,6 +72,7 @@
 		gap: 7px;
 		min-width: 44px;
 		height: 44px;
+		padding: 0 9px;
 		border-radius: 22px;
 		font-size: 16px;
 		font-weight: 600;
