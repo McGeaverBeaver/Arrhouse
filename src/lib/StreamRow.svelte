@@ -65,10 +65,6 @@
 		gap: 12px;
 		padding: 10px 0 4px;
 	}
-	.danger {
-		background: #c2341c;
-		color: #fff;
-	}
 	button:disabled {
 		opacity: 0.5;
 	}

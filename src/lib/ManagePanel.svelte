@@ -488,8 +488,6 @@
 		color: #ffb4a3;
 	}
 	.danger {
-		background: #c2341c;
-		color: #fff;
 		min-height: 48px;
 		height: auto;
 		padding-block: 10px;

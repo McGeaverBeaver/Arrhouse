@@ -228,10 +228,6 @@
 	.field {
 		width: 100%;
 	}
-	.danger {
-		background: #c2341c;
-		color: #fff;
-	}
 	.acts .btn {
 		min-height: 48px;
 		height: auto;

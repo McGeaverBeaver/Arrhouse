@@ -7,6 +7,7 @@ import { cleanUrl, connection, isService, isUsed, listConnections, mediaServer, 
 import { internet, settle, unsettle } from '#lib/server/services/internet.ts';
 import { syncStatus } from '#lib/server/services/media.ts';
 import { ServiceError } from '#lib/server/services/http.ts';
+import { serverOn } from '#lib/server/server-login.ts';
 import { goesByName } from '#lib/server/services/look.ts';
 import { changeServer, connectionChanged, fillFromSeerr, keepJellyfinLogin, offeredServers, PLEX_SAYS, takeServer, useNumbers, usePlex } from '#lib/server/services/setup.ts';
 import { allTiles } from '#lib/server/tiles.ts';
@@ -28,7 +29,7 @@ export const load: PageServerLoad = ({ url, locals }) => {
 		connections, byName: byName(locals.owner).map((id) => SERVICES[id].name), kind: mediaServer(), publicUrl: getSetting('jellyfin_public'),
 		/** Whoever came in with the account of the server would be out after going to another one. */
 		mayChange: locals.owner && locals.user!.kind !== mediaServer(),
-		owner: locals.owner, internet: internet(), limit: plexLimit(),
+		signIn: serverOn(), owner: locals.owner, internet: internet(), limit: plexLimit(),
 		// Asked now, and sent after the page: a saved key says nothing about whether it still works.
 		health: Object.fromEntries(connections.map((c) => [c.id, check(c.id)])) as Record<ServiceId, Promise<{ ok: boolean; message: string }> | null>,
 		apps: allTiles().map(({ id, name }) => ({ id, name })),

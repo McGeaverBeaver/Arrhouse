@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import WithRemove from '#lib/WithRemove.svelte';
 	import Drawer from '#lib/Drawer.svelte';
 	import { clearAfter, keep } from '#lib/keep.ts';
 	import { picked } from '#lib/picked.svelte.ts';
@@ -148,7 +149,7 @@
 			<div class="part">{@render fields(s.name, s.host, s.port)}</div>
 			<div class="foot">
 				{#if open.said?.message}<p class={open.said.ok ? 'good' : 'warn'} role="status">{open.said.message}</p>{/if}
-				<div class="acts"><button class="btn pri">Save</button><button class="txt" formaction="?/remove" formnovalidate>Remove</button></div>
+				<WithRemove name={s.name} lost="The streaming test doesn’t check it anymore."><button class="btn pri">Save</button></WithRemove>
 			</div>
 		</form>
 	</Drawer>

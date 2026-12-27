@@ -3,6 +3,7 @@
 	import { keep } from '#lib/keep.ts';
 	import { arrived } from '#lib/live.svelte.ts';
 	import { picked } from '#lib/picked.svelte.ts';
+	import WithRemove from '#lib/WithRemove.svelte';
 	let { data, form } = $props();
 	const jellyfin = $derived(data.kind === 'jellyfin');
 	/** The media server, Plex or Jellyfin. */
@@ -20,6 +21,10 @@
 
 {#snippet said(id: string)}
 	{#if form?.id === id}<p class={form.ok ? 'good' : 'warn'} role="status">{form.message}</p>{/if}
+{/snippet}
+{#snippet buttons()}
+	<button class="btn pri" formaction="?/save">Save</button>
+	<button class="btn sec" formaction="?/test">Test</button>
 {/snippet}
 {#snippet change()}
 	{const other = $derived(jellyfin ? 'Plex' : 'Jellyfin')}
@@ -165,11 +170,9 @@
 			</div>
 			<div class="foot">
 				{#if open.said?.message}<p class={open.said.ok ? 'good' : 'warn'} role="status">{open.said.message}</p>{/if}
-				<div class="acts">
-					<button class="btn pri" formaction="?/save">Save</button>
-					<button class="btn sec" formaction="?/test">Test</button>
-					{#if c.hasKey}<button class="txt" formaction="?/remove" formnovalidate>Remove</button>{/if}
-				</div>
+				{#if c.hasKey}
+					<WithRemove name={c.name} lost={c.id === data.kind && data.signIn ? `This site can’t use it, and nobody can sign in with ${c.name}, until you connect it again.` : 'This site can’t use it until you connect it again.'}>{@render buttons()}</WithRemove>
+				{:else}<div class="acts">{@render buttons()}</div>{/if}
 			</div>
 		</form>
 		{#if c.id === data.kind}<div class="part">{@render change()}</div>{/if}

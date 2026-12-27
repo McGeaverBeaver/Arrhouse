@@ -68,8 +68,46 @@ it('Enter in the name of an app saves it, and never removes it', async () => {
 		await name.press('Enter');
 		await expect.poll(() => names().find((t) => t.id === id)?.name, { timeout: 5000 }).toBe('After');
 		await p.goto(`${app.url}/manage/apps?app=${id}`);
-		await p.locator('dialog').getByRole('button', { name: 'Remove' }).click();
+		const bar = p.locator('dialog .bar');
+		const yes = bar.getByRole('button', { name: 'Yes, remove it' });
+		expect(await yes.isVisible()).toBe(false);
+		// A double click on Remove takes nothing away, and Keep it brings the buttons back.
+		await bar.getByText('Remove', { exact: true }).dblclick();
+		await bar.getByRole('button', { name: 'Save' }).waitFor();
+		expect(names().some((t) => t.id === id)).toBe(true);
+		await bar.getByText('Remove', { exact: true }).click();
+		await bar.getByText('Are you sure you want to remove After?').waitFor();
+		expect(await bar.getByRole('button', { name: 'Save' }).isVisible()).toBe(false);
+		await yes.click();
 		await expect.poll(() => names().some((t) => t.id === id), { timeout: 5000 }).toBe(false);
+	}
+}, 60_000);
+it('a connection and a service of the streaming test ask before they go, with Remove at the far right', async () => {
+	await robin.post('/manage?/save', { id: 'sonarr', url: services.sonarr, key: KEYS.sonarr });
+	await robin.post('/manage/test?/save', { name: 'Player', host: 'player.example.com', port: '443' });
+	const p = await page(true);
+	for (const width of [1440, 320]) for (const [at, open] of [['/manage?app=sonarr', ''], ['/manage/test', 'Player']]) {
+		await p.setViewportSize({ width, height: 800 });
+		await p.goto(app.url + at);
+		await p.waitForTimeout(400);
+		if (open) await p.getByRole('link', { name: open }).first().click();
+		const bar = p.locator('dialog .bar');
+		const remove = bar.locator('summary');
+		await remove.waitFor();
+		// Both at once, because the drawer slides in.
+		expect(await remove.evaluate((e) => Math.abs(e.closest('.bar')!.getBoundingClientRect().right - e.getBoundingClientRect().right))).toBeLessThan(2);
+		expect(await remove.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgb(194, 52, 28)');
+		await remove.click();
+		await bar.getByText('Are you sure').waitFor();
+		if (process.env.SHOTS) await p.waitForTimeout(500);
+		if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${open || 'sonarr'}-${width}.png` });
+		if (width === 320) {
+			await bar.getByRole('button', { name: 'Yes, remove it' }).click();
+			await expect.poll(async () => (await robin.go(open ? at : '/manage/changes')).html.includes(open ? 'player.example.com' : 'Removed the Sonarr connection'), { timeout: 5000 }).toBe(!open);
+		} else {
+			await remove.click();
+			await bar.getByRole('button', { name: 'Save' }).waitFor();
+		}
 	}
 }, 60_000);
 it('without JavaScript people can see which backup they picked', async () => {

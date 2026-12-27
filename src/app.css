@@ -133,6 +133,10 @@ code {
 .sec {
 	background: rgb(255 255 255 / 0.13);
 }
+.danger {
+	background: #c2341c;
+	color: #fff;
+}
 .txt {
 	min-height: 44px;
 	display: inline-flex;

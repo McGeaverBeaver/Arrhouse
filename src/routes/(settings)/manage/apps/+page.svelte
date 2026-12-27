@@ -8,6 +8,7 @@
 	import { picked } from '#lib/picked.svelte.ts';
 	import { page } from '$app/state';
 	import type { Tile } from '#lib/types.ts';
+	import WithRemove from '#lib/WithRemove.svelte';
 	let { data, form } = $props();
 	const blank: Tile = { id: 0, name: '', description: '', url: '', group: '', minRole: 'viewer', only: [], people: [], hidden: false, native: '', seems: '', icon: '', iconFrom: '', iconSet: false };
 	const who = { viewer: 'Everyone', family: 'Family and admins', admin: 'Admins only' };
@@ -96,15 +97,11 @@
 						{#if t.id && !t.iconSet}<div><button class="btn sec" form="other" formaction="?/icon">Get the icon again</button></div>{/if}
 					</div>
 				</details>
-				{#if t.id}
-					<div class="acts">
-						<button class="txt" form="other" formaction="?/remove">Remove</button>
-					</div>
-				{/if}
 			</div>
 			<div class="foot">
 				{#if open.said?.message}<p class={open.said.ok ? 'good' : 'warn'} role="status">{open.said.message}</p>{/if}
-				<div><button class="btn pri">{t.id ? 'Save' : 'Add'}</button></div>
+				{#if t.id}<WithRemove name={t.name} lost="It leaves everyone’s menu and Apps page. The app itself doesn’t change." form="other"><button class="btn pri">Save</button></WithRemove>
+				{:else}<div><button class="btn pri">Add</button></div>{/if}
 			</div>
 		</form>
 		<!-- A form of its own, because Enter in a field presses the first button of its form. -->

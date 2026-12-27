@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.33
+
+- Remove is now red and on the far right in Settings, away from Save and Test, and it asks "Are you sure?" first. This goes for connections, apps and the services of the streaming test.
+- The Unraid guide says when to turn on "Host access to custom networks".
+
 ## 1.0.32
 
 - Arrhouse is in Unraid's app store. The demo and the guides link to its page there.
