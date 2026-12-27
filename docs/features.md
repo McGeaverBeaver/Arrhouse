@@ -4,13 +4,17 @@
 
 How things behave, for when you want to know exactly.
 
+- [Plex or Jellyfin](#plex-or-jellyfin)
+- [Inviting people](#inviting-people)
 - [Requests](#requests)
 - [Suggestions and what's popular](#suggestions-and-whats-popular)
 - [Apps and the menu](#apps-and-the-menu)
 - [On a phone](#on-a-phone)
 - [Notifications](#notifications)
 - [Activity](#activity)
+- [Capacity](#capacity)
 - [The Library](#the-library)
+- [Streaming test](#streaming-test)
 - [What admins can see](#what-admins-can-see)
 
 ## Plex or Jellyfin
@@ -74,12 +78,13 @@ To change someone's libraries later, or to remove them, use Plex or Jellyfin its
 
 - **For the person who asked:** when a request is approved or declined, and when it's ready to watch.
 - **For admins:** when a request waits for approval, when someone reports a problem, and when a backup fails.
+- **For the person who reported a problem:** when it's fixed.
 - It doesn't matter whether a request was approved here or in Seerr. Nobody is told twice, or about what they just did themselves, and a request that is approved right away stays quiet.
-- Everyone turns them on for each device, on the page with requests. They need HTTPS. On an iPhone, the site has to be on the Home Screen first.
+- Everyone turns them on for each device, in **Settings > This device** or **Settings > Requests**. They need HTTPS. On an iPhone, the site has to be on the Home Screen first.
 
 ## Activity
 
-- It shows downloads, problems, who's watching and what leaves the library soon.
+- It's for admins. It shows downloads, problems, who's watching and what leaves the library soon.
 - A download that needs you says why, with what came next to what was expected, and what Sonarr or Radarr said about it. When only the name is unusual, it says that it looks like the right one. You can complete the import, pick the right title, delete it, or delete it and get another release. That last one never uses the same release again.
 - After you press a button, the alert is gone for every admin. If it didn't work, it comes back by itself and says why.
 - Removing a download only removes what was still on its way.
@@ -91,7 +96,7 @@ To change someone's libraries later, or to remove them, use Plex or Jellyfin its
 
 **Internet capacity** is a fuel gauge in **Watching now**, in **Activity** and at the end of the streaming test. It's full when nothing at home is using your upload, and it empties as more goes out. It never changes the rating of the streaming test. Press it to check again. That works once in ten seconds, for everybody together.
 
-- **The size of the tank** is the **Internet upload speed** under **Remote Access** in Plex's own settings.
+- **The size of the tank** is the **Internet upload speed** under **Remote Access** in Plex's own settings, or your ISP upload bandwidth when that is less.
 - **What Plex uses** is what it sets aside for each stream away from home that isn't paused. That stays the same during a movie, so the gauge doesn't jump. Streams at home don't count, because they don't use the internet. For admins, the speed of a stream that counts has the colour of the gauge.
 - Admins see how much Plex uses and how much is available to it. Without a limit in Plex, **used** is everything at home. Everyone else sees steps of 10%. On a slow line that can still show that somebody is watching away from home, but not who.
 - Without the upload speed in Plex, and without OPNsense, there's no gauge.
@@ -108,6 +113,7 @@ Plex only knows about Plex. With OPNsense, a big upload somewhere else at home m
 - Arrhouse asks for one thing only, the counters behind OPNsense's own traffic graph. It does so every 30 seconds, while somebody has a gauge open, and once for everybody who looks. Nothing runs in the background and nothing is kept.
 - The higher of the last two readings counts, so a short pause doesn't look like free room.
 - OPNsense usually has a certificate it made itself. Arrhouse remembers it when you type the key and save, and sends the saved key to no other. After you renew the certificate, type the key and secret again and save.
+- OPNsense can't tell which traffic is Plex's. When your line is the tight part, **available** can be too high by what Plex set aside for a stream but isn't sending at that moment.
 - When OPNsense doesn't answer, the gauge goes by Plex alone, and admins see why.
 
 ## The Library
@@ -115,7 +121,7 @@ Plex only knows about Plex. With OPNsense, a big upload somewhere else at home m
 - It lists every movie in Radarr and every show in Sonarr. You can change several at once, rename files and see the history.
 - The search looks in the library first. Below that come movies and shows with that name that you can add, whichever of the two you're looking at. Before a title is added, you choose its quality, its folder and, for a show, which episodes. The filters and **Select** are only for what's in the library.
 - The filters take more than one choice. **Missing** and **Not monitored** together show titles that are both. Several qualities, genres or years show any of them. You can sort by title, date, year and file size.
-- Admins have it, and the owner can give it to anyone else in **Settings > People**.
+- Admins have it, and the [owner](sign-in.md#the-owner) can give it to anyone else in **Settings > People**.
 - Deleting files is possible here and on a title's own page. It always asks first.
 
 ## Streaming test
@@ -124,12 +130,12 @@ Anyone who is signed in can open **Settings > Streaming test** to see how well m
 
 - For about 15 seconds the browser downloads data, first as fast as it can and then at the pace of a big 4K movie. From that it works out how long a movie takes to start and how often it would stop.
 - The answer is one of five words: Potato, Shaky, Okay, Good or Superb. The numbers are under **Nerd stats**.
-- **Can this device reach Plex?** When Plex is connected, the test also tries to reach it from the device, and says how that worked: over the home network (or a VPN into it), over the internet, or only through Plex's slow relay. There is nothing to fill in. The addresses come from Plex, so they stay right when your internet address changes. For Jellyfin, it's the address in **Settings > Connections**.
+- **What this device can reach.** When Plex is connected, the test also tries to reach it from the device, and says how that worked: over the home network (or a VPN into it), over the internet, or only through Plex's slow relay. There is nothing to fill in. The addresses come from Plex, so they stay right when your internet address changes. For Jellyfin, it's the address in **Settings > Connections**.
 - If the device can't reach it, the test says whether Plex itself is running.
 - **Is Plex itself healthy?** At the end the test says **Healthy** or **Not healthy** for the Plex server. It's healthy when it answers Arrhouse and Plex reports no problem with its remote access, the same check as on Plex's own **Remote Access** page. Remote access that you turned off counts as healthy. Admins see what's wrong under **Nerd stats**. When Plex doesn't say, nothing is shown. Jellyfin has no such check.
-- All of that is optional. Without it, the test only measures the connection. In **Settings > Test setup**, admins can turn it off, give another address for Plex, and add other services by name, address and port. People only see the names on the page, but the browser of anyone who is signed in and opens the test gets the addresses, because it has to try them. For Plex that includes the public IP address of your home. On a site without HTTPS it also includes the address of Plex in **Settings > Connections**, which helps at home.
+- All of that is optional. Without it, the test only measures the connection. In **Settings > Test setup**, admins can turn it off and add other services by name, address and port. A service called Plex, or Jellyfin, is one more address for that server. People only see the names on the page, but the browser of anyone who is signed in and opens the test gets the addresses, because it has to try them. For Plex that includes the public IP address of your home. On a site without HTTPS it also includes the address of Plex in **Settings > Connections**, which helps at home.
 - **What it measures:** with Plex, the connection between the device and Plex itself, the way movies come in. So it's right when Arrhouse is behind Cloudflare too, and there's nothing to set up. The browser times how long it takes to download files of Plex's own web app, which Plex gives to anyone. No Plex token is sent, and nothing from Plex runs in the page.
-- **When it can't,** the test measures through Arrhouse instead, and **Test run from** says **This website**. That happens with Jellyfin, through Plex's relay, or when the device can't reach Plex. Admins see the reason under **Nerd stats**, and it's in the container's log. At an address of your own for Plex, a proxy that keeps pictures, whatever comes after the `?`, would make the speed look too high. The test doesn't test how fast Plex can convert a movie.
+- **When it can't,** the test measures through Arrhouse instead, and **Test run from** says **This website**. That happens with Jellyfin, through Plex's relay, or when the device can't reach Plex. Admins see the reason under **Nerd stats**, and it's in the container's log. At an address you added for Plex, a proxy that keeps pictures, whatever comes after the `?`, would make the speed look too high. The test doesn't test how fast Plex can convert a movie.
 - **What the device can play:** under **Nerd stats** are the formats that the browser says it can play, such as H.264, HEVC, AV1, HDR and Dolby Digital, up to which resolution, and the size of the screen. An app on the same device can often play more. Admins see the same with each result in **Test setup**. It doesn't change the rating.
 - **A proxy with its own security header:** some proxies add a `Content-Security-Policy` to every site. Arrhouse sends its own, and a browser follows both, so a strict one can keep the test away from Plex. When it still allows pictures (`img-src`), the test uses pictures of Plex's web app. Browsers send cookies along with a picture: not Arrhouse's own, but any that are shared by all names of your domain, when Plex is at a name there. When pictures aren't allowed either, or Plex is at the same host name or IP address as Arrhouse, the page says **Couldn't check**. Arrhouse doesn't need the second header. In nginx or SWAG, this line in the `location` of Arrhouse leaves out every header that is added further up: `add_header Content-Security-Policy "";`
 - **Browser rules:** when Arrhouse uses HTTPS, the services need an HTTPS address too. A browser only tells whether a service answers, not why it doesn't. A VPN and the home network look the same to it. At home, it may ask to look for devices on the network.
@@ -142,6 +148,6 @@ Anyone who is signed in can open **Settings > Streaming test** to see how well m
 
 - Everyone who is signed in sees how many streams are playing, and how they play: the title, the quality, the kind of app and the bandwidth. Only titles from libraries they can see themselves are in there.
 - Only admins see who is watching, on which device, from where and at which address, and only they can stop a stream.
-- **Capacity** shows how much of your upload is left. See [Capacity](#capacity).
+- Everyone sees in **Internet capacity** how much of your upload is left, and only admins see the Mbps. See [Capacity](#capacity).
 - Only admins see what someone watched lately, and when a title was last watched.
 - What admins change is written to **Settings > Recent changes**. Search it, or filter by kind, such as Requests or People.

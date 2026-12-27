@@ -55,7 +55,7 @@ export const control = {
 	oidcDelay: 0,
 	/** People authentik has switched off. */
 	disabled: new Set<string>(),
-	down: { plex: false, oidc: false, sonarr: false, tv: false, seerr: false, sabnzbd: false, prunerrxt: false, opendvr: false, tautulli: false },
+	down: { plex: false, prefs: false, oidc: false, sonarr: false, tv: false, seerr: false, sabnzbd: false, prunerrxt: false, opendvr: false, tautulli: false },
 	/** The port Sonarr says SABnzbd is on. */
 	downloadClient: 0,
 	offlineAccess: true,
@@ -100,6 +100,7 @@ const plex: Handler = (req, res, url) => {
 	if (url.pathname === '/identity') return void json(res, { MediaContainer: { machineIdentifier: 'machine1' } });
 	if (req.headers['x-plex-token'] !== KEYS.plex) return void res.writeHead(401).end();
 	if (url.pathname === '/myplex/account') return void json(res, { MyPlex: control.account });
+	if (url.pathname === '/:/prefs' && control.down.prefs) return void res.writeHead(500).end();
 	if (url.pathname === '/:/prefs') return void json(res, { MediaContainer: { Setting: [{ id: 'PublishServerOnPlexOnlineKey', type: 'bool', value: control.remoteAccess }, { id: 'WanTotalMaxUploadRate', type: 'int', value: control.upload }] } });
 	const list = (all: unknown[]) => {
 		const start = Number(url.searchParams.get('X-Plex-Container-Start') ?? 0);

@@ -19,9 +19,14 @@ export const upload = recent(async () => {
 	if (!c) return 0;
 	const list = (await getJson<Prefs>(join(c.url, '/:/prefs'), { 'x-plex-token': c.key }, 5000)).MediaContainer?.Setting;
 	if (!Array.isArray(list)) throw new ServiceError('It answered in a way we did not expect.');
-	const total = Number(list.find((s) => s.id === 'WanTotalMaxUploadRate')?.value ?? 0);
-	return Number.isFinite(total) && total > 0 ? total : 0;
+	const said = Number(list.find((s) => s.id === 'WanTotalMaxUploadRate')?.value ?? 0);
+	const total = Number.isFinite(said) && said > 0 ? said : 0;
+	known = { url: c.url, total };
+	return total;
 }, () => 300);
+/** The last limit that Plex gave, for when its settings can't be read for a while. That isn't the same as having none. */
+let known: { url: string; total: number } | null = null;
+const lastLimit = () => (known && known.url === connection('plex')?.url ? known.total : null);
 
 /** What Plex set aside for streams away from home, or null when it can't be read. */
 async function setAside(): Promise<number | null> {
@@ -46,7 +51,10 @@ const mbps = (kbps: number) => (kbps > 0 && kbps < 10_000 ? Number((kbps / 1000)
 export async function capacity(admin: boolean): Promise<Capacity | null> {
 	const plex = mediaServer() === 'plex' && connection('plex') !== null;
 	const [speed, used] = plex ? await Promise.all([upload.get(), setAside()]) : [null, 0];
-	const [mine, home] = [speed?.value || 0, line()];
+	const mine = speed ? (speed.value ?? lastLimit()) : 0;
+	// Nobody knows yet whether Plex has a limit, so nothing is said about what is left.
+	if (mine === null) return null;
+	const home = line();
 	const sizes = [mine, home?.total ?? 0].filter(Boolean);
 	if (used === null || !sizes.length) return null;
 	const all = Math.max(used, home?.out ?? 0);

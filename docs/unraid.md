@@ -11,11 +11,22 @@ Seerr, Sonarr, Radarr, SABnzbd, PrunerrXT, OpenDVR and OPNsense are optional. So
 
 ## Install
 
-1. In the **Apps** tab, search for **Arrhouse** and select **Install**.
-2. Set **Site address** to the exact address you will open, such as `http://192.168.1.10:3010`. Use `http` or `https`, include the port, and leave out the slash at the end.
+1. In the **Apps** tab, search for **Arrhouse** and select **Install**. This is its [page in the store](https://ca.unraid.net/apps/arrhouse-1qxsz3m0rir9o6).
+2. Set **Site address** to the exact address you will open, without a slash at the end. [Which address and port](#which-address-and-port) shows what that is for you.
 3. Select **Apply**.
 
 The other settings can stay as they are. **Show more settings** has the ones few people need.
+
+### Which address and port
+
+Inside the container, Arrhouse listens on port `80`. The port you open depends on **Network Type**:
+
+| Network Type | Address to open | Example |
+| :-- | :-- | :-- |
+| **Bridge**, the default | Your server's IP address and the **Web port**, which is `3010` unless you change it | `http://192.168.1.10:3010` |
+| A network that gives the container **its own IP address**, such as `br0` | That IP address, without a port | `http://192.168.1.50` |
+
+With its own IP address, **Web port** does nothing. Behind a reverse proxy, **Site address** is the address people open, such as `https://home.example.com`.
 
 ## Set it up
 
@@ -33,7 +44,7 @@ The first person to sign in at the end is the admin. The code stops working then
 
 Notifications and installing the site as an app on phones need HTTPS, so put a reverse proxy in front. We recommend SWAG, which is in the **Apps** tab too.
 
-1. Send your domain to `http://YOUR-SERVER-IP:3010`. If the container has an IP address of its own, it is `http://THAT-IP`, on port 80. For SWAG or plain nginx, the README has a [complete site file](../README.md#open-it-from-outside-your-home). For anything else, see [Reverse proxy](configuration.md#reverse-proxy).
+1. Send your domain to the address from the [table above](#which-address-and-port): `http://YOUR-SERVER-IP:3010` with **Bridge**, or port `80` of the container's own IP address. When SWAG and Arrhouse share a Docker network that you made yourself, it's `http://arrhouse:80`. For SWAG or plain nginx, the README has a [complete site file](../README.md#open-it-from-outside-your-home). For anything else, see [Reverse proxy](configuration.md#reverse-proxy).
 2. Change **Site address** to the new address, such as `https://home.example.com`, and select **Apply**. The old address can't be used to sign in after this.
 3. If you use authentik or another provider, add `https://home.example.com/auth/callback` to its redirect addresses.
 
@@ -41,7 +52,7 @@ Don't put another sign-in page in front of it. The app signs people in itself.
 
 ### HTTPS without a reverse proxy
 
-Under **Show more settings**, set **Self-signed HTTPS** to `true`, or choose your **Certificate folder** and set **Certificate folder in the container** to `/certs`. Then change **Site address** to `https://YOUR-SERVER-IP:3443`. [Configuration](configuration.md#https-without-a-reverse-proxy) has the details.
+Under **Show more settings**, set **Self-signed HTTPS** to `true`, or choose your **Certificate folder** and set **Certificate folder in the container** to `/certs`. Then change **Site address** to `https://YOUR-SERVER-IP:3443`, or to `https://` and the container's own IP address, without a port. [Configuration](configuration.md#https-without-a-reverse-proxy) has the details.
 
 ## Back up and update
 
@@ -55,7 +66,7 @@ Under **Show more settings**, set **Self-signed HTTPS** to `true`, or choose you
 | The container stops right away | Look at its log. If it starts with `ORIGIN is`, fill in **Site address** with `http://` or `https://` in front. |
 | An app is connected by a container name, and stops answering | Open **Settings > Connections**, then **Use IP addresses instead of names**. |
 | Signing in fails or goes to the wrong address | **Site address** has to match the browser's address exactly, port included. |
-| "Permission denied" in the log | The appdata folder has to belong to Unraid's usual user: `chown -R 99:100 /mnt/user/appdata/arrhouse` |
+| `Can't write to /config` in the log | The appdata folder has to belong to Unraid's usual user: `chown -R 99:100 /mnt/user/appdata/arrhouse` |
 | The browser says the connection isn't private | That is normal with **Self-signed HTTPS**. For an address without the warning, use a reverse proxy. |
 | Nobody can sign in | Set **Local login** to `true`, open `/auth/local` on your site and enter the code from the log. Set it back to `false` afterwards. |
 

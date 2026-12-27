@@ -1,7 +1,8 @@
 services:
   arrhouse:
-    build: .
-    image: arrhouse
+    image: ghcr.io/mcgeaverbeaver/arrhouse:latest
+    # To build it from a copy of the repository instead: change the image to arrhouse, and add this line.
+    # build: .
     container_name: arrhouse
     restart: unless-stopped
     # Unraid: run as nobody:users, and make the config folder belong to it.

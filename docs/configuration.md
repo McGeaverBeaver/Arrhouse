@@ -10,7 +10,7 @@ Almost everything is set in the app, under **Settings**. The container itself ne
 | :-- | :-- | :-- |
 | `ORIGIN` | Yes | The exact address people open, such as `https://home.example.com`. Arrhouse doesn't start without it. |
 | `TZ` | Recommended | Your time zone, such as `Europe/London`. It decides which day "Today" is. |
-| `OWNER` | No | The email address of the one admin who manages the site's settings. See [The owner](sign-in.md#the-owner). |
+| `OWNER` | No | For authentik or another provider: the email address of the one admin who manages the site's settings. See [The owner](sign-in.md#the-owner). |
 | `LOCAL_LOGIN` | No | `true` turns on [local login](sign-in.md#locked-out), for when signing in is broken. |
 | `CERT_DIR` | No | A folder with your certificate. Turns on [HTTPS](#https-without-a-reverse-proxy). |
 | `SELF_SIGNED` | No | `true` turns on [HTTPS](#https-without-a-reverse-proxy) with a certificate Arrhouse makes itself. |
@@ -19,9 +19,11 @@ Almost everything is set in the app, under **Settings**. The container itself ne
 | `PICTURE_CACHE_MB` | No | How much room saved pictures may take in `/config/cache`. The default is `1000`. Pictures nobody looked at lately go first. |
 | `APP_SECRET` | No | Encrypts saved keys, in place of the key file in `/config`. |
 
-The site listens on port `80`, over plain HTTP, and expects a [reverse proxy](#reverse-proxy) in front. Up to version 1.0.4 that was port `3000`. It still answers there too, so nothing has to change after an update, unless you set `PORT` yourself.
+The site listens on port `80` inside the container, over plain HTTP, and expects a [reverse proxy](#reverse-proxy) in front. Up to version 1.0.4 that was port `3000`. It still answers there too, so nothing has to change after an update, unless you set `PORT` yourself.
 
 With host networking, a container that doesn't run as root may not use ports below 1024. Arrhouse then uses port `3000` and says so in its log. Set `PORT` to choose another.
+
+In the example for Docker Compose and in Bridge mode on Unraid, port `3010` on your server leads to that port `80`. A container with its own IP address has no such step: you open its port `80`.
 
 The folder `/config` has to be writable for the container's user, which is `99:100` in the example.
 

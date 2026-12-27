@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-**Settings > Backup** makes one file with everything Arrhouse knows, locked with a password. With it you can bring your site back, or move it to another server. Only the [owner](sign-in.md#the-owner) can use this page.
+**Settings > Backup** makes one file with everything Arrhouse knows, locked with a password. With it you can bring your site back, or move it to another server. Only the [owner](sign-in.md#the-owner) can use this page. On a site without an owner, every admin can.
 
 ![The Backup page in Settings](images/settings-backup.webp)
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.32
+
+- Arrhouse is in Unraid's app store. The demo and the guides link to its page there.
+- **Guides:** checked against the app and corrected. The one for Unraid now says which address and port to open. With Docker Compose, you use the ready-made image.
+- **Fixed:** **Internet capacity** could show too much as available while Plex's settings couldn't be read. It keeps the last known limit now.
+
 ## 1.0.31
 
 - **Internet capacity** shows admins what is used and what is really available to Plex. With OPNsense, other uploads at home only count when they leave less than Plex's own limit.

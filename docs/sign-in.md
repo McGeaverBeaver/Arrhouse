@@ -76,7 +76,7 @@ Then enter the *OpenID Configuration Issuer* from the provider's page, the clien
 
 ## The owner
 
-Without an owner, every admin manages everything. Set `OWNER` to an admin's email address in authentik, and only they manage the site's settings. They can give parts of that to others in **Settings > People**.
+Without an owner, every admin manages everything. Set `OWNER` to an admin's email address in authentik, and only they manage the site's settings. They can give parts of that, and the Library, to others in **Settings > People**. Where these guides say *the owner*, any admin can do it on a site without one. Only giving away parts needs an owner.
 
 The first admin who signs in with that address is remembered by their account. To choose again, start the container once without `OWNER`.
 

@@ -89,10 +89,15 @@ it('counts the upload that is left the way Plex does, and never guesses', async 
 		expect(await left(20_000, [{ ...on(10), Player: { state: 'playing', address: '192.168.1.50' } }])).toMatchObject({ left: 50 });
 		expect(await left(800_000, [on(54)], false)).toEqual({ left: 90 });
 		for (const none of [0, undefined, '', 'fast', -5]) expect(await left(none, [on(4)])).toBeNull();
+		// When only its settings can't be read, the last limit still counts.
+		expect(await left(800_000, [on(54)])).toMatchObject({ free: 746 });
+		control.down.prefs = true;
+		expect(await left(0, [on(100)])).toEqual({ left: 88, used: 100, free: 700 });
+		control.down.prefs = false;
 		control.down.plex = true;
 		expect(await left(800_000, [])).toBeNull();
 	} finally {
-		control.down.plex = false;
+		Object.assign(control.down, { plex: false, prefs: false });
 		work.streams = before;
 		control.upload = 0;
 	}

@@ -69,7 +69,7 @@
 				<p class="text whole">A lighthouse keeper on a remote coast finds a message in a bottle, written in her own handwriting:</p>
 				<p class="note"><code>docker compose up -d</code></p>
 				<p class="text whole">By nightfall, the whole family is streaming.</p>
-				<div class="acts"><Play href={f.play} /><a class="btn sec" href="https://github.com/McGeaverBeaver/Arrhouse#install" target="_blank" rel="noopener" data-out>Install Arrhouse</a></div>
+				<div class="acts"><a class="btn pri" href="https://ca.unraid.net/apps/arrhouse-1qxsz3m0rir9o6" target="_blank" rel="noopener" data-out>Get it on Unraid</a><a class="btn sec" href="https://github.com/McGeaverBeaver/Arrhouse#install" target="_blank" rel="noopener" data-out>Other ways to install</a></div>
 			{:else}
 				<p class="text">{f.summary}</p>
 				<div class="acts"><Play href={f.play} /><a class="btn sec" href="/title/{f.key}">More about it</a></div>

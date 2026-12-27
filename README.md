@@ -19,7 +19,7 @@ It feels like a streaming app, not a dashboard. You run it yourself, in one cont
 - **For you:** downloads, problems, approvals and who's watching, without opening five other apps.
 - **Easy to start:** connect Plex or Jellyfin, and Arrhouse finds most of your other apps by itself.
 - **Easy to keep:** one locked [backup](docs/backup.md) file brings everything back, also on another server. It can go to Nextcloud by itself.
-- **Will it play well?** Anyone can run the [streaming test](docs/features.md#streaming-test) on their own device. It measures the connection straight from Plex, and says whether Plex itself is healthy.
+- **Will it play well?** Anyone who is signed in can run the [streaming test](docs/features.md#streaming-test) on their own device. It measures the connection straight from Plex, and says whether Plex itself is healthy.
 - **Private by design:** keys stay on your server, and people only see the libraries you share with them.
 
 ## A look around
@@ -82,25 +82,27 @@ You need Plex or Jellyfin, one of the two. Connect what else you have, and skip 
 
 ## Install
 
-You need Docker, and a Plex or Jellyfin server. On Unraid, follow the [Unraid guide](docs/unraid.md) instead.
+You need Docker, and a Plex or Jellyfin server. On Unraid, get it from the [app store](https://ca.unraid.net/apps/arrhouse-1qxsz3m0rir9o6) and follow the [Unraid guide](docs/unraid.md) instead.
 
-**1. Get the files ready.** In a copy of this repository:
+**1. Get the files ready.** In a new folder:
 
 ```sh
-cp compose.example.yaml compose.yaml
+curl -o compose.yaml https://raw.githubusercontent.com/McGeaverBeaver/Arrhouse/main/compose.example.yaml
 mkdir config && sudo chown 99:100 config
 ```
 
-**2. Set your address.** In `compose.yaml`, change `ORIGIN` to the exact address people will open, such as `https://home.example.com`.
+**2. Set your address.** In `compose.yaml`, change `ORIGIN` to the exact address people will open, such as `https://home.example.com`. Without a reverse proxy, that's your server and port `3010`, such as `http://192.168.1.10:3010`.
 
 **3. Start it,** and copy the one-time code from the log:
 
 ```sh
-docker compose up -d --build
+docker compose up -d
 docker logs arrhouse
 ```
 
 **4. Open the site.** It takes you through the rest in a few minutes. If you have a [backup](docs/backup.md), you can restore it here instead.
+
+The image is for 64-bit Intel and AMD processors (amd64). On anything else, build it from a copy of this repository. `compose.yaml` says how.
 
 <table>
   <tr>
