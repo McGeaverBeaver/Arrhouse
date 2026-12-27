@@ -5,7 +5,6 @@
 	--line: #323237;
 	--ink: #f6f6f4;
 	--soft: #a8a8a8;
-	--upload: #86b8ff;
 	--warn: #f2c879;
 	--good: #8fd3a5;
 	/* The status bar or notch, when the site runs as an app. */
@@ -111,10 +110,6 @@ code {
 .warn {
 	color: var(--warn);
 	font-weight: 600;
-}
-/* What takes from the upload, the same in the gauge and at each stream it counts. */
-.upload {
-	color: var(--upload);
 }
 .good {
 	color: var(--good);

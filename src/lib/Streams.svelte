@@ -56,7 +56,7 @@
 			{#if now.capacity}<Fuel of={now.capacity} />{/if}
 			{#if now.error}<p class="warn">{page.data.server} can’t be read. {now.error}</p>{/if}
 			{#each now.list as s (s.id)}
-				<StreamRow stream={s} gauge={now.capacity?.used !== undefined} />
+				<StreamRow stream={s} left={now.capacity?.left} />
 			{:else}
 				{#if !now.error}<p class="soft">Nobody is watching right now.</p>{/if}
 			{/each}

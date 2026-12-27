@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import { level } from './level.js';
 	import type { Watching } from './types.js';
 	import ActivityRow from './ActivityRow.svelte';
-	let { stream, gauge = false }: { stream: Watching; /** Whether the used upload is shown above, in the same colour. */ gauge?: boolean } = $props();
+	let { stream, left = null }: { stream: Watching; /** What the gauge above says, for its colour. */ left?: number | null } = $props();
 	const USUAL = 'The server needs a short break. Please try again later.';
 	let asking = $state(false);
 	let message = $state(USUAL);
@@ -25,7 +26,7 @@
 <ActivityRow line={stream} who={stream.who} note={stream.note} percent={stream.percent} warn={stream.warn}>
 	{#snippet more()}
 		<dl>
-			{#each stream.facts as f (f.name)}<div><dt>{f.name}</dt><dd class={{ upload: gauge && f.counted }}>{f.value}</dd></div>{/each}
+			{#each stream.facts as f (f.name)}<div><dt>{f.name}</dt><dd>{#if f.counted && left !== null}{f.value.slice(0, -f.counted.length)}<span style:color={level(left).color}>{f.counted}</span>{:else}{f.value}{/if}</dd></div>{/each}
 		</dl>
 		{#if asking}
 			<form onsubmit={stop}>

@@ -89,16 +89,16 @@ To change someone's libraries later, or to remove them, use Plex or Jellyfin its
 
 ## Capacity
 
-**Upload capacity** is a fuel gauge in **Watching now**, in **Activity** and at the end of the streaming test. It's full when nothing at home is using your upload, and it empties as more goes out. It never changes the rating of the streaming test. Press it to check again. That works once in ten seconds, for everybody together.
+**Internet capacity** is a fuel gauge in **Watching now**, in **Activity** and at the end of the streaming test. It's full when nothing at home is using your upload, and it empties as more goes out. It never changes the rating of the streaming test. Press it to check again. That works once in ten seconds, for everybody together.
 
 - **The size of the tank** is the **Internet upload speed** under **Remote Access** in Plex's own settings.
-- **What Plex uses** is what it sets aside for each stream away from home that isn't paused. That stays the same during a movie, so the gauge doesn't jump. Streams at home don't count, because they don't use the internet. For admins, whatever counts is blue: the used part of the gauge, and **Away from home** under each stream.
+- **What Plex uses** is what it sets aside for each stream away from home that isn't paused. That stays the same during a movie, so the gauge doesn't jump. Streams at home don't count, because they don't use the internet. For admins, the speed of a stream that counts has the colour of the gauge.
 - Admins see the numbers. Everyone else sees steps of 10%. On a slow line that can still show that somebody is watching away from home, but not who.
 - Without the upload speed in Plex, and without OPNsense, there's no gauge.
 
 ### Count everything at home, with OPNsense
 
-Plex only knows about Plex. With OPNsense, a big upload somewhere else at home makes the gauge go down too. OPNsense counts Plex's traffic as well, so the two aren't added up: the one that leaves the least room decides. This also works with Jellyfin, in **Watching now** and **Activity**.
+Plex only knows about Plex. With OPNsense, a big upload somewhere else at home makes the gauge go down too. OPNsense counts Plex's traffic as well, so the two aren't added up: the one that has the smallest part left decides, and admins see its numbers. This also works with Jellyfin, in **Watching now** and **Activity**.
 
 1. In OPNsense, open **System > Access > Users** and add a user for Arrhouse. Give it one privilege: **Reporting: Traffic**. It can then see traffic, and can't change anything.
 2. Make an API key for that user. OPNsense gives you a small file with the key and the secret, once.

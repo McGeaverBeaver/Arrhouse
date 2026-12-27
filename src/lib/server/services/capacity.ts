@@ -40,15 +40,14 @@ export async function capacity(admin: boolean): Promise<Capacity | null> {
 	const [speed, used] = plex ? await Promise.all([upload.get(), setAside()]) : [null, 0];
 	const [mine, home] = [speed?.value || 0, line()];
 	if (used === null || (!mine && !home)) return null;
-	const total = mine && home ? Math.min(mine, home.total) : mine || home!.total;
-	const out = home?.out ?? null;
-	const free = Math.min(total - used, out === null ? Infinity : home!.total - out);
-	const exact = Math.min(100, Math.max(0, Math.round((free / total) * 100)));
-	const left = !mine && out === null ? null : admin ? exact : Math.round(exact / 10) * 10;
+	const limits = [{ used, total: mine && home ? Math.min(mine, home.total) : mine || home!.total }];
+	if (home && home.out !== null) limits.push({ used: home.out, total: home.total });
+	// The one with the least left, so the numbers always belong to the percentage.
+	const { at, used: taken, total } = limits.map((l) => ({ ...l, at: Math.min(100, Math.max(0, Math.round((1 - l.used / l.total) * 100))) })).toSorted((a, b) => a.at - b.at)[0];
+	const left = !mine && home?.out == null ? null : admin ? at : Math.round(at / 10) * 10;
 	return {
 		left, ...(home && { live: true }), ...(left === null && home?.error && { down: true }),
-		...(admin && plex && { used: mbps(used), total: mbps(total) }),
-		...(admin && out !== null && { home: { used: mbps(out), total: mbps(home!.total) } }),
+		...(admin && left !== null && { used: mbps(taken), total: mbps(total) }),
 		...(admin && home?.error && { warn: `OPNsense can’t be read. ${home.error}` })
 	};
 }

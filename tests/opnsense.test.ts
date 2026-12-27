@@ -91,20 +91,20 @@ it('remembers its certificate and picks the way out, whatever that is called', a
 
 it('counts the whole home, and never Plex twice', async () => {
 	// 734 of Plex's 800 are free, and 920 of the line.
-	expect(await gauge(admin)).toEqual({ left: 92, live: true, used: 66, total: 800, home: { used: 80, total: 1000 } });
-	// Something else at home sends a lot. 300 of the line are left, so 300 of Plex's 800.
+	expect(await gauge(admin)).toEqual({ left: 92, live: true, used: 66, total: 800 });
+	// Something else at home sends a lot, so the line has the least left.
 	fire.out = 700_000;
 	await wait(320);
-	expect(await gauge(admin)).toEqual({ left: 38, live: true, used: 66, total: 800, home: { used: 700, total: 1000 } });
-	expect(await gauge(friend)).toEqual({ left: 40, live: true });
-	expect(JSON.parse((await friend.go('/streams')).html).capacity).toEqual({ left: 40, live: true });
-	expect((await admin.go('/activity')).html).toContain('Whole home 700 of 1000 Mbps');
+	expect(await gauge(admin)).toEqual({ left: 30, live: true, used: 700, total: 1000 });
+	expect(await gauge(friend)).toEqual({ left: 30, live: true });
+	expect(JSON.parse((await friend.go('/streams')).html).capacity).toEqual({ left: 30, live: true });
+	expect((await admin.go('/activity')).html).toContain('700 of 1000 Mbps');
 	// A short pause isn't room for a movie. Two in a row are.
 	fire.out = 0;
 	await wait(320);
-	expect(await gauge(admin)).toMatchObject({ home: { used: 700 } });
+	expect(await gauge(admin)).toMatchObject({ used: 700 });
 	await wait(320);
-	expect(await gauge(admin)).toMatchObject({ left: 92, home: { used: 0 } });
+	expect(await gauge(admin)).toMatchObject({ left: 92, used: 66, total: 800 });
 	fire.out = 5_000_000;
 	await wait(320);
 	expect(await gauge(admin)).toMatchObject({ left: 0 });
@@ -157,7 +157,7 @@ it('sends the key to nobody else', async () => {
 	expect(fire.keys).toEqual([]);
 	// Typing the key again is how an admin says that it's fine.
 	expect((await save()).html).toContain('Saved. Connected.');
-	expect(await gauge(admin)).toMatchObject({ home: { total: 1000 } });
+	expect(await gauge(admin)).toEqual({ left: 92, live: true, used: 66, total: 800 });
 	// A saved key never goes to another address.
 	expect((await save({ key: '', secret: '', url: url.replace('127.0.0.1', 'localhost') })).html).toContain('enter the key again');
 });
@@ -190,7 +190,7 @@ it('works without an upload speed in Plex, and asks which way out when there is 
 	control.upload = 0;
 	fire.names = { lan: 'LAN', opt1: 'Fibre', wan: 'OUTSIDE' };
 	await save();
-	expect(JSON.parse((await admin.go('/streams')).html).capacity).toEqual({ left: null, live: true, used: 66, total: 1000 });
+	expect(JSON.parse((await admin.go('/streams')).html).capacity).toEqual({ left: null, live: true });
 	expect(await gauge(admin)).toMatchObject({ left: 92, total: 1000 });
 	delete fire.names.wan;
 	const { html } = await save();
