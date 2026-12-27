@@ -174,6 +174,7 @@ it('holds on to the certificate when the rest of saving fails', async () => {
 	server.closeAllConnections();
 	expect((await admin.go('/manage')).html).toContain('Its certificate has changed');
 	expect((await save({ key: '', secret: '' })).html).toContain('Its certificate has changed');
+	for (const at of [url, `${url}/ui`, `${url}/`]) for (const action of ['test', 'save']) expect((await save({ key: '', secret: '', url: at }, action)).html, `${action} ${at}`).toContain('Its certificate has changed');
 	expect(fire.keys).toEqual([]);
 
 	// Saved while it was off, so there is no certificate to hold on to. The key waits.

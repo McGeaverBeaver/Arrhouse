@@ -93,7 +93,8 @@ export const interfaces = (): { id: string; name: string }[] => JSON.parse(getSe
 export const internet = () => ({ speed: getSetting('opnsense_speed'), chosen: getSetting('opnsense_interface'), interfaces: interfaces() });
 
 export async function tryOpnsense(url: string, key: string) {
-	const saved = url === getSetting('url:opnsense') && key === getSecret('opnsense');
+	// Whatever the address looks like: the saved key only ever goes to the certificate that was accepted with it.
+	const saved = key === getSecret('opnsense');
 	const { names } = await count(url, key, saved ? getSetting('opnsense_cert') : await certificateAt(url));
 	if (!names.length) throw new ServiceError('It answered, but it has no interfaces to count.');
 	if (saved && !getSetting('opnsense_interface')) throw new ServiceError('No interface is chosen yet. Save it again.');
