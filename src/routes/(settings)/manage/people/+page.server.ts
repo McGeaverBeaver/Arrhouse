@@ -20,7 +20,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 interface User { id: string; name: string; email: string; role: Role; plex_account: string; seerr_user: number; last_seen: number; signed_in: number; rules: string; parts: string; plex_id: string; plex_role: Role }
 
-const when = (at: number) => new Date(at).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const when = (at: number) => new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const users = db.prepare('SELECT * FROM users ORDER BY last_seen DESC').all() as unknown as User[];

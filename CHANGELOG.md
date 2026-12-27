@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.35
+
+- In the demo, the page about versions looks and works like the real one. It asks nobody.
+- Times look the same everywhere, such as 11:14 AM, without a second full stop after them.
+
 ## 1.0.34
 
 - Installed as an app on a computer, the menu no longer shows the logo, because the window already has it in its title bar. The menu starts at the left there, with room for more of your apps. In a browser tab and on tablets the logo stays.

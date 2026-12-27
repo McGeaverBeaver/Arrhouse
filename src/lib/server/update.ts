@@ -20,7 +20,7 @@ export function newer(a: string, b: string): boolean {
 	return i >= 0 && x[i] > y[i];
 }
 
-export const checksUpdates = () => !DEMO && getSetting('update_off') !== '1';
+export const checksUpdates = () => getSetting('update_off') !== '1';
 export const turnUpdates = (on: boolean) => setSetting('update_off', on ? '' : '1');
 /** The newest version, when that isn't this one. */
 export function update(): string {
@@ -33,6 +33,11 @@ let tried = 0;
 /** Says in a sentence what went wrong, or nothing. */
 export async function checkUpdate(): Promise<string> {
 	tried = Date.now();
+	if (DEMO) {
+		// Looks the same there, and asks nobody.
+		setSetting('update_at', String(tried));
+		return '';
+	}
 	try {
 		const url = new URL(`/repos/${REPOSITORY}/releases/latest`, process.env.GITHUB_API_URL || 'https://api.github.com');
 		const found = await getJson<{ tag_name?: unknown; draft?: boolean; prerelease?: boolean }>(url, { 'user-agent': 'Arrhouse' });

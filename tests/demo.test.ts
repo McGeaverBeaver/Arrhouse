@@ -162,6 +162,12 @@ it('reaches nothing outside, whatever address someone enters', async () => {
 	await v.post('/manage/apps?/save', { id: '0', name: 'Outside', url: at, minRole: 'viewer', description: '', group: 'House' });
 	const plan = { every: 'day', step: '1', time: '04:00', from: '2026-01-01', date: '1', days: '1', keep: '3', password: 'a long password', again: 'a long password' };
 	expect((await v.post('/manage/backup?/plan', { ...plan, to: 'webdav', webdavUrl: `${at}/files`, user: 'x', davPassword: 'y' })).html).toContain('first backup is made');
+	// The page about versions looks like the real one. No newer version is ever found, because nobody is asked.
+	const { html } = await v.go('/manage/version');
+	for (const words of ['Look for updates', 'Check now', 'No newer version was found. Last checked ']) expect(html).toContain(words);
+	expect((await v.post('/manage/version?/check', {})).html).toContain('This is the newest version.');
+	expect((await v.post('/manage/version?/turn', {})).html).not.toContain('Check now');
+	expect((await v.post('/manage/version?/turn', { on: 'on' })).html).toContain('Check now');
 	outside.close();
 	expect(asked).toBe(0);
 });

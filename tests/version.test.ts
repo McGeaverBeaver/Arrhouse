@@ -59,6 +59,11 @@ it('compares numbers, and leaves out what isn’t for everyone', async () => {
 	}
 });
 
+it('says when it last looked, with one full stop', async () => {
+	is(`v${pkg.version}`);
+	expect((await check()).html).toMatch(/Last checked \w{3} \d{1,2}, \d{4}, \d{1,2}:\d\d\s[AP]M\.</);
+});
+
 it('stays quiet when GitHub doesn’t answer, and keeps what it knew', async () => {
 	is(`v${NEXT}`);
 	await check();

@@ -36,7 +36,7 @@ export const load: PageServerLoad = ({ url, locals }) => {
 		health: Object.fromEntries(connections.map((c) => [c.id, check(c.id)])) as Record<ServiceId, Promise<{ ok: boolean; message: string }> | null>,
 		apps: allTiles().map(({ id, name }) => ({ id, name })),
 		plex: { ok: outcome === 'connected', message: Object.hasOwn(PLEX_SAYS, outcome) ? PLEX_SAYS[outcome] : '', servers: offeredServers(locals.user!.id) },
-		library: { error, busy, at: at ? new Date(at).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' }) : '' }
+		library: { error, busy, at: at ? new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '' }
 	};
 };
 

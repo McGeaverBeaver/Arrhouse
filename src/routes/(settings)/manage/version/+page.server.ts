@@ -5,7 +5,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = () => {
 	const next = update();
-	return { on: checksUpdates(), at: lastCheck() ? new Date(lastCheck()).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' }) : '', notes: releasePage(next || VERSION) };
+	return { on: checksUpdates(), at: lastCheck() ? new Date(lastCheck()).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '', notes: releasePage(next || VERSION) };
 };
 
 export const actions: Actions = {

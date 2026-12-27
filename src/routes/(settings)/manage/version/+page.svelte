@@ -27,20 +27,18 @@
 		<div><a class="txt" href={data.notes} target="_blank" rel="noopener noreferrer">What’s new in this version</a></div>
 	{/if}
 </section>
-{#if !data.demo}
-	<section class="panel">
-		<header><h2>Look for updates</h2><p>Once a day, on GitHub.</p></header>
-		<div class="stack">
-		<form method="POST" action="?/turn" {@attach keep}>
-			<label class="switch"><input type="checkbox" aria-label="Look for updates" name="on" checked={data.on} onchange={auto} /></label>
-		</form>
-		{#if data.on}
-			<form method="POST" action="?/check" class="acts" {@attach keep}><button class="btn sec">Check now</button></form>
-		{/if}
-		{#if form?.message}<p class={form.ok ? 'good' : 'warn'} role="status">{form.message}</p>{/if}
-		</div>
-	</section>
-{/if}
+<section class="panel">
+	<header><h2>Look for updates</h2><p>Once a day, on GitHub.</p></header>
+	<div class="stack">
+	<form method="POST" action="?/turn" {@attach keep}>
+		<label class="switch"><input type="checkbox" aria-label="Look for updates" name="on" checked={data.on} onchange={auto} /></label>
+	</form>
+	{#if data.on}
+		<form method="POST" action="?/check" class="acts" {@attach keep}><button class="btn sec">Check now</button></form>
+	{/if}
+	{#if form?.message}<p class={form.ok ? 'good' : 'warn'} role="status">{form.message}</p>{/if}
+	</div>
+</section>
 
 <style>
 	h2 {
