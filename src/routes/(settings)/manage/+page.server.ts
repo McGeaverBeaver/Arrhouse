@@ -48,7 +48,7 @@ async function read(data: FormData) {
 	const typed = parts ? parts.filter(Boolean).join(':') : text(data, 'key', 500);
 	// The box comes a moment after the rest of the form, so it can be missing.
 	const speed = data.has('speed') ? text(data, 'speed', 12) : getSetting('opnsense_speed');
-	if (id === 'opnsense' && !/^[1-9]\d{0,5}$/.test(speed) && (speed || (await plexLimit()).state !== 'set')) return no('Enter the upload speed of your internet in Mbps, such as 50.');
+	if (id === 'opnsense' && !/^[1-9]\d{0,5}$/.test(speed) && (speed || !['set', 'unknown'].includes((await plexLimit()).state))) return no('Enter the upload speed of your internet in Mbps, such as 50.');
 	const saved = getSetting(`url:${id}`);
 	// A saved key only ever goes to the address it was saved for.
 	const sameHost = saved !== '' && new URL(saved).origin === new URL(url).origin;

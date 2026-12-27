@@ -82,7 +82,7 @@ it('counts the upload that is left the way Plex does, and never guesses', async 
 		expect(await left('20000', [on(4.2)])).toEqual({ left: 79, used: 4.2, total: 20 });
 		// What is paused sends nothing.
 		expect(await left(20_000, [on(10, 'wan', 'paused')])).toEqual({ left: 100, used: 0, total: 20 });
-		expect(await left(20_000, [on(30)])).toEqual({ left: 0, used: 30, total: 20 });
+		expect(await left(20_000, [on(30)])).toEqual({ left: 0, used: 20, total: 20 });
 		// Without a location, by whether the player is at home.
 		expect(await left(20_000, [{ ...on(10), Player: { state: 'playing', local: '1' }, Session: { bandwidth: 10_000 } }])).toMatchObject({ left: 100 });
 		// Behind a reverse proxy everybody has an address at home. Plex still says who is away.

@@ -95,15 +95,15 @@ it('remembers its certificate and picks the way out, whatever that is called', a
 });
 
 it('counts the whole home, and never Plex twice', async () => {
-	// 734 of Plex's 800 are free, and 920 of the line.
-	expect(await gauge(admin)).toEqual({ left: 92, live: true, used: 66, total: 800 });
-	// Something else at home sends a lot, so the line has the least left.
+	// Plex sets 66 aside, and 80 goes out in all. The 1000 that was filled in doesn't count, because Plex has a limit.
+	expect(await gauge(admin)).toEqual({ left: 90, live: true, used: 80, total: 800 });
+	// Something else at home sends a lot.
 	fire.out = 700_000;
 	await wait(320);
-	expect(await gauge(admin)).toEqual({ left: 30, live: true, used: 700, total: 1000 });
-	expect(await gauge(friend)).toEqual({ left: 30, live: true });
-	expect(JSON.parse((await friend.go('/streams')).html).capacity).toEqual({ left: 30, live: true });
-	expect((await admin.go('/activity')).html).toContain('700 of 1000 Mbps');
+	expect(await gauge(admin)).toEqual({ left: 13, live: true, used: 700, total: 800 });
+	expect(await gauge(friend)).toEqual({ left: 10, live: true });
+	expect(JSON.parse((await friend.go('/streams')).html).capacity).toEqual({ left: 10, live: true });
+	expect((await admin.go('/activity')).html).toContain('700 of 800 Mbps');
 	// A short pause isn't room for a movie. Two in a row are.
 	fire.out = 0;
 	await wait(320);
@@ -112,7 +112,7 @@ it('counts the whole home, and never Plex twice', async () => {
 	expect(await gauge(admin)).toMatchObject({ left: 92, used: 66, total: 800 });
 	fire.out = 5_000_000;
 	await wait(320);
-	expect(await gauge(admin)).toMatchObject({ left: 0 });
+	expect(await gauge(admin)).toMatchObject({ left: 0, used: 800, total: 800 });
 });
 
 it('asks once for everybody, at its own pace, and only for an open gauge', async () => {
@@ -162,7 +162,7 @@ it('sends the key to nobody else', async () => {
 	expect(fire.keys).toEqual([]);
 	// Typing the key again is how an admin says that it's fine.
 	expect((await save()).html).toContain('Saved. Connected.');
-	expect(await gauge(admin)).toEqual({ left: 92, live: true, used: 66, total: 800 });
+	expect(await gauge(admin)).toEqual({ left: 90, live: true, used: 80, total: 800 });
 	// A saved key never goes to another address.
 	expect((await save({ key: '', secret: '', url: url.replace('127.0.0.1', 'localhost') })).html).toContain('enter the key again');
 });
@@ -191,18 +191,15 @@ it('holds on to the certificate when the rest of saving fails', async () => {
 	expect((await save({ key: '', secret: '' })).html).toContain('Saved. Connected.');
 });
 
-it('goes by the limit in Plex when no other speed is given', async () => {
+it('needs no speed when Plex has a limit', async () => {
 	expect((await save({ speed: '' })).html).toContain('Saved. Connected.');
 	fire.out = 200_000;
 	await gauge(admin, true);
 	await wait(320);
 	expect(await gauge(admin)).toEqual({ left: 75, live: true, used: 200, total: 800 });
 	expect((await save()).html).toContain('Saved. Connected.');
-	// The box comes after the rest of the form. Sent without it, the saved speed stays.
+	// The form has no box for it now. What was saved before stays, for when Plex has no limit anymore.
 	expect((await save({ speed: undefined })).html).toContain('Saved. Connected.');
-	fire.out = 700_000;
-	await wait(320);
-	expect(await gauge(admin)).toMatchObject({ total: 1000 });
 });
 
 it.skipIf(!CHROME)('says where the limit comes from, and asks for the speed only when Plex has none', async () => {
@@ -216,14 +213,15 @@ it.skipIf(!CHROME)('says where the limit comes from, and asks for the speed only
 		await box.waitFor({ timeout: 8000 });
 		return box.evaluate((i: HTMLInputElement) => i.required);
 	};
-	expect(await needed()).toBe(false);
+	await page.goto(`${site.url}/manage?app=opnsense`);
 	expect(await page.locator('.limit').innerText()).toMatch(/800 Mbps\s+From Plex’s settings/);
 	if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/set.png` });
-	expect(await box.inputValue()).toBe('1000');
+	expect(await box.count()).toBe(0);
 	control.upload = 0;
 	expect(await needed()).toBe(true);
+	expect(await box.inputValue()).toBe('1000');
 	expect(await page.locator('.limit').count()).toBe(0);
-	await page.getByText('Plex has no upload limit set.').waitFor();
+	await page.getByText('Plex has no upload limit.').waitFor();
 	if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/none.png` });
 	control.upload = 800_000;
 	await browser.close();

@@ -9,7 +9,7 @@ import { recent, seconds } from './recent.js';
  * How much of the upload at home is free, for people who watch somewhere else. Plex knows its own share: the "Internet
  * upload speed" on its page about remote access, and what it sets aside for each stream. That is steady, and close to the
  * most a stream takes. Everything else at home only counts when OPNsense is connected. Plex is part of what OPNsense
- * counts, so the two are never added up: the one that leaves the least decides. Nothing is guessed.
+ * counts, so the two are never added up: the highest decides. Nothing is guessed.
  */
 interface Prefs { MediaContainer?: { Setting?: { id?: unknown; value?: unknown }[] } }
 
@@ -47,13 +47,11 @@ export async function capacity(admin: boolean): Promise<Capacity | null> {
 	const plex = mediaServer() === 'plex' && connection('plex') !== null;
 	const [speed, used] = plex ? await Promise.all([upload.get(), setAside()]) : [null, 0];
 	const [mine, home] = [speed?.value || 0, line()];
-	// Without a speed of its own, the whole line is as big as the limit in Plex.
-	const whole = home?.total || mine;
-	if (used === null || !whole) return null;
-	const limits = [{ used, total: mine ? Math.min(mine, whole) : whole }];
-	if (home && home.out !== null) limits.push({ used: home.out, total: whole });
-	// The one with the least left, so the numbers always belong to the percentage.
-	const { at, used: taken, total } = limits.map((l) => ({ ...l, at: Math.min(100, Math.max(0, Math.round((1 - l.used / l.total) * 100))) })).toSorted((a, b) => a.at - b.at)[0];
+	// The limit in Plex counts for everything at home. A speed somebody filled in only does when Plex has none.
+	const total = mine || home?.total;
+	if (used === null || !total) return null;
+	const taken = Math.min(total, Math.max(used, home?.out ?? 0));
+	const at = Math.round((1 - taken / total) * 100);
 	const left = !mine && home?.out == null ? null : admin ? at : Math.round(at / 10) * 10;
 	return {
 		left, ...(home && { live: true }), ...(left === null && home?.error && { down: true }),

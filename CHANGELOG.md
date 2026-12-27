@@ -2,7 +2,7 @@
 
 ## 1.0.31
 
-- The OPNsense form shows the upload limit from Plex's settings and uses it. The upload speed of your internet is now optional. It's only required when Plex has no limit, and the form says so.
+- The OPNsense form shows the upload limit from Plex's settings and uses it, so there's no speed to fill in. Only when Plex has no limit does it ask for the upload speed of your internet. A speed you filled in before no longer counts while Plex has a limit.
 - When `ORIGIN` isn't a complete address, Arrhouse says what's wrong in its log when it starts.
 
 ## 1.0.30
