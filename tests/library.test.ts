@@ -46,7 +46,7 @@ beforeAll(async () => {
 		movie(1, 'The Long Tide', { genres: ['Drama', 'Mystery'], year: 2025, sizeOnDisk: 20 * GB }), movie(2, 'Harbour Lights', { hasFile: false, sizeOnDisk: 0, movieFile: undefined }),
 		movie(3, 'Copper Canyon', { hasFile: false, isAvailable: false, sizeOnDisk: 0 }), movie(4, 'Saltwater Road', { monitored: false, qualityProfileId: 6 }),
 		...Array.from({ length: MANY }, (_, i) => movie(100 + i, `Reel ${String(i).padStart(4, '0')}`, { year: 1980 + (i % 40), genres: ['Archive'] }))
-	], [{ title: 'Paper Moons', year: 2025, tmdbId: 777, overview: 'Two sisters fold a sky.', images: [], remotePoster: 'https://image.tmdb.org/t/p/original/moons.jpg' }, { title: 'Paper Tide', year: 2025, tmdbId: 10_001, images: [] }, { title: 'Copper Cannon', year: 2025, tmdbId: 778, images: [] }]);
+	], [{ title: 'Paper Moons', year: 2025, tmdbId: 777, overview: 'Two sisters fold a sky.', images: [], remotePoster: 'https://image.tmdb.org/t/p/original/moons.jpg' }, { title: 'Paper Tide', year: 2025, tmdbId: 10_001, images: [] }, { title: 'Copper Cannon', year: 2025, tmdbId: 778, images: [] }, { title: 'Paper Tide 2', year: 2025, tmdbId: 779, images: [] }]);
 	shows = await arrShelf('tv', KEYS.sonarr, [show(12, 'Kitchen Rivals', 12, 14), show(13, 'Little Foxes', 8, 8)], [
 		{ title: 'Ferry Lane', year: 2026, tvdbId: 555, images: [{ coverType: 'poster', remoteUrl: 'https://artworks.thetvdb.com/banners/posters/555-1.jpg' }] },
 		{ title: 'Ferry Trick', year: 2026, tvdbId: 556, images: [{ coverType: 'poster', remoteUrl: 'https://artworks.thetvdb.com.evil.example/banners/x.jpg' }] }
@@ -464,4 +464,14 @@ it('stays up when a show is added while Sonarr isn’t connected', async () => {
 	expect((await owner.post('/library?/add', { kind: 'tv', id: '556', profile: '4', folder: '/data/tv' })).status).toBe(400);
 	expect((await owner.go('/library')).status).toBe(200);
 	await owner.post('/manage?/save', { id: 'sonarr', url: shows.url, key: KEYS.sonarr });
+});
+
+see('says it when Radarr has no folder for a new title', async () => {
+	movies.homeless = true;
+	const page = await open(owner, '/library?q=paper tide');
+	await page.getByRole('button', { name: 'Add Paper Tide 2, 2025' }).click();
+	await page.getByText('Add a folder in Radarr first.').waitFor();
+	expect(await page.getByRole('button', { name: 'Add this movie' }).isDisabled()).toBe(true);
+	await page.context().close();
+	movies.homeless = false;
 });

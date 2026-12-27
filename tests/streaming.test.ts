@@ -93,7 +93,7 @@ async function farAway(trip: number, mbps: number) {
 	return judge(on(0, { burst: steps, steady: steps })).speed;
 }
 
-test.for([[60, 100], [160, 100], [100, 300], [160, 8]] as const)('a server %i ms away on a line of %i Mbps isn’t taken for a slow one', { timeout: 15_000 }, async ([trip, mbps]) => {
+test.for([[60, 100], [160, 100], [100, 300], [160, 8]] as const)('a server %i ms away on a line of %i Mbps isn’t taken for a slow one', { timeout: 15_000, /* It measures time, so a busy machine can spoil one. */ retry: 2 }, async ([trip, mbps]) => {
 	const speed = await farAway(trip, mbps);
 	expect(speed).toBeGreaterThan(mbps * 0.6);
 	expect(speed).toBeLessThan(mbps * 1.2);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.30
+
+- **Fixed:** the site could stop when a library manager who isn't an admin opened a title while Radarr or Sonarr gave an error. One failed question in the background no longer stops the site for everyone.
+- **Library:** when Radarr or Sonarr has no folder for a new title, it says so.
+
 ## 1.0.29
 
 - **Library:** its search now also finds movies and shows you don't have yet, and you add them right there. The separate page for adding is gone.

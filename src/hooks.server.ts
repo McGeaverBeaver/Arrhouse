@@ -17,6 +17,8 @@ export const init: ServerInit = () => {
 		console.error('ORIGIN is not set, or isn’t an address. Set it to the exact address people open, such as https://home.example.com, and start again.');
 		process.exit(1);
 	}
+	// One question that nobody waited for shouldn't take the site down for everyone.
+	process.on('unhandledRejection', (error) => console.error('Something went wrong in the background:', error instanceof Error ? error.stack : error));
 	settleSetup();
 	if (!localOn()) endLocalSessions();
 	announceLocalLogin();

@@ -100,7 +100,8 @@ async function partOf({ arr, work }: Target, part: Part): Promise<{ name: string
 
 export async function managed(key: string, user: Pick<SessionUser, 'id' | 'email' | 'role'>): Promise<Managed> {
 	const { arr, app, work } = await find(key, user);
-	const [profiles, going] = await Promise.all([told(read<{ id: number; name: string }[]>(arr, '/qualityprofile')), activityOf(arr, work.id, (await sectionsFor(user)).sections)]);
+	const { sections } = await sectionsFor(user);
+	const [profiles, going] = await Promise.all([told(read<{ id: number; name: string }[]>(arr, '/qualityprofile')), activityOf(arr, work.id, sections)]);
 	const seasons = (work.seasons ?? [])
 		.map((s) => ({
 			number: s.seasonNumber, name: seasonName(s.seasonNumber), monitored: s.monitored,

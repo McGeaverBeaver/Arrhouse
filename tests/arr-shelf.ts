@@ -18,7 +18,7 @@ export async function arrShelf(kind: 'movie' | 'tv', key: string, titles: Title[
 		picture: null as null | ((id: number) => Buffer | null),
 		reads: 0,
 		/** Which names were looked up, how long that takes, and how often it was asked for its folders. */
-		looked: [] as string[], lookup: 0, folders: 0,
+		looked: [] as string[], lookup: 0, folders: 0, homeless: false,
 		close: () => void (server.closeAllConnections(), server.close())
 	};
 	const body = async (req: IncomingMessage) => {
@@ -65,7 +65,7 @@ export async function arrShelf(kind: 'movie' | 'tv', key: string, titles: Title[
 			return say(all.filter((t) => (term.includes(':') ? `tmdb:${t.tmdbId} tvdb:${t.tvdbId}`.includes(term) : t.title.toLowerCase().includes(term))));
 		}
 		if (path === '/qualityprofile') return say(PROFILES);
-		if (path === '/rootfolder') return shelf.folders++, say([{ path: `/data/${kind}`, freeSpace: 4200 * GB }]);
+		if (path === '/rootfolder') return shelf.folders++, say(shelf.homeless ? [] : [{ path: `/data/${kind}`, freeSpace: 4200 * GB }]);
 		if (path === '/diskspace') return say([]);
 		if (path === '/queue') return say({ records: [] });
 		if (path === '/rename') return say([{ existingPath: 'old name.mkv', newPath: 'New Name (2024).mkv' }]);

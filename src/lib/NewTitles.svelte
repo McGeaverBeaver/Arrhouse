@@ -62,6 +62,7 @@
 		const answer: Folders = await fetch(`/library/new?folders&kind=${k}`, { redirect: 'error' }).then((r) => (r.ok ? r.json() : { folders: [], problem: LATE.problem })).catch(() => ({ folders: [], problem: LATE.problem }));
 		if (chosen !== mine) return;
 		if (answer.problem) warn = answer.problem;
+		else if (!answer.folders.length) warn = `Add a folder in ${of.app} first.`;
 		else folders = answer.folders;
 	}
 	const adding = (_: Parameters<SubmitFunction>[0]) => {
@@ -134,7 +135,7 @@
 			<label class="switch"><span>Search right away<small>Otherwise {chosen.of.app} waits until a new copy comes by.</small></span><input type="checkbox" name="search" checked /></label>
 			{#if warn}<p class="warn" role="alert">{warn}</p>{/if}
 			<div class="acts">
-				<button class="btn pri" disabled={busy || !folders}>Add this {WORDS[chosen.kind].one}</button>
+				<button class="btn pri" disabled={busy || !folders?.length}>Add this {WORDS[chosen.kind].one}</button>
 				<button type="button" class="btn sec" onclick={() => dialog?.close()}>Cancel</button>
 			</div>
 		</form>
