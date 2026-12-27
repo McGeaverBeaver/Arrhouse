@@ -98,7 +98,7 @@ it('counts the whole home, and never Plex twice', async () => {
 	expect(await gauge(admin)).toEqual({ left: 38, live: true, used: 66, total: 800, home: { used: 700, total: 1000 } });
 	expect(await gauge(friend)).toEqual({ left: 40, live: true });
 	expect(JSON.parse((await friend.go('/streams')).html).capacity).toEqual({ left: 40, live: true });
-	expect((await admin.go('/activity')).html).toContain('Home 700 of 1000 Mbps');
+	expect((await admin.go('/activity')).html).toContain('Whole home 700 of 1000 Mbps');
 	// A short pause isn't room for a movie. Two in a row are.
 	fire.out = 0;
 	await wait(320);

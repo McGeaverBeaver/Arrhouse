@@ -71,6 +71,12 @@ const resolution = (r = '') => (/^\d+$/.test(r) ? `${r}p` : /^(4k|8k|sd)$/i.test
 const range = (t?: Track) => (yes(t?.DOVIPresent) ? 'Dolby Vision' : t?.colorTrc === 'smpte2084' || t?.colorTrc === 'arib-std-b67' ? 'HDR' : '');
 
 /** What anyone may know is how it plays. Where someone is, and at which address, is for admins only. */
+const atHome = (s: Session) => (s.Session?.location ? s.Session.location === 'lan' : yes(s.Player?.local));
+/** Plex can call a stream remote and still only know an address on this network. Then the address says it all, unless it comes through Plex's relay. */
+const lanOnly = (s: Session) => (yes(s.Player?.relayed) || publicAddress(s.Player?.remotePublicAddress, s.Player?.address) ? '' : lanAddress(s.Player?.address, s.Player?.remotePublicAddress));
+/** The streams that take from the upload: what's shown as away from home. What is paused doesn't send anything. */
+export const takesUpload = (s: Session) => s.Player?.state !== 'paused' && !atHome(s) && !lanOnly(s);
+
 function facts({ session: s, original }: Stream, admin: boolean): Watching['facts'] {
 	const t = s.TranscodeSession;
 	const now = chosen(s.Media);
@@ -101,14 +107,13 @@ function facts({ session: s, original }: Stream, admin: boolean): Watching['fact
 		{ name: 'Device', value: words(s.Player?.product, !s.Player?.product?.includes(s.Player.platform ?? '') && s.Player?.platform) }
 	];
 	if (!admin) return [...plays, { name: 'Connection', value: words(rate) }].filter((f) => f.value);
-	const home = s.Session?.location ? s.Session.location === 'lan' : yes(s.Player?.local);
+	const home = atHome(s);
 	const ip = home ? '' : publicAddress(s.Player?.remotePublicAddress, s.Player?.address);
 	const place = placeOf(ip);
-	// Plex can call a stream remote and still only know an address on this network. Then the address says it all.
-	const lan = ip ? '' : lanAddress(s.Player?.address, s.Player?.remotePublicAddress);
+	const lan = home ? lanAddress(s.Player?.address, s.Player?.remotePublicAddress) : lanOnly(s);
 	return [
 		...plays,
-		{ name: 'Connection', value: words(home ? 'At home' : !lan && 'Away from home', yes(s.Player?.relayed) && 'through Plex Relay', rate) },
+		{ name: 'Connection', value: words(home ? 'At home' : !lan && 'Away from home', yes(s.Player?.relayed) && 'through Plex Relay', rate), ...(takesUpload(s) && { counted: true }) },
 		// Providers often hand out addresses from another town, so the city is never more than a guess.
 		{ name: 'Location', value: lan ? `LAN - ${lan}` : words(place && `Near ${place}`, ip) }
 	].filter((f) => f.value);

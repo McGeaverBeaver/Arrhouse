@@ -39,8 +39,10 @@ export async function getJson<T>(url: URL, headers: Record<string, string>, time
 }
 
 export function explain(error: unknown, url: URL): string {
-	if (error instanceof Error && error.name === 'TimeoutError') return `Nothing answered at ${url.host} in time.`;
-	const code = (error as { cause?: { code?: string } })?.cause?.code ?? '';
+	const cause = (error as { cause?: { code?: unknown; name?: unknown } } | undefined)?.cause;
+	if ((error instanceof Error && error.name === 'TimeoutError') || cause?.name === 'TimeoutError') return `Nothing answered at ${url.host} in time.`;
+	// Not always text: what the browser's own errors have there is a number.
+	const code = String(cause?.code ?? '');
 	if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return `The name ${url.hostname} could not be found. Check the address.`;
 	if (code === 'ECONNREFUSED') return `Nothing is listening at ${url.host}. Check the port, and that the service is running.`;
 	if (code.includes('CERT') || code.includes('SSL') || code.includes('SELF_SIGNED')) return `The security certificate at ${url.host} was not accepted.`;

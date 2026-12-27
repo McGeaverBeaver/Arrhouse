@@ -168,7 +168,7 @@
 		{#if a.capacity}<Fuel of={a.capacity} />{/if}
 		<div>
 			{#each a.watching as w (w.id)}
-				<StreamRow stream={w} />
+				<StreamRow stream={w} gauge={a.capacity?.used !== undefined} />
 			{:else}
 				{#if !a.errors.watching.length}<p class="soft none">Nobody is watching right now.</p>{/if}
 			{/each}

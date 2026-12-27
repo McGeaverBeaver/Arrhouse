@@ -183,7 +183,7 @@ async function fillHouse(first: Copy, folder: string): Promise<Jar> {
 	await first.ready;
 	const code = first.log.match(/(?:[A-Z0-9]{4}-){3}[A-Z0-9]{4}/)?.[0] ?? '';
 	await first.fill('/auth/local', { code });
-	for (const [id, url] of Object.entries(PLACES)) await first.fill('/manage?/save', { id, url, key: keyFor(id), ...(id === 'opnsense' && { secret: 'demo', speed: '40' }) });
+	for (const [id, url] of Object.entries(PLACES)) await first.fill('/manage?/save', { id, url, key: keyFor(id), ...(id === 'opnsense' && { secret: 'demo', speed: '200' }) });
 	for (const a of APPS) await first.fill('/manage/apps?/save', { id: '0', name: a.name, url: `https://${a.site}.${DOMAIN}/`, minRole: 'viewer', description: a.about, group: a.group });
 	for (const [name, port] of [['Photos', ''], ['Files', '']]) await first.fill('/manage/test?/save', { name, host: `${name.toLowerCase()}.${DOMAIN}`, port });
 	await first.fill('/manage/sign-in?/save', { issuer: SIGN_IN, clientId: 'arrhouse', secret: 'demo', viewerGroups: 'friends', familyGroups: 'family', adminGroups: 'admins' });

@@ -31,7 +31,7 @@ function open(url: URL): Promise<TLSSocket> {
 		const host = url.hostname.replace(/^\[|\]$/g, '');
 		const socket = connect({ host, port: Number(url.port) || 443, servername: /^[\d.]+$|:/.test(host) ? '' : host, rejectUnauthorized: false, ALPNProtocols: ['http/1.1'] });
 		socket.setTimeout(8000, () => socket.destroy(Object.assign(new Error(), { name: 'TimeoutError' })));
-		socket.once('secureConnect', () => done(socket)).once('error', (error: NodeJS.ErrnoException) => fail(new ServiceError(explain(error.name === 'TimeoutError' ? error : { cause: error }, url))));
+		socket.once('secureConnect', () => done(socket)).on('error', (error: NodeJS.ErrnoException) => fail(new ServiceError(explain(error.name === 'TimeoutError' ? error : { cause: error }, url))));
 	});
 }
 const printOf = (socket: TLSSocket) => socket.getPeerCertificate().fingerprint256 ?? '';
@@ -55,7 +55,8 @@ async function ask(url: URL, authorization: string, print: string): Promise<unkn
 		throw new ServiceError('Its certificate has changed. If that was you, enter the key and secret again, and save.');
 	}
 	const { status, body } = await new Promise<{ status: number; body: string }>((done, fail) => {
-		const no = (error?: Error) => fail(new ServiceError(explain(error, url)));
+		// A socket's own error has its code on itself, and explain() looks for it one level down.
+		const no = (error?: Error) => fail(new ServiceError(explain(error?.cause ? error : { cause: error }, url)));
 		https.get(url, { createConnection: () => socket, headers: { authorization, accept: 'application/json', connection: 'close' }, signal: AbortSignal.timeout(8000) }, (r) => {
 			let body = '';
 			r.setEncoding('utf8').on('data', (part: string) => {

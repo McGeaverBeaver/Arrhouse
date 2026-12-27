@@ -89,10 +89,10 @@ To change someone's libraries later, or to remove them, use Plex or Jellyfin its
 
 ## Capacity
 
-A fuel gauge in **Watching now**, in **Activity** and at the end of the streaming test. It's full when nothing at home is using your upload, and it empties as more goes out. It never changes the rating of the streaming test. Press it to check again. That works once in ten seconds, for everybody together.
+**Upload capacity** is a fuel gauge in **Watching now**, in **Activity** and at the end of the streaming test. It's full when nothing at home is using your upload, and it empties as more goes out. It never changes the rating of the streaming test. Press it to check again. That works once in ten seconds, for everybody together.
 
 - **The size of the tank** is the **Internet upload speed** under **Remote Access** in Plex's own settings.
-- **What Plex uses** is what it sets aside for each stream away from home that isn't paused. That stays the same during a movie, so the gauge doesn't jump. Streams at home don't count.
+- **What Plex uses** is what it sets aside for each stream away from home that isn't paused. That stays the same during a movie, so the gauge doesn't jump. Streams at home don't count, because they don't use the internet. For admins, whatever counts is blue: the used part of the gauge, and **Away from home** under each stream.
 - Admins see the numbers. Everyone else sees steps of 10%. On a slow line that can still show that somebody is watching away from home, but not who.
 - Without the upload speed in Plex, and without OPNsense, there's no gauge.
 

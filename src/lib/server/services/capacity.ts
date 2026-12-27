@@ -2,7 +2,7 @@ import type { Capacity } from '#lib/types.ts';
 import { connection, mediaServer } from './connections.js';
 import { getJson, join, ServiceError } from './http.js';
 import { line, look } from './internet.js';
-import { streams } from './plex-streams.js';
+import { streams, takesUpload } from './plex-streams.js';
 import { recent, seconds } from './recent.js';
 
 /**
@@ -26,9 +26,7 @@ export const upload = recent(async () => {
 /** What Plex set aside for streams away from home, or null when it can't be read. */
 async function setAside(): Promise<number | null> {
 	const now = (await streams.get()).value;
-	// Plex decides who is away. What is paused doesn't send anything.
-	const away = now?.map(({ session: s }) => s).filter((s) => s.Player?.state !== 'paused' && (s.Session?.location ? s.Session.location !== 'lan' : !(s.Player?.local === true || Number(s.Player?.local) === 1)));
-	return away?.reduce((sum, s) => sum + (Number(s.Session?.bandwidth) || 0), 0) ?? null;
+	return now?.filter((s) => takesUpload(s.session)).reduce((sum, { session: s }) => sum + (Number(s.Session?.bandwidth) || 0), 0) ?? null;
 }
 
 const mbps = (kbps: number) => (kbps > 0 && kbps < 10_000 ? Number((kbps / 1000).toFixed(1)) : Math.round(kbps / 1000));
@@ -41,14 +39,14 @@ export async function capacity(admin: boolean): Promise<Capacity | null> {
 	const plex = mediaServer() === 'plex' && connection('plex') !== null;
 	const [speed, used] = plex ? await Promise.all([upload.get(), setAside()]) : [null, 0];
 	const [mine, home] = [speed?.value || 0, line()];
-	if (used === null || (!mine && (!home || home.error))) return null;
+	if (used === null || (!mine && !home)) return null;
 	const total = mine && home ? Math.min(mine, home.total) : mine || home!.total;
 	const out = home?.out ?? null;
 	const free = Math.min(total - used, out === null ? Infinity : home!.total - out);
 	const exact = Math.min(100, Math.max(0, Math.round((free / total) * 100)));
 	const left = !mine && out === null ? null : admin ? exact : Math.round(exact / 10) * 10;
 	return {
-		left, ...(home && { live: true }),
+		left, ...(home && { live: true }), ...(left === null && home?.error && { down: true }),
 		...(admin && plex && { used: mbps(used), total: mbps(total) }),
 		...(admin && out !== null && { home: { used: mbps(out), total: mbps(home!.total) } }),
 		...(admin && home?.error && { warn: `OPNsense can’t be read. ${home.error}` })

@@ -240,12 +240,12 @@ let streams: Stream[] = [
 		media: { id: '1', selected: true, videoResolution: '4k', Part: [{ selected: true, Stream: [{ id: '1', streamType: 1, codec: 'hevc', colorTrc: 'smpte2084' }, audio('eac3', 6)] }] }
 	},
 	{
-		id: 'two', who: PEOPLE[2], k: kept('foxes'), part: episodeId(called('foxes'), 2, 3), from: start - 9 * 60_000, player: { title: 'Sam’s phone', product: 'Plex for iOS', platform: 'iOS', state: 'playing', local: false, address: '192.168.1.1', remotePublicAddress: '203.0.113.9' }, session: { id: 'two', bandwidth: 4200, location: 'wan' },
-		media: { id: '1', videoResolution: '720', Part: [{ Stream: [{ id: '1', streamType: 1, codec: 'h264' }, audio('aac', 2)] }] },
+		id: 'two', who: PEOPLE[2], k: kept('foxes'), part: episodeId(called('foxes'), 2, 3), from: start - 9 * 60_000, player: { title: 'Sam’s phone', product: 'Plex for iOS', platform: 'iOS', state: 'playing', local: false, address: '192.168.1.1', remotePublicAddress: '203.0.113.9' }, session: { id: 'two', bandwidth: 10_000, location: 'wan' },
+		media: { id: '1', videoResolution: '1080', Part: [{ Stream: [{ id: '1', streamType: 1, codec: 'h264' }, audio('aac', 2)] }] },
 		converts: { videoDecision: 'transcode', audioDecision: 'transcode', throttled: false, complete: false, speed: 3.4, sourceVideoCodec: 'hevc', sourceAudioCodec: 'truehd', videoCodec: 'h264', audioCodec: 'aac', audioChannels: 2, transcodeHwEncoding: 'qsv' }
 	},
 	{
-		id: 'three', who: PEOPLE[3], k: kept('bakery'), part: 0, from: start - 70 * 60_000, paused: true, player: { title: 'Kitchen tablet', product: 'Plex for Android', platform: 'Android', state: 'paused', local: true, address: '192.168.1.61' }, session: { id: 'three', bandwidth: 9800, location: 'lan' },
+		id: 'three', who: PEOPLE[3], k: kept('bakery'), part: 0, from: start - 40 * 60_000, player: { title: 'Nina’s tablet', product: 'Plex for Android', platform: 'Android', state: 'playing', local: false, address: '192.168.1.1', remotePublicAddress: '203.0.113.24' }, session: { id: 'three', bandwidth: 20_000, location: 'wan' },
 		media: { id: '1', selected: true, videoResolution: '1080', Part: [{ selected: true, Stream: [{ id: '1', streamType: 1, codec: 'h264' }, audio('ac3', 6)] }] }
 	}
 ];
@@ -263,7 +263,7 @@ const plex: Service = ({ path, q }) => {
 	const box = (value: object) => json({ MediaContainer: value });
 	if (path === '/identity') return box({ machineIdentifier: 'demo' });
 	if (path === '/myplex/account') return json({ MyPlex: { mappingState: 'mapped', mappingError: '', signInState: 'ok' } });
-	if (path === '/:/prefs') return box({ Setting: [{ id: 'PublishServerOnPlexOnlineKey', value: true }, { id: 'WanTotalMaxUploadRate', value: 20_000 }] });
+	if (path === '/:/prefs') return box({ Setting: [{ id: 'PublishServerOnPlexOnlineKey', value: true }, { id: 'WanTotalMaxUploadRate', value: 100_000 }] });
 	if (path === '/library/sections') return box({ Directory: [{ key: '1', type: 'movie', title: 'Movies' }, { key: '2', type: 'show', title: 'Shows' }] });
 	if (path === '/status/sessions') return box({ size: streams.length, Metadata: streams.map(sessionOf) });
 	if (path === '/status/sessions/terminate') return (streams = streams.filter((s) => s.id !== q.get('sessionId'))), empty(200);
@@ -706,12 +706,12 @@ const app = (site: string): Service => ({ path }) => {
 	if (path === '/') return new Response(`<head><title>${APPS.find((a) => a.site === site)!.name}</title><link rel="icon" type="image/svg+xml" sizes="any" href="/icon.svg"></head>`, { headers: { 'content-type': 'text/html' } });
 };
 
-// ---- OPNsense. The rest of the house sends about 7 Mbps.
+// ---- OPNsense. The whole house sends 45 Mbps, with the 30 of Plex in it.
 
 const opnsense: Service = ({ path }) => {
 	if (path !== '/api/diagnostics/traffic/interface') return;
 	const time = Date.now() / 1000;
-	const wan = Math.round(((time - start / 1000) * 11_600_000 + 900_000 * Math.sin(time / 40)) / 8);
+	const wan = Math.round(((time - start / 1000) * 45_000_000 + 900_000 * Math.sin(time / 40)) / 8);
 	return json({ interfaces: { lan: { name: 'LAN', 'bytes transmitted': String(wan * 6) }, wan: { name: 'WAN', 'bytes transmitted': String(wan) } }, time });
 };
 

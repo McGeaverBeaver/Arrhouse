@@ -85,6 +85,10 @@ it('counts the upload that is left the way Plex does, and never guesses', async 
 		expect(await left(20_000, [on(30)])).toEqual({ left: 0, used: 30, total: 20 });
 		// Without a location, by whether the player is at home.
 		expect(await left(20_000, [{ ...on(10), Player: { state: 'playing', local: '1' }, Session: { bandwidth: 10_000 } }])).toMatchObject({ left: 100 });
+		// Plex calls it remote, but it comes from this network. Through Plex's relay it's really away.
+		const near = { ...on(10), Player: { state: 'playing', address: '192.168.1.50' } };
+		expect(await left(20_000, [near])).toMatchObject({ left: 100 });
+		expect(await left(20_000, [{ ...near, Player: { ...near.Player, relayed: true } }])).toMatchObject({ left: 50 });
 		expect(await left(800_000, [on(54)], false)).toEqual({ left: 90 });
 		for (const none of [0, undefined, '', 'fast', -5]) expect(await left(none, [on(4)])).toBeNull();
 		control.down.plex = true;
@@ -116,10 +120,16 @@ it('tells everyone whether Plex is healthy, and only admins why not', async () =
 		const json = async (v: Visitor, path: string, body: object = {}) => (await v.go(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).html;
 		const result = async (v: Visitor) => json(v, '/test/done', { ticket: JSON.parse(await json(v, '/test/start')).ticket, outcome: { level: 3, speed: 64, slowest: 48, idle: 18, busy: 41 } });
 		expect(JSON.parse(await result(friend))).toEqual({ health: { healthy: false }, capacity: { left: 80 } });
-		expect(JSON.parse((await friend.go('/streams')).html).capacity).toEqual({ left: 80 });
+		const { capacity: theirs, list } = JSON.parse((await friend.go('/streams')).html) as { capacity: object; list: { facts: { value: string; counted?: true }[] }[] };
+		expect(theirs).toEqual({ left: 80 });
+		expect(list.length).toBeGreaterThan(0);
+		expect(JSON.stringify(list)).not.toContain('counted');
 		// Nothing else of what Plex said: no account, address or port.
 		expect(JSON.parse(await result(local))).toEqual({ health: { healthy: false, why: 'Plex can’t be reached from outside your network' }, capacity: { left: 79, used: 4.2, total: 20 } });
-		expect((await local.go('/activity')).html).toContain('4.2 of 20 Mbps in use');
+		expect((await local.go('/activity')).html).toContain('Away from home 4.2 of 20 Mbps');
+		// The same streams that the gauge counts are marked, and no others.
+		const seen = (JSON.parse((await local.go('/streams')).html) as { list: { facts: { value: string; counted?: true }[] }[] }).list.flatMap((s) => s.facts).filter((f) => f.counted);
+		expect(seen).toEqual([{ name: 'Connection', value: 'Away from home · 4.2 Mbps', counted: true }]);
 		await local.post('/manage/test?/own', {});
 		expect(JSON.parse(await result(local))).toEqual({ health: null, capacity: null });
 	} finally {

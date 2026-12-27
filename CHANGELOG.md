@@ -2,13 +2,11 @@
 
 ## 1.0.27
 
+- **The whole home counts:** connect OPNsense under **Connections**, and the fuel gauge also counts everything else at home that uses your internet. It needs a key with one privilege, and the docs say how to make it (Features in detail > Capacity). Without OPNsense nothing changes.
+- **Upload capacity:** the gauge has a clearer name. For admins it shows in blue what streams away from home use, and those streams have the same blue in the list. Press the gauge to check again right away.
+- A stream that Plex calls remote but that comes from your own network doesn't count anymore.
 - **Test setup:** the latest results come five at a time, with pages. You can also show 10, 25, 50 or 100.
 - **Sign-in:** "Emergency code" is called **Local login** now, like the container setting, and says how to turn it on or off.
-
-## 1.0.26
-
-- **Capacity counts the whole home:** connect OPNsense under **Connections**, and the fuel gauge also counts everything else at home that uses your internet. It needs a key with one privilege, and the docs say how to make it (Features in detail > Capacity). Without OPNsense nothing changes.
-- Press the gauge to check again right away.
 
 ## 1.0.25
 
