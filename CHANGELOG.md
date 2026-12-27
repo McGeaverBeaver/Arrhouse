@@ -5,6 +5,7 @@
 - **Library:** its search now also finds movies and shows you don't have yet, and you add them right there. The separate page for adding is gone.
 - **Library:** **Select** sits beside the filters, which leaves more room on a phone.
 - **Library:** what you type while results are loading is no longer lost.
+- **Fixed:** adding a show while Sonarr isn't connected could stop the site.
 
 ## 1.0.28
 

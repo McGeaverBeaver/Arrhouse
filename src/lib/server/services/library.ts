@@ -1,4 +1,4 @@
-import { chunkFor, MOST_SEARCHES, type Added, type Bulk, type LibraryItem, type NewTitle, type NewTitles, type Picked } from '#lib/types.ts';
+import { chunkFor, MOST_SEARCHES, type Added, type Bulk, type Folders, type LibraryItem, type NewTitle, type NewTitles, type Picked } from '#lib/types.ts';
 import { gigabytes, normalise, plural } from '../text.js';
 import { distance } from '../typos.js';
 import { read, send, type Arr } from './arr.js';
@@ -253,18 +253,19 @@ const poster = (r: Raw) => {
 };
 const lookup = (kind: Kind, term: string) => told(read<Raw[]>(ARR[kind], kind === 'movie' ? '/movie/lookup' : '/series/lookup', { term }, 30_000));
 
-/** What was found for a name, for a few minutes, so that another filter doesn't ask TMDB or TheTVDB again. */
-const looked = new Map<string, { at: number; found: Raw[] }>();
+/** What was found for a name, for a few minutes, so another filter or another person doesn't ask TMDB or TheTVDB again. Also while it is still being looked up. */
+const looked = new Map<string, { at: number; found: Promise<Raw[]> }>();
 const KEEP = 5 * 60_000;
-async function lookedUp(kind: Kind, q: string): Promise<Raw[]> {
-	const key = JSON.stringify([kind, connection(ARR[kind])?.url, normalise(q)]);
+function lookedUp(kind: Kind, q: string): Promise<Raw[]> {
+	const key = JSON.stringify([kind, connection(ARR[kind])?.url, q.toLowerCase().replace(/\s+/g, ' ')]);
 	const kept = looked.get(key);
 	if (kept && Date.now() - kept.at < KEEP) return kept.found;
-	const found = (await lookup(kind, q)).slice(0, 30);
+	const now = { at: Date.now(), found: lookup(kind, q).then((all) => all.slice(0, 30)) };
+	now.found.catch(() => looked.get(key) === now && looked.delete(key));
 	looked.delete(key);
-	looked.set(key, { at: Date.now(), found });
+	looked.set(key, now);
 	if (looked.size > 30) looked.delete(looked.keys().next().value!);
-	return found;
+	return now.found;
 }
 
 async function findNew(kind: Kind, q: string): Promise<{ titles: NewTitle[]; meant: string[] }> {
@@ -278,27 +279,34 @@ async function findNew(kind: Kind, q: string): Promise<{ titles: NewTitle[]; mea
 	return { titles, meant: [...new Set(meant)].slice(0, 4) };
 }
 
-/** Movies and shows, the ones that are being looked at first. Without what the page shows already. */
-export async function newTitles(f: Filters): Promise<NewTitles[]> {
-	const on = libraryOn();
-	const kinds: Kind[] = f.kind === 'movie' ? ['movie', 'tv'] : ['tv', 'movie'];
-	return Promise.all(kinds.filter((kind) => on[kind] && f.q.length > 1).map(async (kind) => {
-		const usual = { kind, app: APP[kind], titles: [], meant: [], problem: '', profiles: [], folders: [] };
-		try {
-			const [{ titles, meant }, chosen, shown] = await Promise.all([findNew(kind, f.q), choices(kind), kind === f.kind ? idsOf(f) : []]);
-			const here = new Set(shown.map(([id]) => `${ARR[kind]}-${id}`));
-			// The page has the ones from this library already, so here the new ones come first.
-			const rest = titles.filter((t) => !here.has(t.at));
-			return { ...usual, ...chosen, meant, titles: kind === f.kind ? rest.sort((a, b) => Number(a.at !== '') - Number(b.at !== '')) : rest };
-		} catch (error) {
-			if (!(error instanceof ServiceError)) throw error;
-			return { ...usual, problem: `${APP[kind]} can’t look for new titles right now. ${error.message}` };
-		}
-	}));
+/** What can be added, for what was typed. `hide` leaves out what the page with these filters shows already. */
+export async function newTitles(f: Filters, hide: boolean): Promise<NewTitles> {
+	const usual = { app: APP[f.kind], titles: [], meant: [], problem: '', profiles: [] };
+	if (f.q.length < 2) return usual;
+	try {
+		const [{ titles, meant }, { profiles }, shown] = await Promise.all([findNew(f.kind, f.q), shelf(f.kind), hide ? idsOf(f) : []]);
+		if (!hide) return { ...usual, profiles, meant, titles };
+		const here = new Set(shown.map(([id]) => `${ARR[f.kind]}-${id}`));
+		// The page has the ones from this library already, so here the new ones come first.
+		return { ...usual, profiles, meant, titles: titles.filter((t) => !here.has(t.at)).sort((a, b) => Number(a.at !== '') - Number(b.at !== '')) };
+	} catch (error) {
+		if (!(error instanceof ServiceError)) throw error;
+		return { ...usual, problem: `${APP[f.kind]} can’t look for new titles right now. ${error.message}` };
+	}
 }
 
-export interface Choices { profiles: { id: number; name: string }[]; folders: { path: string; free: string }[] }
-export async function choices(kind: Kind): Promise<Choices> {
+/** Only asked when someone is about to add a title, because Radarr and Sonarr go over the disks for it. */
+export async function foldersOf(kind: Kind): Promise<Folders> {
+	try {
+		return { folders: (await choices(kind)).folders, problem: '' };
+	} catch (error) {
+		if (!(error instanceof ServiceError)) throw error;
+		return { folders: [], problem: error.message };
+	}
+}
+
+interface Choices { profiles: { id: number; name: string }[]; folders: { path: string; free: string }[] }
+async function choices(kind: Kind): Promise<Choices> {
 	const [{ profiles }, roots] = await Promise.all([shelf(kind), told(read<{ path: string; freeSpace?: number }[]>(ARR[kind], '/rootfolder'))]);
 	return { profiles, folders: roots.map((r) => ({ path: r.path, free: r.freeSpace ? `${gigabytes(r.freeSpace)} free` : '' })) };
 }

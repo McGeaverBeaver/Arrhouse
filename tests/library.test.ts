@@ -46,7 +46,7 @@ beforeAll(async () => {
 		movie(1, 'The Long Tide', { genres: ['Drama', 'Mystery'], year: 2025, sizeOnDisk: 20 * GB }), movie(2, 'Harbour Lights', { hasFile: false, sizeOnDisk: 0, movieFile: undefined }),
 		movie(3, 'Copper Canyon', { hasFile: false, isAvailable: false, sizeOnDisk: 0 }), movie(4, 'Saltwater Road', { monitored: false, qualityProfileId: 6 }),
 		...Array.from({ length: MANY }, (_, i) => movie(100 + i, `Reel ${String(i).padStart(4, '0')}`, { year: 1980 + (i % 40), genres: ['Archive'] }))
-	], [{ title: 'Paper Moons', year: 2025, tmdbId: 777, overview: 'Two sisters fold a sky.', images: [], remotePoster: 'https://image.tmdb.org/t/p/original/moons.jpg' }, { title: 'Paper Tide', year: 2025, tmdbId: 10_001, images: [] }]);
+	], [{ title: 'Paper Moons', year: 2025, tmdbId: 777, overview: 'Two sisters fold a sky.', images: [], remotePoster: 'https://image.tmdb.org/t/p/original/moons.jpg' }, { title: 'Paper Tide', year: 2025, tmdbId: 10_001, images: [] }, { title: 'Copper Cannon', year: 2025, tmdbId: 778, images: [] }]);
 	shows = await arrShelf('tv', KEYS.sonarr, [show(12, 'Kitchen Rivals', 12, 14), show(13, 'Little Foxes', 8, 8)], [
 		{ title: 'Ferry Lane', year: 2026, tvdbId: 555, images: [{ coverType: 'poster', remoteUrl: 'https://artworks.thetvdb.com/banners/posters/555-1.jpg' }] },
 		{ title: 'Ferry Trick', year: 2026, tvdbId: 556, images: [{ coverType: 'poster', remoteUrl: 'https://artworks.thetvdb.com.evil.example/banners/x.jpg' }] }
@@ -187,19 +187,19 @@ it('changes many at once, and checks each call itself', async () => {
 });
 
 it('adds a movie or a show', async () => {
-	const more = async (query: string) => JSON.parse((await owner.go(`/library/new?${query}`)).html) as NewTitles[];
-	const [first, second] = await more('q=paper');
-	expect([first.kind, second.kind]).toEqual(['movie', 'tv']);
+	const more = async (query: string) => JSON.parse((await owner.go(`/library/new?${query}`)).html) as NewTitles;
+	const first = await more('q=paper');
 	expect(first.titles.find((t) => t.title === 'Paper Moons')).toMatchObject({ at: '', poster: '/img/new/poster/moons.jpg' });
 	// It's there under another name. What the page shows already isn't said twice, unless a filter hides it.
 	expect(first.titles.filter((t) => t.at)).toHaveLength(1);
-	expect((await more('q=tide'))[0].titles.filter((t) => t.at)).toEqual([]);
-	expect((await more('q=tide&year=1901'))[0].titles.filter((t) => t.at)).toHaveLength(1);
-	const tv = (await more('kind=tv&q=ferry'))[0];
-	expect(tv.kind).toBe('tv');
+	expect((await more('q=tide')).titles.filter((t) => t.at)).toEqual([]);
+	expect((await more('q=tide&year=1901')).titles.filter((t) => t.at)).toHaveLength(1);
+	expect((await more('other&q=tide')).titles.filter((t) => t.at)).toHaveLength(1);
+	const tv = await more('kind=tv&q=ferry');
 	expect(tv.titles.map((t) => t.poster)).toContain('/img/tvdb/banners/posters/555-1.jpg');
 	expect(JSON.stringify(tv)).not.toContain('evil');
-	expect(await more('q=p')).toEqual([]);
+	expect((await more('q=p')).titles).toEqual([]);
+	expect(JSON.parse((await owner.go('/library/new?folders&kind=tv')).html)).toEqual({ folders: [{ path: '/data/tv', free: expect.stringMatching(/ TB free$/) }], problem: '' });
 	// The page for adding is gone, but its address still leads somewhere.
 	expect((await owner.go('/library/add?kind=tv&q=ferry')).url).toContain('/library?kind=tv&q=ferry');
 
@@ -417,3 +417,51 @@ see('filters, opens a title and adds one, on a phone too', async () => {
 	await page.getByText('In the library').first().waitFor();
 	await page.context().close();
 }, 40_000);
+
+it('asks once for a name, and not for the folders', async () => {
+	for (const s of [movies, shows]) Object.assign(s, { looked: [], folders: 0, lookup: 300 });
+	await Promise.all(Array.from({ length: 6 }, () => owner.go('/library/new?q=Lane  One')));
+	await owner.go('/library/new?q=lane one&year=2024');
+	for (const q of ['??', '!!']) await owner.go(`/library/new?${new URLSearchParams({ q })}`);
+	expect(movies.looked).toEqual(['lane  one', '??', '!!']);
+	expect([movies.folders, shows.looked.length]).toEqual([0, 0]);
+	movies.lookup = shows.lookup = 0;
+});
+
+see('shows what it has while the other app hangs, and says it when something was added', async () => {
+	for (const s of [movies, shows]) Object.assign(s, { looked: [], folders: 0 });
+	shows.lookup = 6000;
+	const page = await open(owner, '/library?q=copper cannon');
+	await page.getByText('Did you mean one of these?').waitFor();
+	await page.getByRole('button', { name: 'Add Copper Cannon, 2025' }).waitFor();
+	await page.getByText('Looking for shows…').waitFor();
+	// The page looks again by itself. That asks nothing new.
+	await page.clock.install();
+	await page.reload();
+	await page.getByRole('button', { name: 'Select', exact: true }).waitFor();
+	for (let i = 0; i < 4; i++) {
+		await page.clock.runFor(31_000);
+		await new Promise((r) => setTimeout(r, 200));
+	}
+	expect([movies.looked, shows.looked, movies.folders, shows.folders]).toEqual([['copper cannon'], ['copper cannon'], 0, 0]);
+	await page.getByRole('button', { name: 'Add Copper Cannon, 2025' }).click();
+	await page.getByRole('button', { name: 'Add this movie' }).click();
+	await page.getByText('Copper Cannon was added').waitFor();
+	// Someone who types slowly is asked for one name, not for every letter.
+	await page.clock.resume();
+	movies.looked.length = 0;
+	await page.getByRole('searchbox', { name: 'Find or add a title' }).press('End');
+	await page.getByRole('searchbox', { name: 'Find or add a title' }).pressSequentially(' two', { delay: 750 });
+	await expect.poll(() => movies.looked, { timeout: 5000 }).toEqual(['copper cannon two']);
+	expect(movies.folders).toBeGreaterThan(0);
+	expect(shows.folders).toBe(0);
+	await page.context().close();
+	shows.lookup = 0;
+}, 40_000);
+
+it('stays up when a show is added while Sonarr isn’t connected', async () => {
+	await owner.post('/manage?/remove', { id: 'sonarr' });
+	expect((await owner.post('/library?/add', { kind: 'tv', id: '556', profile: '4', folder: '/data/tv' })).status).toBe(400);
+	expect((await owner.go('/library')).status).toBe(200);
+	await owner.post('/manage?/save', { id: 'sonarr', url: shows.url, key: KEYS.sonarr });
+});

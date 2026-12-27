@@ -273,8 +273,10 @@ export const chunkFor = (kind: 'movie' | 'tv', c: Bulk['do']) => (c === 'remove'
 export const MOST_SEARCHES = 100;
 /** A title that can be added. `at` is set when it is there already. */
 export interface NewTitle { id: number; title: string; year: string; summary: string; poster: string; at: string }
-/** What a name finds in Radarr or Sonarr, and the choices for adding it. */
-export interface NewTitles { kind: 'movie' | 'tv'; app: string; titles: NewTitle[]; meant: string[]; problem: string; profiles: { id: number; name: string }[]; folders: { path: string; free: string }[] }
+/** What a name finds in Radarr or Sonarr. */
+export interface NewTitles { app: string; titles: NewTitle[]; meant: string[]; problem: string; profiles: { id: number; name: string }[] }
+/** Where a new title can go. */
+export interface Folders { folders: { path: string; free: string }[]; problem: string }
 export interface Added { message: string; log: string }
 
 /** After how many days PrunerrXT may delete a title. */

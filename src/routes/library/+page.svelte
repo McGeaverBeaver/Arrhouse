@@ -129,7 +129,7 @@
 
 {#snippet cross()}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>{/snippet}
 
-{#snippet others()}{#if more && !selecting}<NewTitles search={more} q={f.q} episodes={data.episodes} meant={(q) => to({ q, page: '' })} bind:found={toAdd} />{/if}{/snippet}
+{#snippet others()}{#if more && !selecting}<NewTitles kind={f.kind} on={data.on} onadded={(x) => (said = x)} search={more} q={f.q} typing={text.trim().slice(0, 100) !== f.q} episodes={data.episodes} meant={(q) => to({ q, page: '' })} bind:found={toAdd} />{/if}{/snippet}
 
 <main class={['pad', selecting && 'selecting']}>
 	<div class="head">

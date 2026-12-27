@@ -50,7 +50,8 @@ function at(id: Arr): { url: string; headers: Record<string, string> } {
 	if (!c) throw new ServiceError(`${id === 'sonarr' ? 'Sonarr' : 'Radarr'} is not connected.`);
 	return { url: c.url, headers: { 'x-api-key': c.key } };
 }
-export function read<T>(id: Arr, path: string, query: Record<string, string> = {}, timeout = 5000): Promise<T> {
+/** Never throws before it is waited for, so asking for two things at once can't leave one of them uncaught. */
+export async function read<T>(id: Arr, path: string, query: Record<string, string> = {}, timeout = 5000): Promise<T> {
 	const { url, headers } = at(id);
 	return getJson<T>(join(url, `/api/v3${path}`, query), headers, timeout);
 }
