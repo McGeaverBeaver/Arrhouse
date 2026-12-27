@@ -74,10 +74,11 @@ it('leaves an import out for everyone while it runs, however long that takes', a
 }, 20_000);
 
 it('comes back with the reason when the import fails, and can be tried again', async () => {
-	work.how = { status: 'failed', message: 'Failed', exception: 'System.IO.IOException: No space left on device : /data/tv\n   at System.IO.File.Copy()' };
+	work.how = { status: 'started' };
 	const before = await count();
 	await press('sonarr-5', 'import');
 	expect(await alerts()).not.toContain(SHOW);
+	work.how = { status: 'failed', message: 'Failed', exception: 'System.IO.IOException: No space left on device : /data/tv\n   at System.IO.File.Copy()' };
 	await expect.poll(() => alerts(other), { timeout: 5000 }).toContain('The import didn’t finish. Sonarr said: No space left on device : /data/tv.');
 	expect(await alerts()).not.toContain('System.IO');
 	expect(await count()).toBe(before);

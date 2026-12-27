@@ -3,7 +3,7 @@ import type { Native } from './types.js';
 interface PhoneApp {
 	name: string;
 	/** What Android opens. The app has to accept this link from a browser, or the website opens instead. */
-	android?: { scheme: string; package: string; to: (web: URL) => string };
+	android?: { scheme: string; package: string; to: (web: URL) => string; /** Goes along with the link, for the app itself. */ extra?: string };
 	iphone?: (web: URL) => string;
 }
 
@@ -18,7 +18,9 @@ function plexTitle(web: URL): string {
 export const PHONE_APPS: Record<Native, PhoneApp> = {
 	plex: { name: 'Plex', android: { scheme: 'plex', package: 'com.plexapp.android', to: plexTitle }, iphone: (web) => `plex://${plexTitle(web)}` },
 	immich: { name: 'Immich', android: { scheme: 'immich', package: 'app.alextran.immich', to: () => '' }, iphone: () => 'immich://' },
-	nextcloud: { name: 'Nextcloud', android: { scheme: 'https', package: 'com.nextcloud.client', to: (web) => `${web.host}/app/openFiles` }, iphone: () => 'nextcloud://' },
+	// Its Android app only takes links with a page in them, and 35.1.1 crashes on that page when it wasn't running yet.
+	// With an empty file id it leaves the page alone, and just opens. Older versions do the same.
+	nextcloud: { name: 'Nextcloud', android: { scheme: 'https', package: 'com.nextcloud.client', to: (web) => `${web.host}/app/openFiles`, extra: 'S.KEY_FILE_ID=' }, iphone: () => 'nextcloud://openFiles' },
 	homeassistant: { name: 'Home Assistant', android: { scheme: 'homeassistant', package: 'io.homeassistant.companion.android', to: () => 'navigate/' }, iphone: () => 'homeassistant://navigate/' },
 	// Its Android app takes no links from a browser.
 	bitwarden: { name: 'Bitwarden', iphone: () => 'bitwarden://' }
@@ -77,7 +79,7 @@ export function out(app: Native | '', url: string) {
 	const { android } = PHONE_APPS[app];
 	if (phone.os === 'android') {
 		if (android && opensApp(app))
-			link.href = `intent://${android.to(new URL(url))}#Intent;scheme=${android.scheme};package=${android.package};S.browser_fallback_url=${encodeURIComponent(url)};end`;
+			link.href = `intent://${android.to(new URL(url))}#Intent;scheme=${android.scheme};package=${android.package};${android.extra ? `${android.extra};` : ''}S.browser_fallback_url=${encodeURIComponent(url)};end`;
 	} else if (phone.answers[app] !== 'web')
 		link.onclick = (e) => {
 			e.preventDefault();

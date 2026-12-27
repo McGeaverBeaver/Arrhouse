@@ -6,7 +6,7 @@
 	/** What the page knows, until this has asked for itself. */
 	let now = $derived<Capacity | null>(of);
 	let busy = $state(false);
-	const at = $derived(!now || now.left === null ? { word: now?.down ? 'Not known right now' : 'Checking…', color: 'var(--soft)' } : level(now.left));
+	const at = $derived(!now || now.left === null ? { word: now?.down ? 'Not known' : 'Checking…', color: 'var(--soft)' } : level(now.left));
 
 	async function look(pressed = false) {
 		if (busy || document.visibilityState !== 'visible') return;
@@ -106,6 +106,20 @@
 		position: absolute;
 		inset: 0;
 		background: linear-gradient(to right, transparent calc(25% - 1px), var(--bg) 0 calc(25% + 1px), transparent 0 calc(50% - 1px), var(--bg) 0 calc(50% + 1px), transparent 0 calc(75% - 1px), var(--bg) 0 calc(75% + 1px), transparent 0);
+	}
+	/* The narrowest phones: both words still fit on one line. */
+	@media (max-width: 359px) {
+		.fuel {
+			gap: 12px;
+		}
+		p {
+			gap: 8px;
+			font-size: 15px;
+			white-space: nowrap;
+		}
+		.warn {
+			white-space: normal;
+		}
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.tank span {

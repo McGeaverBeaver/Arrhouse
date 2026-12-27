@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.28
+
+- **Nextcloud on Android:** opening it from Arrhouse no longer crashes the Nextcloud app when it wasn't running yet.
+- **Internet capacity:** it fits on one line on the narrowest phones.
+
 ## 1.0.27
 
 - **The whole home counts:** connect OPNsense under **Connections**, and the fuel gauge also counts everything else at home that uses your internet. It needs a key with one privilege, and the docs say how to make it (Features in detail > Capacity). Without OPNsense nothing changes.
