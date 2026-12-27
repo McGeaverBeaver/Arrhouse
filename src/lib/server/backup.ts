@@ -115,7 +115,7 @@ const SETTINGS: [RegExp, Check][] = [
 	[/^news_from$/, webAddress],
 	[new RegExp(`^url:(${services.join('|')})$`), webAddress],
 	[new RegExp(`^app:(${services.join('|')})$`), like(/^\d+$/)],
-	[/^opnsense_cert$/, like(/^([\dA-F]{2}:){31}[\dA-F]{2}$/)],
+	[/^opnsense_cert$/, like(/^(public|([\dA-F]{2}:){31}[\dA-F]{2})$/)],
 	[/^opnsense_interface$/, like(/^\w{1,40}$/)],
 	[/^opnsense_interfaces$/, json(listOf((i) => typeof i === 'object' && i !== null && like(/^\w{1,40}$/)((i as Row).id) && text(60)((i as Row).name)))],
 	[/^opnsense_speed$/, like(/^[1-9]\d{0,5}$/)],

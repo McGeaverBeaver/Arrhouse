@@ -93,7 +93,7 @@ A fuel gauge in **Watching now**, in **Activity** and at the end of the streamin
 
 - **The size of the tank** is the **Internet upload speed** under **Remote Access** in Plex's own settings.
 - **What Plex uses** is what it sets aside for each stream away from home that isn't paused. That stays the same during a movie, so the gauge doesn't jump. Streams at home don't count.
-- Admins see the numbers. Everyone else sees steps of 10%.
+- Admins see the numbers. Everyone else sees steps of 10%. On a slow line that can still show that somebody is watching away from home, but not who.
 - Without the upload speed in Plex, and without OPNsense, there's no gauge.
 
 ### Count everything at home, with OPNsense
@@ -107,7 +107,7 @@ Plex only knows about Plex. With OPNsense, a big upload somewhere else at home m
 
 - Arrhouse asks for one thing only, the counters behind OPNsense's own traffic graph. It does so every 30 seconds, while somebody has a gauge open, and once for everybody who looks. Nothing runs in the background and nothing is kept.
 - The higher of the last two readings counts, so a short pause doesn't look like free room.
-- OPNsense usually has a certificate it made itself. Arrhouse remembers it when you save, and sends the key to no other. After you renew it, save the connection again.
+- OPNsense usually has a certificate it made itself. Arrhouse remembers it when you type the key and save, and sends the saved key to no other. After you renew the certificate, type the key and secret again and save.
 - When OPNsense doesn't answer, the gauge goes by Plex alone, and admins see why.
 
 ## The Library

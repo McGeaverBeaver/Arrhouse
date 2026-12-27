@@ -1,7 +1,7 @@
 import https from 'node:https';
 import { connect, type TLSSocket } from 'node:tls';
 import { setTimeout as pause } from 'node:timers/promises';
-import { getSetting, setSetting } from '../db.js';
+import { getSecret, getSetting, setSetting } from '../db.js';
 import { connection } from './connections.js';
 import { explain, getJson, join, ServiceError } from './http.js';
 import { seconds } from './recent.js';
@@ -19,10 +19,11 @@ const OLD = 90;
 
 interface Counters { time: number; sent: Map<string, number>; names: { id: string; name: string }[] }
 
-// ---- OPNsense makes its own certificate. That one is remembered when the connection is saved, and from then on no other is accepted.
+// ---- OPNsense makes its own certificate. That one is remembered when an admin saves the connection and types the key, and
+// from then on the saved key goes to no other. Nothing is sent as long as none is remembered.
 
-const origin = (url: string) => new URL(url).origin;
-const pinned = (url: string) => (origin(getSetting('url:opnsense') || 'http://-') === origin(url) ? getSetting('opnsense_cert') : '');
+/** For an address whose certificate any browser would accept, and for one without HTTPS. */
+const PUBLIC = 'public';
 
 /** Opens a line without sending anything yet, so the key can wait until the certificate has been looked at. */
 function open(url: URL): Promise<TLSSocket> {
@@ -35,22 +36,23 @@ function open(url: URL): Promise<TLSSocket> {
 }
 const printOf = (socket: TLSSocket) => socket.getPeerCertificate().fingerprint256 ?? '';
 
-/** The certificate to hold on to for an address, or nothing when any browser would accept it. */
-export async function certificateAt(address: string): Promise<string> {
+/** The certificate to hold on to for an address. */
+async function certificateAt(address: string): Promise<string> {
 	const url = new URL(address);
-	if (url.protocol !== 'https:') return '';
+	if (url.protocol !== 'https:') return PUBLIC;
 	const socket = await open(url);
-	const print = socket.authorized ? '' : printOf(socket);
+	const print = socket.authorized ? PUBLIC : printOf(socket);
 	socket.destroy();
 	return print;
 }
 
 async function ask(url: URL, authorization: string, print: string): Promise<unknown> {
-	if (!print) return getJson(url, { authorization }, 8000);
+	if (!print) throw new ServiceError('Enter the key and secret again, and save.');
+	if (print === PUBLIC) return getJson(url, { authorization }, 8000);
 	const socket = await open(url);
 	if (printOf(socket) !== print) {
 		socket.destroy();
-		throw new ServiceError('Its certificate has changed. If that was you, save the connection again.');
+		throw new ServiceError('Its certificate has changed. If that was you, enter the key and secret again, and save.');
 	}
 	const { status, body } = await new Promise<{ status: number; body: string }>((done, fail) => {
 		const no = (error?: Error) => fail(new ServiceError(explain(error, url)));
@@ -91,18 +93,24 @@ export const interfaces = (): { id: string; name: string }[] => JSON.parse(getSe
 export const internet = () => ({ speed: getSetting('opnsense_speed'), chosen: getSetting('opnsense_interface'), interfaces: interfaces() });
 
 export async function tryOpnsense(url: string, key: string) {
-	const { names } = await count(url, key, pinned(url) || (await certificateAt(url)));
+	const saved = url === getSetting('url:opnsense') && key === getSecret('opnsense');
+	const { names } = await count(url, key, saved ? getSetting('opnsense_cert') : await certificateAt(url));
 	if (!names.length) throw new ServiceError('It answered, but it has no interfaces to count.');
+	if (saved && !getSetting('opnsense_interface')) throw new ServiceError('No interface is chosen yet. Save it again.');
 	return 'Connected.';
 }
 
-/** After saving: remembers the certificate and the interfaces, and picks the usual one for the internet. */
-export async function settle(url: string, key: string): Promise<{ ok: boolean; message: string }> {
+/**
+ * After saving: remembers the interfaces, and picks the usual one for the internet. Only somebody who `typed` the key can
+ * accept another certificate, and it's remembered before the key goes out, so it also stays when the rest fails.
+ */
+export async function settle(url: string, key: string, typed: boolean): Promise<{ ok: boolean; message: string }> {
 	try {
-		setSetting('opnsense_cert', '');
-		const print = await certificateAt(url);
-		const { names } = await count(url, key, print);
-		setSetting('opnsense_cert', print);
+		if (typed) {
+			setSetting('opnsense_cert', '');
+			setSetting('opnsense_cert', await certificateAt(url));
+		}
+		const { names } = await count(url, key, getSetting('opnsense_cert'));
 		setSetting('opnsense_interfaces', JSON.stringify(names));
 		// OPNsense calls the first way out "wan" inside, whatever name somebody gave it.
 		if (!names.some((n) => n.id === getSetting('opnsense_interface'))) setSetting('opnsense_interface', names.some((n) => n.id === 'wan') ? 'wan' : '');

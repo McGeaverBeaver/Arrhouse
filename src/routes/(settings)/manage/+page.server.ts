@@ -114,7 +114,7 @@ export const actions: Actions = {
 			if (/^\w+$/.test(form.way)) setSetting('opnsense_interface', form.way);
 		}
 		audit(locals.user!.name, `Saved the ${SERVICES[form.id].name} connection`);
-		const result = await (form.id === 'opnsense' ? settle(form.url, form.key) : testConnection(form.id, form.url, form.key));
+		const result = await (form.id === 'opnsense' ? settle(form.url, form.key, form.typed !== '') : testConnection(form.id, form.url, form.key));
 		connectionChanged(form.id);
 		if (form.id === 'jellyfin' && locals.owner && result.ok) await keepJellyfinLogin();
 		return { id: form.id, ok: result.ok, message: result.ok ? `Saved. ${result.message}` : `Saved, but there is a problem. ${result.message}` };

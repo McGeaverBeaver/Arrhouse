@@ -152,11 +152,37 @@ it('sends the key to nobody else', async () => {
 	expect((await admin.go('/manage')).html).toContain('Its certificate has changed');
 	expect((await save({}, 'test')).html).toContain('Its certificate has changed');
 	expect(fire.keys).toEqual([]);
-	// Saving again is how an admin says that it's fine.
-	expect((await save({ key: '', secret: '' })).html).toContain('Saved. Connected.');
+	// Neither does saving something else accept it.
+	expect((await save({ key: '', secret: '', speed: '900' })).html).toContain('Its certificate has changed');
+	expect(fire.keys).toEqual([]);
+	// Typing the key again is how an admin says that it's fine.
+	expect((await save()).html).toContain('Saved. Connected.');
 	expect(await gauge(admin)).toMatchObject({ home: { total: 1000 } });
 	// A saved key never goes to another address.
 	expect((await save({ key: '', secret: '', url: url.replace('127.0.0.1', 'localhost') })).html).toContain('enter the key again');
+});
+
+it('holds on to the certificate when the rest of saving fails', async () => {
+	await admin.post('/manage?/remove', { id: 'opnsense' });
+	fire.status = 403;
+	expect((await save()).html).toContain('missing the privilege');
+	// Fixed in OPNsense, but no interface was chosen yet.
+	fire.status = 200;
+	expect((await admin.go('/manage')).html).toContain('No interface is chosen yet. Save it again.');
+	fire.keys = [];
+	server.setSecureContext(certificate('third'));
+	server.closeAllConnections();
+	expect((await admin.go('/manage')).html).toContain('Its certificate has changed');
+	expect((await save({ key: '', secret: '' })).html).toContain('Its certificate has changed');
+	expect(fire.keys).toEqual([]);
+
+	// Saved while it was off, so there is no certificate to hold on to. The key waits.
+	const elsewhere = { url: 'https://127.0.0.1:9' };
+	expect((await save(elsewhere)).html).toContain('Nothing is listening');
+	expect((await admin.go('/manage')).html).toContain('Enter the key and secret again, and save.');
+	expect((await save({ ...elsewhere, key: '', secret: '' })).html).toContain('Enter the key and secret again, and save.');
+	expect((await save()).html).toContain('Saved. Connected.');
+	expect((await save({ key: '', secret: '' })).html).toContain('Saved. Connected.');
 });
 
 it('works without an upload speed in Plex, and asks which way out when there is no usual one', async () => {
@@ -186,7 +212,7 @@ it('goes along in a backup', async () => {
 	fire.names = { opt1: 'Fibre “2”, naïve', wan: 'OUTSIDE' };
 	saveConnection('opnsense', url, `${KEY}:${SECRET}`);
 	setSetting('opnsense_speed', '1000');
-	expect((await settle(url, `${KEY}:${SECRET}`)).ok).toBe(true);
+	expect((await settle(url, `${KEY}:${SECRET}`, true)).ok).toBe(true);
 	const { settings, secrets } = await openBackup(await makeBackup('correct horse battery'), 'correct horse battery');
 	expect(secrets.opnsense).toBe(`${KEY}:${SECRET}`);
 	expect(settings).toMatchObject({ 'url:opnsense': url, opnsense_interface: 'wan', opnsense_speed: '1000', opnsense_cert: expect.stringMatching(/^[\dA-F:]{95}$/) });

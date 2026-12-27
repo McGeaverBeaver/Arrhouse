@@ -15,7 +15,7 @@ export const POST: RequestHandler = async (event) => {
 	if (outcome && !PRETEND) saveResult(locals.user!, atHome(event), deviceOf(request.headers.get('user-agent') ?? ''), outcome, Array.isArray(said.missing) ? said.missing.map(String).slice(0, 20) : [], said.relay === true, said.plex === true, goodFacts(said.facts));
 	if (outcome && !PRETEND) logWhy(said.why);
 	const admin = locals.user!.role === 'admin';
-	const plex = await health();
+	const [plex, left] = await Promise.all([health(), capacity(admin)]);
 	// Why is for admins, and so are the numbers behind the bandwidth that is left.
-	return json({ health: plex && { healthy: plex.healthy, ...(admin && plex.why && { why: plex.why }) }, capacity: plex && (await capacity(admin)) });
+	return json({ health: plex && { healthy: plex.healthy, ...(admin && plex.why && { why: plex.why }) }, capacity: plex && left });
 };

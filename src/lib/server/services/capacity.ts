@@ -33,10 +33,14 @@ async function setAside(): Promise<number | null> {
 
 const mbps = (kbps: number) => (kbps > 0 && kbps < 10_000 ? Number((kbps / 1000).toFixed(1)) : Math.round(kbps / 1000));
 
-/** From what is known already. The numbers are for admins. For others it goes in steps of ten, so one stream doesn't tell whether somebody is at home. */
+/**
+ * From what is known already. The numbers are for admins, and others get steps of ten. That is
+ * coarse, not secret: on a slow line one big stream still moves it, and that tells somebody is watching away from home, but never who.
+ */
 export async function capacity(admin: boolean): Promise<Capacity | null> {
 	const plex = mediaServer() === 'plex' && connection('plex') !== null;
-	const [mine, used, home] = [(plex && (await upload.get()).value) || 0, plex ? await setAside() : 0, line()];
+	const [speed, used] = plex ? await Promise.all([upload.get(), setAside()]) : [null, 0];
+	const [mine, home] = [speed?.value || 0, line()];
 	if (used === null || (!mine && (!home || home.error))) return null;
 	const total = mine && home ? Math.min(mine, home.total) : mine || home!.total;
 	const out = home?.out ?? null;
