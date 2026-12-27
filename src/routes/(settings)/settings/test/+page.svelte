@@ -1,5 +1,7 @@
 <script lang="ts">
+	import Fuel from '#lib/Fuel.svelte';
 	import type { Piece } from '#lib/fromplex.ts';
+	import type { Capacity } from '#lib/types.ts';
 	import { afterNavigate } from '$app/navigation';
 	import { onDestroy } from 'svelte';
 	import { factsOf, inShort, type Fact } from '#lib/plays.ts';
@@ -20,6 +22,9 @@
 	let why = $state<Why>();
 	let facts = $state.raw<Fact[]>([]);
 	let at = $state('');
+	/** Whether Plex itself is well. Comes last, and stays away when Plex doesn't say. */
+	let health = $state.raw<{ healthy: boolean; why?: string } | null>(null);
+	let capacity = $state.raw<Capacity | null>(null);
 	let stop: AbortController | undefined;
 	onDestroy(() => stop?.abort());
 
@@ -79,8 +84,10 @@
 			facts = await factsOf().catch(() => []);
 			if (mine.signal.aborted) return;
 			at = new Date().toLocaleTimeString('en-US', { timeStyle: 'short' });
+			health = capacity = null;
 			phase = 'done';
-			void post('/test/done', { ticket, outcome, missing: missing.map((f) => f.name), relay: relayed, plex, why: ran.why, facts }).catch(() => {});
+			const last = await post('/test/done', { ticket, outcome, missing: missing.map((f) => f.name), relay: relayed, plex, why: ran.why, facts }).then((r) => (r.ok ? r.json() : null), () => null).catch(() => null);
+			if (!mine.signal.aborted) [health, capacity] = [last?.health ?? null, last?.capacity ?? null];
 		} catch (error) {
 			if (mine.signal.aborted) return;
 			problem = error instanceof TestError ? error.message : 'Something went wrong. Try again.';
@@ -162,12 +169,20 @@
 				<h3>Test run from</h3>
 				<p><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={plex ? SERVER : GLOBE} /></svg><strong>{plex ? 'Plex, directly' : 'This website'}</strong></p>
 			</div>
+			{#if health}
+				<div class="from health" role="status">
+					<h3>Plex server</h3>
+					<p><svg class={health.healthy ? 'good' : 'bad'} width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={health.healthy ? MARKS.Smooth[0] : MARKS['Won’t play'][0]} /></svg><strong>{health.healthy ? 'Healthy' : 'Not healthy'}</strong></p>
+					{#if capacity}<Fuel of={capacity} />{/if}
+				</div>
+			{/if}
 		</section>
 		<details class="wide">
 			<summary>Nerd stats<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
 			<dl>{#each stats(outcome) as s (s.name)}<div><dt>{s.name}</dt><dd>{s.value}</dd></div>{/each}</dl>
 			<p class="soft">{data.demo ? 'The demo makes these numbers up.' : `Measured ${plex ? 'from Plex' : 'through this site'} at ${at}`}</p>
 			{#if data.admin && why}<p class="soft">Not from Plex: {WHYS[why]}.</p>{/if}
+			{#if health?.why}<p class="soft">Not healthy: {health.why}.</p>{/if}
 			{#if facts.length}
 				<h3>What this device can play</h3>
 				<dl>{#each facts as f (f.name)}<div><dt>{f.name}</dt><dd>{f.value}</dd></div>{/each}</dl>
@@ -309,7 +324,7 @@
 	.from:not(:first-child) {
 		margin-top: 28px;
 	}
-	.from p {
+	.from > p {
 		display: flex;
 		align-items: center;
 		gap: 14px;
@@ -317,9 +332,15 @@
 		padding: 10px 0;
 		border-top: 1px solid var(--line);
 	}
-	.from svg {
+	.from > p svg {
 		flex: none;
 		color: var(--acc);
+	}
+	.from .good {
+		color: #8fd3a5;
+	}
+	.from .bad {
+		color: #ff9d8a;
 	}
 	.short.still {
 		min-height: 54px;

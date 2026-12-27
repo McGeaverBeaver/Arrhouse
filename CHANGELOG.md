@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.25
+
+- **Streaming test:** it also says whether the Plex server itself is healthy. Admins see what's wrong under **Nerd stats**.
+- **Fuel gauge:** Watching now and the streaming test show how much of your upload is left. It uses the internet upload speed from Plex's **Remote Access** settings.
+- With ten or more streams, the number of people watching has more room on a phone.
+
 ## 1.0.24
 
 - **The search box** and the icons beside it are easy to see on any picture, bright or dark.

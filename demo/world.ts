@@ -262,6 +262,8 @@ const sessionOf = (s: Stream) => {
 const plex: Service = ({ path, q }) => {
 	const box = (value: object) => json({ MediaContainer: value });
 	if (path === '/identity') return box({ machineIdentifier: 'demo' });
+	if (path === '/myplex/account') return json({ MyPlex: { mappingState: 'mapped', mappingError: '', signInState: 'ok' } });
+	if (path === '/:/prefs') return box({ Setting: [{ id: 'PublishServerOnPlexOnlineKey', value: true }, { id: 'WanTotalMaxUploadRate', value: 20_000 }] });
 	if (path === '/library/sections') return box({ Directory: [{ key: '1', type: 'movie', title: 'Movies' }, { key: '2', type: 'show', title: 'Shows' }] });
 	if (path === '/status/sessions') return box({ size: streams.length, Metadata: streams.map(sessionOf) });
 	if (path === '/status/sessions/terminate') return (streams = streams.filter((s) => s.id !== q.get('sessionId'))), empty(200);

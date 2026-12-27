@@ -174,6 +174,8 @@ export interface Problem extends Line {
 	canRetry: boolean;
 }
 export interface Download extends Line { note: string; percent: number; paused: boolean; canPause: boolean; canMove: boolean; canRetry: boolean }
+/** How much of the upload at home is left, in percent. The numbers behind it, in Mbps, are for admins. */
+export interface Capacity { left: number; used?: number; total?: number }
 export interface Watching extends Line {
 	/** The name of the person, which stands out from the rest. */
 	who: string;

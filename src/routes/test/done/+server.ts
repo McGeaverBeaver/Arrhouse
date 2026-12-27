@@ -1,7 +1,8 @@
 import { error, json } from '@sveltejs/kit';
 import { goodFacts } from '#lib/plays.ts';
+import { free } from '#lib/server/services/streams.ts';
 import { atHome } from '#lib/server/limits.ts';
-import { deviceOf, endTurn, goodOutcome, logWhy, PRETEND, saveResult } from '#lib/server/tester.ts';
+import { deviceOf, endTurn, goodOutcome, health, logWhy, PRETEND, saveResult } from '#lib/server/tester.ts';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async (event) => {
@@ -13,5 +14,8 @@ export const POST: RequestHandler = async (event) => {
 	const outcome = goodOutcome(said.outcome);
 	if (outcome && !PRETEND) saveResult(locals.user!, atHome(event), deviceOf(request.headers.get('user-agent') ?? ''), outcome, Array.isArray(said.missing) ? said.missing.map(String).slice(0, 20) : [], said.relay === true, said.plex === true, goodFacts(said.facts));
 	if (outcome && !PRETEND) logWhy(said.why);
-	return json({ ok: true });
+	const admin = locals.user!.role === 'admin';
+	const plex = await health();
+	// Why is for admins, and so are the numbers behind the bandwidth that is left.
+	return json({ health: plex && { healthy: plex.healthy, ...(admin && plex.why && { why: plex.why }) }, capacity: plex && (await free(admin)) });
 };

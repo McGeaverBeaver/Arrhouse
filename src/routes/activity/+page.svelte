@@ -8,6 +8,7 @@
 	import { pressed } from '#lib/pressed.svelte.ts';
 	import Manage from '#lib/Manage.svelte';
 	import Remove from '#lib/Remove.svelte';
+	import Fuel from '#lib/Fuel.svelte';
 	import StreamRow from '#lib/StreamRow.svelte';
 	import Toast from '#lib/Toast.svelte';
 	import type { LeavingSoon } from '#lib/types.ts';
@@ -164,6 +165,7 @@
 	<section>
 		<h2>Watching now</h2>
 		{@render troubles(a.errors.watching)}
+		{#if a.capacity}<Fuel of={a.capacity} />{/if}
 		<div>
 			{#each a.watching as w (w.id)}
 				<StreamRow stream={w} />

@@ -1265,7 +1265,7 @@ describe('activity', () => {
 		work.streams.unshift({ ...work.streams[0], sessionKey: '9', ratingKey: '999', title: 'Not in the library' });
 		const friend = (await as(PEOPLE.friend)).v;
 		const { list, ...rest } = await seen(friend);
-		expect(rest).toEqual({ error: '' });
+		expect(rest).toEqual({ error: '', capacity: null });
 		expect(list.map((s) => [s.id, s.title, s.who, s.note, s.canStop])).toEqual([['0', 'The Long Tide', '', '41 minutes left', false], ['1', 'Little Foxes, season 1, episode 3', '', 'paused', false]]);
 		expect(Object.fromEntries(list[0].facts.map((f) => [f.name, f.value]))).toEqual({ Playing: 'Direct play', Video: '4K HEVC HDR', Audio: 'Dolby Digital Plus 5.1', Device: 'Plex for LG · webOS', Connection: '24 Mbps' });
 		expect(list[1].facts.find((f) => f.name === 'Connection')?.value).toBe('4.2 Mbps');
@@ -1290,7 +1290,7 @@ describe('activity', () => {
 		expect((await friend.go('/manage/streams', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: '1', message: '' }) })).status).toBe(403);
 		control.down.plex = true;
 		await new Promise((r) => setTimeout(r, 300));
-		expect(await seen(friend)).toEqual({ list: [], error: '' });
+		expect(await seen(friend)).toEqual({ list: [], error: '', capacity: null });
 		expect((await seen(admin)).error).not.toBe('');
 		control.down.plex = false;
 		await new Promise((r) => setTimeout(r, 400));

@@ -19,6 +19,7 @@ It feels like a streaming app, not a dashboard. You run it yourself, in one cont
 - **For you:** downloads, problems, approvals and who's watching, without opening five other apps.
 - **Easy to start:** connect Plex or Jellyfin, and Arrhouse finds most of your other apps by itself.
 - **Easy to keep:** one locked [backup](docs/backup.md) file brings everything back, also on another server. It can go to Nextcloud by itself.
+- **Will it play well?** Anyone can run the [streaming test](docs/features.md#streaming-test) on their own device. It measures the connection straight from Plex, and says whether Plex itself is healthy.
 - **Private by design:** keys stay on your server, and people only see the libraries you share with them.
 
 ## A look around
@@ -33,6 +34,9 @@ It feels like a streaming app, not a dashboard. You run it yourself, in one cont
   <tr>
     <td width="50%" valign="top"><img src="docs/images/title.webp" alt="The page of a show, with its seasons and cast"><br><b>Every title</b><br>Play it, watch the trailer, ask for more seasons or report a problem.</td>
     <td width="50%" valign="top"><img src="docs/images/apps.webp" alt="The Apps page, with apps in groups"><br><b>Apps</b><br>Photos, recipes, files: links to everything else you host, for the people who may see them.</td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img width="80%" src="docs/images/streaming-test.webp" alt="The result of a streaming test: Good, with what should play and that Plex is healthy"><br><b>Streaming test</b><br>Twenty seconds, and you know how well movies play on this device.</td>
   </tr>
 </table>
 

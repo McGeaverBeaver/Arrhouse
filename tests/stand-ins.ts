@@ -60,6 +60,11 @@ export const control = {
 	downloadClient: 0,
 	offlineAccess: true,
 	plexPass: true,
+	/** What Plex says about itself, the way 1.43 does. */
+	account: { username: 'private-owner', mappingState: 'mapped', mappingError: '', signInState: 'ok', publicAddress: '203.0.113.99', publicPort: 32499 } as Record<string, unknown>,
+	remoteAccess: true as unknown,
+	/** The upload speed that was filled in, in kbps. */
+	upload: 0 as unknown,
 	/** Seerr doesn't let anyone change what people may do. */
 	locked: false,
 	counts: { refresh: 0, image: 0, shares: 0, asked: 0 },
@@ -94,6 +99,8 @@ const plex: Handler = (req, res, url) => {
 	}
 	if (url.pathname === '/identity') return void json(res, { MediaContainer: { machineIdentifier: 'machine1' } });
 	if (req.headers['x-plex-token'] !== KEYS.plex) return void res.writeHead(401).end();
+	if (url.pathname === '/myplex/account') return void json(res, { MyPlex: control.account });
+	if (url.pathname === '/:/prefs') return void json(res, { MediaContainer: { Setting: [{ id: 'PublishServerOnPlexOnlineKey', type: 'bool', value: control.remoteAccess }, { id: 'WanTotalMaxUploadRate', type: 'int', value: control.upload }] } });
 	const list = (all: unknown[]) => {
 		const start = Number(url.searchParams.get('X-Plex-Container-Start') ?? 0);
 		const size = Number(url.searchParams.get('X-Plex-Container-Size') ?? all.length);

@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { Watching } from './types.js';
+	import type { Capacity, Watching } from './types.js';
+	import Fuel from './Fuel.svelte';
 	import StreamRow from './StreamRow.svelte';
 	let { onlook }: { /** How many things need an admin. Only admins are told. */ onlook: (attention: number) => void } = $props();
-	let now = $state.raw<{ list: Watching[]; error: string }>({ list: [], error: '' });
+	let now = $state.raw<{ list: Watching[]; error: string; capacity?: Capacity | null }>({ list: [], error: '' });
 	let open = $state(false);
 	let dialog = $state<HTMLDialogElement>();
 	const count = $derived(now.list.length);
@@ -52,6 +53,7 @@
 					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
 				</button>
 			</div>
+			{#if now.capacity}<Fuel of={now.capacity} />{/if}
 			{#if now.error}<p class="warn">{page.data.server} can’t be read. {now.error}</p>{/if}
 			{#each now.list as s (s.id)}
 				<StreamRow stream={s} />

@@ -8,6 +8,7 @@ import { db, getSetting, setSetting } from './db.js';
 import { DEMO } from './env.js';
 import { connection, mediaServer, serverName } from './services/connections.js';
 import { explain } from './services/http.js';
+import { plexHealth } from './services/plex-health.js';
 import { plexFiles } from './services/plex-files.js';
 import { plexWays, type PlexWay } from './services/plex-ways.js';
 import { ago } from './text.js';
@@ -73,6 +74,9 @@ export async function serverRuns(): Promise<boolean> {
 	const url = connection(mediaServer())?.url;
 	return url !== undefined && (await answers(url)) === null;
 }
+
+/** How Plex itself is. Null with Jellyfin, when Plex is left out of the test, or when it doesn't say. */
+export const health = async () => (mediaServer() === 'plex' && ownServer()?.on ? plexHealth() : null);
 
 /** 'old' means that plex.tv is down and these came before, 'down' that there are none from before either, 'unlisted' a server it doesn't know, and 'http' an address that browsers don't ask from a site with HTTPS. */
 export type WaysProblem = '' | 'old' | 'down' | 'unlisted' | 'http';

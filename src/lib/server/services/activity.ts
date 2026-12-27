@@ -1,4 +1,4 @@
-import type { Download, LeavingSoon, Line, Problem, SessionUser, Step, Watching } from '#lib/types.ts';
+import type { Capacity, Download, LeavingSoon, Line, Problem, SessionUser, Step, Watching } from '#lib/types.ts';
 import { toCard } from '../cards.js';
 import { about, gigabytes, plural } from '../text.js';
 import { addFiles, ARRS, disks, drop, filesOf, isArr, lookAgain, queues, read, type Arr, type File, type Pick as Choice, type Queued, type Work } from './arr.js';
@@ -381,6 +381,7 @@ export interface Activity {
 	paused: boolean;
 	downloads: Download[];
 	watching: Watching[];
+	capacity: Capacity | null;
 	leaving: LeavingSoon[];
 	moreLeaving: number;
 }
@@ -404,7 +405,7 @@ export async function activity(user: Pick<SessionUser, 'id' | 'email' | 'role'>)
 		},
 		space, problems: troubles, downloads, paused,
 		speed: speed >= 1e5 && !paused ? `${speed >= 1e6 ? Math.round(speed / 1e6) : (speed / 1e6).toFixed(1)} MB per second` : '',
-		watching: watched.list,
+		watching: watched.list, capacity: watched.capacity,
 		leaving: await Promise.all((goodbyes.value ?? []).slice(0, HOLD_MOST).map(async (g) => {
 			const item = g.known?.plexId ? getItem(String(g.known.plexId), sections) : undefined;
 			const look = item ? fromItem(item) : g.known ? await lookOf(g.known.type === 'movie' ? 'movie' : 'tv', { tmdb: g.known.tmdbId, tvdb: g.known.tvdbId }, sections) : { poster: '', href: '' };
