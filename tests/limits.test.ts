@@ -114,4 +114,9 @@ it('keeps its database to itself, and doesn’t start without its address', () =
 	const { status, stderr } = spawnSync('node', ['build'], { env: { PATH: process.env.PATH, NODE_ENV: 'production', PORT: '0', CONFIG_DIR: new App({}).config }, timeout: 10_000, encoding: 'utf8' });
 	expect(status).toBe(1);
 	expect(stderr).toContain('ORIGIN is not set');
+	for (const [ORIGIN, said] of [[undefined, 'ORIGIN is not set'], [' ', 'ORIGIN is not set'], ['home.example.com', '“home.example.com”, which isn’t a full address'], ['home.example.com:8080', 'isn’t a full address']]) {
+		const start = spawnSync('node', ['start.js'], { env: { PATH: process.env.PATH, NODE_ENV: 'production', PORT: '0', CONFIG_DIR: new App({}).config, ...(ORIGIN !== undefined && { ORIGIN }) }, timeout: 10_000, encoding: 'utf8' });
+		expect(start.status, ORIGIN).toBe(1);
+		expect(start.stderr.trim().split('\n'), ORIGIN).toEqual([expect.stringContaining(said!)]);
+	}
 });

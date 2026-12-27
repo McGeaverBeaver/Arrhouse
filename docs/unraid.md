@@ -52,7 +52,7 @@ Under **Show more settings**, set **Self-signed HTTPS** to `true`, or choose you
 
 | What you see | What to do |
 | --- | --- |
-| The container stops right away | Look at its log. If it says `ORIGIN is not set`, fill in **Site address** with `http://` or `https://` in front. |
+| The container stops right away | Look at its log. If it starts with `ORIGIN is`, fill in **Site address** with `http://` or `https://` in front. |
 | An app is connected by a container name, and stops answering | Open **Settings > Connections**, then **Use IP addresses instead of names**. |
 | Signing in fails or goes to the wrong address | **Site address** has to match the browser's address exactly, port included. |
 | "Permission denied" in the log | The appdata folder has to belong to Unraid's usual user: `chown -R 99:100 /mnt/user/appdata/arrhouse` |
