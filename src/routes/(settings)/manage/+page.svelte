@@ -171,7 +171,7 @@
 			<div class="foot">
 				{#if open.said?.message}<p class={open.said.ok ? 'good' : 'warn'} role="status">{open.said.message}</p>{/if}
 				{#if c.hasKey}
-					<WithRemove name={c.name} lost={c.id === data.kind && data.signIn ? `This site can’t use it, and nobody can sign in with ${c.name}, until you connect it again.` : 'This site can’t use it until you connect it again.'}>{@render buttons()}</WithRemove>
+					<WithRemove name={c.name} lost={c.id === data.kind && data.signIn ? `This site can’t use it, and nobody can sign in with ${c.name}, until you connect it again.${data.mine ? ' You’ll be signed out too, within about an hour.' : ''}` : 'This site can’t use it until you connect it again.'}>{@render buttons()}</WithRemove>
 				{:else}<div class="acts">{@render buttons()}</div>{/if}
 			</div>
 		</form>

@@ -213,6 +213,13 @@ it('leaves who is an admin to the owner', async () => {
 	expect((await admin.go('/manage/changes')).html).toContain('Made Plex Owner an admin');
 	expect((await v.go('/activity')).status).toBe(200);
 	expect((await v.go('/manage/sign-in')).status).toBe(403);
+	// Removing Plex signs out whoever came in with it, so the question says that to them only.
+	await admin.post('/manage/people', { id: 'plex:1', giving: '1', part: ['connections'] });
+	for (const [who, warned] of [[v, true], [admin, false]] as const) {
+		const { html } = await who.go('/manage?app=plex');
+		expect(html).toContain('nobody can sign in with Plex');
+		expect(html.includes('You’ll be signed out too')).toBe(warned);
+	}
 	expect((await role(helper, 'viewer')).status).toBe(403);
 	expect((await ways(helper, 'server', false)).status).toBe(403);
 	expect((await role(admin, 'viewer')).status).toBe(200);
