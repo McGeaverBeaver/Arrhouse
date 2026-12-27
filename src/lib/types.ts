@@ -6,7 +6,7 @@ export interface SessionUser {
 	name: string;
 	email: string;
 	role: Role;
-	/** 'local' is the emergency sign-in, 'oidc' is authentik. The others are an account on the media server. */
+	/** 'local' is local login, with a code from the log, 'oidc' is authentik. The others are an account on the media server. */
 	kind: 'local' | 'oidc' | 'plex' | 'jellyfin';
 	/** The person's authentik groups. None when they came in another way. */
 	groups: string[];

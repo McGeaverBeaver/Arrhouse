@@ -29,7 +29,7 @@ export const load: PageServerLoad = () => {
 	const list = services();
 	const taken = new Set(list.map((s) => new URL(s.url).origin));
 	return {
-		on: testOn(), secure: process.env.ORIGIN?.startsWith('https:') ?? false, results: results(30),
+		on: testOn(), secure: process.env.ORIGIN?.startsWith('https:') ?? false, results: results(),
 		own: own && { ...own, how: how(own.name) },
 		services: list.map((s) => ({ ...parts(s), ok: answers(s.url).then((wrong) => wrong) })),
 		// What is in the app list already, without having to type it again.

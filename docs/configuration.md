@@ -11,7 +11,7 @@ Almost everything is set in the app, under **Settings**. The container itself ne
 | `ORIGIN` | Yes | The exact address people open, such as `https://home.example.com`. Arrhouse doesn't start without it. |
 | `TZ` | Recommended | Your time zone, such as `Europe/London`. It decides which day "Today" is. |
 | `OWNER` | No | The email address of the one admin who manages the site's settings. See [The owner](sign-in.md#the-owner). |
-| `LOCAL_LOGIN` | No | `true` turns on the [emergency sign-in](sign-in.md#locked-out). |
+| `LOCAL_LOGIN` | No | `true` turns on [local login](sign-in.md#locked-out), for when signing in is broken. |
 | `CERT_DIR` | No | A folder with your certificate. Turns on [HTTPS](#https-without-a-reverse-proxy). |
 | `SELF_SIGNED` | No | `true` turns on [HTTPS](#https-without-a-reverse-proxy) with a certificate Arrhouse makes itself. |
 | `PORT` | No | The port for HTTP inside the container. The default is `80`. |

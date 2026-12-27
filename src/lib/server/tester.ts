@@ -3,7 +3,7 @@ import type { SessionUser } from '#lib/types.ts';
 import type { Piece } from '#lib/fromplex.ts';
 import { goodFacts, type Fact } from '#lib/plays.ts';
 import { WHYS, type Place, type Way, type Why } from '#lib/runtest.ts';
-import { BURST, RATINGS, STEADY, STEADY_BYTES, type Outcome } from '#lib/streaming.ts';
+import { BURST, RATINGS, SHOW, STEADY, STEADY_BYTES, type Outcome } from '#lib/streaming.ts';
 import { db, getSetting, setSetting } from './db.js';
 import { DEMO } from './env.js';
 import { connection, mediaServer, serverName } from './services/connections.js';
@@ -234,8 +234,15 @@ export function deviceOf(agent: string): string {
 }
 
 interface Row { id: number; who: string; at: number; device: string; home: number; level: number; speed: number; slowest: number; idle: number; busy: number; missing: string; relay: number; plex: number; facts: string }
-export const results = (most: number) =>
-	(db.prepare('SELECT * FROM tests ORDER BY id DESC LIMIT ?').all(most) as unknown as Row[]).map((r) => ({
+/** One page of the list, newest first. A page that isn't there anymore gives the last one. */
+export function results(show: number = SHOW[0], page = 1) {
+	const per = SHOW.find((n) => n === show) ?? SHOW[0];
+	const { total } = db.prepare('SELECT COUNT(*) AS total FROM tests').get() as { total: number };
+	const at = Math.min(Math.max(1, Math.trunc(page) || 1), Math.max(1, Math.ceil(total / per)));
+	const list = (db.prepare('SELECT * FROM tests ORDER BY id DESC LIMIT ? OFFSET ?').all(per, (at - 1) * per) as unknown as Row[]).map((r) => ({
 		id: r.id, who: r.who, where: `${r.device}, ${r.home ? 'at home' : 'away'}, ${ago(r.at)}`, level: r.level, speed: r.speed, idle: r.idle, missing: r.missing, relay: r.relay === 1, plex: r.plex === 1, facts: goodFacts(JSON.parse(r.facts))
 	}));
+	return { list, total, show: per, page: at };
+}
+export type Results = ReturnType<typeof results>;
 

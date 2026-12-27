@@ -8,7 +8,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
 	const user = locals.user!;
 	if (!rulesFor(user).apps) redirect(303, '/');
 	const { groups, own } = appPage(user);
-	// The emergency sign-in has no account to keep this for.
+	// Local login has no account to keep this for.
 	const personal = user.kind !== 'local' && groups.length > 0;
 	const arranging = personal && url.searchParams.has('arrange');
 	return {
@@ -20,7 +20,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
 
 export const actions: Actions = {
 	arrange: async ({ request, locals }) => {
-		if (locals.user!.kind === 'local') return fail(400, { message: 'The emergency sign-in has no Apps page of its own.' });
+		if (locals.user!.kind === 'local') return fail(400, { message: 'Local login has no Apps page of its own.' });
 		const data = await request.formData();
 		const groups = readGroups(text(data, 'groups', 100_000));
 		if (!groups) return fail(400, { message: 'That didn’t work. Reload the page and try again.' });

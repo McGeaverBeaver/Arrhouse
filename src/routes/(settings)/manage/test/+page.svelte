@@ -1,12 +1,30 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import Drawer from '#lib/Drawer.svelte';
 	import { clearAfter, keep } from '#lib/keep.ts';
 	import { picked } from '#lib/picked.svelte.ts';
-	import { mbps, RATINGS } from '#lib/streaming.ts';
+	import { mbps, RATINGS, SHOW } from '#lib/streaming.ts';
+	import type { Results } from '#lib/server/tester.ts';
 	let { data, form } = $props();
 	const open = picked('service', () => (form?.id === 'new' ? null : form));
 	const one = $derived(data.services.find((s) => String(s.id) === open.id));
 	const auto = (e: Event & { currentTarget: HTMLInputElement }) => e.currentTarget.form?.requestSubmit();
+
+	/** Another page of results, when somebody asked for one. Fetched apart, so the services aren't all checked again. */
+	let turned = $state.raw<Results | null>(null);
+	const results = $derived(turned ?? data.results);
+	let lately = $state<HTMLElement>();
+	let turning = $state(false);
+	async function turn(show: number, page: number) {
+		if (turning) return;
+		turning = true;
+		const answer = await fetch(`/manage/test/results?show=${show}&page=${page}`, { redirect: 'error' }).then((r) => (r.ok ? (r.json() as Promise<Results>) : null)).catch(() => null);
+		turning = false;
+		if (!answer) return;
+		turned = answer;
+		await tick();
+		if (lately && lately.getBoundingClientRect().top < 0) lately.scrollIntoView();
+	}
 
 	let adding = $state<HTMLFormElement>();
 	/** Fills in what the app list knows. */
@@ -89,12 +107,12 @@
 		</form>
 </section>
 
-<section class="panel">
+<section class="panel lately" bind:this={lately}>
 	<header><h2>Latest results</h2></header>
 	<div>
-		{#if data.results.length}
+		{#if results.total}
 			<ul class="rows results">
-				{#each data.results as r (r.id)}
+				{#each results.list as r (r.id)}
 					<li class="still">
 						<span class="main"><strong>{r.who}</strong><span class="soft">{r.where}</span>{#if r.relay}<span class="warn">Plex only through its relay</span>{/if}{#if r.missing}<span class="warn">No answer from {r.missing}</span>{/if}</span>
 						<span class="how"><strong style:color={RATINGS[r.level].color}>{RATINGS[r.level].name}</strong><span class="soft">{mbps(r.speed)}, {Math.round(r.idle)} ms</span></span>
@@ -107,6 +125,17 @@
 					</li>
 				{/each}
 			</ul>
+			{#if results.total > SHOW[0]}
+				{const first = $derived((results.page - 1) * results.show + 1)}
+				<div class="pages">
+					<label><span>Show</span><select aria-label="Results on a page" value={results.show} onchange={(e) => turn(Number(e.currentTarget.value), 1)}>{#each SHOW as n (n)}<option value={n}>{n}</option>{/each}</select></label>
+					<div>
+						<span class="soft" role="status">{first} to {first + results.list.length - 1} of {results.total}</span>
+						<button type="button" class="btn sec" aria-label="Newer results" disabled={results.page === 1} onclick={() => turn(results.show, results.page - 1)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+						<button type="button" class="btn sec" aria-label="Older results" disabled={results.page * results.show >= results.total} onclick={() => turn(results.show, results.page + 1)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+					</div>
+				</div>
+			{/if}
 		{:else}<p class="soft empty">Nobody has tested yet.</p>{/if}
 	</div>
 </section>
@@ -159,6 +188,37 @@
 	}
 	.empty {
 		font-size: 15px;
+	}
+	.lately {
+		scroll-margin-top: 100px;
+	}
+	.pages,
+	.pages div,
+	.pages label {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+	.pages {
+		justify-content: space-between;
+		padding-top: 14px;
+		border-top: 1px solid var(--line);
+		font-size: 15px;
+	}
+	.pages select {
+		min-height: 44px;
+		padding: 0 10px;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		background: var(--card);
+	}
+	.pages .btn {
+		width: 44px;
+		min-height: 44px;
+		padding: 0;
+	}
+	.pages .btn:disabled {
+		opacity: 0.35;
 	}
 	.results li {
 		flex-wrap: wrap;

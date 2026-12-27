@@ -121,7 +121,7 @@
 		{#if data.settingUp && !onTitle}
 			<p class="notice">This site isn’t set up yet. <a class="txt" href="/setup">Continue the setup</a></p>
 		{:else if data.localLogin && !onTitle}
-			<p class="notice">Local login is on. Once signing in works, remove <code>LOCAL_LOGIN</code> and restart.{#if data.manages.includes('sign-in')} <a class="txt" href="/manage/sign-in">Check sign-in</a>{/if}</p>
+			<p class="notice">Local login is on. Once signing in works, set <code>LOCAL_LOGIN</code> to <code>false</code> and restart.{#if data.manages.includes('sign-in')} <a class="txt" href="/manage/sign-in">Check sign-in</a>{/if}</p>
 		{/if}
 	{/if}
 	<div id="main" tabindex="-1">{@render children()}</div>

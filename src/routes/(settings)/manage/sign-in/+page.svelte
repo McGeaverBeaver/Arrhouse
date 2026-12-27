@@ -71,10 +71,9 @@
 	{/if}
 	<li class="still">
 		<div class="main">
-			<strong>Emergency code</strong>
+			<strong>Local login</strong>
 			<span class="soft">
-				{#if data.localLogin}When signing in works, remove <code>LOCAL_LOGIN</code> from the container and restart it.
-				{:else}If signing in ever breaks, start the container with <code>LOCAL_LOGIN=true</code>, open <code>/auth/local</code> and use the code in its log.{/if}
+				To turn it {data.localLogin ? 'off' : 'on'}, set <code>LOCAL_LOGIN</code> to <code>{data.localLogin ? 'false' : 'true'}</code> and restart the container.
 			</span>
 		</div>
 		<span class={data.localLogin ? 'tag warn' : 'soft'}>{data.localLogin ? 'On' : 'Off'}</span>

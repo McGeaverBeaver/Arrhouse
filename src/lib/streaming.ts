@@ -5,6 +5,8 @@
  */
 
 /** From worst to best. */
+/** How many results an admin can see at once. */
+export const SHOW = [5, 10, 25, 50, 100] as const;
 export const RATINGS = [
 	{ name: 'Potato', color: '#ff9d8a', line: 'Movies will keep stopping on this connection.' },
 	{ name: 'Shaky', color: '#f5ad6b', line: 'Expect some pauses, even in HD.' },

@@ -7,7 +7,7 @@
 	<header><h2>Ways to sign in</h2></header>
 	<div class="stack">
 	{#if data.kind === 'local'}
-		<p class="soft">You’re signed in with the emergency code.</p>
+		<p class="soft">You’re signed in with local login.</p>
 	{:else}
 		<p>You’re signed in with {data.kind === 'plex' || data.kind === 'jellyfin' ? data.server : `your ${data.site.name} account`}{data.email && ` as ${data.email}`}.</p>
 		{#if data.linked && data.authentik}

@@ -12,7 +12,7 @@ try {
 	process.exit(1);
 }
 
-/** Emergency and first-time sign-in. Off unless it is exactly "true". */
+/** Local login, for when signing in is broken. Off unless it is exactly "true". */
 export const LOCAL_LOGIN = process.env.LOCAL_LOGIN?.trim().toLowerCase() === 'true';
 
 /** Optional. The email address of the one admin who manages the site's settings and gives parts of that to others. */

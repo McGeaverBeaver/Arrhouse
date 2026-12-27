@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.27
+
+- **Test setup:** the latest results come five at a time, with pages. You can also show 10, 25, 50 or 100.
+- **Sign-in:** "Emergency code" is called **Local login** now, like the container setting, and says how to turn it on or off.
+
 ## 1.0.26
 
 - **Capacity counts the whole home:** connect OPNsense under **Connections**, and the fuel gauge also counts everything else at home that uses your internet. It needs a key with one privilege, and the docs say how to make it (Features in detail > Capacity). Without OPNsense nothing changes.

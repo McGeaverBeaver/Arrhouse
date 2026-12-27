@@ -16,7 +16,7 @@ function newCode() {
 				? ` A backup was restored. If you can't sign in the usual way,\n open /auth/local on your site and enter this code:\n\n     ${shown}\n\n It works until an admin has signed in.\n`
 				: settingUp()
 				? ` Welcome. Open your site and enter this code to set it up:\n\n     ${shown}\n\n The code works once. A new one appears here after that.\n`
-				: ` Local login is ON. Sign in at /auth/local with:\n\n     ${shown}\n\n The code works once. Remove LOCAL_LOGIN and restart\n when signing in works.\n`) +
+				: ` Local login is ON. Sign in at /auth/local with:\n\n     ${shown}\n\n The code works once. Set LOCAL_LOGIN to false and\n restart when signing in works.\n`) +
 			`=====================================================\n`
 	);
 }

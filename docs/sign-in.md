@@ -82,9 +82,9 @@ The first admin who signs in with that address is remembered by their account. T
 
 ## Locked out
 
-If signing in ever breaks:
+If signing in ever breaks, use local login:
 
 1. Start the container with `LOCAL_LOGIN=true`.
 2. Copy the one-time code from its log.
 3. Open `/auth/local` on your site and enter the code.
-4. Fix the problem in **Settings > Sign-in**, then set `LOCAL_LOGIN` back to `false`. That also ends the emergency session.
+4. Fix the problem in **Settings > Sign-in**, then set `LOCAL_LOGIN` back to `false`. That also ends the session with local login. **Settings > Sign-in** shows whether local login is on.
