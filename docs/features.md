@@ -112,7 +112,8 @@ Plex only knows about Plex. With OPNsense, a big upload somewhere else at home m
 
 ## The Library
 
-- It lists every movie in Radarr and every show in Sonarr. You can add titles, change several at once, rename files and see the history.
+- It lists every movie in Radarr and every show in Sonarr. You can change several at once, rename files and see the history.
+- The search looks in the library first. Below that come movies and shows with that name that you can add, whichever of the two you're looking at. Before a title is added, you choose its quality, its folder and, for a show, which episodes. The filters and **Select** are only for what's in the library.
 - The filters take more than one choice. **Missing** and **Not monitored** together show titles that are both. Several qualities, genres or years show any of them. You can sort by title, date, year and file size.
 - Admins have it, and the owner can give it to anyone else in **Settings > People**.
 - Deleting files is possible here and on a title's own page. It always asks first.

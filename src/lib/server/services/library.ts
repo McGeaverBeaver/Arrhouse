@@ -1,4 +1,4 @@
-import { chunkFor, MOST_SEARCHES, type Added, type Bulk, type LibraryItem, type NewTitle, type Picked } from '#lib/types.ts';
+import { chunkFor, MOST_SEARCHES, type Added, type Bulk, type LibraryItem, type NewTitle, type NewTitles, type Picked } from '#lib/types.ts';
 import { gigabytes, normalise, plural } from '../text.js';
 import { distance } from '../typos.js';
 import { read, send, type Arr } from './arr.js';
@@ -253,15 +253,48 @@ const poster = (r: Raw) => {
 };
 const lookup = (kind: Kind, term: string) => told(read<Raw[]>(ARR[kind], kind === 'movie' ? '/movie/lookup' : '/series/lookup', { term }, 30_000));
 
-export async function findNew(kind: Kind, q: string): Promise<{ titles: NewTitle[]; meant: string[] }> {
-	const [found, { list }] = await Promise.all([lookup(kind, q), shelf(kind)]);
+/** What was found for a name, for a few minutes, so that another filter doesn't ask TMDB or TheTVDB again. */
+const looked = new Map<string, { at: number; found: Raw[] }>();
+const KEEP = 5 * 60_000;
+async function lookedUp(kind: Kind, q: string): Promise<Raw[]> {
+	const key = JSON.stringify([kind, connection(ARR[kind])?.url, normalise(q)]);
+	const kept = looked.get(key);
+	if (kept && Date.now() - kept.at < KEEP) return kept.found;
+	const found = (await lookup(kind, q)).slice(0, 30);
+	looked.delete(key);
+	looked.set(key, { at: Date.now(), found });
+	if (looked.size > 30) looked.delete(looked.keys().next().value!);
+	return found;
+}
+
+async function findNew(kind: Kind, q: string): Promise<{ titles: NewTitle[]; meant: string[] }> {
+	const [found, { list }] = await Promise.all([lookedUp(kind, q), shelf(kind)]);
 	const here = new Map([...list.values()].map((t) => [t.ids, t.id]));
-	const titles = found.slice(0, 30).flatMap((r) => {
+	const titles = found.flatMap((r) => {
 		const id = kind === 'movie' ? r.tmdbId : r.tvdbId;
 		return id ? [{ id, title: r.title, year: r.year ? String(r.year) : '', summary: r.overview ?? '', poster: poster(r), at: here.has(id) ? `${ARR[kind]}-${here.get(id)}` : '' }] : [];
 	});
 	const meant = titles.length || !seerrReady() ? [] : (await nearTitles(q).catch(() => [])).filter((t) => t.kind === kind).map((t) => t.title);
 	return { titles, meant: [...new Set(meant)].slice(0, 4) };
+}
+
+/** Movies and shows, the ones that are being looked at first. Without what the page shows already. */
+export async function newTitles(f: Filters): Promise<NewTitles[]> {
+	const on = libraryOn();
+	const kinds: Kind[] = f.kind === 'movie' ? ['movie', 'tv'] : ['tv', 'movie'];
+	return Promise.all(kinds.filter((kind) => on[kind] && f.q.length > 1).map(async (kind) => {
+		const usual = { kind, app: APP[kind], titles: [], meant: [], problem: '', profiles: [], folders: [] };
+		try {
+			const [{ titles, meant }, chosen, shown] = await Promise.all([findNew(kind, f.q), choices(kind), kind === f.kind ? idsOf(f) : []]);
+			const here = new Set(shown.map(([id]) => `${ARR[kind]}-${id}`));
+			// The page has the ones from this library already, so here the new ones come first.
+			const rest = titles.filter((t) => !here.has(t.at));
+			return { ...usual, ...chosen, meant, titles: kind === f.kind ? rest.sort((a, b) => Number(a.at !== '') - Number(b.at !== '')) : rest };
+		} catch (error) {
+			if (!(error instanceof ServiceError)) throw error;
+			return { ...usual, problem: `${APP[kind]} can’t look for new titles right now. ${error.message}` };
+		}
+	}));
 }
 
 export interface Choices { profiles: { id: number; name: string }[]; folders: { path: string; free: string }[] }

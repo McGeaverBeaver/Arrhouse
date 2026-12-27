@@ -5,6 +5,7 @@
 	import BulkPanel from '#lib/BulkPanel.svelte';
 	import Choose from '#lib/Choose.svelte';
 	import { live } from '#lib/live.svelte.ts';
+	import NewTitles from '#lib/NewTitles.svelte';
 	import Poster from '#lib/Poster.svelte';
 	import Toast from '#lib/Toast.svelte';
 	import type { LibraryItem, Picked } from '#lib/types.ts';
@@ -18,7 +19,22 @@
 	const filtered = $derived([f.show, f.quality, f.genre, f.year].filter((x) => x.length).length);
 
 	let form = $state<HTMLFormElement>();
-	let text = $derived(f.q);
+	let text = $state(untrack(() => f.q));
+	/** What was typed when it was last sent. An answer to that leaves alone what was typed since. */
+	let sent = untrack(() => f.q);
+	$effect(() => {
+		if (f.q === sent) return;
+		sent = text = f.q;
+	});
+	/** What else has this name. The order and the page don't matter there. */
+	const more = $derived.by(() => {
+		if (f.q.length < 2) return '';
+		const q = new URLSearchParams(page.url.search);
+		for (const k of ['sort', 'page']) q.delete(k);
+		q.set('kind', f.kind);
+		return q.toString();
+	});
+	let toAdd = $state(0);
 	/** On a phone the filters are out of the way until they are needed. */
 	let unfolded = $state(false);
 	let timer: ReturnType<typeof setTimeout>;
@@ -26,6 +42,7 @@
 	function send() {
 		clearTimeout(timer);
 		if (!form) return;
+		sent = text.trim().slice(0, 100);
 		const chosen = [...new FormData(form)].filter(([k, v]) => v !== '' && !(k === 'sort' && v === 'title')) as [string, string][];
 		void goto(`/library?${new URLSearchParams(chosen)}`, { replace: true, reset: false });
 	}
@@ -112,6 +129,8 @@
 
 {#snippet cross()}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>{/snippet}
 
+{#snippet others()}{#if more && !selecting}<NewTitles search={more} q={f.q} episodes={data.episodes} meant={(q) => to({ q, page: '' })} bind:found={toAdd} />{/if}{/snippet}
+
 <main class={['pad', selecting && 'selecting']}>
 	<div class="head">
 		<h1>Library</h1>
@@ -121,10 +140,6 @@
 				<a href="/library?kind=tv" aria-current={f.kind === 'tv' ? 'page' : undefined}>TV shows</a>
 			</nav>
 		{/if}
-		<div class="acts">
-			{#if shown?.total}<button class="btn sec" onclick={() => (selecting ? stop() : (selecting = true))}>{selecting ? 'Stop selecting' : 'Select'}</button>{/if}
-			<a class="btn pri" href="/library/add?kind={f.kind}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Add a {f.kind === 'movie' ? 'movie' : 'show'}</a>
-		</div>
 	</div>
 
 	{#if !data.on.movie && !data.on.tv}
@@ -136,9 +151,9 @@
 			<input type="hidden" name="kind" value={f.kind} />
 			<div class="find">
 				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6.500" /><path d="m15.500 15.500 5 5" /></svg>
-				<input name="q" type="search" bind:value={text} oninput={typed} placeholder="Find in {shown.total.toLocaleString('en')} {word}" aria-label="Find in the library" autocomplete="off" enterkeyhint="search" />
+				<input name="q" type="search" bind:value={text} oninput={typed} placeholder="Find or add" aria-label="Find or add a title" autocomplete="off" enterkeyhint="search" />
 			</div>
-			<button type="button" class="btn sec phone-only fold" aria-expanded={unfolded} aria-controls="filters" onclick={() => (unfolded = !unfolded)}>Filters{filtered ? ` (${filtered})` : ''}</button>
+			<button type="button" class="btn sec phone-only small" aria-expanded={unfolded} aria-controls="filters" onclick={() => (unfolded = !unfolded)}>Filters{filtered ? ` (${filtered})` : ''}</button>
 			<div id="filters" class={['filters', unfolded && 'open']} onchange={send}>
 				<Choose name="show" label="Show" any="Everything" options={options(SHOW)} picked={f.show} />
 				<Choose name="quality" label="Quality" any="Any quality" many="qualities" options={shown.profiles.map((p) => ({ value: String(p.id), label: p.name }))} picked={f.quality.map(String)} />
@@ -146,6 +161,7 @@
 				<Choose name="year" label="Year" any="Any year" many="years" options={shown.years.map((y) => ({ value: String(y), label: String(y) }))} picked={f.year.map(String)} />
 				<Choose name="sort" label="Order" any="By title" options={options(SORT)} picked={[f.sort]} single />
 			</div>
+			{#if shown.total}<button type="button" class="btn sec small select" aria-label={selecting ? 'Stop selecting' : 'Select'} onclick={() => (selecting ? stop() : (selecting = true))}>{selecting ? 'Stop' : 'Select'}</button>{/if}
 		</form>
 
 		<div class="count">
@@ -154,7 +170,9 @@
 				{:else}{shown.found.toLocaleString('en')} {shown.found === 1 ? word.slice(0, -1) : word}{shown.size && ` · ${shown.size}`}{/if}
 			</p>
 			{#if filtered || f.q}<a class="txt" href="/library?kind={f.kind}">Clear</a>{/if}
+			{#if more && !selecting && toAdd && !shown.guessed && shown.items.length > 3}<a class="txt" href="#more">{toAdd} more to add</a>{/if}
 		</div>
+		{#if shown.guessed}{@render others()}{/if}
 
 		{#if shown.items.length}
 			<ul class="grid">
@@ -180,9 +198,9 @@
 				</nav>
 			{/if}
 		{:else}
-			<p class="none">{shown.total ? `No ${word} match.` : `There are no ${word} in ${data.app} yet.`}</p>
+			<p class="none">{shown.total ? `No ${word} in the library match.` : `There are no ${word} in ${data.app} yet.`}</p>
 		{/if}
-		{#if f.q}<p class="more">Not here yet? <a class="btn sec" href="/library/add?{new URLSearchParams({ kind: f.kind, q: f.q })}">Look for “{f.q}” to add it</a></p>{/if}
+		{#if !shown.guessed}{@render others()}{/if}
 	{/if}
 </main>
 
@@ -215,9 +233,6 @@
 		align-items: center;
 		gap: 10px 28px;
 	}
-	.head .acts {
-		margin-left: auto;
-	}
 	.head nav {
 		display: flex;
 		gap: 22px;
@@ -237,7 +252,7 @@
 	form {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 12px;
+		gap: 8px;
 	}
 	.find {
 		flex: 1 1 0;
@@ -264,10 +279,13 @@
 		color: #929296;
 		opacity: 1;
 	}
-	.fold {
-		min-height: 48px;
+	.small {
+		height: 48px;
+		padding-inline: 14px;
+		font-size: 16px;
 	}
 	.filters {
+		order: 1;
 		flex: 1 0 100%;
 		display: none;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -351,19 +369,6 @@
 		padding: 28px 0;
 		font-size: 18px;
 	}
-	.more {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px 16px;
-		padding-top: 10px;
-	}
-	.more .btn {
-		height: auto;
-		padding-block: 8px;
-		white-space: normal;
-		overflow-wrap: anywhere;
-	}
 	.bar {
 		position: fixed;
 		z-index: 5;
@@ -399,6 +404,23 @@
 		display: grid;
 		place-items: center;
 	}
+	@media (max-width: 359px) {
+		.small,
+		.bar .btn {
+			padding-inline: 10px;
+			font-size: 15px;
+		}
+		.find svg {
+			left: 9px;
+		}
+		.find input {
+			padding: 0 4px 0 35px;
+			font-size: 16px;
+		}
+		.bar {
+			column-gap: 10px;
+		}
+	}
 	@media (min-width: 600px) {
 		.grid {
 			grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -413,9 +435,13 @@
 	}
 	@media (min-width: 900px) {
 		.find {
-			flex: 0 1 360px;
+			flex: 0 1 clamp(200px, 24vw, 360px);
+		}
+		form {
+			gap: 12px;
 		}
 		.filters {
+			order: 0;
 			flex: 1 1 0;
 			display: flex;
 			flex-wrap: wrap;

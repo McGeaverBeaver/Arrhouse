@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.29
+
+- **Library:** its search now also finds movies and shows you don't have yet, and you add them right there. The separate page for adding is gone.
+- **Library:** **Select** sits beside the filters, which leaves more room on a phone.
+- **Library:** what you type while results are loading is no longer lost.
+
 ## 1.0.28
 
 - **Nextcloud on Android:** opening it from Arrhouse no longer crashes the Nextcloud app when it wasn't running yet.

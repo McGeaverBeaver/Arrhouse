@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import type { NewTitles } from '../src/lib/types.js';
 import { App, Visitor } from './app.ts';
 import { arrShelf, GB, movie, show } from './arr-shelf.ts';
 import { control, KEYS, PEOPLE, startStandIns, type Persona } from './stand-ins.ts';
@@ -71,11 +72,11 @@ beforeEach(() => {
 });
 
 it('is for the owner, for admins, and for whoever the owner gives it to', async () => {
-	const PLACES = ['/library', '/library/add', '/library/ids', '/img/library/movie/1', '/img/tvdb/banners/a.jpg', '/manage/title/radarr-1'];
+	const PLACES = ['/library', '/library/add', '/library/new?q=paper', '/library/ids', '/img/library/movie/1', '/img/tvdb/banners/a.jpg', '/manage/title/radarr-1'];
 	const link = 'href="/library"';
 	for (const p of PLACES) expect((await friend.go(p)).status, p).toBe(403);
 	expect((await change(friend, { kind: 'movie', ids: [1], do: 'search' })).status).toBe(403);
-	expect((await friend.post('/library/add?/add', { kind: 'movie', id: '777' })).status).toBe(403);
+	expect((await friend.post('/library?/add', { kind: 'movie', id: '777' })).status).toBe(403);
 	expect(movies.asked).toEqual([]);
 	expect((await friend.go('/')).html).not.toContain(link);
 	for (const v of [owner, second]) expect((await v.go('/library')).status).toBe(200);
@@ -186,22 +187,29 @@ it('changes many at once, and checks each call itself', async () => {
 });
 
 it('adds a movie or a show', async () => {
-	const page = (await owner.go('/library/add?q=paper')).html;
-	expect(page).toContain('Paper Moons');
-	expect(page).toContain('/img/new/poster/moons.jpg');
-	// This one is there already.
-	expect(page.match(/In the library/g)).toHaveLength(1);
-	const tv = (await owner.go('/library/add?kind=tv&q=ferry')).html;
-	expect(tv).toContain('/img/tvdb/banners/posters/555-1.jpg');
-	expect(tv).not.toContain('evil');
+	const more = async (query: string) => JSON.parse((await owner.go(`/library/new?${query}`)).html) as NewTitles[];
+	const [first, second] = await more('q=paper');
+	expect([first.kind, second.kind]).toEqual(['movie', 'tv']);
+	expect(first.titles.find((t) => t.title === 'Paper Moons')).toMatchObject({ at: '', poster: '/img/new/poster/moons.jpg' });
+	// It's there under another name. What the page shows already isn't said twice, unless a filter hides it.
+	expect(first.titles.filter((t) => t.at)).toHaveLength(1);
+	expect((await more('q=tide'))[0].titles.filter((t) => t.at)).toEqual([]);
+	expect((await more('q=tide&year=1901'))[0].titles.filter((t) => t.at)).toHaveLength(1);
+	const tv = (await more('kind=tv&q=ferry'))[0];
+	expect(tv.kind).toBe('tv');
+	expect(tv.titles.map((t) => t.poster)).toContain('/img/tvdb/banners/posters/555-1.jpg');
+	expect(JSON.stringify(tv)).not.toContain('evil');
+	expect(await more('q=p')).toEqual([]);
+	// The page for adding is gone, but its address still leads somewhere.
+	expect((await owner.go('/library/add?kind=tv&q=ferry')).url).toContain('/library?kind=tv&q=ferry');
 
 	const wish = { kind: 'movie', id: '777', profile: '6', folder: '/data/movie', search: 'on' };
-	for (const bad of [{ folder: '/etc' }, { profile: '99' }, { id: '123456' }, { id: 'x' }, { kind: 'music' }]) expect((await owner.post('/library/add?/add', { ...wish, ...bad })).status).toBe(400);
+	for (const bad of [{ folder: '/etc' }, { profile: '99' }, { id: '123456' }, { id: 'x' }, { kind: 'music' }]) expect((await owner.post('/library?/add', { ...wish, ...bad })).status).toBe(400);
 	expect(movies.asked).toEqual([]);
-	expect((await owner.post('/library/add?/add', wish)).html).toContain('Paper Moons was added. Radarr is looking for it.');
+	expect((await owner.post('/library?/add', wish)).html).toContain('Paper Moons was added. Radarr is looking for it.');
 	expect(movies.asked[0].body).toMatchObject({ title: 'Paper Moons', tmdbId: 777, qualityProfileId: 6, rootFolderPath: '/data/movie', monitored: true, addOptions: { searchForMovie: true } });
 	expect(await list('q=paper moons')).toEqual(['Paper Moons']);
-	await owner.post('/library/add?/add', { kind: 'tv', id: '555', profile: '4', folder: '/data/tv', episodes: 'future' });
+	await owner.post('/library?/add', { kind: 'tv', id: '555', profile: '4', folder: '/data/tv', episodes: 'future' });
 	expect(shows.asked[0].body).toMatchObject({ tvdbId: 555, seasonFolder: true, monitored: true, addOptions: { monitor: 'future', searchForMissingEpisodes: false } });
 });
 
@@ -241,7 +249,7 @@ it('keeps requests within reach, and tells admins that some wait', async () => {
 see('selects, asks with the number, and goes through a long list in parts', async () => {
 	const page = await open(owner, '/library?genre=Archive');
 	const left = movies.titles.filter((t) => t.genres?.[0] === 'Archive').length;
-	await page.getByRole('searchbox', { name: 'Find in the library' }).fill('reel 00');
+	await page.getByRole('searchbox', { name: 'Find or add a title' }).fill('reel 00');
 	await page.waitForURL(/q=reel/);
 	await page.getByRole('button', { name: 'Select', exact: true }).click();
 	await page.getByRole('button', { name: /^Reel 0003/ }).click();
@@ -389,8 +397,19 @@ see('filters, opens a title and adds one, on a phone too', async () => {
 	await page.getByText('is renaming').waitFor();
 	await page.getByRole('button', { name: 'Close' }).click();
 
-	await page.goto(app.url + '/library/add?kind=tv');
-	await page.getByRole('searchbox', { name: 'Name of the show' }).fill('ferry tr');
+	// From the movies too, and what is typed while an answer is on its way stays.
+	await page.goto(app.url + '/library?kind=movie');
+	const box = page.getByRole('searchbox', { name: 'Find or add a title' });
+	await page.route(/__data\.json/, async (r) => {
+		await new Promise((done) => setTimeout(done, 600));
+		await r.continue().catch(() => {});
+	});
+	await box.fill('ferry');
+	await page.waitForTimeout(500);
+	await box.pressSequentially(' tr');
+	await page.waitForURL(/q=ferry\+tr/);
+	await page.waitForTimeout(900);
+	expect(await box.inputValue()).toBe('ferry tr');
 	await page.getByRole('button', { name: 'Add Ferry Trick, 2026' }).click();
 	await page.getByRole('button', { name: 'Add this show' }).click();
 	await page.getByText('Ferry Trick was added').waitFor();
