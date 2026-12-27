@@ -28,6 +28,8 @@ Inside the container, Arrhouse listens on port `80`. The port you open depends o
 
 With its own IP address, **Web port** does nothing. Behind a reverse proxy, **Site address** is the address people open, such as `https://home.example.com`.
 
+A container with its own IP address may not reach apps at your server's own address, such as Plex, Sonarr or a reverse proxy in **Bridge** mode, and they may not reach it. If so, set **Host access to custom networks** to **Enabled** in Unraid, under **Settings > Docker**. Docker has to be stopped to change it.
+
 ## Set it up
 
 1. On the **Docker** tab, select the Arrhouse icon, then **Logs**. Copy the one-time code.
