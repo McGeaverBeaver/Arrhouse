@@ -160,7 +160,7 @@ async function measure() {
 }
 
 /** Whether there is anything to ask. */
-export const counts = () => Boolean(connection('opnsense') && getSetting('opnsense_interface'));
+export const counts = () => Boolean(connection('opnsense') && getSetting('opnsense_interface') && Number(getSetting('opnsense_speed')));
 
 /** Asks again when it's time. A press may do that sooner, but not over and over, whoever presses. */
 export async function look(pressed = false) {
@@ -176,7 +176,7 @@ export async function look(pressed = false) {
 	return mine;
 }
 
-/** What is known now, in kilobits per second, without asking anything. `total` is 0 when only Plex has a limit. `out` is null as long as nothing was counted. */
+/** What is known now, in kilobits per second, without asking anything. `out` is null as long as nothing was counted. */
 export function line(): { total: number; out: number | null; error: string } | null {
 	if (!counts()) return null;
 	return { total: Number(getSetting('opnsense_speed')) * 1000, out: speeds.length && age() < seconds(OLD) ? Math.max(...speeds) : null, error };

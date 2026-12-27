@@ -2,7 +2,8 @@
 
 ## 1.0.31
 
-- The OPNsense form shows the upload limit from Plex's settings and uses it, so there's no speed to fill in. Only when Plex has no limit does it ask for the upload speed of your internet. A speed you filled in before no longer counts while Plex has a limit.
+- **Internet capacity** shows admins what is used and what is really available to Plex. With OPNsense, other uploads at home only count when they leave less than Plex's own limit.
+- The OPNsense form shows the upload limit from Plex's settings. When Plex has none, it suggests setting one. The speed you fill in is now called **ISP upload bandwidth**.
 - When `ORIGIN` isn't a complete address, Arrhouse says what's wrong in its log when it starts.
 
 ## 1.0.30

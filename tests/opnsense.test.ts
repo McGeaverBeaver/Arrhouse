@@ -41,7 +41,7 @@ let friend: Visitor;
 let url = '';
 type Answer = { left: number | null; live?: true; used?: number; total?: number; home?: object; warn?: string } | null;
 const gauge = async (v: Visitor, now = false) => JSON.parse((await v.go(`/streams/capacity${now ? '?now' : ''}`)).html) as Answer;
-const save = (more: object = {}, action = 'save') => admin.post(`/manage?/${action}`, Object.fromEntries(Object.entries({ id: 'opnsense', url, key: KEY, secret: SECRET, speed: '1000', way: '', ...more }).filter(([, v]) => v !== undefined)));
+const save = (more: object = {}, action = 'save') => admin.post(`/manage?/${action}`, { id: 'opnsense', url, key: KEY, secret: SECRET, speed: '1000', way: '', ...more });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 beforeAll(async () => {
@@ -71,16 +71,13 @@ beforeEach(() => void Object.assign(fire, { status: 200, out: 80_000 }));
 
 
 it('shows what is left from Plex alone until OPNsense is connected, and asks it nothing', async () => {
-	expect(await gauge(admin, true)).toEqual({ left: 92, used: 66, total: 800 });
+	expect(await gauge(admin, true)).toEqual({ left: 92, used: 66, free: 734 });
 	expect(await gauge(friend)).toEqual({ left: 90 });
 	expect(fire.asked).toBe(0);
 });
 
 it('remembers its certificate and picks the way out, whatever that is called', async () => {
-	expect((await save({ speed: '0' })).html).toContain('Enter the upload speed of your internet in Mbps');
-	control.upload = 0;
-	expect((await save({ speed: '' })).html).toContain('Enter the upload speed of your internet in Mbps');
-	control.upload = 800_000;
+	for (const speed of ['', '0']) expect((await save({ speed })).html).toContain('Enter your ISP upload bandwidth in Mbps');
 	expect((await save({ secret: '' })).html).toContain('Enter both the key and the secret.');
 	expect((await save({ secret: 'wrong' }, 'test')).html).toContain('did not accept the key and secret');
 	fire.status = 403;
@@ -95,24 +92,29 @@ it('remembers its certificate and picks the way out, whatever that is called', a
 });
 
 it('counts the whole home, and never Plex twice', async () => {
-	// Plex sets 66 aside, and 80 goes out in all. The 1000 that was filled in doesn't count, because Plex has a limit.
-	expect(await gauge(admin)).toEqual({ left: 90, live: true, used: 80, total: 800 });
-	// Something else at home sends a lot.
+	// 734 of Plex's 800 are free, and 920 of the line.
+	expect(await gauge(admin)).toEqual({ left: 92, live: true, used: 66, free: 734 });
+	// Something else at home sends a lot. That is fine as long as the line has enough for Plex.
+	fire.out = 260_000;
+	await wait(320);
+	expect(await gauge(admin)).toEqual({ left: 92, live: true, used: 66, free: 734 });
 	fire.out = 700_000;
 	await wait(320);
-	expect(await gauge(admin)).toEqual({ left: 13, live: true, used: 700, total: 800 });
-	expect(await gauge(friend)).toEqual({ left: 10, live: true });
-	expect(JSON.parse((await friend.go('/streams')).html).capacity).toEqual({ left: 10, live: true });
-	expect((await admin.go('/activity')).html).toContain('700 of 800 Mbps');
+	expect(await gauge(admin)).toEqual({ left: 38, live: true, used: 66, free: 300 });
+	expect(await gauge(friend)).toEqual({ left: 40, live: true });
+	expect(JSON.parse((await friend.go('/streams')).html).capacity).toEqual({ left: 40, live: true });
+	const { html } = await admin.go('/activity');
+	expect(html).toContain('66 Mbps used');
+	expect(html).toContain('300 Mbps available');
 	// A short pause isn't room for a movie. Two in a row are.
 	fire.out = 0;
 	await wait(320);
-	expect(await gauge(admin)).toMatchObject({ used: 700 });
+	expect(await gauge(admin)).toMatchObject({ free: 300 });
 	await wait(320);
-	expect(await gauge(admin)).toMatchObject({ left: 92, used: 66, total: 800 });
+	expect(await gauge(admin)).toMatchObject({ left: 92, used: 66, free: 734 });
 	fire.out = 5_000_000;
 	await wait(320);
-	expect(await gauge(admin)).toMatchObject({ left: 0, used: 800, total: 800 });
+	expect(await gauge(admin)).toMatchObject({ left: 0, used: 66, free: 0 });
 });
 
 it('asks once for everybody, at its own pace, and only for an open gauge', async () => {
@@ -139,7 +141,7 @@ it('asks once for everybody, at its own pace, and only for an open gauge', async
 it('goes by Plex alone when OPNsense doesn’t answer, and tells admins', async () => {
 	fire.status = 500;
 	await wait(320);
-	expect(await gauge(admin)).toEqual({ left: 92, live: true, used: 66, total: 800, warn: 'OPNsense can’t be read. It answered with an error (500).' });
+	expect(await gauge(admin)).toEqual({ left: 92, live: true, used: 66, free: 734, warn: 'OPNsense can’t be read. It answered with an error (500).' });
 	expect(await gauge(friend)).toEqual({ left: 90, live: true });
 	// It isn't asked again and again.
 	fire.asked = 0;
@@ -162,7 +164,7 @@ it('sends the key to nobody else', async () => {
 	expect(fire.keys).toEqual([]);
 	// Typing the key again is how an admin says that it's fine.
 	expect((await save()).html).toContain('Saved. Connected.');
-	expect(await gauge(admin)).toEqual({ left: 90, live: true, used: 80, total: 800 });
+	expect(await gauge(admin)).toEqual({ left: 92, live: true, used: 66, free: 734 });
 	// A saved key never goes to another address.
 	expect((await save({ key: '', secret: '', url: url.replace('127.0.0.1', 'localhost') })).html).toContain('enter the key again');
 });
@@ -191,38 +193,28 @@ it('holds on to the certificate when the rest of saving fails', async () => {
 	expect((await save({ key: '', secret: '' })).html).toContain('Saved. Connected.');
 });
 
-it('needs no speed when Plex has a limit', async () => {
-	expect((await save({ speed: '' })).html).toContain('Saved. Connected.');
-	fire.out = 200_000;
-	await gauge(admin, true);
+it('leaves Plex what the rest of the line has', async () => {
+	// A line of 3000 with 2300 going out leaves 700 of the 800 in Plex.
+	expect((await save({ speed: '3000' })).html).toContain('Saved. Connected.');
+	fire.out = 2_300_000;
+	await gauge(admin);
 	await wait(320);
-	expect(await gauge(admin)).toEqual({ left: 75, live: true, used: 200, total: 800 });
+	expect(await gauge(admin)).toEqual({ left: 88, live: true, used: 66, free: 700 });
 	expect((await save()).html).toContain('Saved. Connected.');
-	// The form has no box for it now. What was saved before stays, for when Plex has no limit anymore.
-	expect((await save({ speed: undefined })).html).toContain('Saved. Connected.');
 });
 
-it.skipIf(!CHROME)('says where the limit comes from, and asks for the speed only when Plex has none', async () => {
+it.skipIf(!CHROME)('shows the limit from Plex in the form, or suggests one', async () => {
 	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--no-proxy-server'] });
 	const context = await browser.newContext();
 	await context.addCookies([...admin.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: site.url })));
 	const page = await context.newPage();
-	const box = page.getByLabel('Upload speed of your internet, in Mbps');
-	const needed = async () => {
+	for (const [upload, says, name] of [[800_000, /800 Mbps\s+From Plex’s settings/, 'set'], [0, /Not set\s+We suggest setting one in Plex/, 'none']] as const) {
+		control.upload = upload;
 		await page.goto(`${site.url}/manage?app=opnsense`);
-		await box.waitFor({ timeout: 8000 });
-		return box.evaluate((i: HTMLInputElement) => i.required);
-	};
-	await page.goto(`${site.url}/manage?app=opnsense`);
-	expect(await page.locator('.limit').innerText()).toMatch(/800 Mbps\s+From Plex’s settings/);
-	if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/set.png` });
-	expect(await box.count()).toBe(0);
-	control.upload = 0;
-	expect(await needed()).toBe(true);
-	expect(await box.inputValue()).toBe('1000');
-	expect(await page.locator('.limit').count()).toBe(0);
-	await page.getByText('Plex has no upload limit.').waitFor();
-	if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/none.png` });
+		expect(await page.locator('.limit').innerText()).toMatch(says);
+		expect(await page.getByLabel('ISP upload bandwidth, in Mbps').inputValue()).toBe('1000');
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+	}
 	control.upload = 800_000;
 	await browser.close();
 }, 40_000);
@@ -232,7 +224,7 @@ it('works without an upload speed in Plex, and asks which way out when there is 
 	fire.names = { lan: 'LAN', opt1: 'Fibre', wan: 'OUTSIDE' };
 	await save();
 	expect(JSON.parse((await admin.go('/streams')).html).capacity).toEqual({ left: null, live: true });
-	expect(await gauge(admin)).toMatchObject({ left: 92, total: 1000 });
+	expect(await gauge(admin)).toMatchObject({ left: 92, used: 80, free: 920 });
 	delete fire.names.wan;
 	const { html } = await save();
 	expect(html).toContain('Choose the interface that goes to the internet');

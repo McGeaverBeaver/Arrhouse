@@ -37,7 +37,7 @@ export const load: PageServerLoad = ({ url, locals }) => {
 	};
 };
 
-async function read(data: FormData) {
+function read(data: FormData) {
 	const id = data.get('id');
 	if (!isService(id) || !isUsed(id)) return { stop: fail(400, { id: '', ok: false, message: 'Unknown service.' }) };
 	const no = (message: string) => ({ stop: fail(400, { id, ok: false, message }) });
@@ -46,9 +46,8 @@ async function read(data: FormData) {
 	const parts = 'secretLabel' in SERVICES[id] ? [text(data, 'key', 500), text(data, 'secret', 500)] : null;
 	if (parts && !parts[0] !== !parts[1]) return no('Enter both the key and the secret.');
 	const typed = parts ? parts.filter(Boolean).join(':') : text(data, 'key', 500);
-	// The box comes a moment after the rest of the form, so it can be missing.
-	const speed = data.has('speed') ? text(data, 'speed', 12) : getSetting('opnsense_speed');
-	if (id === 'opnsense' && !/^[1-9]\d{0,5}$/.test(speed) && (speed || !['set', 'unknown'].includes((await plexLimit()).state))) return no('Enter the upload speed of your internet in Mbps, such as 50.');
+	const speed = text(data, 'speed', 12);
+	if (id === 'opnsense' && !/^[1-9]\d{0,5}$/.test(speed)) return no('Enter your ISP upload bandwidth in Mbps, such as 50.');
 	const saved = getSetting(`url:${id}`);
 	// A saved key only ever goes to the address it was saved for.
 	const sameHost = saved !== '' && new URL(saved).origin === new URL(url).origin;
@@ -101,12 +100,12 @@ export const actions: Actions = {
 		return { id: 'quick-numbers', ok, message: lines.join(' ') };
 	},
 	test: async ({ request }) => {
-		const form = await read(await request.formData());
+		const form = read(await request.formData());
 		if (form.stop) return form.stop;
 		return { id: form.id, ...(await testConnection(form.id, form.url, form.key)) };
 	},
 	save: async ({ request, locals }) => {
-		const form = await read(await request.formData());
+		const form = read(await request.formData());
 		if (form.stop) return form.stop;
 		saveConnection(form.id, form.url, form.typed);
 		if (form.id === 'jellyfin') setSetting('jellyfin_public', form.open);

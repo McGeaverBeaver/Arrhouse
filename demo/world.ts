@@ -706,12 +706,12 @@ const app = (site: string): Service => ({ path }) => {
 	if (path === '/') return new Response(`<head><title>${APPS.find((a) => a.site === site)!.name}</title><link rel="icon" type="image/svg+xml" sizes="any" href="/icon.svg"></head>`, { headers: { 'content-type': 'text/html' } });
 };
 
-// ---- OPNsense. The whole house sends 28 Mbps now. Plex sets 30 aside, so that's what the gauge shows.
+// ---- OPNsense. The whole house sends 45 Mbps, with the 30 of Plex in it.
 
 const opnsense: Service = ({ path }) => {
 	if (path !== '/api/diagnostics/traffic/interface') return;
 	const time = Date.now() / 1000;
-	const wan = Math.round(((time - start / 1000) * 28_000_000 + 900_000 * Math.sin(time / 40)) / 8);
+	const wan = Math.round(((time - start / 1000) * 45_000_000 + 900_000 * Math.sin(time / 40)) / 8);
 	return json({ interfaces: { lan: { name: 'LAN', 'bytes transmitted': String(wan * 6) }, wan: { name: 'WAN', 'bytes transmitted': String(wan) } }, time });
 };
 

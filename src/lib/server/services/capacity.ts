@@ -9,7 +9,7 @@ import { recent, seconds } from './recent.js';
  * How much of the upload at home is free, for people who watch somewhere else. Plex knows its own share: the "Internet
  * upload speed" on its page about remote access, and what it sets aside for each stream. That is steady, and close to the
  * most a stream takes. Everything else at home only counts when OPNsense is connected. Plex is part of what OPNsense
- * counts, so the two are never added up: the highest decides. Nothing is guessed.
+ * counts, so the two are never added up. Nothing is guessed.
  */
 interface Prefs { MediaContainer?: { Setting?: { id?: unknown; value?: unknown }[] } }
 
@@ -47,15 +47,16 @@ export async function capacity(admin: boolean): Promise<Capacity | null> {
 	const plex = mediaServer() === 'plex' && connection('plex') !== null;
 	const [speed, used] = plex ? await Promise.all([upload.get(), setAside()]) : [null, 0];
 	const [mine, home] = [speed?.value || 0, line()];
-	// The limit in Plex counts for everything at home. A speed somebody filled in only does when Plex has none.
-	const total = mine || home?.total;
-	if (used === null || !total) return null;
-	const taken = Math.min(total, Math.max(used, home?.out ?? 0));
-	const at = Math.round((1 - taken / total) * 100);
+	const sizes = [mine, home?.total ?? 0].filter(Boolean);
+	if (used === null || !sizes.length) return null;
+	const all = Math.max(used, home?.out ?? 0);
+	// What Plex can still use: the rest of its own limit, or less when the rest of the line is smaller.
+	const free = Math.max(0, Math.min(...(mine ? [mine - used] : []), ...(home ? [home.total - all] : [])));
+	const at = Math.round((free / Math.min(...sizes)) * 100);
 	const left = !mine && home?.out == null ? null : admin ? at : Math.round(at / 10) * 10;
 	return {
 		left, ...(home && { live: true }), ...(left === null && home?.error && { down: true }),
-		...(admin && left !== null && { used: mbps(taken), total: mbps(total) }),
+		...(admin && left !== null && { used: mbps(mine ? used : all), free: mbps(free) }),
 		...(admin && home?.error && { warn: `OPNsense can’t be read. ${home.error}` })
 	};
 }

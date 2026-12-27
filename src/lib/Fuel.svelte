@@ -32,8 +32,8 @@
 		<p><strong>Internet capacity</strong><span style:color={at.color}>{at.word}</span></p>
 		<div class="tank" role="meter" aria-label="Internet capacity left" aria-valuemin="0" aria-valuemax="100" aria-valuenow={now.left ?? 0} aria-valuetext={now.left === null ? at.word : `${now.left}%, ${at.word}`}><span style:width="{now.left ?? 0}%" style:background={at.color}></span></div>
 		<p class="soft">
-			<span>{now.left === null ? '' : `${now.left}% left`}</span>
-			{#if now.total !== undefined}<span>{now.used} of {now.total} Mbps</span>{/if}
+			{#if now.free !== undefined}<span>{now.used} Mbps used</span><span>{now.free} Mbps available</span>
+			{:else}<span>{now.left === null ? '' : `${now.left}% left`}</span>{/if}
 		</p>
 		{#if now.warn}<p class="warn">{now.warn}</p>{/if}
 	</div>
@@ -116,6 +116,10 @@
 			gap: 8px;
 			font-size: 15px;
 			white-space: nowrap;
+		}
+		.soft {
+			flex-wrap: wrap;
+			row-gap: 0;
 		}
 		.warn {
 			white-space: normal;

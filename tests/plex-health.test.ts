@@ -78,11 +78,11 @@ it('counts the upload that is left the way Plex does, and never guesses', async 
 	};
 	const on = (mbps: number, location = 'wan', state = 'playing') => ({ sessionKey: '1', type: 'movie', title: 'x', Player: { state }, Session: { bandwidth: mbps * 1000, location } });
 	try {
-		expect(await left(800_000, [on(12), on(54), on(5.7, 'lan')])).toEqual({ left: 92, used: 66, total: 800 });
-		expect(await left('20000', [on(4.2)])).toEqual({ left: 79, used: 4.2, total: 20 });
+		expect(await left(800_000, [on(12), on(54), on(5.7, 'lan')])).toEqual({ left: 92, used: 66, free: 734 });
+		expect(await left('20000', [on(4.2)])).toEqual({ left: 79, used: 4.2, free: 16 });
 		// What is paused sends nothing.
-		expect(await left(20_000, [on(10, 'wan', 'paused')])).toEqual({ left: 100, used: 0, total: 20 });
-		expect(await left(20_000, [on(30)])).toEqual({ left: 0, used: 20, total: 20 });
+		expect(await left(20_000, [on(10, 'wan', 'paused')])).toEqual({ left: 100, used: 0, free: 20 });
+		expect(await left(20_000, [on(30)])).toEqual({ left: 0, used: 30, free: 0 });
 		// Without a location, by whether the player is at home.
 		expect(await left(20_000, [{ ...on(10), Player: { state: 'playing', local: '1' }, Session: { bandwidth: 10_000 } }])).toMatchObject({ left: 100 });
 		// Behind a reverse proxy everybody has an address at home. Plex still says who is away.
@@ -123,8 +123,8 @@ it('tells everyone whether Plex is healthy, and only admins why not', async () =
 		expect(list.length).toBeGreaterThan(0);
 		expect(JSON.stringify(list)).not.toContain('counted');
 		// Nothing else of what Plex said: no account, address or port.
-		expect(JSON.parse(await result(local))).toEqual({ health: { healthy: false, why: 'Plex can’t be reached from outside your network' }, capacity: { left: 79, used: 4.2, total: 20 } });
-		expect((await local.go('/activity')).html).toContain('4.2 of 20 Mbps');
+		expect(JSON.parse(await result(local))).toEqual({ health: { healthy: false, why: 'Plex can’t be reached from outside your network' }, capacity: { left: 79, used: 4.2, free: 16 } });
+		expect((await local.go('/activity')).html).toContain('16 Mbps available');
 		// The same streams that the gauge counts are marked, and no others.
 		const seen = (JSON.parse((await local.go('/streams')).html) as { list: { facts: { value: string; counted?: string }[] }[] }).list.flatMap((s) => s.facts).filter((f) => f.counted);
 		expect(seen).toEqual([{ name: 'Connection', value: 'Away from home · 4.2 Mbps', counted: '4.2 Mbps' }]);
