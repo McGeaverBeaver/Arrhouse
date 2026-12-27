@@ -126,3 +126,24 @@ it('lines about the streaming test that 1.0.6 to 1.0.17 wrote count as Connectio
 	const { html } = await robin.go('/manage/changes?kind=Connections');
 	for (const line of old) expect(html).toContain(line);
 });
+it('hides the logo in the menu only in an app window on a computer', async () => {
+	await robin.post('/manage/apps?/save', { name: 'Notes', url: 'http://127.0.0.1:9/', minRole: 'viewer' });
+	for (const [name, args, touch, shown] of [['tab', [], false, true], ['app', [`--app=${app.url}/health`], false, false], ['tablet', [`--app=${app.url}/health`], true, true]] as const) {
+		// A real app window, because a page can't be told that it is in one.
+		const ctx = await chromium.launchPersistentContext('', {
+			executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--no-proxy-server', ...args],
+			viewport: { width: 1320, height: 800 }, hasTouch: touch
+		});
+		await ctx.addCookies([...robin.cookies].map(([name, value]) => ({ name, value, url: app.url })));
+		const p = ctx.pages()[0];
+		await p.goto(`${app.url}/settings/device`);
+		await p.waitForTimeout(400);
+		if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/logo-${name}.png` });
+		expect(await p.locator('header .brand').isVisible(), name).toBe(shown);
+		// Without it the menu starts where the page does.
+		const from = await p.evaluate(() => document.querySelector('header .tab')!.getBoundingClientRect().left - parseFloat(getComputedStyle(document.querySelector('header')!).paddingLeft));
+		if (shown) expect(from).toBeGreaterThan(40);
+		else expect(Math.abs(from)).toBeLessThan(2);
+		await ctx.close();
+	}
+}, 60_000);

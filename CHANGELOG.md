@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.34
+
+- Installed as an app on a computer, the menu no longer shows the logo, because the window already has it in its title bar. The menu starts at the left there, with room for more of your apps. In a browser tab and on tablets the logo stays.
+- When you signed in with Plex or Jellyfin and remove that connection, the question says that you'll be signed out too.
+
 ## 1.0.33
 
 - Remove is now red and on the far right in Settings, away from Save and Test, and it asks "Are you sure?" first. This goes for connections, apps and the services of the streaming test.

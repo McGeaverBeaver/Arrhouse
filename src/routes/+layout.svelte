@@ -415,4 +415,11 @@
 			box-shadow: none;
 		}
 	}
+	/* Installed on a computer, the window has the logo and the name in its title bar. A tablet has no such bar. */
+	@media (display-mode: standalone) and (hover: hover) and (pointer: fine) {
+		.brand,
+		.title .brand {
+			display: none;
+		}
+	}
 </style>
