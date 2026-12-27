@@ -1,9 +1,9 @@
 import { redirect } from '@sveltejs/kit';
-import { imageType, readLogo } from '#lib/server/logo.ts';
+import { imageType, logo } from '#lib/server/logo.ts';
 import { DEFAULT_LOGO } from '#lib/server/settings.ts';
 
 export const GET = () => {
-	const bytes = readLogo();
+	const bytes = logo.read();
 	const type = bytes && imageType(bytes);
 	if (!type) redirect(302, DEFAULT_LOGO);
 	return new Response(new Uint8Array(bytes!), {

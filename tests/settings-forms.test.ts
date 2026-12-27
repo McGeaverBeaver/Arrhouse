@@ -1,6 +1,8 @@
+import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { chromium, type Browser } from 'playwright-core';
+import sharp from 'sharp';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { App, Visitor } from './app.ts';
 import { control, KEYS, startStandIns } from './stand-ins.ts';
@@ -56,6 +58,36 @@ it('the button for the original logo still works, and keeps the name', async () 
 		expect(await p.locator('input[name=name]').inputValue()).toBe('Two');
 	}
 }, 30_000);
+it('shows a new background in the preview before it is saved, also from a photo that is too big to send', async () => {
+	// Noise can't be made small, so this is many times what the server takes.
+	const photo = await sharp(randomBytes(3200 * 2000 * 3), { raw: { width: 3200, height: 2000, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();
+	expect(photo.length).toBeGreaterThan(5_000_000);
+	const p = await page(true);
+	await p.goto(`${app.url}/manage/appearance`);
+	const frame = p.frameLocator('iframe[title$="phone"]');
+	await frame.locator('.wall').waitFor({ state: 'attached' });
+	const input = p.locator('input[name=background]');
+	await input.setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('no picture') });
+	await p.getByText('That picture can’t be read.').waitFor();
+	await input.setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: photo });
+	await frame.locator('.photo[src^="data:image/jpeg"]').waitFor();
+	await p.locator('input[name=name]').fill('Cinema');
+	await frame.getByText('Welcome to Cinema').waitFor();
+	// Also in a tab of its own.
+	const [tab] = await Promise.all([p.waitForEvent('popup'), p.getByRole('link', { name: 'See it full size' }).click()]);
+	await tab.locator('.photo[src^="data:image/jpeg"]').waitFor();
+	await p.getByRole('button', { name: 'Undo' }).click();
+	await frame.locator('.wall').waitFor({ state: 'attached' });
+	await input.setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: photo });
+	await p.getByRole('button', { name: 'Undo' }).waitFor();
+	await p.getByRole('button', { name: 'Save' }).click();
+	await p.getByText('Saved.').waitFor();
+	await frame.locator('.photo[src^="/background"]').waitFor();
+	expect(await input.evaluate((e: HTMLInputElement) => e.files!.length)).toBe(0);
+	await p.getByRole('button', { name: 'Use the original background' }).click();
+	await p.getByText('The original background is back.').waitFor();
+	await frame.locator('.wall').waitFor({ state: 'attached' });
+}, 60_000);
 it('Enter in the name of an app saves it, and never removes it', async () => {
 	const names = () => { const d = db(); const all = d.prepare('SELECT id, name FROM tiles').all() as { id: number; name: string }[]; d.close(); return all; };
 	for (const [script, picture] of [[true, true], [true, false], [false, true], [false, false]]) {

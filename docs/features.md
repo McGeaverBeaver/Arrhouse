@@ -68,6 +68,12 @@ To change someone's libraries later, or to remove them, use Plex or Jellyfin its
 - **Settings > My apps** decides the menu. It shows as many apps as fit on the screen.
 - You choose what everyone starts with, and who may see which app, in **Settings > App list**.
 
+## Your own look
+
+Under **Settings > Appearance**, you choose the name, the logo, the accent colour and what the sign-in page looks like. The preview there shows the sign-in page on a computer and on a phone, also before you save.
+
+The background of the sign-in page can be any PNG, JPEG or WebP picture. Arrhouse makes it smaller, darkens it and lets it fade out behind the words, so they stay easy to read on a bright picture too. On a computer, the picture fills the right side of the screen; on a phone, the top. Anyone who opens your site can see it, without signing in. What a camera writes in a photo, such as where it was taken, is removed.
+
 ## On a phone
 
 - Arrhouse can be installed from the browser on Android and iPhone. On an iPhone it shows the steps, because a page there can't install an app.

@@ -1,10 +1,11 @@
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { setSetting } from './db.js';
+import sharp from 'sharp';
+import { getSetting, setSetting } from './db.js';
 import { CONFIG_DIR } from './env.js';
 
-const file = join(CONFIG_DIR, 'logo');
 export const MAX_LOGO = 2_000_000;
+export const MAX_BACKGROUND = 3_000_000;
 
 /** Goes by the file's contents, not its name. */
 export function imageType(bytes: Uint8Array): string | null {
@@ -16,38 +17,62 @@ export function imageType(bytes: Uint8Array): string | null {
 	return null;
 }
 
-export function saveLogo(bytes: Uint8Array) {
-	writeFileSync(file, bytes);
-	setSetting('logo_version', String(Date.now()));
-}
-export function removeLogo() {
-	rmSync(file, { force: true });
-	setSetting('logo_version', '');
-}
-/** For a restore: written before anything else changes, so there is room for it, and put in place after. */
-export function prepareLogo(bytes: Uint8Array | null) {
-	const ready = `${file}.new`;
-	if (bytes) writeFileSync(ready, bytes);
+/** A picture of the site itself: a file in the config folder, and a setting that changes with it and is empty without one. */
+function kept(name: string) {
+	const file = join(CONFIG_DIR, name);
+	const version = `${name}_version`;
 	return {
-		/** The rest is done by then, so a site without its logo is better than one that stops halfway. */
-		use() {
+		save(bytes: Uint8Array) {
+			writeFileSync(file, bytes);
+			setSetting(version, String(Date.now()));
+		},
+		remove() {
+			rmSync(file, { force: true });
+			setSetting(version, '');
+		},
+		/** Its address, which changes with it, or null without one. */
+		address: () => (getSetting(version) ? `/${name}?v=${getSetting(version)}` : null),
+		read(): Buffer | null {
 			try {
-				if (bytes) renameSync(ready, file);
-				else rmSync(file, { force: true });
-				setSetting('logo_version', bytes ? String(Date.now()) : '');
-			} catch (error) {
-				console.error('The logo from the backup could not be put in place:', error instanceof Error ? error.message : error);
-				setSetting('logo_version', '');
-				rmSync(ready, { force: true });
+				return getSetting(version) ? readFileSync(file) : null;
+			} catch {
+				return null;
 			}
 		},
-		drop: () => rmSync(ready, { force: true })
+		/** For a restore: written before anything else changes, so there is room for it, and put in place after. */
+		prepare(bytes: Uint8Array | null) {
+			const ready = `${file}.new`;
+			if (bytes) writeFileSync(ready, bytes);
+			return {
+				/** The rest is done by then, so a site without this picture is better than one that stops halfway. */
+				use() {
+					try {
+						if (bytes) renameSync(ready, file);
+						else rmSync(file, { force: true });
+						setSetting(version, bytes ? String(Date.now()) : '');
+					} catch (error) {
+						console.error(`The ${name} from the backup could not be put in place:`, error instanceof Error ? error.message : error);
+						setSetting(version, '');
+						rmSync(ready, { force: true });
+					}
+				},
+				drop: () => rmSync(ready, { force: true })
+			};
+		}
 	};
 }
-export function readLogo(): Buffer | null {
-	try {
-		return readFileSync(file);
-	} catch {
-		return null;
+export const logo = kept('logo');
+/** Behind the sign-in page. Anyone can see it. */
+export const background = kept('background');
+
+/** Large enough for a big screen. Drawn again, so what a camera writes in a photo, such as where it was taken, is gone. */
+export async function drawBackground(bytes: Uint8Array): Promise<Uint8Array | null> {
+	const type = imageType(bytes);
+	if (!type || type === 'image/svg+xml') return null;
+	const picture = sharp(bytes, { limitInputPixels: 110_000_000 }).rotate().resize(2560, 2560, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#111113' });
+	for (const quality of [80, 60, 35]) {
+		const drawn = await picture.clone().webp({ quality }).toBuffer().catch(() => null);
+		if (!drawn || drawn.length <= MAX_BACKGROUND) return drawn;
 	}
+	return null;
 }

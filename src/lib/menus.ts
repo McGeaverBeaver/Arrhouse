@@ -16,7 +16,7 @@ const SITE: (Entry & { part: SitePart })[] = [
 	{ part: 'apps', href: '/manage/apps', art: 'apps', name: 'App list', about: 'Add apps, and who sees them', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6' },
 	{ part: 'connections', href: '/manage', art: 'connections', name: 'Connections', about: 'Plex, Seerr, Sonarr, Radarr and more', icon: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4' },
 	{ part: 'sign-in', href: '/manage/sign-in', art: 'sign-in', name: 'Sign-in', about: 'authentik, Plex, and who gets which role', icon: 'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3' },
-	{ part: 'appearance', href: '/manage/appearance', art: 'appearance', name: 'Appearance', about: 'Name, logo and colour', icon: 'M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500v.1' }
+	{ part: 'appearance', href: '/manage/appearance', art: 'appearance', name: 'Appearance', about: 'Name, logo, colour and the sign-in page', icon: 'M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500v.1' }
 ];
 
 const CHANGES: Entry & { part: SitePart } = { part: 'people', href: '/manage/changes', art: 'changes', lead: 'Who changed what.', name: 'Recent changes', about: 'Who changed what, and when', icon: 'M12 7v5l3.500 2M4.500 9a8 8 0 1 1-.5 3M4 5v4h4' };

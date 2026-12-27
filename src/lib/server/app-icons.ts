@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { launchName, SCREENS } from '../launch.js';
 import { getSetting } from './db.js';
-import { readLogo } from './logo.js';
+import { logo as siteLogo } from './logo.js';
 
 const BACKGROUND = '#111113';
 
@@ -59,7 +59,7 @@ export function appIcon(name: string): Promise<Buffer> | null {
 	if (!icon) {
 		// Icons of an earlier logo are of no use.
 		for (const old of drawn.keys()) if (!old.startsWith(`${iconVersion()}/`)) drawn.delete(old);
-		const logo = readLogo();
+		const logo = siteLogo.read();
 		icon = (logo ? draw(logo, SHAPES[name]) : Promise.reject(new Error('no logo'))).catch(async () => draw(await own(), SHAPES[name]));
 		drawn.set(key, icon);
 		icon.catch(() => drawn.delete(key));

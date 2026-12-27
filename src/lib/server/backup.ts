@@ -5,7 +5,7 @@ import { isDay } from '#lib/schedule.ts';
 import { LEAVES, NATIVES, ROLES, SITE_PARTS, TROUBLES } from '#lib/types.ts';
 import { atomically, db, getSecret, getSetting, setSecret, setSetting } from './db.js';
 import { iconType, MAX_ICON } from './icons.js';
-import { imageType, MAX_LOGO, prepareLogo, readLogo } from './logo.js';
+import { background, imageType, logo, MAX_BACKGROUND, MAX_LOGO } from './logo.js';
 import { cleanUrl, SERVICES } from './services/connections.js';
 import { appearance } from './settings.js';
 import { isBare } from './tester.js';
@@ -19,7 +19,7 @@ import { isBare } from './tester.js';
  */
 
 /** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
-export const FORMAT = 9;
+export const FORMAT = 10;
 const MAGIC = Buffer.from('ARRHOUSE');
 const HEAD = MAGIC.length + 1 + 16 + 12;
 const TAG = 16;
@@ -135,13 +135,14 @@ const SECRETS = [...services, 'oidc', 'push', 'backup', 'webdav'];
 const settingOk = (name: string, value: unknown) => SETTINGS.find(([which]) => which.test(name))?.[1](value) ?? false;
 
 type Row = Record<string, unknown>;
-export interface Contents { made: number; site: string; logo: string | null; settings: Record<string, string>; secrets: Record<string, string>; tables: Record<string, Row[]> }
+export interface Contents { made: number; site: string; logo: string | null; /** Not there before 1.0.36. */ background?: string | null; settings: Record<string, string>; secrets: Record<string, string>; tables: Record<string, Row[]> }
 
 /** Null when all of it is as it should be, or else where it isn't. */
 function wrong(c: Contents): string | null {
 	const plain = (v: unknown): v is Row => typeof v === 'object' && v !== null && !Array.isArray(v);
 	if (!plain(c) || !whole(c.made) || !text()(c.site) || !plain(c.settings) || !plain(c.secrets) || !plain(c.tables)) return 'its outline';
 	if (c.logo !== null && !picture(imageType, MAX_LOGO)(c.logo)) return 'the logo';
+	if (c.background && !picture((bytes) => (imageType(bytes) === 'image/webp' ? 'image/webp' : null), MAX_BACKGROUND)(c.background)) return 'the background';
 	for (const [name, value] of Object.entries(c.settings)) if (!settingOk(name, value)) return `the setting ${name.slice(0, 40)}`;
 	for (const [name, value] of Object.entries(c.secrets)) if (!SECRETS.includes(name) || !text()(value)) return `the key ${name.slice(0, 40)}`;
 	for (const [name, rows] of Object.entries(c.tables)) {
@@ -168,7 +169,7 @@ function collect(anyway: boolean): Contents {
 	const tables: Record<string, Row[]> = {};
 	for (const [table, columns] of Object.entries(TABLES))
 		tables[table] = (db.prepare(`SELECT ${Object.keys(columns).join(', ')} FROM ${table} ${ONLY[table] ?? ''}`).all() as Row[]).map((row) => ({ ...row, ...(row.bytes instanceof Uint8Array ? { bytes: Buffer.from(row.bytes).toString('base64') } : {}) }));
-	return { made: Date.now(), site: appearance().name, logo: getSetting('logo_version') ? (readLogo()?.toString('base64') ?? null) : null, settings, secrets, tables };
+	return { made: Date.now(), site: appearance().name, logo: logo.read()?.toString('base64') ?? null, background: background.read()?.toString('base64') ?? null, settings, secrets, tables };
 }
 
 // ---- Locking and opening it.
@@ -196,7 +197,7 @@ export async function makeBackup(password: string, anyway = false): Promise<Buff
 	cipher.setAAD(head);
 	const body = Buffer.concat([cipher.update(await zip(JSON.stringify(contents))), cipher.final()]);
 	const file = Buffer.concat([head, cipher.getAuthTag(), body]);
-	if (file.length > MAX_FILE && !anyway) throw new BackupError('The backup would be over 20 MB, which is too big to restore. Use smaller pictures for the logo and the apps.');
+	if (file.length > MAX_FILE && !anyway) throw new BackupError('The backup would be over 20 MB, which is too big to restore. Use smaller pictures for the logo, the background and the apps.');
 	return file;
 }
 
@@ -246,11 +247,12 @@ export type Summary = ReturnType<typeof summary>;
 
 /** Replaces everything on this site, or nothing when something goes wrong. Everyone has to sign in again after it. */
 export function putBack(c: Contents, also: () => void) {
-	let logo;
+	const pictures: ReturnType<typeof logo.prepare>[] = [];
 	try {
-		logo = prepareLogo(c.logo ? Buffer.from(c.logo, 'base64') : null);
+		for (const [kind, bytes] of [[logo, c.logo], [background, c.background]] as const) pictures.push(kind.prepare(bytes ? Buffer.from(bytes, 'base64') : null));
 	} catch (error) {
-		console.error('The logo from the backup could not be written, and nothing was changed:', error instanceof Error ? error.message : error);
+		for (const p of pictures) p.drop();
+		console.error('The pictures from the backup could not be written, and nothing was changed:', error instanceof Error ? error.message : error);
 		throw new BackupError('The config folder can’t be written to, so nothing was changed. Check that there is room.');
 	}
 	try {
@@ -271,9 +273,9 @@ export function putBack(c: Contents, also: () => void) {
 			also();
 		});
 	} catch (error) {
-		logo.drop();
+		for (const p of pictures) p.drop();
 		console.error('A backup could not be restored, and nothing was changed:', error instanceof Error ? error.message : error);
 		throw new BackupError(DAMAGED);
 	}
-	logo.use();
+	for (const p of pictures) p.use();
 }

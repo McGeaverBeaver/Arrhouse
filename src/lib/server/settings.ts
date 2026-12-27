@@ -1,4 +1,5 @@
 import { getSetting, setSetting } from './db.js';
+import { background, logo } from './logo.js';
 
 export const DEFAULT_NAME = 'Arrhouse';
 export const DEFAULT_TAGLINE = 'Movies, shows and all your apps in one place.';
@@ -13,14 +14,15 @@ export function appearance() {
 		tagline: getSetting('tagline_off') ? '' : ownTagline(),
 		accent,
 		onAccent: textOn(accent),
-		logo: ownLogo() ?? DEFAULT_LOGO,
+		logo: logo.address() ?? DEFAULT_LOGO,
 		/** For the browser's tab, where words are too small to read. */
-		tabIcon: ownLogo() ?? '/arrhouse-tab.svg'
+		tabIcon: logo.address() ?? '/arrhouse-tab.svg',
+		/** Behind the sign-in page. Without one, the drawn pictures are there. */
+		background: background.address()
 	};
 }
 /** What the line says when it is on. */
 export const ownTagline = () => getSetting('tagline') || DEFAULT_TAGLINE;
-const ownLogo = () => (getSetting('logo_version') ? `/logo?v=${getSetting('logo_version')}` : null);
 
 /** What this site calls itself to other apps. A header can't hold every letter a name can. */
 export const nameForApps = () => appearance().name.replace(/[^\x20-\x7e]/g, '').trim() || DEFAULT_NAME;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.36
+
+- Pick your own background for the sign-in page, under Settings > Appearance. It is darkened and fades out behind the words, so any picture works, on a computer and on a phone.
+- Appearance shows a preview of the sign-in page while you choose, and can open it at full size.
+- A backup holds the background too. One made with this version can't be restored in an older version.
+
 ## 1.0.35
 
 - In the demo, the page about versions looks and works like the real one. It asks nobody.

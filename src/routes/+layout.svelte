@@ -30,7 +30,8 @@
 	const path = $derived(page.url.pathname);
 	const plain = $derived(!data.user || path.startsWith('/auth/') || path === '/setup');
 	/** The sign-in page fills the screen and has its own logo. */
-	const bare = $derived(page.route.id === '/auth/choose');
+	const preview = $derived(page.route.id === '/manage/appearance/preview');
+	const bare = $derived(preview || page.route.id === '/auth/choose');
 	const onTitle = $derived(path.startsWith('/title/'));
 	const tabs = $derived([
 		{ href: '/', label: 'Home', icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
@@ -126,7 +127,9 @@
 	{/if}
 	<div id="main" tabindex="-1">{@render children()}</div>
 </div>
-{#if data.demo}
+{#if preview}
+	<!-- Only the page itself. -->
+{:else if data.demo}
 	<Demo name={data.user?.name ?? ''} admin={data.admin} />
 {:else}
 	<AskPhone />

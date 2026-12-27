@@ -1788,6 +1788,37 @@ describe('appearance', () => {
 		await v.post('/manage/appearance?/save', { name: 'Casa', accent: '#8fd0c0', logo: svg });
 	});
 
+	it('puts a picture of its own behind the sign-in page, for anyone to see, without what the camera wrote in it', async () => {
+		const { v } = await as(PEOPLE.admin);
+		const save = (background: File) => v.post('/manage/appearance?/save', { name: 'Casa', accent: '#8fd0c0', background });
+		const stranger = new Visitor(app.url);
+		expect((await stranger.go('/background')).status).toBe(404);
+		const photo = await sharp({ create: { width: 3000, height: 1500, channels: 3, background: '#cc8844' } }).withExif({ IFD0: { Copyright: 'taken at home' } }).jpeg().toBuffer();
+		expect(photo.includes('taken at home')).toBe(true);
+		const src = (await save(new File([photo], 'p.jpg'))).html.match(/\/background\?v=\d+/)![0];
+		const shown = Buffer.from(await (await fetch(app.url + src)).arrayBuffer());
+		expect(await sharp(shown).metadata()).toMatchObject({ format: 'webp', width: 2560, height: 1280 });
+		expect(shown.includes('taken at home')).toBe(false);
+		// Nothing else is taken, and the one that was there stays.
+		for (const bad of ['<svg xmlns="http://www.w3.org/2000/svg"/>', '<html>', '\x89PNG\r\n']) expect((await save(new File([bad], 'x.png'))).status).toBe(400);
+		expect((await v.go('/manage/appearance')).html).toContain(src);
+
+		const page = await v.go('/manage/appearance/preview');
+		expect(page.html).toContain(src);
+		expect(page.html).toContain('Welcome to Casa');
+		expect(page.html).not.toContain('href="/activity"');
+		expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'self'");
+		expect((await v.go('/manage/appearance')).headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+		const friend = await as(PEOPLE.friend);
+		expect((await friend.v.go('/manage/appearance/preview')).status).toBe(403);
+
+		// The logo stays when only the background goes.
+		const back = await v.post('/manage/appearance?/restore', { what: 'background' });
+		expect(back.html).toContain('The original background is back.');
+		expect(back.html).toMatch(/src="\/logo\?v=/);
+		expect((await stranger.go('/background')).status).toBe(404);
+	});
+
 	it('lets the line on the sign-in page be changed, or turned off', async () => {
 		const { v } = await as(PEOPLE.admin);
 		const save = async (fields: Record<string, string>) => expect((await v.post('/manage/appearance?/save', { name: 'Casa', accent: '#8fd0c0', ...fields })).status).toBe(200);

@@ -57,7 +57,7 @@ Arrhouse installs like an app on Android and iPhone, and can send notifications,
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/images/settings-people.webp" alt="A list of people with their roles"><br><b>People</b><br>Who has access, what they see, and how much they can request.</td>
-    <td width="50%" valign="top"><img src="docs/images/settings-appearance.webp" alt="Settings for the name, logo and accent colour"><br><b>Make it yours</b><br>Your own name, logo and colour. Almost every setting is in the app itself.</td>
+    <td width="50%" valign="top"><img src="docs/images/settings-appearance.webp" alt="Settings for the logo, colour and sign-in page, with a preview"><br><b>Make it yours</b><br>Your own name, logo, colour and sign-in page. Almost every setting is in the app itself.</td>
   </tr>
 </table>
 

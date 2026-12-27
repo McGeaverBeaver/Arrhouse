@@ -15,7 +15,7 @@
 
 | In the backup | Not in it |
 | :-- | :-- |
-| All settings, with your name, logo and colour | Movies, shows and posters. They come from Plex or Jellyfin again. |
+| All settings, with your name, logo, colour and sign-in background | Movies, shows and posters. They come from Plex or Jellyfin again. |
 | Connections and their keys | Who is signed in where. Everyone signs in again. |
 | People, their roles and limits, and what they chose | Which devices get notifications. On a new server, people turn them on again. |
 | Apps, with the icons you added | Icons Arrhouse found by itself. It finds them again. |

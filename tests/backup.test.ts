@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gzipSync } from 'node:zlib';
+import sharp from 'sharp';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { App, Visitor } from './app.ts';
 import { control, KEYS, startStandIns, type Persona } from './stand-ins.ts';
@@ -46,7 +47,7 @@ const write = (site: App, sql: string) => {
 const state = (site: App) => {
 	const own = (sql: string) => read<Record<string, unknown>>(site, sql).map((r) => JSON.stringify(r));
 	return {
-		settings: own("SELECT name, value FROM settings WHERE name NOT LIKE 'secret:%' AND name NOT IN ('setup', 'logo_version', 'plex_machine', 'plex_shares', 'owner_id', 'owner_named') AND name NOT LIKE 'backup_%' ORDER BY name"),
+		settings: own("SELECT name, value FROM settings WHERE name NOT LIKE 'secret:%' AND name NOT IN ('setup', 'logo_version', 'background_version', 'plex_machine', 'plex_shares', 'owner_id', 'owner_named') AND name NOT LIKE 'backup_%' ORDER BY name"),
 		secrets: own("SELECT name FROM settings WHERE name LIKE 'secret:%' ORDER BY name"),
 		...Object.fromEntries(['tiles', 'choices', 'put_away', 'reports', 'approvals', 'seerr_before', 'ready', 'news'].map((t) => [t, own(`SELECT * FROM ${t} ORDER BY 1`)])),
 		icons: own('SELECT tile_id, hex(bytes) FROM icons WHERE uploaded = 1'), users: own('SELECT id, name, email, role, rules, home_order, app_groups, app_order, parts FROM users ORDER BY id')
@@ -101,7 +102,7 @@ beforeAll(async () => {
 	await local.post('/auth/local', { code: app.code() });
 	await local.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc });
 	for (const id of ['plex', 'tautulli', 'sonarr'] as const) expect((await local.post('/manage?/save', { id, url: services[id], key: KEYS[id] })).status).toBe(200);
-	await local.post('/manage/appearance?/save', { name: 'Reed house', tagline: 'Popcorn is ready', accent: '#88ccff', logo: new File([LOGO], 'l.svg') });
+	await local.post('/manage/appearance?/save', { name: 'Reed house', tagline: 'Popcorn is ready', accent: '#88ccff', logo: new File([LOGO], 'l.svg'), background: new File([await sharp({ create: { width: 60, height: 40, channels: 3, background: '#336699' } }).png().toBuffer()], 'b.png') });
 	await local.post('/manage/apps?/save', { name: 'Photos', url: 'https://photos.example.com/', minRole: 'family', group: 'Everyday', icon: new File([LOGO], 'i.svg') });
 	await local.post('/manage/apps?/save', { name: 'Files', url: 'https://files.example.com/', minRole: 'viewer' });
 	await app.stop();
@@ -180,7 +181,7 @@ it('says what is wrong with a file, and changes nothing', async () => {
 	const flipped = Buffer.from(made);
 	flipped[flipped.length - 20] ^= 1;
 	const older = Buffer.from(made);
-	older[8] = 10;
+	older[8] = 11;
 	const tries: [Buffer, string, string][] = [
 		[Buffer.from('not a backup at all, but long enough to be one'), PASSWORD, 'This isn’t a backup'],
 		[made, 'the wrong password', 'doesn’t open this file'],
@@ -216,6 +217,7 @@ it('refuses a file with something in it that no form would take', async () => {
 		['logo', contents({ logo: Buffer.from('<html><script>1</script>').toString('base64') })],
 		['icon', contents({ tables: { tiles: [tile], icons: [{ tile_id: 1, uploaded: 1, asked: '', bytes: Buffer.from('<html>').toString('base64'), at: 1 }] } })],
 		['limits', contents({ tables: { users: [{ ...user, rules: '{"movies":"all"}' }] } })],
+		['background', contents({ background: LOGO.toString('base64') })],
 		['prototype', JSON.parse('{"made":1,"site":"x","logo":null,"settings":{"__proto__":"x"},"secrets":{},"tables":{}}')],
 		['test service', contents({ settings: { test_services: JSON.stringify([{ id: 1, name: 'A', url: 'https://a;script-src', on: true }]) } })],
 		['any test service', contents({ settings: { test_services: JSON.stringify([{ id: 1, name: 'A', url: 'https://*', on: true }]) } })],
@@ -291,6 +293,8 @@ it('brings everything to a new server, with another key', async () => {
 	expect(done.html).toContain('/auth/callback');
 	expect(state(site)).toEqual(state(app));
 	expect(readFileSync(join(site.config, 'logo'))).toEqual(LOGO);
+	expect(readFileSync(join(site.config, 'background'))).toEqual(readFileSync(join(app.config, 'background')));
+	expect((await fetch(`${site.url}/background`)).headers.get('content-type')).toBe('image/webp');
 	expect(readFileSync(join(site.config, 'secret.key'))).not.toEqual(readFileSync(join(app.config, 'secret.key')));
 	expect(read(site, "SELECT value FROM settings WHERE name = 'secret:oidc'")).not.toEqual(read(app, "SELECT value FROM settings WHERE name = 'secret:oidc'"));
 	expect(existsSync(join(site.config, 'backups'))).toBe(false);
@@ -423,7 +427,7 @@ it('takes any schedule, and only makes a backup when there is something to prove
 	expect(count()).toBe(before);
 	// It comes along in a backup, and one from before this could be picked still opens.
 	const saved = Buffer.from(await (await download(robin)).arrayBuffer());
-	expect(saved[8]).toBe(9);
+	expect(saved[8]).toBe(10);
 	expect((await check(robin, saved)).html).toContain('Replace everything');
 	const old = seal(contents({ settings: { backup_to: 'folder', backup_every: 'month', backup_keep: '7' } }));
 	expect((await check(robin, old)).html).toContain('Backup of Test');
