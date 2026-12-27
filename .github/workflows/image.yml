@@ -6,7 +6,8 @@ name: Container image
 # Every Monday the newest version is built again, so fixes in Node, Alpine and the packages it uses reach people between
 # versions. Packages only move within what package.json allows, so never to the next major version, and only when all
 # tests pass. Otherwise the ones that the version came with stay, and the run fails, so GitHub sends an email. Nothing is
-# committed. Started by hand, it does the same with main and publishes nothing.
+# committed. Started by hand, it does the same with main and publishes nothing new.
+# Whatever is out then also goes to Docker Hub, as the same image.
 on:
   push:
     branches: [main]
@@ -201,3 +202,41 @@ jobs:
       - name: Known holes that are left
         if: github.event_name != 'push'
         run: npm audit --package-lock-only --omit=dev --audit-level=high
+
+  # Unraid's store reads the date of the last update from Docker Hub only, so what's out goes there too. Nobody has to
+  # install from there. Apart from the rest, so a failure here shows and holds nothing up, and the token is nowhere else.
+  # Any later run catches up, also one by hand. When nothing is new, nothing is sent, and the date stays right.
+  dockerhub:
+    needs: image
+    if: ${{ !cancelled() && github.repository == 'McGeaverBeaver/Arrhouse' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    env:
+      FROM: ghcr.io/mcgeaverbeaver/arrhouse
+      TO: docker.io/mcgeaverbeaver/arrhouse
+    steps:
+      - name: What is new
+        run: |
+          digest() { docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}'; }
+          new="$(digest "$FROM:latest")"
+          version="$(docker buildx imagetools inspect "$FROM@$new" --format '{{index .Image.Config.Labels "org.opencontainers.image.version"}}')"
+          [[ "$new" =~ ^sha256:[0-9a-f]{64}$ && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::No usable image: $new $version"; exit 1; }
+          if [ "$(digest "$TO:$version" || true)" = "$new" ] && [ "$(digest "$TO:latest" || true)" = "$new" ]; then echo "$version is there already"; exit 0; fi
+          { echo "NEW=$new"; echo "VERSION=$version"; } >> "$GITHUB_ENV"
+      - name: Sign in
+        if: env.NEW != ''
+        env:
+          TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          [ -n "$TOKEN" ] || { echo "::error::The secret DOCKERHUB_TOKEN is missing"; exit 1; }
+          echo "$TOKEN" | docker login -u mcgeaverbeaver --password-stdin
+      # The same image, byte for byte. Latest goes last, because the store looks at that one.
+      - name: Copy
+        if: env.NEW != ''
+        run: |
+          for tag in "$VERSION" latest; do docker buildx imagetools create --prefer-index=false -t "$TO:$tag" "$FROM@$NEW"; done
+          [ "$(docker buildx imagetools inspect "$TO:latest" --format '{{.Manifest.Digest}}')" = "$NEW" ]
+      - name: Sign out
+        if: always()
+        run: docker logout
