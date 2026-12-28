@@ -6,6 +6,8 @@ export interface Look {
 	hint: string | null;
 	logo: string;
 	background: string | null;
+	/** Posters from the library, which go before the background. */
+	wall: string[] | null;
 }
 
 /** The words under the ways to sign in, until an admin writes others. */

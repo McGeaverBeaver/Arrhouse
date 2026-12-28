@@ -60,10 +60,10 @@ export async function send(id: Arr, method: string, path: string, query: Record<
 	return request(join(url, `/api/v3${path}`, query), { accept: 'application/json', 'content-type': 'application/json', ...headers }, timeout, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 }
 
-/** Its own small copy of a poster. */
-export function posterOf(id: Arr, work: number): Promise<Response> {
+/** Its own small copy of a poster. The size is how high it is. */
+export function posterOf(id: Arr, work: number, size: 250 | 500 = 250): Promise<Response> {
 	const { url, headers } = at(id);
-	return request(join(url, `/api/v3/mediacover/${work}/poster-250.jpg`), headers, 15_000);
+	return request(join(url, `/api/v3/mediacover/${work}/poster-${size}.jpg`), headers, 15_000);
 }
 
 const QUEUE = {

@@ -28,7 +28,7 @@ export const init: ServerInit = () => {
 };
 
 /** The pages about the site itself. Everything else under /manage is for all admins. */
-const PART_AT: Record<string, SitePart> = { '/manage': 'connections', '/manage/people': 'people', '/manage/people/libraries': 'people', '/manage/changes': 'people', '/manage/apps': 'apps', '/manage/apps/arrange': 'apps', '/manage/sign-in': 'sign-in', '/manage/appearance': 'appearance', '/manage/appearance/preview': 'appearance', '/manage/test': 'connections', '/manage/test/results': 'connections' };
+const PART_AT: Record<string, SitePart> = { '/manage': 'connections', '/manage/people': 'people', '/manage/people/libraries': 'people', '/manage/changes': 'people', '/manage/apps': 'apps', '/manage/apps/arrange': 'apps', '/manage/sign-in': 'sign-in', '/manage/appearance': 'appearance', '/manage/appearance/preview': 'appearance', '/manage/appearance/posters': 'appearance', '/manage/test': 'connections', '/manage/test/results': 'connections' };
 
 /** Only a backup is bigger than this. The server itself would take more, so the rest is stopped here, before it is read. */
 const BIGGEST = 3_000_000;
@@ -39,7 +39,7 @@ const LIBRARY = /^\/(library|manage\/title|img\/(library|tvdb))(\/|$)/;
 
 /** The last two want a ticket, which only someone who is signed in gets. */
 const OPEN = ['/health', '/logo', '/background', '/manifest.webmanifest', '/offline', '/test/ping', '/test/data'];
-const isOpen = (page: string) => page.startsWith('/auth/') || page.startsWith('/app-icon/') || OPEN.includes(page);
+const isOpen = (page: string) => page.startsWith('/auth/') || page.startsWith('/app-icon/') || page.startsWith('/wall/') || OPEN.includes(page);
 
 /** Most requests say how big they are. Some proxies leave that out, and then it is counted. */
 async function notTooBig(request: Request): Promise<Request> {

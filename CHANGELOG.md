@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.39
+
+- Let posters from your own Radarr and Sonarr move by behind the sign-in page. Turn it on with **Library posters on the sign-in page** in Settings > Appearance. Anyone who opens your site can see them, so it's off until you do.
+- A backup holds this choice too. One made with this version can't be restored in an older version.
+
 ## 1.0.38
 
 - Turn off the "Welcome to" text on the sign-in page, under Settings > Appearance.

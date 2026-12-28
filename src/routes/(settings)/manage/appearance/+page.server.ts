@@ -3,6 +3,7 @@ import { usualHint } from '#lib/look.ts';
 import { audit, getSetting, setSetting } from '#lib/server/db.ts';
 import { text } from '#lib/server/form.ts';
 import { background, drawBackground, imageType, logo, MAX_LOGO } from '#lib/server/logo.ts';
+import { canHavePosters, postersOn, signInPosters, turnPosters } from '#lib/server/posters.ts';
 import { DEFAULT_ACCENT, DEFAULT_LOGO, DEFAULT_NAME, DEFAULT_TAGLINE, luminance, ownTagline } from '#lib/server/settings.ts';
 import { oidcOn } from '#lib/server/server-login.ts';
 import { mediaServer, serverName } from '#lib/server/services/connections.ts';
@@ -15,6 +16,8 @@ export const load: PageServerLoad = () => ({
 	hint: getSetting('hint') || usual(),
 	/** With Jellyfin alone there is nothing to choose, so that page has no hint. */
 	hints: oidcOn() || mediaServer() !== 'jellyfin',
+	/** Null when there is nothing to get posters from. */
+	posters: canHavePosters() ? { on: postersOn(), wall: signInPosters() } : null,
 	defaults: { name: DEFAULT_NAME, accent: DEFAULT_ACCENT, logo: DEFAULT_LOGO, tagline: DEFAULT_TAGLINE, hint: usual() }
 });
 
@@ -55,6 +58,7 @@ export const actions: Actions = {
 			setSetting('hint', hint === usual() ? '' : hint);
 			setSetting('hint_off', data.has('hinted') ? '' : '1');
 		}
+		if (data.has('backdrop') && canHavePosters() && data.has('posters') !== postersOn()) turnPosters(data.has('posters'));
 		audit(locals.user!.name, 'Changed the appearance');
 		return { ok: true, message: 'Saved.' };
 	},

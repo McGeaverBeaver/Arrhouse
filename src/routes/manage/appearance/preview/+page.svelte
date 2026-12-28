@@ -8,6 +8,7 @@
 	/** What was picked in Appearance and isn't saved yet. */
 	let look = $state.raw<Look>();
 	const site = $derived({ ...data.site, ...look });
+	const wall = $derived(look ? look.wall : data.wall);
 
 	onMount(() => {
 		const from: Window | null = window.opener ?? (window.parent === window ? null : window.parent);
@@ -21,6 +22,6 @@
 </script>
 
 <div inert>
-	{#if data.jellyfin}<Jellyfin data={{ ...data, ...data.jellyfin, site }} form={null} />
-	{:else}<Choose data={{ ...data, ...data.choose, site }} />{/if}
+	{#if data.jellyfin}<Jellyfin data={{ ...data, ...data.jellyfin, site, wall }} form={null} />
+	{:else}<Choose data={{ ...data, ...data.choose, site, wall }} />{/if}
 </div>

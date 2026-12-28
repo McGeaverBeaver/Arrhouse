@@ -367,7 +367,7 @@ const arr = (kind: 'movie' | 'tv'): Service => (a) => {
 	if (path === '/queue') return json({ totalRecords: waiting.length, records: waiting.flatMap(queued) });
 	const row = path.match(/^\/queue\/(\d+)$/);
 	if (row && method === 'DELETE') return (downloads = downloads.filter((d) => !d.parts.some((_, i) => d.id + i === Number(row[1])))), json({});
-	const cover = path.match(/^\/mediacover\/(\d+)\/poster-250\.jpg$/);
+	const cover = path.match(/^\/mediacover\/(\d+)\/poster-(?:250|500)\.jpg$/);
 	if (cover) return picture(get(cover[1])?.t.art ?? '');
 
 	if (path === `/${own}/lookup`) {

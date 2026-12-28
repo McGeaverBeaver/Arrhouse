@@ -75,7 +75,7 @@
 {#if asking}
 	<iframe bind:this={frame} src="/auth/login?with=authentik&quiet" onload={look} title="Sign-in" hidden sandbox="allow-same-origin allow-scripts allow-forms"></iframe>
 {/if}
-<SignInStage site={data.site} {title} {hush} lead={body} {show}>
+<SignInStage site={data.site} wall={data.wall} {title} {hush} lead={body} {show}>
 	<div class="ways">
 		{@render server(serverFirst)}
 		{#if data.both}{@render account(!serverFirst)}{/if}

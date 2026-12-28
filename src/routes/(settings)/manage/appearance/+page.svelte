@@ -6,6 +6,23 @@
 	let line = $derived(data.site.tagline !== '');
 	let hinted = $derived(data.site.hint !== '');
 
+	let posters = $derived(data.posters?.on ?? false);
+	/** Posters to show before it is saved, and what went wrong with getting them. */
+	let tried = $state.raw<string[] | null>(null);
+	let getting = $state(false);
+	let few = $state('');
+	const wall = $derived(posters ? (data.posters?.wall ?? tried) : null);
+	async function tryThem() {
+		few = '';
+		if (!posters || wall || getting) return;
+		getting = true;
+		const answer = await fetch('/manage/appearance/posters').then((r) => r.json() as Promise<{ wall: string[] | null }>).catch(() => null);
+		getting = false;
+		tried = answer?.wall ?? null;
+		if (!answer) few = 'The posters can’t be shown right now.';
+		else if (!tried) few = 'There aren’t enough posters yet. Until there are, the sign-in page stays as it is.';
+	}
+
 	let fields = $state<HTMLFormElement>();
 	let logoFile = $state<HTMLInputElement>();
 	let backFile = $state<HTMLInputElement>();
@@ -17,7 +34,7 @@
 	let typed = $state.raw<{ name: string; tagline: string; hint: string }>();
 	const look = $derived<Look>({
 		name: typed?.name ?? data.site.name, welcome, tagline: !line ? '' : (typed?.tagline ?? data.tagline), hint: !hinted ? '' : (typed?.hint ?? data.hint),
-		logo: logo || data.site.logo, background: background || data.site.background
+		logo: logo || data.site.logo, background: background || data.site.background, wall
 	});
 
 	function type() {
@@ -122,6 +139,16 @@
 			<div class="line">
 				<label class="switch"><input type="checkbox" name="hinted" aria-label="Hint under the sign-in buttons" bind:checked={hinted} /></label>
 				<div class="field" style:display={hinted ? null : 'none'}><input name="hint" aria-label="What the hint says" defaultValue={data.hint} maxlength="160" placeholder={data.defaults.hint} /></div>
+			</div>
+		</div>
+	{/if}
+	{#if data.posters}
+		<div class="panel">
+			<header><h2>Library posters on the sign-in page</h2><p>Anyone who opens the site can see them.</p></header>
+			<div class="stack">
+				<input type="hidden" name="backdrop" />
+				<label class="switch"><input type="checkbox" name="posters" aria-label="Library posters on the sign-in page" bind:checked={posters} onchange={tryThem} /></label>
+				{#if posters && getting}<p class="soft" role="status">Getting some posters…</p>{:else if posters && few}<p class="warn" role="alert">{few}</p>{/if}
 			</div>
 		</div>
 	{/if}

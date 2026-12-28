@@ -19,7 +19,7 @@ import { isBare } from './tester.js';
  */
 
 /** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
-export const FORMAT = 11;
+export const FORMAT = 12;
 const MAGIC = Buffer.from('ARRHOUSE');
 const HEAD = MAGIC.length + 1 + 16 + 12;
 const TAG = 16;
@@ -98,6 +98,7 @@ const SETTINGS: [RegExp, Check][] = [
 	[/^tagline$/, text(100)],
 	[/^hint$/, text(160)],
 	[/^(tagline|welcome|hint)_off$/, oneOf(['1'])],
+	[/^posters$/, oneOf(['1'])],
 	[/^accent$/, like(/^#[0-9a-f]{6}$/)],
 	[/^home_order$/, text(300)],
 	[/^rules$/, json(limits)],

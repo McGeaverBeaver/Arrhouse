@@ -37,7 +37,7 @@ export async function arrShelf(kind: 'movie' | 'tv', key: string, titles: Title[
 			shelf.asked.push({ what: `${req.method} ${path}${sent.name ? ` ${sent.name}` : ''}`, body: sent });
 			if (shelf.slow) await new Promise((r) => setTimeout(r, shelf.slow));
 		}
-		const poster = path.match(/^\/mediacover\/(\d+)\/poster-250\.jpg$/);
+		const poster = path.match(/^\/mediacover\/(\d+)\/poster-(?:250|500)\.jpg$/);
 		if (path === '/system/status') return say({ appName: kind === 'movie' ? 'Radarr' : 'Sonarr', version: '6.0' });
 		if (poster) {
 			const picture = shelf.picture?.(Number(poster[1]));

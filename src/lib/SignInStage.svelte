@@ -1,12 +1,13 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import PosterWall from './PosterWall.svelte';
 	import Scenes from './Scenes.svelte';
 	/** The page people sign in on: pictures all around, and next to them who runs this and what to press. */
-	let { site, title, hush = false, lead, show = true, children }: { site: { name: string; logo: string; background: string | null }; title: string; /** Leaves the title to screen readers. */ hush?: boolean; lead: string; /** False keeps the page away for a moment longer. */ show?: boolean; children: Snippet } = $props();
+	let { site, wall, title, hush = false, lead, show = true, children }: { site: { name: string; logo: string; background: string | null }; wall: string[] | null; title: string; /** Leaves the title to screen readers. */ hush?: boolean; lead: string; /** False keeps the page away for a moment longer. */ show?: boolean; children: Snippet } = $props();
 </script>
 
-<div class={['stage', show && 'now', site.background && 'own']}>
-	{#if site.background}<img class="photo" src={site.background} alt="" />{:else}<Scenes />{/if}
+<div class={['stage', show && 'now', (wall || site.background) && 'own']}>
+	{#if wall}<PosterWall posters={wall} />{:else if site.background}<img class="photo" src={site.background} alt="" />{:else}<Scenes />{/if}
 	<div class="shade"></div>
 	<main>
 		<img class="logo" src={site.logo} alt={site.name} />

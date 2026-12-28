@@ -58,7 +58,7 @@
 <svelte:window onpageshow={() => (busy = '')} />
 <svelte:head><title>Sign in to {data.site.name}</title></svelte:head>
 
-<SignInStage site={data.site} {title} {hush} {lead}>
+<SignInStage site={data.site} wall={data.wall} {title} {hush} {lead}>
 	{#if code}
 		<div class="code">
 			<p>In Jellyfin, on a device where you’re signed in, open your profile and choose <strong>Quick Connect</strong>. Type this code there:</p>

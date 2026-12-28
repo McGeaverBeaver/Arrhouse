@@ -15,6 +15,7 @@ import { refreshIcons } from './icons.js';
 import { SERVICES, type ServiceId } from './services/connections.js';
 import { connectionChanged } from './services/setup.js';
 import { nextcloudFolder, parts, saveAt, type Dav } from './webdav.js';
+import { keepPosters } from './posters.js';
 
 const folder = join(CONFIG_DIR, 'backups');
 const two = (n: number) => String(n).padStart(2, '0');
@@ -234,6 +235,7 @@ export async function restore(user: SessionUser, isNew: boolean): Promise<string
 		reopen();
 		audit(user.name, `Restored the backup of ${summary(o.contents).made}`);
 	});
+	void keepPosters().catch(() => {});
 	waiting = null;
 	settleOwner();
 	announceLocalLogin();

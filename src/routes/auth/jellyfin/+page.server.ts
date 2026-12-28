@@ -5,6 +5,7 @@ import { putNote, takeNote } from '#lib/server/flash.ts';
 import { text } from '#lib/server/form.ts';
 import { finishQuick, quickOn, startQuick, withPassword, type Outcome } from '#lib/server/jellyfin-login.ts';
 import { atHome, limiter } from '#lib/server/limits.ts';
+import { signInPosters } from '#lib/server/posters.ts';
 import { safePath } from '#lib/server/roles.ts';
 import { join, oidcOn, serverOn } from '#lib/server/server-login.ts';
 import { mediaServer } from '#lib/server/services/connections.ts';
@@ -30,7 +31,7 @@ export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 	if (locals.user && !joining && !first && !url.searchParams.has('fresh')) redirect(303, next);
 	const both = oidcOn() && !joining && !first;
 	return {
-		joining, first, out: url.searchParams.get('why') === 'out', back: lastWay(cookies).way !== null, quick: await quickOn(),
+		wall: signInPosters(), joining, first, out: url.searchParams.get('why') === 'out', back: lastWay(cookies).way !== null, quick: await quickOn(),
 		account: both ? `/auth/login?with=authentik&next=${encodeURIComponent(next)}` : ''
 	};
 };

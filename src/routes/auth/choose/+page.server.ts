@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { lastWay } from '#lib/server/device.ts';
+import { signInPosters } from '#lib/server/posters.ts';
 import { oidcOn, serverOn } from '#lib/server/server-login.ts';
 import { mediaServer, serverName } from '#lib/server/services/connections.ts';
 import { safePath } from '#lib/server/roles.ts';
@@ -19,7 +20,7 @@ export const load: PageServerLoad = ({ url, locals, cookies }) => {
 	if (!both && server === 'jellyfin') redirect(303, `/auth/jellyfin?${new URLSearchParams({ next, ...(why ? { why } : {}), ...(fresh ? { fresh: '' } : {}) })}`);
 	const rest = `&next=${encodeURIComponent(next)}`;
 	return {
-		next, both, why, last: both ? last.way : null,
+		wall: signInPosters(), next, both, why, last: both ? last.way : null,
 		/** Whether authentik may be asked if someone is signed in there. Not after signing out: that would sign them in again. */
 		ask: both && !why && !fresh && last.then !== 'out',
 		name: serverName(), way: `/auth/login?with=${server}${rest}${fresh ? '&fresh' : ''}`,

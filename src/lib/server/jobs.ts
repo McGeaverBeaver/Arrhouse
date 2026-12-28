@@ -2,6 +2,7 @@ import { backUpWhenDue } from './backups.js';
 import { refreshCalendar } from './services/calendar.js';
 import { prepareForYou } from './foryou.js';
 import { refreshIcons } from './icons.js';
+import { keepPosters } from './posters.js';
 import { tellAboutRequests } from './request-news.js';
 import { agreeWithSeerr } from './rules.js';
 import { prepareLibrary } from './services/library.js';
@@ -49,7 +50,7 @@ export function startJobs() {
 	every(10, refreshCalendar);
 	every(10, () => checkUpdateWhenDue().catch((error) => console.error('Updates could not be checked:', error instanceof Error ? error.message : error)));
 	every(60, refreshIcons);
-	void prepareLibrary();
+	void prepareLibrary().then(() => every(60, () => keepPosters().catch((error) => console.error('The posters could not be kept:', error instanceof Error ? error.message : error))));
 	every(2, refreshRecordings, 10);
 	every(15, refreshPopular);
 	every(5, async () => void (await agreeWithSeerr().catch((error) => console.error('Permissions in Seerr could not be checked:', error instanceof Error ? error.message : error))));
