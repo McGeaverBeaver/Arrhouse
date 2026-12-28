@@ -48,6 +48,8 @@ export const mediaReady = () => connection(mediaServer()) !== null;
 
 const NEW_EPISODE_DAYS = 14;
 let recent: Arrived[] = [];
+/** The same shows by their numbers in the guides, such as "tvdb://8201". A show can be in more than one library. */
+let recentBy = new Map<string, Arrived[]>();
 let status: { at: number; error: string } = { at: 0, error: '' };
 let running: Promise<void> | null = null;
 /** Goes up when another server is connected, so what was still being read from the old one isn't kept. */
@@ -83,6 +85,9 @@ async function sync() {
 	});
 	spelled = null;
 	recent = episodes.sort((a, b) => b.latest - a.latest);
+	const guids = new Map(items.map((i) => [i.key, i.guids.split(' ')]));
+	recentBy = new Map();
+	for (const r of recent) for (const guid of guids.get(r.show) ?? []) recentBy.set(guid, [...(recentBy.get(guid) ?? []), r]);
 }
 
 /** After the connection changed. */
@@ -98,6 +103,7 @@ export function forgetLibrary() {
 	db.exec('DELETE FROM items');
 	spelled = null;
 	recent = [];
+	recentBy = new Map();
 	status = { at: 0, error: '' };
 }
 
@@ -133,6 +139,10 @@ function filterFor(sections: string[]): (key: string, section: string) => boolea
 	return (key, section) => sections.includes(section) || (seen?.has(key) ?? false);
 }
 
+/** And for a single episode, which isn't in the copy of the library. */
+const maySee = (key: string, section: string, sections: string[]): boolean =>
+	sections.includes(section) || sections.some((s) => s.startsWith(VIEW) && db.prepare('SELECT 1 FROM sees WHERE who = ? AND key = ?').get(s.slice(VIEW.length), key) !== undefined);
+
 /** False while the server never said who may see what. Someone who isn't found then may well be there. */
 export const sharesKnown = () => !mediaReady() || server().known();
 /** The accounts an admin can pick from. */
@@ -164,13 +174,14 @@ export function newEpisodes(sections: string[], limit: number): { item: Item; co
 
 /**
  * Where these episodes of a show play, when all of them arrived in the last two weeks. It comes from the copy of the
- * library, so nobody is asked. A show can be in more than one library.
+ * library, so nobody is asked. Jellyfin can keep single episodes from someone who may see the show.
  */
 export function arrivedAt(guid: string, season: number, first: number, last: number, sections: string[]): { item: Item; key: string } | undefined {
-	for (const item of allByGuid('show', guid, sections)) {
-		const keys = recent.find((r) => r.show === item.key)?.keys;
-		const found = Array.from({ length: last - first + 1 }, (_, i) => keys?.get(`${season}x${first + i}`));
-		if (found[0] && found.every(Boolean)) return { item, key: found[0] };
+	for (const { show, section, keys } of recentBy.get(guid) ?? []) {
+		const found = Array.from({ length: last - first + 1 }, (_, i) => keys.get(`${season}x${first + i}`) ?? '');
+		if (!found.every((key) => key && maySee(key, section, sections))) continue;
+		const item = getItem(show, sections);
+		if (item) return { item, key: found[0] };
 	}
 }
 
@@ -180,12 +191,11 @@ export function getItem(key: string, sections: string[]): Item | undefined {
 }
 
 /** Movies and shows are numbered separately, so the same number can be both. */
-export const findByGuid = (type: 'movie' | 'show', guid: string, sections: string[]): Item | undefined => allByGuid(type, guid, sections, 1)[0];
-function allByGuid(type: 'movie' | 'show', guid: string, sections: string[], limit = 10): Item[] {
+export function findByGuid(type: 'movie' | 'show', guid: string, sections: string[]): Item | undefined {
 	const { sql, args } = within(sections);
 	return db
-		.prepare(`SELECT * FROM items WHERE type = ? AND (' ' || guids || ' ') LIKE ? AND ${sql} LIMIT ?`)
-		.all(type, `% ${guid} %`, ...args, limit) as unknown as Item[];
+		.prepare(`SELECT * FROM items WHERE type = ? AND (' ' || guids || ' ') LIKE ? AND ${sql} LIMIT 1`)
+		.get(type, `% ${guid} %`, ...args) as unknown as Item | undefined;
 }
 
 /** The keys of a title in every library this person may see. It can be in more than one. */

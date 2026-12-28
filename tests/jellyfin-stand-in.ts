@@ -39,6 +39,8 @@ movie('Low Orbit', MOVIES, 9108, 'Sci-Fi', 5, 4);
 movie('Paper Moons', KIDS, 9107, 'Family', 0, 5);
 show('Signal Station', 9203, 8203, { 1: 3, 2: 2 });
 show('Little Foxes', 9202, 8202, { 0: 1, 1: 2 });
+// One episode is for older people than its show.
+TITLES.find((t) => t.Id === id('Signal Station 2x2'))!.rating = 17;
 
 interface Policy { IsDisabled: boolean; IsAdministrator: boolean; EnableRemoteAccess: boolean; EnableAllFolders: boolean; EnabledFolders: string[]; MaxParentalRating: number | null }
 interface User { Id: string; Name: string; password: string; Policy: Policy }

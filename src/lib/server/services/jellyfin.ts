@@ -131,15 +131,14 @@ export async function readLibrary(since: number): Promise<Library> {
 	return { items: [...items.values()], episodes: await arrivedSince(since, items) };
 }
 
+const newestEpisodes = async (query: Record<string, string>): Promise<Meta[]> =>
+	(await api<List>('/Items', { recursive: 'true', includeItemTypes: 'Episode', isMissing: 'false', sortBy: 'DateCreated', sortOrder: 'Descending', fields: 'DateCreated', enableUserData: 'false', enableImages: 'false', limit: String(PAGE), ...query }, 60_000)).Items ?? [];
+
 /** One entry per show. The newest come first, so it stops at the first one that is too old. */
 async function arrivedSince(since: number, items: Map<string, Item>): Promise<Arrived[]> {
 	const shows = new Map<string, Arrived>();
 	for (let from = 0; ; from += PAGE) {
-		const { Items: page = [] } = await api<List>(
-			'/Items',
-			{ recursive: 'true', includeItemTypes: 'Episode', isMissing: 'false', sortBy: 'DateCreated', sortOrder: 'Descending', fields: 'DateCreated', enableUserData: 'false', enableImages: 'false', startIndex: String(from), limit: String(PAGE) },
-			60_000
-		);
+		const page = await newestEpisodes({ startIndex: String(from) });
 		for (const e of page) {
 			const at = seconds(e.DateCreated);
 			if (at < since) return [...shows.values()];
@@ -192,6 +191,8 @@ async function lookFor(who: string) {
 	const on = person !== null && person.Policy?.IsDisabled !== true;
 	// This is the list Jellyfin would show them, so it follows every rule that was set there.
 	const now = new Set(on ? (await every({ userId: who, includeItemTypes: 'Movie,Series', enableUserData: 'false', enableImages: 'false', collapseBoxSetItems: 'false' })).map((m) => m.Id) : []);
+	// Single episodes can be kept from them too. One page of the newest is enough for what is on this week.
+	if (on) for (const e of await newestEpisodes({ userId: who })) now.add(e.Id);
 	// Another server was connected in the meantime.
 	if (before !== views) return;
 	const old = new Set((db.prepare('SELECT key FROM sees WHERE who = ?').all(who) as { key: string }[]).map((r) => r.key));
