@@ -124,7 +124,7 @@ const plex: Handler = (req, res, url) => {
 	if (section) {
 		const s = LIBRARY[section[1]];
 		if (url.searchParams.get('type') === '4')
-			return void list(s.items.flatMap((i, n) => Array.from({ length: (n % 3) + 1 }, (_, e) => ({ ratingKey: `${i.ratingKey}e${e}`, type: 'episode', title: `Episode ${e}`, grandparentRatingKey: i.ratingKey, addedAt: now() - n * 3600 }))));
+			return void list(s.items.flatMap((i, n) => Array.from({ length: (n % 3) + 1 }, (_, e) => ({ ratingKey: `${i.ratingKey}e${e}`, type: 'episode', title: `Episode ${e}`, grandparentRatingKey: i.ratingKey, parentIndex: 2, index: 4 + e, addedAt: now() - n * 3600 }))));
 		return void list(s.items);
 	}
 	if (url.pathname === '/photo/:/transcode') {

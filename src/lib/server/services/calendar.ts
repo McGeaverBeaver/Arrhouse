@@ -2,7 +2,7 @@ import type { Coming, Day } from '#lib/types.ts';
 import { toCard } from '../cards.js';
 import { connection } from './connections.js';
 import { getJson, join } from './http.js';
-import { findByGuid } from './media.js';
+import { arrivedAt, findByGuid, playUrl } from './media.js';
 import { fromTmdb, seerrReady } from './seerr.js';
 
 interface Episode {
@@ -16,7 +16,7 @@ interface Episode {
 }
 interface Movie { title: string; tmdbId?: number; digitalRelease?: string; physicalRelease?: string; overview?: string; images?: { coverType: string; remoteUrl?: string }[] }
 
-export interface Upcoming extends Omit<Coming, 'href' | 'line' | 'number'> {
+export interface Upcoming extends Omit<Coming, 'href' | 'line' | 'number' | 'play'> {
 	at: number;
 	guid: string;
 	season: number;
@@ -143,7 +143,9 @@ export function week(sections: string[], hasMovies: boolean): Day[] {
 		}
 		day.found.push({ u, last: u.first, item });
 	}
-	const entry = ({ u, last, item }: (typeof days)[number]['found'][number]): Coming => {
+	const entry = ({ u, last, item: known }: (typeof days)[number]['found'][number]): Coming => {
+		const there = u.kind === 'show' ? arrivedAt(u.guid, u.season, u.first, last, sections) : known && { item: known, key: known.key };
+		const item = there?.item ?? known;
 		const card = item && toCard(item);
 		const outside = u.kind === 'movie' && seerrReady() ? `/title/movie-${u.guid.slice('tmdb://'.length)}` : '';
 		const [number, full] = numbers(u, last);
@@ -151,7 +153,8 @@ export function week(sections: string[], hasMovies: boolean): Day[] {
 		return {
 			kind: u.kind, title: u.title, time: u.time, channel: u.channel, number, episode: double ? '' : u.episode, text: u.text,
 			line: [full, u.special, u.kind === 'movie' ? `${u.time} ${day(u.at)}` : `${day(u.at)} at ${u.time}`, u.channel].filter(Boolean).join(' · '),
-			poster: card?.poster || u.poster, backdrop: card?.backdrop || u.backdrop, href: card ? `/title/${card.key}` : outside
+			poster: card?.poster || u.poster, backdrop: card?.backdrop || u.backdrop, href: card ? `/title/${card.key}` : outside,
+			play: there ? playUrl(there.key) : ''
 		};
 	};
 	// All seven, so a phone can show the whole week, or none at all.

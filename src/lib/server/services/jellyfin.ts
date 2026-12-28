@@ -145,8 +145,9 @@ async function arrivedSince(since: number, items: Map<string, Item>): Promise<Ar
 			if (at < since) return [...shows.values()];
 			const section = items.get(e.SeriesId ?? '')?.section;
 			if (!section) continue;
-			const entry = shows.get(e.SeriesId!) ?? { show: e.SeriesId!, section, count: 0, latest: 0 };
+			const entry = shows.get(e.SeriesId!) ?? { show: e.SeriesId!, section, count: 0, latest: 0, keys: new Map() };
 			entry.count++;
+			for (const n of numbersOf(e)) entry.keys.set(`${e.ParentIndexNumber}x${n}`, e.Id);
 			entry.latest = Math.max(entry.latest, at);
 			shows.set(e.SeriesId!, entry);
 		}

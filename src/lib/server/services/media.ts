@@ -32,7 +32,7 @@ export interface Item {
 	added_at: number;
 }
 /** How many episodes of a show arrived lately, and when the last one did. */
-export interface Arrived { show: string; section: string; count: number; latest: number }
+export interface Arrived { show: string; section: string; count: number; latest: number; /** The key of each one, by season and number: "2x4". */ keys: Map<string, string> }
 export interface Library { items: Item[]; episodes: Arrived[] }
 export interface Details { cast: { name: string; role: string }[]; seasons: { number: number; name: string; episodes: number; url: string }[] }
 /** Someone's account on the media server, as an admin picks it. */
@@ -162,17 +162,30 @@ export function newEpisodes(sections: string[], limit: number): { item: Item; co
 		});
 }
 
+/**
+ * Where these episodes of a show play, when all of them arrived in the last two weeks. It comes from the copy of the
+ * library, so nobody is asked. A show can be in more than one library.
+ */
+export function arrivedAt(guid: string, season: number, first: number, last: number, sections: string[]): { item: Item; key: string } | undefined {
+	for (const item of allByGuid('show', guid, sections)) {
+		const keys = recent.find((r) => r.show === item.key)?.keys;
+		const found = Array.from({ length: last - first + 1 }, (_, i) => keys?.get(`${season}x${first + i}`));
+		if (found[0] && found.every(Boolean)) return { item, key: found[0] };
+	}
+}
+
 export function getItem(key: string, sections: string[]): Item | undefined {
 	const { sql, args } = within(sections);
 	return db.prepare(`SELECT * FROM items WHERE key = ? AND ${sql}`).get(key, ...args) as unknown as Item | undefined;
 }
 
 /** Movies and shows are numbered separately, so the same number can be both. */
-export function findByGuid(type: 'movie' | 'show', guid: string, sections: string[]): Item | undefined {
+export const findByGuid = (type: 'movie' | 'show', guid: string, sections: string[]): Item | undefined => allByGuid(type, guid, sections, 1)[0];
+function allByGuid(type: 'movie' | 'show', guid: string, sections: string[], limit = 10): Item[] {
 	const { sql, args } = within(sections);
 	return db
-		.prepare(`SELECT * FROM items WHERE type = ? AND (' ' || guids || ' ') LIKE ? AND ${sql} LIMIT 1`)
-		.get(type, `% ${guid} %`, ...args) as unknown as Item | undefined;
+		.prepare(`SELECT * FROM items WHERE type = ? AND (' ' || guids || ' ') LIKE ? AND ${sql} LIMIT ?`)
+		.all(type, `% ${guid} %`, ...args, limit) as unknown as Item[];
 }
 
 /** The keys of a title in every library this person may see. It can be in more than one. */

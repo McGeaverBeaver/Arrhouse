@@ -47,9 +47,9 @@ const called = (art: string) => ALL.find((t) => t.art === art)!;
 const year = (t: Known) => new Date(t.date).getFullYear();
 const day = (at: number) => iso(at).slice(0, 10);
 
-/** Shows with new episodes this week: the next episode of the last season, in how many days, and when. */
+/** Shows with new episodes this week, one of them already there today: the next episode of the last season, in how many days, and when. */
 const AIRING: Record<string, [next: number, days: number, hour: number, channel: string]> = {
-	foxes: [6, 0, 19, 'Harbour TV'], maple: [5, 1, 20, 'City TV'], signal: [4, 2, 21, 'Harbour TV'], kitchen: [7, 3, 20, 'City TV'], radio: [5, 4, 22, 'Channel North'], snail: [9, 5, 18, 'Harbour TV'], ferry: [6, 6, 21, 'Channel North']
+	foxes: [6, 0, 19, 'Harbour TV'], maple: [5, 1, 20, 'City TV'], signal: [4, 2, 21, 'Harbour TV'], kitchen: [7, 3, 20, 'City TV'], radio: [5, 4, 22, 'Channel North'], snail: [9, 5, 18, 'Harbour TV'], ferry: [6, 0, 0, 'Channel North']
 };
 interface Episode { id: number; season: number; number: number; title: string; at: number }
 const episodeId = (t: Known, season: number, number: number) => (t.n + 1) * 10_000 + season * 100 + number;
@@ -82,7 +82,7 @@ const fileFor = (k: Kept, at: number): Copy => ({ id: ++lastFile, size: sizeOf(k
 for (const t of ALL) {
 	if (t.added === undefined) continue;
 	const k = keep(t, start - t.added * DAY - 2 * HOUR);
-	for (const e of t.kind === 'movie' ? [{ id: 0, at: 0 }] : episodes(t)) if (e.at < start - 6 * HOUR) k.files.set(e.id, fileFor(k, t.kind === 'movie' ? k.added : Math.max(k.added, Math.min(e.at + 6 * HOUR, start - HOUR))));
+	for (const e of t.kind === 'movie' ? [{ id: 0, at: 0 }] : episodes(t)) if (e.at < start - 6 * HOUR || e.at === on(0, 0)) k.files.set(e.id, fileFor(k, t.kind === 'movie' ? k.added : Math.max(k.added, Math.min(e.at + 6 * HOUR, start - HOUR))));
 }
 // A few that somebody is still waiting for.
 for (const art of ['deep', 'tin', 'carto', 'windmill', 'storm', 'harrow']) keep(called(art), start - 3 * DAY);
@@ -272,7 +272,7 @@ const plex: Service = ({ path, q }) => {
 	if (list) {
 		const some = inPlex(list[1] === '1' ? 'movie' : 'tv');
 		const since = Number(q.get('addedAt>>') ?? 0);
-		const all = q.get('type') !== '4' ? some.map(meta) : some.flatMap((k) => [...k.files].map(([id, f]) => ({ ratingKey: `9${id}`, type: 'episode', title: '', grandparentRatingKey: k.t.key, addedAt: seconds(f.at) }))).filter((e) => e.addedAt > since).sort((a, b) => b.addedAt - a.addedAt);
+		const all = q.get('type') !== '4' ? some.map(meta) : some.flatMap((k) => [...k.files].map(([id, f]) => ({ ratingKey: `9${id}`, type: 'episode', title: '', grandparentRatingKey: k.t.key, parentIndex: Math.floor((id % 10_000) / 100), index: id % 100, addedAt: seconds(f.at) }))).filter((e) => e.addedAt > since).sort((a, b) => b.addedAt - a.addedAt);
 		const from = Number(q.get('X-Plex-Container-Start') ?? 0);
 		return box({ totalSize: all.length, Metadata: all.slice(from, from + Number(q.get('X-Plex-Container-Size') ?? all.length)) });
 	}

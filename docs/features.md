@@ -58,7 +58,7 @@ To change someone's libraries later, or to remove them, use Plex or Jellyfin its
 - **For you** suggests titles your server doesn't have, newest first, from what that person watched and asked for. It's kept in memory only, and never shown to anyone else.
 - **Popular here** shows what at least two people watched in the last 30 days, without who or how many.
 - With Plex, both need Tautulli to know what was watched. Jellyfin keeps that itself.
-- **Coming this week** comes from Sonarr and Radarr.
+- **Coming this week** comes from Sonarr and Radarr. **Ready to watch** means that Plex or Jellyfin has it already. It can take a few minutes to show up.
 
 ## Apps and the menu
 

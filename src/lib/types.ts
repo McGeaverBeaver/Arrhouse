@@ -50,13 +50,14 @@ export interface Coming {
 	backdrop: string;
 	/** Its own page, empty when it has none yet. */
 	href: string;
+	/** Where it plays, empty while it isn't in the library. */
+	play: string;
 }
 
 /** What the preview shows before someone goes to the whole page. */
 export interface Peek extends Omit<Coming, 'kind' | 'time' | 'channel' | 'number'> {
 	more: string;
 	status?: Status;
-	play?: string;
 	request?: string;
 }
 

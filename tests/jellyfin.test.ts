@@ -1,4 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
@@ -464,6 +466,32 @@ it('goes to Plex and back without losing anyone', async () => {
 	await until(() => sql('SELECT count(*) AS n FROM items')[0].n === 7);
 	expect(sql('SELECT id, plex_id, plex_account FROM users ORDER BY id')).toEqual(before);
 	expect((await enter('dana')).page.url).toBe('/');
+});
+
+it('says which episodes and movies of this week can be watched already', async () => {
+	const at = new Date(Date.now() + 60_000).toISOString();
+	const ep = (title: string, tvdbId: number, seasonNumber: number, episodeNumber: number) => ({ title: 'Pilot', seasonNumber, episodeNumber, airDateUtc: at, series: { title, tvdbId } });
+	const film = (title: string, tmdbId: number) => ({ title, tmdbId, digitalRelease: `${new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'America/New_York' })}T00:00:00Z` });
+	const arr = createServer((req, res) => {
+		const radarr = req.headers['x-api-key'] === KEYS.radarr;
+		const answer = req.url!.startsWith('/api/v3/calendar') ? (radarr ? [film('Night Terror', 9105), film('Deep Field', 503)] : [ep('Signal Station', 8203, 2, 2), ep('Little Foxes', 8202, 1, 3)]) : { appName: radarr ? 'Radarr' : 'Sonarr', version: '5.0' };
+		res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answer));
+	});
+	await new Promise<void>((done) => arr.listen(0, '127.0.0.1', done));
+	try {
+		const admin = await viaAuthentik(PEOPLE.admin);
+		for (const id of ['sonarr', 'radarr'] as const) await admin.post('/manage?/save', { id, url: `http://127.0.0.1:${(arr.address() as AddressInfo).port}`, key: KEYS[id] });
+		const plays = (html: string) => Object.fromEntries([...html.matchAll(/title:"([^"]*)",time:[^{}]*play:"([^"]*)"/g)].map((m) => [m[1], m[2]]));
+		await until(async () => Object.keys(plays((await admin.go('/')).html)).length === 4);
+		const all = plays((await admin.go('/')).html);
+		expect(all['Signal Station']).toContain(`${PUBLIC}/web/#/details?id=`);
+		expect(all['Night Terror']).toContain(await keyOf('Night Terror'));
+		expect([all['Little Foxes'], all['Deep Field']]).toEqual(['', '']);
+		// Jellyfin keeps this movie from a child, so it isn't ready for them.
+		expect(plays((await (await enter('kid')).v.go('/')).html)['Night Terror']).toBe('');
+	} finally {
+		arr.close();
+	}
 });
 
 it.skipIf(Boolean(real))('says what is wrong with a server it can’t use', async () => {

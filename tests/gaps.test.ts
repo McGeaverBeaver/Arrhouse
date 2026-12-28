@@ -99,6 +99,21 @@ it.skipIf(!CHROME)('two shows with the same name on one day do not break Home', 
 		expect(errors.filter((e) => /each_key/.test(e))).toEqual([]);
 	} finally { await browser.close(); }
 }, 40_000);
+it('an evening with several episodes is ready once all of them are there, and only for who may see them', async () => {
+	const url = db<{ value: string }>("SELECT value FROM settings WHERE name='url:sonarr'")[0].value;
+	const at = new Date(Date.now() + 60_000).toISOString();
+	const line = async (v: Visitor, ...numbers: number[]) => {
+		calendar = numbers.map((n) => ({ title: 'Pilot', seasonNumber: 2, episodeNumber: n, airDateUtc: at, series: { title: 'Little Foxes', tvdbId: 8202 } }));
+		await owner.post('/manage?/save', { id: 'sonarr', url, key: KEYS.sonarr });
+		await new Promise((r) => setTimeout(r, 500));
+		return (await v.go('/')).html.match(/title:"Little Foxes",time:[^{}]*play:"([^"]*)"/)?.[1];
+	};
+	try {
+		expect(await line(owner, 4, 5)).toContain('%2Flibrary%2Fmetadata%2F202e0');
+		expect(await line(owner, 4, 5, 6)).toBe('');
+		expect(await line(owner, 3, 4)).toBe('');
+	} finally { calendar = null; }
+});
 it('a slow approval still counts against the limit', async () => {
 	await owner.post('/manage/people', { id: PEOPLE.friend.sub, rules: 'own', apps: 'on', movies: 'auto', movieMax: '1', shows: 'seerr', days: '30' });
 	slowApprove = 11_000;

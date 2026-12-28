@@ -1673,6 +1673,10 @@ describe('home', () => {
 		expect(guide).toMatch(/\d+:\d\d [AP]M\|Harbour TV\|Kitchen Rivals\|S2 E4 · The Long Way Round\|TV series/);
 		// Two episodes on one evening are one line.
 		expect(guide).toContain('Maple Street|S2 E4–5|TV series');
+		// Only what is in the library can be watched already. Of the two episodes on Maple Street, one is still missing.
+		expect(guide.match(/[^|]*\|[^|]*\|TV series\|[^|]*\|Ready to watch/g)).toEqual([expect.stringMatching(/^Kitchen Rivals\|S2 E4/)]);
+		expect(page.html).toMatch(/title:"Kitchen Rivals"[^{}]*play:"[^"]*details\?key=%2Flibrary%2Fmetadata%2F201e0"/);
+		expect(page.html).toMatch(/title:"Maple Street"[^{}]*play:""/);
 		// A phone gets a row of all seven days, and one short line for each title.
 		expect(page.html.match(/aria-pressed="(true|false)" aria-label="[^"]+ new"/g)).toHaveLength(7);
 		expect(guide).toMatch(/\|\d+:\d\d [AP]M · Harbour TV · S2 E4\|/);

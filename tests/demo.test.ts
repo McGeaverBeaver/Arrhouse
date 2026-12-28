@@ -104,6 +104,8 @@ it('has a house full of made-up things, for the admin', async () => {
 	for (const words of ['The Long Tide', 'Your requests', 'Coming this week', 'Popular here', 'Demo']) expect(html).toContain(words);
 	expect(html).toMatch(/href="https:\/\/ca\.unraid\.net\/apps\/arrhouse-1qxsz3m0rir9o6"[^>]*>Get it on Unraid</);
 	expect(html).toMatch(/href="https:\/\/github\.com\/McGeaverBeaver\/Arrhouse#install"[^>]*>Other ways to install</);
+	// One episode of today is there already.
+	expect(html).toMatch(/title:"The Night Ferry",time:[^{}]*play:"https/);
 	expect((await v.go('/activity')).html).toContain('Tin Whistle');
 	expect((await v.go('/manage/people')).html).toContain('Nina Park');
 	expect((await v.go('/search?q=glas+mountan')).html).toContain('Glass Mountain');

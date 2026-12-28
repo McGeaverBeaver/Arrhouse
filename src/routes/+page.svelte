@@ -34,7 +34,7 @@
 	let allOfDay = $state(false);
 	const shown = $derived((data.week.find((d) => d.date === picked) ?? data.week.find((d) => d.items.length))?.date);
 
-	const fromComing = (u: Coming): Peek => ({ ...u, more: more(u.kind) });
+	const fromComing = (u: Coming): Peek => ({ ...u, more: more(u.kind), status: u.play ? { state: 'ready', step: 4, text: SHORT.ready!, percent: null } : undefined });
 	const fromFound = (c: Found): Peek => ({
 		title: c.title, line: c.meta, episode: '', text: c.summary, poster: c.poster, backdrop: c.backdrop,
 		href: c.href, more: more(c.meta.startsWith('Show') ? 'show' : 'movie'), status: c.status, play: c.play, request: c.request
@@ -121,13 +121,14 @@
 							<ul>
 								{#each d.items as u, i (i)}
 									<li>
-										<button class={u.kind} aria-haspopup="dialog" onclick={() => (coming = u)}>
+										<button aria-haspopup="dialog" onclick={() => (coming = u)}>
 											<span class="when">{u.time}{#if u.channel}<span>{u.channel}</span>{/if}</span>
 											<span class="what">
 												<strong>{u.title}</strong>
 												{#if u.number}<span class="ep">{u.number}{u.episode ? ` · ${u.episode}` : ''}</span>{/if}
 												<span class="kind">{u.kind === 'movie' ? 'Movie' : 'TV series'}</span>
 												<span class="brief phone-only">{[u.kind === 'movie' && 'Movie', u.time, u.channel, u.number].filter(Boolean).join(' · ')}</span>
+												{#if u.play}<span class="there"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11" /></svg>{SHORT.ready}</span>{/if}
 											</span>
 											<svg class="phone-only" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
 										</button>
@@ -335,9 +336,6 @@
 	.day li button:focus-visible {
 		outline-offset: -3px;
 	}
-	.day .movie {
-		background: var(--card2);
-	}
 	.when {
 		font-size: 14px;
 		font-weight: 600;
@@ -359,6 +357,15 @@
 	}
 	.kind {
 		margin-top: 2px;
+	}
+	.there {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		margin-top: 6px;
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--good);
 	}
 	@media (max-width: 899px) {
 		.strip {
@@ -430,7 +437,11 @@
 			font-size: 15px;
 			color: #d0d0cd;
 		}
-		.day svg {
+		.there {
+			margin-top: 4px;
+			font-size: 15px;
+		}
+		.day button > svg {
 			flex: none;
 			color: var(--soft);
 		}

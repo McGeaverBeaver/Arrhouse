@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.41
+
+- **Coming this week** shows a green check with "Ready to watch" on episodes and movies that are already in Plex or Jellyfin. Press one to play it.
+- Movies there no longer have a lighter background.
+
 ## 1.0.40
 
 - Copying posters for the sign-in page stops while less than 100 MB is free on the disk, and copies that were cut off are cleaned up.

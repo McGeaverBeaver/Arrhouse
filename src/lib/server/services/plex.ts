@@ -82,12 +82,13 @@ export async function readLibrary(since: number): Promise<Library> {
 }
 
 /** One entry per show, however many episodes arrived. */
-export function groupEpisodes(section: string, episodes: Pick<Meta, 'grandparentRatingKey' | 'addedAt'>[], since: number): Arrived[] {
+export function groupEpisodes(section: string, episodes: Pick<Meta, 'ratingKey' | 'grandparentRatingKey' | 'addedAt' | 'parentIndex' | 'index'>[], since: number): Arrived[] {
 	const shows = new Map<string, Arrived>();
 	for (const e of episodes) {
 		if (!e.grandparentRatingKey || (e.addedAt ?? 0) < since) continue;
-		const entry = shows.get(e.grandparentRatingKey) ?? { show: e.grandparentRatingKey, section, count: 0, latest: 0 };
+		const entry = shows.get(e.grandparentRatingKey) ?? { show: e.grandparentRatingKey, section, count: 0, latest: 0, keys: new Map() };
 		entry.count++;
+		entry.keys.set(`${e.parentIndex}x${e.index}`, e.ratingKey);
 		entry.latest = Math.max(entry.latest, e.addedAt ?? 0);
 		shows.set(e.grandparentRatingKey, entry);
 	}
