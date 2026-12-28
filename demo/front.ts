@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, request, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -288,6 +288,30 @@ setInterval(() => {
 }, MINUTE).unref();
 setInterval(() => void refresh().catch((error) => console.error('The demo could not be made again:', error)), 60 * MINUTE).unref();
 
+// ---- For search engines and links that are shared. Only the front page is meant to be found.
+
+/** The pictures of the front page (src/lib/DemoFront.svelte). */
+const FRONT = new URL('front/', import.meta.url);
+const pictures = new Map(readdirSync(FRONT).map((name) => [`/front/${name}`, readFileSync(new URL(name, FRONT))]));
+/** Starting a sign-in takes up a copy, so that stays closed. */
+const ROBOTS = `User-agent: *
+Allow: /$
+Allow: /?
+Allow: /auth/choose
+Allow: /front/
+Allow: /wall/
+Allow: /_app/
+Allow: /app-icon/
+Allow: /arrhouse
+Allow: /manifest.webmanifest
+Disallow: /
+
+Sitemap: ${ORIGIN}/sitemap.xml
+`;
+const SITEMAP = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${ORIGIN}/</loc></url></urlset>
+`;
+
 // ---- What browsers talk to.
 
 const text = (res: ServerResponse, status: number, body: string, type = 'text/plain; charset=utf-8') => res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).end(body);
@@ -323,7 +347,10 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
 	} catch {
 		return text(res, 400, 'That address isn’t right.');
 	}
-	if (path === '/robots.txt') return text(res, 200, 'User-agent: *\nAllow: /$\nAllow: /auth/\nDisallow: /auth/login?with=\nAllow: /wall/\nAllow: /_app/\nDisallow: /\n');
+	if (page === '/robots.txt') return text(res, 200, ROBOTS);
+	if (page === '/sitemap.xml') return text(res, 200, SITEMAP, 'application/xml; charset=utf-8');
+	const picture = pictures.get(page);
+	if (picture) return void res.writeHead(200, { 'content-type': page.endsWith('.jpg') ? 'image/jpeg' : 'image/webp', 'content-length': picture.length, 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' }).end(picture);
 	if (path === '/health') return text(res, 200, 'ok');
 	if (path === '/service-worker.js' || path.startsWith('/service-worker.js?')) return text(res, 404, 'Not in the demo');
 
@@ -357,6 +384,12 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
 	/** One of the buttons on the sign-in page was pressed. */
 	const coming = page === '/auth/login' && to.searchParams.has('with');
 	// Without a copy nobody is signed in, so the shared one can answer. Whatever only passes by, such as a search engine, doesn't start one.
+	if (reading && !known && !coming && !looks && page === '/') {
+		// The sign-in page itself, without going there first. Search engines only take a front page that answers right away.
+		const front = await lobby.ask(method, '/auth/choose?next=%2F', headers, undefined, new Map());
+		if (front.status === 200) delete front.headers['x-robots-tag'];
+		return send(front, id ? {} : { 'set-cookie': cookie(req, randomBytes(16).toString('hex')) });
+	}
 	if (reading && !known && !coming && !looks) return send(await outside(), id ? {} : { 'set-cookie': cookie(req, randomBytes(16).toString('hex')) });
 
 	const body = reading ? undefined : await bodyOf(req);

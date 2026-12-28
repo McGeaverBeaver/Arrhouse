@@ -9,7 +9,7 @@
 	let welcome: HTMLDialogElement;
 	let tour: Tour;
 	let said = $state<{ ok: boolean; message: string } | null>(null);
-	const inside = $derived(!page.route.id?.startsWith('/auth/'));
+	const inside = $derived(Boolean(page.data.user) && !page.route.id?.startsWith('/auth/'));
 
 	const SEEN = 'demo-welcome';
 	/** Once on each device. Closing it in any way counts. */

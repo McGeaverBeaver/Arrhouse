@@ -5,11 +5,13 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
+import sharp from 'sharp';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { Visitor } from './app.ts';
 
 vi.setConfig({ testTimeout: 30_000 });
 
+const CHROME = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
 let child: ChildProcess;
 let url = '';
 const config = mkdtempSync(join(tmpdir(), 'demo-config-'));
@@ -31,7 +33,7 @@ afterAll(() => void child.kill('SIGTERM'));
 /** Someone who opened the page, and pressed a button on it. */
 async function come() {
 	const v = new Visitor(url);
-	expect((await v.go('/')).url).toContain('/auth/choose');
+	expect((await v.go('/')).url).toBe('/');
 	expect([...v.cookies.keys()]).toEqual(['demo']);
 	expect((await v.go('/auth/login?with=plex&next=%2F')).url).toBe('/');
 	return v;
@@ -46,7 +48,6 @@ it('starts at the sign-in page, where either button leads in without an account'
 	const posters = [...new Set(html.match(/\/wall\/[\w-]+/g))];
 	expect(posters.length).toBeGreaterThan(20);
 	expect((await fetch(url + posters[0])).headers.get('content-type')).toBe('image/webp');
-	expect((await new Visitor(url).go('/robots.txt')).html).toContain('Allow: /auth/');
 	// A page further in comes after it.
 	expect((await v.go('/apps')).url).toBe('/auth/choose?next=%2Fapps');
 	for (const way of ['plex', 'authentik']) {
@@ -56,7 +57,7 @@ it('starts at the sign-in page, where either button leads in without an account'
 		expect(inside.url).toBe('/apps');
 		expect(one.hops.every((h) => h.startsWith(url))).toBe(true);
 		// Starting over begins at the door again.
-		expect((await one.post('/demo/again', {})).url).toContain('/auth/choose');
+		expect((await one.post('/demo/again', {})).url).toBe('/');
 	}
 	await leave(v);
 });
@@ -96,6 +97,63 @@ it('keeps its places for who comes in, and the shared house as it is', async () 
 	expect((await late.go('/auth/login?with=plex&next=%2Fapps')).url).toBe('/apps');
 	await leave(late);
 });
+
+it('tells search engines and shared links what it is, on the front page and nowhere else', async () => {
+	const bot = new Visitor(url);
+	const { html, status, headers } = await bot.go('/?utm_source=somewhere');
+	expect(status).toBe(200);
+	expect(bot.hops).toEqual([]);
+	expect(headers.get('x-robots-tag')).toBeNull();
+	const tag = (find: RegExp) => [...html.matchAll(find)].map((m) => m[1]);
+	expect(tag(/<title>([^<]*)<\/title>/g)).toEqual(['Arrhouse: Plex, Seerr, Sonarr and Radarr on one page']);
+	expect(tag(/<link rel="canonical" href="([^"]*)"/g)).toEqual(['https://arrhouse.app/']);
+	expect(tag(/<meta name="description" content="([^"]*)"/g)[0].length).toBeLessThan(160);
+	expect(JSON.parse(tag(/<script type="application\/ld\+json">(.*?)<\/script>/g)[0])['@graph']).toHaveLength(2);
+	for (const words of ['home lab', 'media server', 'Jellyfin', 'Requests go to Seerr', 'from Sonarr and Radarr']) expect(html).toContain(words);
+	// Every picture is there, in the size it is said to have.
+	const share = new URL(tag(/<meta property="og:image" content="([^"]*)"/g)[0]).pathname;
+	const pictures = new Set([share, ...tag(/(?:src|srcset)="(\/front\/[^"]*)"/g)]);
+	expect(pictures.size).toBe(7);
+	for (const p of pictures) {
+		const r = await fetch(url + p);
+		expect(r.status, p).toBe(200);
+		const { width, height } = await sharp(Buffer.from(await r.arrayBuffer())).metadata();
+		expect([[1200, 630], [1200, 750], [1040, 780]], p).toContainEqual([width, height]);
+	}
+	expect((await fetch(url + '/', { method: 'HEAD' })).status).toBe(200);
+	const robots = await (await fetch(url + '/robots.txt')).text();
+	expect(robots).toContain('Sitemap: https://arrhouse.app/sitemap.xml');
+	expect(robots).toMatch(/^Disallow: \/$/m);
+	const map = await fetch(url + '/sitemap.xml');
+	expect(map.headers.get('content-type')).toContain('xml');
+	expect(await map.text()).toContain('<loc>https://arrhouse.app/</loc>');
+	const v = await come();
+	for (const path of ['/', '/apps', '/auth/choose?fresh']) expect((await v.go(path)).headers.get('x-robots-tag'), path).toBe('noindex');
+	await leave(v);
+	expect((await bot.go('/apps')).headers.get('x-robots-tag')).toBe('noindex');
+});
+
+it.skipIf(!CHROME)('works as the front page in a browser, without errors', async () => {
+	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+	try {
+		const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+		const wrong: string[] = [];
+		page.on('pageerror', (e) => wrong.push(e.message));
+		page.on('console', (m) => m.type() === 'error' && wrong.push(m.text()));
+		await page.goto(url);
+		await page.waitForLoadState('networkidle');
+		expect(new URL(page.url()).pathname).toBe('/');
+		await page.getByRole('link', { name: 'What is Arrhouse?' }).click();
+		await page.getByRole('heading', { name: 'One home page for your Plex or Jellyfin server' }).waitFor();
+		await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+		await page.getByRole('link', { name: 'Continue with Plex' }).click();
+		await page.getByRole('button', { name: 'Show me around' }).first().waitFor();
+		expect(wrong).toEqual([]);
+	} finally {
+		await browser.close();
+	}
+}, 40_000);
 
 it('has a house full of made-up things, for the admin', async () => {
 	const v = await come();
@@ -141,7 +199,7 @@ it('keeps what one visitor does away from the others', async () => {
 	expect((await a.go('/')).html).toContain('<title>Mine now');
 	expect((await b.go('/')).html).toContain('<title>Arrhouse');
 	expect((await new Visitor(url).go('/')).html).toContain('<title>Arrhouse');
-	expect((await leave(a)).url).toContain('/auth/choose');
+	expect((await leave(a)).url).toBe('/');
 	expect((await a.go('/')).html).toContain('<title>Arrhouse');
 });
 

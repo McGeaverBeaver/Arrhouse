@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.42
+
+- Your site now tells search engines not to list it. Before, Google could show its sign-in page.
+- With Jellyfin, one question that fails no longer hides the library from someone new.
+- Shows without a number in the TV guides take less memory.
+- The demo at arrhouse.app says what Arrhouse is below its sign-in page, and has a picture for shared links.
+
 ## 1.0.41
 
 - **Coming this week** shows a green check with "Ready to watch" on episodes and movies that are already in Plex or Jellyfin. Press one to play it.

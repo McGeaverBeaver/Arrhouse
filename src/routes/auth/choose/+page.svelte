@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
+	import DemoFront from '#lib/DemoFront.svelte';
 	import { usualHint } from '#lib/look.ts';
 	import { endPush } from '#lib/push.ts';
 	import SignInStage from '#lib/SignInStage.svelte';
@@ -41,6 +43,8 @@
 		asking = false;
 	}
 
+	/** The front page of the public demo, which shows this at / too. In Appearance it is only a preview. */
+	const front = $derived(data.demo && page.route.id !== '/manage/appearance/preview');
 	const serverFirst = $derived(!data.both || data.last !== 'oidc' || why === 'blocked' || why === 'down');
 	/** Only a welcome can be turned off. The others say what happened. */
 	const hush = $derived(!why && !data.site.welcome);
@@ -58,7 +62,7 @@
 
 <!-- Coming back with the Back button shows the page as it was left. -->
 <svelte:window onpageshow={() => (going = '')} />
-<svelte:head><title>{data.demo ? `${data.site.name} demo` : `Sign in to ${data.site.name}`}</title></svelte:head>
+<svelte:head>{#if !front}<title>Sign in to {data.site.name}</title>{/if}</svelte:head>
 
 {#snippet server(first: boolean)}
 	<a class={['btn big', first ? 'pri' : 'sec']} href={data.way} data-sveltekit-reload onclick={() => leave('server')} aria-busy={going === 'server'}>
@@ -76,13 +80,14 @@
 {#if asking}
 	<iframe bind:this={frame} src="/auth/login?with=authentik&quiet" onload={look} title="Sign-in" hidden sandbox="allow-same-origin allow-scripts allow-forms"></iframe>
 {/if}
-<SignInStage site={data.site} wall={data.wall} {title} {hush} lead={body} {show}>
+<SignInStage site={data.site} wall={data.wall} {title} {hush} lead={body} {show} more={front ? 'What is Arrhouse?' : ''}>
 	<div class="ways">
 		{@render server(serverFirst)}
 		{#if data.both}{@render account(!serverFirst)}{/if}
 	</div>
 	{#if hint}<p class="soft hint">{hint}</p>{/if}
 </SignInStage>
+{#if front}<DemoFront />{/if}
 
 <style>
 	.ways {

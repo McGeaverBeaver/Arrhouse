@@ -31,7 +31,7 @@
 	const plain = $derived(!data.user || path.startsWith('/auth/') || path === '/setup');
 	/** The sign-in page fills the screen and has its own logo. */
 	const preview = $derived(page.route.id === '/manage/appearance/preview');
-	const bare = $derived(preview || page.route.id === '/auth/choose');
+	const bare = $derived(preview || page.route.id === '/auth/choose' || (data.demo && !data.user && path === '/'));
 	const onTitle = $derived(path.startsWith('/title/'));
 	const tabs = $derived([
 		{ href: '/', label: 'Home', icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },

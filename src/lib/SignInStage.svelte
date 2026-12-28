@@ -3,10 +3,10 @@
 	import PosterWall from './PosterWall.svelte';
 	import Scenes from './Scenes.svelte';
 	/** The page people sign in on: pictures all around, and next to them who runs this and what to press. */
-	let { site, wall, title, hush = false, lead, show = true, children }: { site: { name: string; logo: string; background: string | null }; wall: string[] | null; title: string; /** Leaves the title to screen readers. */ hush?: boolean; lead: string; /** False keeps the page away for a moment longer. */ show?: boolean; children: Snippet } = $props();
+	let { site, wall, title, hush = false, lead, show = true, more = '', children }: { site: { name: string; logo: string; background: string | null }; wall: string[] | null; title: string; /** Leaves the title to screen readers. */ hush?: boolean; lead: string; /** False keeps the page away for a moment longer. */ show?: boolean; /** What a link at the bottom says, when the page goes on below this. */ more?: string; children: Snippet } = $props();
 </script>
 
-<div class={['stage', show && 'now', (wall || site.background) && 'own']}>
+<div class={['stage', show && 'now', (wall || site.background) && 'own', more && 'part']}>
 	{#if wall}<PosterWall posters={wall} />{:else if site.background}<img class="photo" src={site.background} alt="" />{:else}<Scenes />{/if}
 	<div class="shade"></div>
 	<main>
@@ -15,6 +15,7 @@
 		{#if lead}<p class="lead">{lead}</p>{/if}
 		{@render children()}
 	</main>
+	{#if more}<a class="more" href="#about">{more}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7" /></svg></a>{/if}
 </div>
 
 <style>
@@ -27,6 +28,26 @@
 		background: var(--bg);
 		visibility: hidden;
 		animation: appear 0.5s 1.5s ease-out forwards;
+	}
+	.part {
+		position: relative;
+		inset: auto;
+		min-height: 100svh;
+		overflow: hidden;
+	}
+	.part :global(.wall),
+	.part .shade {
+		position: absolute;
+	}
+	.more {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 60px;
+		padding: 0 max(var(--side), calc(50% - 220px)) 16px;
+		background: var(--bg);
+		font-weight: 600;
 	}
 	.stage.now {
 		animation-delay: 0s;
@@ -134,6 +155,14 @@
 			margin-left: max(0px, calc(50vw - 760px - 48px));
 			max-width: 560px;
 			padding: 48px 48px 48px max(48px, 5vw);
+		}
+		.more {
+			position: absolute;
+			bottom: 20px;
+			left: calc(max(0px, 50vw - 808px) + max(48px, 5vw));
+			min-height: 44px;
+			padding: 0;
+			background: none;
 		}
 		.logo {
 			height: 104px;

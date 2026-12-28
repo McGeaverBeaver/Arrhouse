@@ -120,6 +120,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// Tells the app on a phone that an answer comes from here, and not from a server in between.
 	response.headers.set('x-home', '1');
 	response.headers.set('x-content-type-options', 'nosniff');
+	// Someone's own site isn't for search engines. The front page of the public demo leaves this out (demo/front.ts).
+	response.headers.set('x-robots-tag', 'noindex');
 	response.headers.set('referrer-policy', 'same-origin');
 	if (secure) response.headers.set('strict-transport-security', 'max-age=31536000');
 	if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'private, no-cache');

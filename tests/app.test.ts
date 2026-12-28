@@ -1919,6 +1919,8 @@ describe('as an app on a phone', () => {
 	it('has a page for no connection that is about nobody', async () => {
 		const page = await fetch(app.url + '/offline');
 		expect(page.headers.get('x-home')).toBe('1');
+		// Someone's own site isn't for search engines.
+		expect(page.headers.get('x-robots-tag')).toBe('noindex');
 		const html = await page.text();
 		expect(html).toContain('Can’t reach Casa');
 		expect(html).not.toMatch(/(src|href)="\//);
