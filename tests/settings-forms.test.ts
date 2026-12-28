@@ -73,6 +73,13 @@ it('shows a new background in the preview before it is saved, also from a photo 
 	await frame.locator('.photo[src^="data:image/jpeg"]').waitFor();
 	await p.locator('input[name=name]').fill('Cinema');
 	await frame.getByText('Welcome to Cinema').waitFor();
+	await p.getByRole('checkbox', { name: 'Welcome on the sign-in page' }).uncheck();
+	await frame.getByText('Welcome to Cinema').waitFor({ state: 'detached' });
+	await p.getByRole('checkbox', { name: 'Welcome on the sign-in page' }).check();
+	await p.getByRole('textbox', { name: 'What the hint says' }).fill('Ask Robin');
+	await frame.getByText('Ask Robin').waitFor();
+	await p.getByRole('checkbox', { name: 'Hint under the sign-in buttons' }).uncheck();
+	await frame.locator('.hint').waitFor({ state: 'detached' });
 	// Also in a tab of its own.
 	const [tab] = await Promise.all([p.waitForEvent('popup'), p.getByRole('link', { name: 'See it full size' }).click()]);
 	await tab.locator('.photo[src^="data:image/jpeg"]').waitFor();

@@ -10,8 +10,12 @@ export function appearance() {
 	const accent = getSetting('accent') || DEFAULT_ACCENT;
 	return {
 		name: getSetting('site_name') || DEFAULT_NAME,
+		/** Whether the sign-in page says welcome. */
+		welcome: !getSetting('welcome_off'),
 		/** The line under the welcome on the sign-in page, for everyone to see. Empty when it is off. */
 		tagline: getSetting('tagline_off') ? '' : ownTagline(),
+		/** What stands under the ways to sign in. Null for the usual words, which depend on those ways. Empty when it is off. */
+		hint: getSetting('hint_off') ? '' : getSetting('hint') || null,
 		accent,
 		onAccent: textOn(accent),
 		logo: logo.address() ?? DEFAULT_LOGO,

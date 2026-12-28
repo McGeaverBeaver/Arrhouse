@@ -2,7 +2,9 @@
 	import { keep } from '#lib/keep.ts';
 	import { inPage, shrink, type Look } from '#lib/look.ts';
 	let { data, form } = $props();
-	let welcome = $derived(data.site.tagline !== '');
+	let welcome = $derived(data.site.welcome);
+	let line = $derived(data.site.tagline !== '');
+	let hinted = $derived(data.site.hint !== '');
 
 	let fields = $state<HTMLFormElement>();
 	let logoFile = $state<HTMLInputElement>();
@@ -12,15 +14,16 @@
 	let background = $state('');
 	let problem = $state('');
 	/** What the words say that aren't saved yet. */
-	let typed = $state.raw<{ name: string; tagline: string }>();
+	let typed = $state.raw<{ name: string; tagline: string; hint: string }>();
 	const look = $derived<Look>({
-		name: typed?.name ?? data.site.name, tagline: !welcome ? '' : (typed?.tagline ?? data.tagline),
+		name: typed?.name ?? data.site.name, welcome, tagline: !line ? '' : (typed?.tagline ?? data.tagline), hint: !hinted ? '' : (typed?.hint ?? data.hint),
 		logo: logo || data.site.logo, background: background || data.site.background
 	});
 
 	function type() {
 		const said = new FormData(fields);
-		typed = { name: String(said.get('name')).trim() || data.defaults.name, tagline: String(said.get('tagline')).trim() || data.defaults.tagline };
+		const words = (field: 'name' | 'tagline' | 'hint') => String(said.get(field) ?? '').trim() || data.defaults[field];
+		typed = { name: words('name'), tagline: words('tagline'), hint: words('hint') };
 	}
 	async function pickLogo() {
 		const file = logoFile?.files?.[0];
@@ -102,13 +105,26 @@
 		<div><input name="accent" type="color" aria-label="Accent colour" value={data.site.accent} /></div>
 	</div>
 	<div class="panel">
+		<header><h2>Welcome on the sign-in page</h2></header>
+		<div><label class="switch"><input type="checkbox" name="welcome" aria-label="Welcome on the sign-in page" bind:checked={welcome} /></label></div>
+	</div>
+	<div class="panel">
 		<header><h2>Line on the sign-in page</h2></header>
 		<div class="line">
-			<label class="switch"><input type="checkbox" name="welcome" aria-label="Line on the sign-in page" bind:checked={welcome} /></label>
+			<label class="switch"><input type="checkbox" name="line" aria-label="Line on the sign-in page" bind:checked={line} /></label>
 			<!-- What it said is kept while it is off. -->
-			<div class="field" style:display={welcome ? null : 'none'}><input name="tagline" aria-label="What the line says" defaultValue={data.tagline} maxlength="100" placeholder={data.defaults.tagline} /></div>
+			<div class="field" style:display={line ? null : 'none'}><input name="tagline" aria-label="What the line says" defaultValue={data.tagline} maxlength="100" placeholder={data.defaults.tagline} /></div>
 		</div>
 	</div>
+	{#if data.hints}
+		<div class="panel">
+			<header><h2>Hint under the sign-in buttons</h2></header>
+			<div class="line">
+				<label class="switch"><input type="checkbox" name="hinted" aria-label="Hint under the sign-in buttons" bind:checked={hinted} /></label>
+				<div class="field" style:display={hinted ? null : 'none'}><input name="hint" aria-label="What the hint says" defaultValue={data.hint} maxlength="160" placeholder={data.defaults.hint} /></div>
+			</div>
+		</div>
+	{/if}
 	<div class="panel">
 		<header><h2>Background of the sign-in page</h2><p>PNG, JPEG or WebP. Anyone can see it.</p></header>
 		<div class="stack">

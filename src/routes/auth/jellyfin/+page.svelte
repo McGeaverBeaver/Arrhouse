@@ -16,12 +16,15 @@
 	let given = $state(false);
 	const code = $derived(problem ? '' : (form?.code ?? ''));
 
+	/** Only a welcome can be turned off. The others say what this is for. */
+	const hush = $derived(!data.joining && !data.first && !data.out && !data.site.welcome);
+	const how = 'Sign in with the name and password you use in Jellyfin.';
 	const [title, lead] = $derived(
 		data.joining ? ['Connect your Jellyfin account', `Sign in once with the account you watch with. After that you can use either one for ${data.site.name}.`]
 		: data.first ? ['Sign in as yourself', 'Use your own Jellyfin account. You become the admin of this site.']
 		: data.out ? ['You’re signed out', 'See you next time.']
-		: data.back ? ['Welcome back', 'Sign in with the name and password you use in Jellyfin.']
-		: [`Welcome to ${data.site.name}`, `${data.site.tagline.replace(/[^.!?…]$/, '$&.')} Sign in with the name and password you use in Jellyfin.`.trim()]
+		: data.back && !hush ? ['Welcome back', how]
+		: [`${hush ? 'Sign in' : 'Welcome'} to ${data.site.name}`, `${data.site.tagline.replace(/[^.!?…]$/, '$&.')} ${how}`.trim()]
 	);
 
 	onMount(() => {
@@ -55,7 +58,7 @@
 <svelte:window onpageshow={() => (busy = '')} />
 <svelte:head><title>Sign in to {data.site.name}</title></svelte:head>
 
-<SignInStage site={data.site} {title} {lead}>
+<SignInStage site={data.site} {title} {hush} {lead}>
 	{#if code}
 		<div class="code">
 			<p>In Jellyfin, on a device where you’re signed in, open your profile and choose <strong>Quick Connect</strong>. Type this code there:</p>

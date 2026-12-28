@@ -1,10 +1,15 @@
 /** What the sign-in page shows of the site. Appearance sends it to its preview while someone is still choosing. */
 export interface Look {
 	name: string;
+	welcome: boolean;
 	tagline: string;
+	hint: string | null;
 	logo: string;
 	background: string | null;
 }
+
+/** The words under the ways to sign in, until an admin writes others. */
+export const usualHint = (both: boolean, server: string) => both ? `Not sure? Choose ${server}, with the account you watch with.` : 'Use the account you watch with.';
 
 const MOST = 850_000;
 const WIDEST = 2560;

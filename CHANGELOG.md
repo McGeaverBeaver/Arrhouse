@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.38
+
+- Turn off the "Welcome to" text on the sign-in page, under Settings > Appearance.
+- Turn off the hint under the sign-in buttons there too, or write your own.
+- A backup holds these choices too. One made with this version can't be restored in an older version.
+
 ## 1.0.37
 
 - Many visitors who ask for the logo or the sign-in background at once hardly use memory anymore.

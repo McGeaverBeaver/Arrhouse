@@ -1,13 +1,21 @@
 import { fail } from '@sveltejs/kit';
-import { audit, setSetting } from '#lib/server/db.ts';
+import { usualHint } from '#lib/look.ts';
+import { audit, getSetting, setSetting } from '#lib/server/db.ts';
 import { text } from '#lib/server/form.ts';
 import { background, drawBackground, imageType, logo, MAX_LOGO } from '#lib/server/logo.ts';
 import { DEFAULT_ACCENT, DEFAULT_LOGO, DEFAULT_NAME, DEFAULT_TAGLINE, luminance, ownTagline } from '#lib/server/settings.ts';
+import { oidcOn } from '#lib/server/server-login.ts';
+import { mediaServer, serverName } from '#lib/server/services/connections.ts';
 import type { Actions, PageServerLoad } from './$types';
+
+const usual = () => usualHint(oidcOn(), serverName());
 
 export const load: PageServerLoad = () => ({
 	tagline: ownTagline(),
-	defaults: { name: DEFAULT_NAME, accent: DEFAULT_ACCENT, logo: DEFAULT_LOGO, tagline: DEFAULT_TAGLINE }
+	hint: getSetting('hint') || usual(),
+	/** With Jellyfin alone there is nothing to choose, so that page has no hint. */
+	hints: oidcOn() || mediaServer() !== 'jellyfin',
+	defaults: { name: DEFAULT_NAME, accent: DEFAULT_ACCENT, logo: DEFAULT_LOGO, tagline: DEFAULT_TAGLINE, hint: usual() }
 });
 
 export const actions: Actions = {
@@ -39,7 +47,13 @@ export const actions: Actions = {
 		if (data.has('tagline')) {
 			const tagline = text(data, 'tagline', 100).replace(/\s+/g, ' ');
 			setSetting('tagline', tagline === DEFAULT_TAGLINE ? '' : tagline);
-			setSetting('tagline_off', data.has('welcome') ? '' : '1');
+			setSetting('tagline_off', data.has('line') ? '' : '1');
+			setSetting('welcome_off', data.has('welcome') ? '' : '1');
+		}
+		if (data.has('hint')) {
+			const hint = text(data, 'hint', 160).replace(/\s+/g, ' ');
+			setSetting('hint', hint === usual() ? '' : hint);
+			setSetting('hint_off', data.has('hinted') ? '' : '1');
 		}
 		audit(locals.user!.name, 'Changed the appearance');
 		return { ok: true, message: 'Saved.' };

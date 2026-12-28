@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import Scenes from './Scenes.svelte';
 	/** The page people sign in on: pictures all around, and next to them who runs this and what to press. */
-	let { site, title, lead, show = true, children }: { site: { name: string; logo: string; background: string | null }; title: string; lead: string; /** False keeps the page away for a moment longer. */ show?: boolean; children: Snippet } = $props();
+	let { site, title, hush = false, lead, show = true, children }: { site: { name: string; logo: string; background: string | null }; title: string; /** Leaves the title to screen readers. */ hush?: boolean; lead: string; /** False keeps the page away for a moment longer. */ show?: boolean; children: Snippet } = $props();
 </script>
 
 <div class={['stage', show && 'now', site.background && 'own']}>
@@ -10,7 +10,7 @@
 	<div class="shade"></div>
 	<main>
 		<img class="logo" src={site.logo} alt={site.name} />
-		<h1>{title}</h1>
+		<h1 class={{ hush }}>{title}</h1>
 		{#if lead}<p class="lead">{lead}</p>{/if}
 		{@render children()}
 	</main>
@@ -84,6 +84,14 @@
 	}
 	h1 {
 		font-size: 38px;
+	}
+	.hush {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	.lead {
 		margin-top: 12px;

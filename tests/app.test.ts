@@ -1850,17 +1850,24 @@ describe('appearance', () => {
 		const said = async () => JSON.parse((await new Visitor(app.url).go('/manifest.webmanifest')).html).description;
 		const usual = 'Movies, shows and all your apps in one place.';
 		expect(await said()).toBe(usual);
-		await save({ welcome: 'on', tagline: '  Film night,\n every   night <b>! ' });
+		await save({ line: 'on', tagline: '  Film night,\n every   night <b>! ' });
 		expect(await said()).toBe('Film night, every night <b>!');
 		expect((await v.go('/manage/appearance')).html).toContain('Film night, every night &lt;b>!');
 		// Off keeps the words for later.
 		await save({ tagline: 'Film night' });
 		expect(await said()).toBeUndefined();
 		expect((await v.go('/manage/appearance')).html).toContain('value="Film night"');
-		await save({ welcome: 'on', tagline: 'x'.repeat(200) });
+		await save({ line: 'on', tagline: 'x'.repeat(200) });
 		expect(await said()).toHaveLength(100);
-		await save({ welcome: 'on', tagline: '' });
+		await save({ line: 'on', tagline: '' });
 		expect(await said()).toBe(usual);
+
+		// The welcome has a switch of its own. Without it, screen readers still get a heading.
+		const page = async () => (await v.go('/manage/appearance/preview')).html;
+		expect(await page()).toMatch(/<h1 class="[^"]*hush[^"]*">Sign in to Casa</);
+		expect(await page()).toContain(usual);
+		await save({ line: 'on', welcome: 'on', tagline: '' });
+		expect(await page()).toMatch(/<h1 class="(?![^"]*hush)[^"]*">Welcome to Casa</);
 	});
 });
 

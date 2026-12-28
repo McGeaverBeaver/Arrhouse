@@ -108,8 +108,8 @@ see('offers both ways on a device it doesn’t know', async () => {
 
 see('shows the line that the admin wrote, or none', async () => {
 	control.atAuthentik = 'out';
-	const save = (fields: Record<string, string>) => owner.post('/manage/appearance?/save', { name: '', accent: '#ff8b66', ...fields });
-	const lines: [Record<string, string>, string[]][] = [[{ welcome: 'on', tagline: 'Popcorn is <b>ready</b>' }, ['Popcorn is <b>ready</b>']], [{ tagline: 'Popcorn' }, []], [{ welcome: 'on', tagline: '' }, ['Movies, shows and all your apps in one place.']]];
+	const save = (fields: Record<string, string>) => owner.post('/manage/appearance?/save', { name: '', accent: '#ff8b66', welcome: 'on', ...fields });
+	const lines: [Record<string, string>, string[]][] = [[{ line: 'on', tagline: 'Popcorn is <b>ready</b>' }, ['Popcorn is <b>ready</b>']], [{ tagline: 'Popcorn' }, []], [{ line: 'on', tagline: '' }, ['Movies, shows and all your apps in one place.']]];
 	for (const [fields, shown] of lines) {
 		await save(fields);
 		const { page, context } = await device();
@@ -124,6 +124,31 @@ see('shows the line that the admin wrote, or none', async () => {
 		await context.close();
 	}
 }, 20_000);
+
+see('shows the hint that the admin wrote, or none', async () => {
+	control.atAuthentik = 'out';
+	const save = (fields: Record<string, string>) => owner.post('/manage/appearance?/save', { name: '', accent: '#ff8b66', ...fields });
+	const usual = 'Not sure? Choose Plex, with the account you watch with.';
+	const hints: [Record<string, string>, string[]][] = [
+		[{}, [usual]],
+		[{ hinted: 'on', hint: '  Ask  <b>Robin</b> for help ' }, ['Ask <b>Robin</b> for help']],
+		[{ hint: 'Ask Robin' }, []],
+		[{ hinted: 'on', hint: 'x'.repeat(200) }, ['x'.repeat(160)]],
+		[{ hinted: 'on', hint: usual }, [usual]]
+	];
+	for (const [fields, shown] of hints) {
+		await save(fields);
+		const { page, context } = await device();
+		await page.setViewportSize({ width: 320, height: 700 });
+		await page.goto(app.url + '/');
+		await plexButton(page).waitFor();
+		expect(await page.locator('.hint').allTextContents()).toEqual(shown);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+		await context.close();
+	}
+	// The usual words aren't kept as someone's own, so they still follow the ways to sign in.
+	expect((await owner.go('/manage/appearance/preview')).html).toContain(usual);
+}, 30_000);
 
 see('offers Plex to someone authentik doesn’t let in here', async () => {
 	control.atAuthentik = 'denied';

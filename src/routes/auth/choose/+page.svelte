@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { usualHint } from '#lib/look.ts';
 	import { endPush } from '#lib/push.ts';
 	import SignInStage from '#lib/SignInStage.svelte';
 
@@ -41,10 +42,14 @@
 	}
 
 	const serverFirst = $derived(!data.both || data.last !== 'oidc' || why === 'blocked' || why === 'down');
+	/** Only a welcome can be turned off. The others say what happened. */
+	const hush = $derived(!why && !data.site.welcome);
+	const hint = $derived(data.site.hint ?? usualHint(data.both, data.name));
 	const [title, body] = $derived(
 		why === 'blocked' ? [`Use ${data.name} to come in`, `You’re signed in to your ${data.site.name} account, but it didn’t open this site. Sign in with the ${data.name} account you watch with instead.`]
 		: why === 'down' ? [`Use ${data.name} for now`, `${data.site.name} accounts aren’t answering at the moment. Signing in with ${data.name} still works.`]
 		: why === 'out' ? ['You’re signed out', 'See you next time.']
+		: hush ? [`Sign in to ${data.site.name}`, data.site.tagline]
 		: data.last ? ['Welcome back', 'Sign in to pick up where you left off.']
 		: [`Welcome to ${data.site.name}`, data.site.tagline]
 	);
@@ -70,12 +75,12 @@
 {#if asking}
 	<iframe bind:this={frame} src="/auth/login?with=authentik&quiet" onload={look} title="Sign-in" hidden sandbox="allow-same-origin allow-scripts allow-forms"></iframe>
 {/if}
-<SignInStage site={data.site} {title} lead={body} {show}>
+<SignInStage site={data.site} {title} {hush} lead={body} {show}>
 	<div class="ways">
 		{@render server(serverFirst)}
 		{#if data.both}{@render account(!serverFirst)}{/if}
 	</div>
-	<p class="soft">{data.both ? `Not sure? Choose ${data.name}, with the account you watch with.` : 'Use the account you watch with.'}</p>
+	{#if hint}<p class="soft hint">{hint}</p>{/if}
 </SignInStage>
 
 <style>
@@ -92,6 +97,9 @@
 	}
 	.ways .sec {
 		backdrop-filter: blur(14px);
+	}
+	.hint {
+		overflow-wrap: anywhere;
 	}
 	.chevron {
 		color: #c77f00;

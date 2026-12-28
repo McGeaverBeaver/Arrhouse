@@ -70,7 +70,7 @@ To change someone's libraries later, or to remove them, use Plex or Jellyfin its
 
 ## Your own look
 
-Under **Settings > Appearance**, you choose the name, the logo, the accent colour and what the sign-in page looks like. The preview there shows the sign-in page on a computer and on a phone, also before you save.
+Under **Settings > Appearance**, you choose the name, the logo, the accent colour and what the sign-in page looks like. The welcome, the line under it and the hint under the buttons can each be turned off, and the line and the hint can say something else. The preview there shows the sign-in page on a computer and on a phone, also before you save.
 
 The background of the sign-in page can be any PNG, JPEG or WebP picture. Arrhouse makes it smaller, darkens it and lets it fade out behind the words, so they stay easy to read on a bright picture too. On a computer, the picture fills the right side of the screen; on a phone, the top. Anyone who opens your site can see it, without signing in. What a camera writes in a photo, such as where it was taken, is removed.
 
