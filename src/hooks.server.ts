@@ -4,6 +4,7 @@ import { building } from '$app/env';
 import { localOn, settingUp, settleSetup, takeReady } from '#lib/server/first.ts';
 import { accessOf, settleOwner } from '#lib/server/owner.ts';
 import { startJobs, someoneIsHere } from '#lib/server/jobs.ts';
+import { DEMO } from '#lib/server/env.ts';
 import { oidcOrigins } from '#lib/server/oidc.ts';
 import { announceLocalLogin } from '#lib/server/local-login.ts';
 import { oidcOn, serverOn } from '#lib/server/server-login.ts';
@@ -54,6 +55,17 @@ async function notTooBig(request: Request): Promise<Request> {
 	return new Request(request.url, { method: request.method, headers: request.headers, body: new Uint8Array(Buffer.concat(parts)) });
 }
 
+/** For the public demo, where anyone is an admin: no file gets to the app, however its name is written. */
+async function withoutFiles(request: Request): Promise<Request> {
+	const body = await request.arrayBuffer();
+	const { url, method, headers } = request;
+	const form = /form/i.test(headers.get('content-type') ?? '');
+	const data = form ? await new Request(url, { method, headers, body }).formData().catch(() => null) : new FormData();
+	// What can't be read here isn't left to the app either.
+	if (!data || [...data.values()].some((v) => v instanceof File && v.size)) error(400, 'The demo doesn’t take files. On your own site this works.');
+	return new Request(url, { method, headers, body });
+}
+
 export const handle: Handle = async ({ event, resolve }) => {
 	const { url, cookies, request } = event;
 	const secure = url.protocol === 'https:';
@@ -66,6 +78,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	Object.assign(event.locals, accessOf(event.locals.user));
 
 	if (request.body && !(event.locals.owner && TAKES_BACKUP.includes(page))) Object.assign(event, { request: await notTooBig(request) });
+
+	if (DEMO && request.body) Object.assign(event, { request: await withoutFiles(event.request) });
 
 	if (!event.locals.user && !isOpen(page)) {
 		if (request.method !== 'GET' && request.method !== 'HEAD') error(401, 'Please sign in again.');

@@ -377,12 +377,24 @@ it('finishes, and lets someone back in, when only the logo can’t be put in pla
 	// No room for it: then nothing changes at all.
 	robin = new Visitor(app.url);
 	expect((await robin.post('/auth/local', { code: app.code() })).status).toBe(200);
+	const behind = readFileSync(join(app.config, 'background'));
 	mkdirSync(`${at}.new`);
 	await check(robin, made);
 	const before = state(app);
 	expect((await robin.post('/manage/backup?/restore', {})).html).toContain('nothing was changed');
 	expect(state(app)).toEqual(before);
 	rmSync(`${at}.new`, { recursive: true });
+	// The second one doesn't fit: nothing of the first is left either, and the one in use stays whole.
+	const next = join(app.config, 'background.new');
+	mkdirSync(next);
+	await check(robin, made);
+	expect((await robin.post('/manage/backup?/restore', {})).html).toContain('nothing was changed');
+	expect(existsSync(`${at}.new`)).toBe(false);
+	const picture = await sharp({ create: { width: 30, height: 20, channels: 3, background: '#aa3300' } }).png().toBuffer();
+	const full = await robin.post('/manage/appearance?/save', { accent: '#88ccff', background: new File([new Uint8Array(picture)], 'b.png') });
+	expect([full.status, full.html.includes('Check that the config folder has room')]).toEqual([500, true]);
+	expect(readFileSync(join(app.config, 'background'))).toEqual(behind);
+	rmSync(next, { recursive: true });
 	await check(robin, now);
 	expect((await robin.post('/manage/backup?/restore', {})).url).toBe('/auth/restored');
 	robin = await signIn(ROBIN);

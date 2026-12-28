@@ -20,10 +20,25 @@ export function imageType(bytes: Uint8Array): string | null {
 /** A picture of the site itself: a file in the config folder, and a setting that changes with it and is empty without one. */
 function kept(name: string) {
 	const file = join(CONFIG_DIR, name);
+	const ready = `${file}.new`;
 	const version = `${name}_version`;
+	/** Beside the one in use, so a full disk never leaves half a picture, nor something that fills it further. */
+	const write = (bytes: Uint8Array) => {
+		try {
+			writeFileSync(ready, bytes);
+		} catch (error) {
+			try {
+				rmSync(ready, { force: true });
+			} catch {
+				// What went wrong first says more.
+			}
+			throw error;
+		}
+	};
 	return {
 		save(bytes: Uint8Array) {
-			writeFileSync(file, bytes);
+			write(bytes);
+			renameSync(ready, file);
 			setSetting(version, String(Date.now()));
 		},
 		remove() {
@@ -41,8 +56,7 @@ function kept(name: string) {
 		},
 		/** For a restore: written before anything else changes, so there is room for it, and put in place after. */
 		prepare(bytes: Uint8Array | null) {
-			const ready = `${file}.new`;
-			if (bytes) writeFileSync(ready, bytes);
+			if (bytes) write(bytes);
 			return {
 				/** The rest is done by then, so a site without this picture is better than one that stops halfway. */
 				use() {
@@ -66,10 +80,17 @@ export const logo = kept('logo');
 export const background = kept('background');
 
 /** Large enough for a big screen. Drawn again, so what a camera writes in a photo, such as where it was taken, is gone. */
-export async function drawBackground(bytes: Uint8Array): Promise<Uint8Array | null> {
+export function drawBackground(bytes: Uint8Array): Promise<Uint8Array | null> {
+	const mine = drawing.then(() => draw(bytes));
+	drawing = mine.catch(() => {});
+	return mine;
+}
+/** One at a time, because a big one takes a few hundred megabytes for a moment. */
+let drawing: Promise<unknown> = Promise.resolve();
+async function draw(bytes: Uint8Array): Promise<Uint8Array | null> {
 	const type = imageType(bytes);
 	if (!type || type === 'image/svg+xml') return null;
-	const picture = sharp(bytes, { limitInputPixels: 110_000_000 }).rotate().resize(2560, 2560, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#111113' });
+	const picture = sharp(bytes, { limitInputPixels: 50_000_000 }).rotate().resize(2560, 2560, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#111113' });
 	for (const quality of [80, 60, 35]) {
 		const drawn = await picture.clone().webp({ quality }).toBuffer().catch(() => null);
 		if (!drawn || drawn.length <= MAX_BACKGROUND) return drawn;

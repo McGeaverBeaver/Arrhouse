@@ -21,13 +21,19 @@ export const actions: Actions = {
 		let drawn: Uint8Array | null = null;
 		if (behind instanceof File && behind.size && !(drawn = await drawBackground(new Uint8Array(await behind.arrayBuffer()))))
 			return fail(400, { ok: false, message: 'That background can’t be used. Pick a PNG, JPEG or WebP picture.' });
+		let bytes: Uint8Array | null = null;
 		if (picked instanceof File && picked.size) {
 			if (picked.size > MAX_LOGO) return fail(400, { ok: false, message: 'That picture is over 2 MB. Pick a smaller one.' });
-			const bytes = new Uint8Array(await picked.arrayBuffer());
+			bytes = new Uint8Array(await picked.arrayBuffer());
 			if (!imageType(bytes)) return fail(400, { ok: false, message: 'Use a PNG, JPEG, WebP or SVG picture.' });
-			logo.save(bytes);
 		}
-		if (drawn) background.save(drawn);
+		try {
+			if (bytes) logo.save(bytes);
+			if (drawn) background.save(drawn);
+		} catch (error) {
+			console.error('A picture could not be saved:', error instanceof Error ? error.message : error);
+			return fail(500, { ok: false, message: 'The picture couldn’t be saved. Check that the config folder has room.' });
+		}
 		setSetting('site_name', text(data, 'name', 40));
 		setSetting('accent', accent);
 		if (data.has('tagline')) {

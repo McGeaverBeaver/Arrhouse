@@ -180,6 +180,13 @@ it('takes no files, sends no real data for the streaming test, and lets a backup
 	const answer = await fetch(`${url}/manage/appearance?/save`, { method: 'POST', body, headers: { origin: url, accept: 'application/json', 'x-sveltekit-action': 'true', cookie: `demo=${v.cookies.get('demo')}` } });
 	const { type, data } = (await answer.json()) as { type: string; data: string };
 	expect([type, data]).toEqual(['failure', expect.stringContaining('The demo doesn’t take files')]);
+	// A name can be written in ways that a search for it misses.
+	for (const name of ["filename*=utf-8''x.png", "FileName*=utf-8''x.png", 'filename=x.png', 'filename = "x.png"']) for (const field of ['logo', 'background', 'icon', 'file']) {
+		const sent = `--b\r\nContent-Disposition: form-data; name="${field}"; ${name}\r\nContent-Type: image/png\r\n\r\nxyz\r\n--b--\r\n`;
+		const no = await fetch(`${url}/manage/appearance?/save`, { method: 'POST', body: sent, headers: { origin: url, accept: 'text/html', 'content-type': 'multipart/form-data; boundary=b', cookie: `demo=${v.cookies.get('demo')}` } });
+		expect([name, no.status]).toEqual([name, 400]);
+		expect(await no.text()).toContain('The demo doesn’t take files');
+	}
 	expect((await fetch(`${url}/`, { method: 'POST', body: 'x'.repeat(3_100_000), headers: { origin: url } })).status).toBe(413);
 	const file = await v.post('/manage/backup/file', { password: 'a long password', again: 'a long password' });
 	expect(file.headers.get('content-disposition')).toContain('.arrhouse');
