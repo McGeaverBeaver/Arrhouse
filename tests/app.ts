@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -39,6 +39,8 @@ export class App {
 		child.kill('SIGKILL');
 		await new Promise((done) => child.once('exit', done));
 	}
+	/** What it uses at the moment, in MB. Linux only. */
+	memory = () => Number(readFileSync(`/proc/${this.child!.pid}/status`, 'utf8').match(/VmRSS:\s+(\d+)/)![1]) / 1024;
 	code() {
 		return [...this.log.matchAll(/(?:[A-Z0-9]{4}-){3}[A-Z0-9]{4}/g)].at(-1)?.[0] ?? '';
 	}

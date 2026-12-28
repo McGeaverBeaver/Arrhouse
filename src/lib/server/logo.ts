@@ -22,6 +22,8 @@ function kept(name: string) {
 	const file = join(CONFIG_DIR, name);
 	const ready = `${file}.new`;
 	const version = `${name}_version`;
+	/** Anyone may ask for it, so it isn't read again each time. */
+	let held: { version: string; bytes: Buffer } | null = null;
 	/** Beside the one in use, so a full disk never leaves half a picture, nor something that fills it further. */
 	const write = (bytes: Uint8Array) => {
 		try {
@@ -48,11 +50,14 @@ function kept(name: string) {
 		/** Its address, which changes with it, or null without one. */
 		address: () => (getSetting(version) ? `/${name}?v=${getSetting(version)}` : null),
 		read(): Buffer | null {
+			const now = getSetting(version);
+			if (held?.version !== now) held = null;
 			try {
-				return getSetting(version) ? readFileSync(file) : null;
+				if (now) held ??= { version: now, bytes: readFileSync(file) };
 			} catch {
-				return null;
+				// It is gone, and the site does without.
 			}
+			return held?.bytes ?? null;
 		},
 		/** For a restore: written before anything else changes, so there is room for it, and put in place after. */
 		prepare(bytes: Uint8Array | null) {
@@ -85,12 +90,12 @@ export function drawBackground(bytes: Uint8Array): Promise<Uint8Array | null> {
 	drawing = mine.catch(() => {});
 	return mine;
 }
-/** One at a time, because a big one takes a few hundred megabytes for a moment. */
+/** One at a time, and no bigger than what a phone makes, because a big one takes a few hundred megabytes for a moment. */
 let drawing: Promise<unknown> = Promise.resolve();
 async function draw(bytes: Uint8Array): Promise<Uint8Array | null> {
 	const type = imageType(bytes);
 	if (!type || type === 'image/svg+xml') return null;
-	const picture = sharp(bytes, { limitInputPixels: 50_000_000 }).rotate().resize(2560, 2560, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#111113' });
+	const picture = sharp(bytes, { limitInputPixels: 52_000_000 }).rotate().resize(2560, 2560, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#111113' });
 	for (const quality of [80, 60, 35]) {
 		const drawn = await picture.clone().webp({ quality }).toBuffer().catch(() => null);
 		if (!drawn || drawn.length <= MAX_BACKGROUND) return drawn;

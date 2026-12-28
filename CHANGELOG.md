@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.37
+
+- Many visitors who ask for the logo or the sign-in background at once hardly use memory anymore.
+- Full-size photos of 50-megapixel phones also work as a background without JavaScript, when the file is under 3 MB.
+
 ## 1.0.36
 
 - Pick your own background for the sign-in page, under Settings > Appearance. It is darkened and fades out behind the words, so any picture works, on a computer and on a phone.

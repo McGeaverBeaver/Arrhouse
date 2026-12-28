@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { createECDH, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 // @ts-expect-error It comes with web-push and has no types.
@@ -1817,6 +1818,30 @@ describe('appearance', () => {
 		expect(back.html).toContain('The original background is back.');
 		expect(back.html).toMatch(/src="\/logo\?v=/);
 		expect((await stranger.go('/background')).status).toBe(404);
+	});
+
+	it.runIf(process.platform === 'linux')('sends pictures in pieces, so many who never read them take little memory', async () => {
+		const { v } = await as(PEOPLE.admin);
+		const noise = await sharp(randomBytes(800 * 750 * 3), { raw: { width: 800, height: 750, channels: 3 } }).png().toBuffer();
+		expect(noise.length).toBeGreaterThan(1_700_000);
+		const page = await v.post('/manage/appearance?/save', { name: 'Casa', accent: '#8fd0c0', logo: new File([new Uint8Array(noise)], 'x.png') });
+		const answer = await fetch(app.url + page.html.match(/\/logo\?v=\d+/)![0]);
+		expect(answer.headers.get('content-length')).toBe(String(noise.length));
+		expect(Buffer.from(await answer.arrayBuffer()).equals(noise)).toBe(true);
+		const before = app.memory();
+		const { hostname, port, host } = new URL(app.url);
+		const all = Array.from({ length: 300 }, () => connect(Number(port), hostname).on('error', () => {}).pause());
+		for (const s of all) s.write(`GET /logo HTTP/1.1\r\nhost: ${host}\r\n\r\n`);
+		let most = 0;
+		for (let i = 0; i < 20; i++) {
+			await new Promise((r) => setTimeout(r, 100));
+			most = Math.max(most, app.memory());
+		}
+		// Whole copies would be over 500 MB.
+		expect(most - before).toBeLessThan(200);
+		// Others are still served.
+		expect((await fetch(`${app.url}/logo`).then((r) => r.arrayBuffer())).byteLength).toBe(noise.length);
+		for (const s of all) s.destroy();
 	});
 
 	it('lets the line on the sign-in page be changed, or turned off', async () => {
