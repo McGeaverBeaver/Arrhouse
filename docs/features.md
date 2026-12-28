@@ -76,10 +76,10 @@ The background of the sign-in page can be any PNG, JPEG or WebP picture. Arrhous
 
 With **Library posters on the sign-in page**, posters from Radarr and Sonarr move by behind it instead. It's off until you turn it on, and your own background comes back when you turn it off.
 
-- **Anyone who opens your site can see them, without signing in.** Every movie and show you have files for can come by, also from libraries you don't share with everyone. The page holds only the pictures: no titles in its text, no numbers, and nothing that tells how many there are.
+- **Anyone who opens your site can see them, without signing in.** Every movie and show you have files for can come by, also from libraries you don't share with everyone. The page holds only the pictures: no titles in its text and no numbers.
 - Each visit draws 64 posters at random. Within ten seconds, everyone gets the same ones.
 - Arrhouse keeps a small copy of every poster in `/config/posters`, about 30 MB for each 1,000 titles. The first ones are there in seconds, and the rest follow at a few per second. After that it looks for new titles every hour. A visitor never makes Radarr or Sonarr do anything.
-- It needs at least 12 titles with files. For people whose device asks for less motion, the posters stand still.
+- It needs at least 12 titles with files. It stops copying while less than 100 MB is free. For people whose device asks for less motion, the posters stand still.
 
 ## On a phone
 

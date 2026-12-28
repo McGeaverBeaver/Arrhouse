@@ -1,5 +1,5 @@
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
-import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { readFile, rename, rm, statfs, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomInt } from 'node:crypto';
 import sharp from 'sharp';
@@ -20,6 +20,8 @@ export const DRAWN = 64;
 /** With fewer than this it would be the same few over and over. */
 const FEWEST = 12;
 const BIGGEST = 5_000_000;
+/** What stays free on the disk, because the rest of the site is on it too. */
+const SPARE = 100_000_000;
 
 export const postersOn = () => getSetting('posters') === '1';
 /** Whether there is anything to get them from. */
@@ -29,7 +31,11 @@ export const canHavePosters = () => Object.values(libraryOn()).some(Boolean);
 const ready = new Set<string>();
 const kindOf = (name: string) => name.slice(0, name.indexOf('-')) as Kind;
 try {
-	for (const name of readdirSync(folder)) if (/^(movie|tv)-[0-9a-f]+\.webp$/.test(name)) ready.add(name);
+	for (const name of readdirSync(folder)) {
+		if (/^(movie|tv)-[0-9a-f]+\.webp$/.test(name)) ready.add(name);
+		// Half a copy, from when the app was stopped.
+		else if (name.endsWith('.new')) rmSync(join(folder, name), { force: true });
+	}
 } catch {
 	// None yet.
 }
@@ -49,6 +55,8 @@ const skipped = new Map<string, number>();
 const SKIP = 6 * 3_600_000;
 
 async function copy(kind: Kind, id: number, name: string) {
+	const { bavail, bsize } = await statfs(CONFIG_DIR);
+	if (bavail * bsize < SPARE) throw Object.assign(new Error('The disk with the config folder is almost full.'), { full: true });
 	const response = await posterOf(ARR[kind], id, 500);
 	const parts: Uint8Array[] = [];
 	let size = 0;

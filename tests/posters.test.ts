@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, type Browser } from 'playwright-core';
 import sharp from 'sharp';
@@ -175,7 +175,10 @@ it('keeps what it has while an app is away, and is gone at once when it is turne
 	await expect.poll(() => copies().length, { timeout: 20_000 }).toBe(95);
 	await app.stop();
 	movies.close();
+	const half = join(app.config, 'posters', 'movie-abc.webp.new');
+	writeFileSync(half, 'half');
 	await app.start();
+	expect(existsSync(half)).toBe(false);
 	const wall = wallOf(await signIn());
 	expect(wall).toHaveLength(64);
 	await new Promise((r) => setTimeout(r, 1500));
