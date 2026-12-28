@@ -192,7 +192,8 @@ async function lookFor(who: string) {
 	// This is the list Jellyfin would show them, so it follows every rule that was set there.
 	const now = new Set(on ? (await every({ userId: who, includeItemTypes: 'Movie,Series', enableUserData: 'false', enableImages: 'false', collapseBoxSetItems: 'false' })).map((m) => m.Id) : []);
 	// Single episodes can be kept from them too. One page of the newest is enough for what is on this week.
-	if (on) for (const e of await newestEpisodes({ userId: who })) now.add(e.Id);
+	// Without an answer they only miss the mark there, not the whole library.
+	if (on) for (const e of await newestEpisodes({ userId: who }).catch(() => [])) now.add(e.Id);
 	// Another server was connected in the meantime.
 	if (before !== views) return;
 	const old = new Set((db.prepare('SELECT key FROM sees WHERE who = ?').all(who) as { key: string }[]).map((r) => r.key));

@@ -498,6 +498,16 @@ it('says which episodes and movies of this week can be watched already', async (
 	}
 });
 
+it.skipIf(Boolean(real))('shows the library to someone new when only the episodes can’t be read', async () => {
+	pretend.state.mute = true;
+	try {
+		await restart();
+		expect((await (await enter('dana')).v.go('/')).html).toContain('The Long Tide');
+	} finally {
+		pretend.state.mute = false;
+	}
+});
+
 it.skipIf(Boolean(real))('says what is wrong with a server it can’t use', async () => {
 	const admin = await viaAuthentik(PEOPLE.admin);
 	const test = async () => (await admin.post('/manage?/test', { id: 'jellyfin', url: jelly.url, key: jelly.key })).html;

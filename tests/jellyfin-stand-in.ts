@@ -52,7 +52,7 @@ const DOT = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP/////////////////////
 export async function startJellyfin() {
 	const users = [user('alex', { IsAdministrator: true }), user('dana', { EnableAllFolders: false, EnabledFolders: [MOVIES, SHOWS] }), user('kid', { MaxParentalRating: 10 }), user('gone'), user('home', { EnableRemoteAccess: false }), user('Zoë Ünal')];
 	/** What happens on it, and what the tests can change. */
-	const state = { users, down: false, version: '12.4.0', product: 'Jellyfin Server', quick: true, key: JELLYFIN_KEY, tokens: new Map<string, { user: string; device: string }>(), told: [] as string[], passwords: 0, /** Takes no change of what someone may do. */ stubborn: false, /** Stops in the middle of its answer about a new account. */ cut: false };
+	const state = { users, down: false, version: '12.4.0', product: 'Jellyfin Server', quick: true, key: JELLYFIN_KEY, tokens: new Map<string, { user: string; device: string }>(), told: [] as string[], passwords: 0, /** Takes no change of what someone may do. */ stubborn: false, /** Stops in the middle of its answer about a new account. */ cut: false, /** Fails when asked which episodes someone may see. */ mute: false };
 	const codes = new Map<string, { code: string; user: string }>();
 	const played = new Map<string, { LastPlayedDate?: string; PlayCount: number; Played: boolean; PlayedPercentage?: number }>();
 	const sessions = new Map<string, { Id: string; DeviceId: string; UserId: string; item?: string; ticks: number; play?: object; control: boolean; commands: string[] }>();
@@ -197,6 +197,7 @@ export async function startJellyfin() {
 		}
 		if (at !== '/Items') return stop(404);
 		const types = q('includeItemTypes').split(',').filter(Boolean);
+		if (state.mute && u && types.includes('Episode')) return stop(500);
 		const found = TITLES.filter((t) => sees(u, t) && (!types.length || types.includes(t.Type)) && (!q('ids') || q('ids').split(',').includes(t.Id)) && (!q('parentId') || t.folder === q('parentId') || t.SeriesId === q('parentId')) && (!q('searchTerm') || t.Name.includes(q('searchTerm'))));
 		const last = (t: Title) => Date.parse(played.get(`${who} ${t.Id}`)?.LastPlayedDate ?? '') || 0;
 		if (q('sortBy') === 'DatePlayed') found.sort((a, b) => last(b) - last(a));

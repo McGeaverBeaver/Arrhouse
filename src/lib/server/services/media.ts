@@ -87,7 +87,7 @@ async function sync() {
 	recent = episodes.sort((a, b) => b.latest - a.latest);
 	const guids = new Map(items.map((i) => [i.key, i.guids.split(' ')]));
 	recentBy = new Map();
-	for (const r of recent) for (const guid of guids.get(r.show) ?? []) recentBy.set(guid, [...(recentBy.get(guid) ?? []), r]);
+	for (const r of recent) for (const guid of guids.get(r.show) ?? []) if (guid) recentBy.set(guid, [...(recentBy.get(guid) ?? []), r]);
 }
 
 /** After the connection changed. */
