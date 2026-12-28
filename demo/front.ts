@@ -313,8 +313,17 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
 	const address = (said('cf-connecting-ip') || said('x-real-ip') || said('x-forwarded-for') || req.socket.remoteAddress || '').slice(0, 45);
 	const method = req.method!;
 	const reading = method === 'GET' || method === 'HEAD';
-	const path = req.url!;
-	if (path === '/robots.txt') return text(res, 200, 'User-agent: *\nAllow: /$\nAllow: /auth/\nAllow: /wall/\nAllow: /_app/\nDisallow: /\n');
+	// Taken apart first, so no other way of writing an address gets past the checks below.
+	const to = req.url!.startsWith('/') ? URL.parse(ORIGIN + req.url) : null;
+	if (to?.origin !== ORIGIN) return text(res, 400, 'That address isn’t right.');
+	const path = to.pathname + to.search;
+	let page: string;
+	try {
+		page = decodeURIComponent(to.pathname);
+	} catch {
+		return text(res, 400, 'That address isn’t right.');
+	}
+	if (path === '/robots.txt') return text(res, 200, 'User-agent: *\nAllow: /$\nAllow: /auth/\nDisallow: /auth/login?with=\nAllow: /wall/\nAllow: /_app/\nDisallow: /\n');
 	if (path === '/health') return text(res, 200, 'ok');
 	if (path === '/service-worker.js' || path.startsWith('/service-worker.js?')) return text(res, 404, 'Not in the demo');
 
@@ -331,22 +340,24 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
 		res.writeHead(answer.status, { ...rest, 'content-length': answer.body.length, ...extra }).end(answer.body);
 	};
 
-	/** For someone who isn't signed in. What that sets is thrown away. */
+	/** From the shared copy, for someone who isn't signed in. What it sets is thrown away. */
 	const outside = () => lobby.ask(method, path, headers, undefined, new Map());
+	/** The same with someone signed in. Never for signing in or out, because that would change it for everyone. */
+	const shared = () => (page.startsWith('/auth/') ? outside() : lobby.ask(method, path, headers, undefined, new Map(lobby.jar)));
 
 	// Files of the app and pictures are the same for everyone.
-	if (reading && path.startsWith('/_app/')) return send(await lobby.ask(method, path, headers));
-	if (reading && /^\/(img|wall)\//.test(path)) {
-		const answer = await lobby.ask(method, path, headers);
+	if (reading && page.startsWith('/_app/')) return send(await shared());
+	if (reading && /^\/(img|wall)\//.test(page)) {
+		const answer = await shared();
 		const mine = id && visitors.get(id);
 		return send(answer.status < 400 || !mine ? answer : await mine.ask(method, path, headers));
 	}
-	// The sign-in page needs no copy, so whatever only passes by, such as a search engine, doesn't start one.
-	if (!id && reading) return send(await outside(), { 'set-cookie': cookie(req, randomBytes(16).toString('hex')) });
+	const known = id !== undefined && visitors.has(id);
 	const looks = /(?:^|;\s*)looks=1(?:;|$)/.test(req.headers.cookie ?? '');
-	const page = path.split('?')[0];
-	const coming = page === '/auth/login' && /[?&]with=/.test(path);
-	if (reading && !looks && !visitors.has(id!) && (page === '/' || page === '/auth/choose' || (page === '/auth/login' && !coming))) return send(await outside());
+	/** One of the buttons on the sign-in page was pressed. */
+	const coming = page === '/auth/login' && to.searchParams.has('with');
+	// Without a copy nobody is signed in, so the shared one can answer. Whatever only passes by, such as a search engine, doesn't start one.
+	if (reading && !known && !coming && !looks) return send(await outside(), id ? {} : { 'set-cookie': cookie(req, randomBytes(16).toString('hex')) });
 
 	const body = reading ? undefined : await bodyOf(req);
 	if (body === null) return text(res, 413, 'That is too big for the demo.');
@@ -367,8 +378,8 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
 	const mine = copyFor(visitor, address);
 	if (!mine) {
 		// Pressing a button still leads in, to a house that can only be looked at.
-		if (coming) return res.writeHead(303, { location: '/', 'cache-control': 'no-store', 'set-cookie': 'looks=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=600' }).end();
-		if (reading) return send(await lobby.ask(method, path, headers));
+		if (coming) return res.writeHead(303, { location: '/', 'cache-control': 'no-store', 'set-cookie': [...Object.values(extra), 'looks=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=600'] }).end();
+		if (reading) return send(await shared());
 		return action ? refuse(res, FULL) : text(res, 503, FULL);
 	}
 	mine.seen = Date.now();

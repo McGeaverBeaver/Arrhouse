@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, get } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -59,6 +59,42 @@ it('starts at the sign-in page, where either button leads in without an account'
 		expect((await one.post('/demo/again', {})).url).toContain('/auth/choose');
 	}
 	await leave(v);
+});
+
+it('keeps its places for who comes in, and the shared house as it is', async () => {
+	const copies = () => readdirSync(join(tmpdir(), `arrhouse-demo-${new URL(url).port}`)).filter((f) => f.endsWith('.sock')).length;
+	const before = copies();
+	const path = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
+	if (path) {
+		const browser = await chromium.launch({ executablePath: path, args: ['--no-sandbox', '--no-proxy-server'] });
+		try {
+			const page = await browser.newPage();
+			await page.goto(url);
+			await page.waitForLoadState('networkidle');
+			await page.reload();
+			await page.waitForLoadState('networkidle');
+			expect(await page.locator('.posters').count()).toBe(1);
+		} finally {
+			await browser.close();
+		}
+		expect(copies()).toBe(before);
+	}
+	const v = new Visitor(url);
+	await v.go('/');
+	for (const a of ['/arrhouse.svg', '/arrhouse-tab.svg', '/logo', '/background', '/app-icon/192.png', '/manifest.webmanifest', '/favicon.ico', '/offline', '/streams', '/requests']) await v.go(a);
+	expect(copies()).toBe(before);
+	// Other ways to write an address don't get to sign the shared house in or out. Fetch would tidy them up.
+	const raw = (path: string) => new Promise<{ status: number; to: string }>((done) => get({ host: '127.0.0.1', port: new URL(url).port, path, headers: { cookie: [...v.cookies].map(([k, c]) => `${k}=${c}`).join('; ') } }, (r) => (r.resume(), done({ status: r.statusCode!, to: r.headers.location ?? '' }))));
+	// Signed in there, these would lead to the first page.
+	for (const path of ['/img/../auth/login', '/wall/%2e%2e/auth/login', '/_app/..\\auth/login', '/img/../%61uth/login']) expect((await raw(path)).to, path).toContain('/auth/choose');
+	for (const path of ['http://elsewhere.example.com/', '/%ff']) expect((await raw(path)).status, path).toBe(400);
+	expect(copies()).toBe(before);
+	expect((await v.go('/auth/login?%77ith=plex&next=%2Fapps')).url).toBe('/apps');
+	await leave(v);
+	// Someone whose cookie is gone, in a tab from yesterday.
+	const late = new Visitor(url);
+	expect((await late.go('/auth/login?with=plex&next=%2Fapps')).url).toBe('/apps');
+	await leave(late);
 });
 
 it('has a house full of made-up things, for the admin', async () => {
@@ -237,6 +273,9 @@ it('answers when there is no more room, without changing anything', async () => 
 	const inside = await late.go('/auth/login?with=plex&next=%2F');
 	expect([inside.status, inside.url]).toEqual([200, '/']);
 	expect(inside.html).toContain('The Long Tide');
+	expect((await late.go('/requests')).html).toContain('Moon Janitor');
+	// Pressing a button in many ways leaves the shared house open for the next one.
+	for (let i = 0; i < 3; i++) for (const path of ['/auth/login?with=authentik&fresh', '/auth/login?%77ith=authentik&fresh', '/auth/choose']) await late.go(path);
 	expect((await late.go('/requests')).html).toContain('Moon Janitor');
 	const no = await fetch(`${url}/manage/appearance?/save`, { method: 'POST', headers: { origin: url, cookie: [...late.cookies].map(([k, c]) => `${k}=${c}`).join('; '), 'x-sveltekit-action': 'true', 'content-type': 'application/x-www-form-urlencoded' }, body: 'name=x&accent=%23ff9900' });
 	expect(await no.text()).toContain('Many people are trying the demo');
