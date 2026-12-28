@@ -297,6 +297,7 @@ const pictures = new Map(readdirSync(FRONT).map((name) => [`/front/${name}`, rea
 const ROBOTS = `User-agent: *
 Allow: /$
 Allow: /?
+Allow: /sitemap.xml
 Allow: /auth/choose
 Allow: /front/
 Allow: /wall/

@@ -133,6 +133,14 @@ it('tells search engines and shared links what it is, on the front page and nowh
 	expect((await bot.go('/apps')).headers.get('x-robots-tag')).toBe('noindex');
 });
 
+/** The way Google reads robots.txt: the longest rule that fits decides, and Allow wins a tie. */
+async function mayCrawl(path: string): Promise<boolean> {
+	const rules = [...(await (await fetch(url + '/robots.txt')).text()).matchAll(/^(Allow|Disallow): (.+)$/gm)].map(([, kind, rule]) => ({ allow: kind === 'Allow', rule }));
+	const fits = rules.filter(({ rule }) => (rule.endsWith('$') ? path === rule.slice(0, -1) : path.startsWith(rule)));
+	const best = fits.sort((a, b) => b.rule.length - a.rule.length || Number(b.allow) - Number(a.allow))[0];
+	return best?.allow ?? true;
+}
+
 it.skipIf(!CHROME)('works as the front page in a browser, without errors', async () => {
 	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
 	try {
@@ -140,9 +148,17 @@ it.skipIf(!CHROME)('works as the front page in a browser, without errors', async
 		const wrong: string[] = [];
 		page.on('pageerror', (e) => wrong.push(e.message));
 		page.on('console', (m) => m.type() === 'error' && wrong.push(m.text()));
+		const asked = new Set<string>(['/', '/?utm_source=x', '/sitemap.xml', '/front/share.jpg']);
+		const note = (r: { url(): string }) => void (r.url().startsWith(url) && asked.add(r.url().slice(url.length)));
+		page.on('request', note);
 		await page.goto(url);
 		await page.waitForLoadState('networkidle');
+		page.off('request', note);
 		expect(new URL(page.url()).pathname).toBe('/');
+		// Search engines may read all of it, or they wouldn't see the page as people do.
+		expect(asked.size).toBeGreaterThan(20);
+		for (const path of asked) expect(await mayCrawl(path), path).toBe(true);
+		for (const path of ['/auth/login?with=plex&next=%2F', '/apps', '/manage', '/demo/admin']) expect(await mayCrawl(path), path).toBe(false);
 		await page.getByRole('link', { name: 'What is Arrhouse?' }).click();
 		await page.getByRole('heading', { name: 'One home page for your Plex or Jellyfin server' }).waitFor();
 		await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300);

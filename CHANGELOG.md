@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.43
+
+- The demo's robots.txt kept Google from reading its sitemap. Fixed.
+- On low, wide screens, the link at the bottom of the demo's front page no longer runs into the text above it.
+- With Jellyfin, the log says when it can't be read which episodes someone may see.
+
 ## 1.0.42
 
 - Your site now tells search engines not to list it. Before, Google could show its sign-in page.
