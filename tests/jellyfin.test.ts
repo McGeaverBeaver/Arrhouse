@@ -503,6 +503,7 @@ it.skipIf(Boolean(real))('shows the library to someone new when only the episode
 	try {
 		await restart();
 		expect((await (await enter('dana')).v.go('/')).html).toContain('The Long Tide');
+		expect(app.log).toContain('Could not read which episodes someone may see');
 	} finally {
 		pretend.state.mute = false;
 	}

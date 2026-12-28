@@ -185,6 +185,14 @@ export const personAt = (id: string): Promise<Person | null> =>
 		throw error;
 	});
 
+/** Said once in the log, until it works again. */
+let unread = false;
+const unreadable = (error: unknown): Meta[] => {
+	if (!unread) console.error('Could not read which episodes someone may see in Jellyfin, so “Ready to watch” is missing for them:', error instanceof Error ? error.message : error);
+	unread = true;
+	return [];
+};
+
 async function lookFor(who: string) {
 	const before = views;
 	const person = await personAt(who);
@@ -193,7 +201,7 @@ async function lookFor(who: string) {
 	const now = new Set(on ? (await every({ userId: who, includeItemTypes: 'Movie,Series', enableUserData: 'false', enableImages: 'false', collapseBoxSetItems: 'false' })).map((m) => m.Id) : []);
 	// Single episodes can be kept from them too. One page of the newest is enough for what is on this week.
 	// Without an answer they only miss the mark there, not the whole library.
-	if (on) for (const e of await newestEpisodes({ userId: who }).catch(() => [])) now.add(e.Id);
+	if (on) for (const e of await newestEpisodes({ userId: who }).then((list) => ((unread = false), list), unreadable)) now.add(e.Id);
 	// Another server was connected in the meantime.
 	if (before !== views) return;
 	const old = new Set((db.prepare('SELECT key FROM sees WHERE who = ?').all(who) as { key: string }[]).map((r) => r.key));

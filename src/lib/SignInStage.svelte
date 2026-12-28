@@ -156,6 +156,10 @@
 			max-width: 560px;
 			padding: 48px 48px 48px max(48px, 5vw);
 		}
+		/* Room for the link at the bottom, also on a low screen. */
+		.part main {
+			padding-bottom: 80px;
+		}
 		.more {
 			position: absolute;
 			bottom: 20px;
