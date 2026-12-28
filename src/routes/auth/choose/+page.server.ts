@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { lastWay } from '#lib/server/device.ts';
+import { DEMO } from '#lib/server/env.ts';
 import { signInPosters } from '#lib/server/posters.ts';
 import { oidcOn, serverOn } from '#lib/server/server-login.ts';
 import { mediaServer, serverName } from '#lib/server/services/connections.ts';
@@ -22,7 +23,7 @@ export const load: PageServerLoad = ({ url, locals, cookies }) => {
 	return {
 		wall: signInPosters(), next, both, why, last: both ? last.way : null,
 		/** Whether authentik may be asked if someone is signed in there. Not after signing out: that would sign them in again. */
-		ask: both && !why && !fresh && last.then !== 'out',
+		ask: !DEMO && both && !why && !fresh && last.then !== 'out',
 		name: serverName(), way: `/auth/login?with=${server}${rest}${fresh ? '&fresh' : ''}`,
 		account: both ? `/auth/login?with=authentik${rest}` : '',
 		// Otherwise the account that was just signed out, or that can't come in, would be used again without asking.

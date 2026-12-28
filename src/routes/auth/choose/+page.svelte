@@ -50,6 +50,7 @@
 		: why === 'down' ? [`Use ${data.name} for now`, `${data.site.name} accounts aren’t answering at the moment. Signing in with ${data.name} still works.`]
 		: why === 'out' ? ['You’re signed out', 'See you next time.']
 		: hush ? [`Sign in to ${data.site.name}`, data.site.tagline]
+		: data.demo ? [`Welcome to the ${data.site.name} demo`, data.site.tagline]
 		: data.last ? ['Welcome back', 'Sign in to pick up where you left off.']
 		: [`Welcome to ${data.site.name}`, data.site.tagline]
 	);
@@ -57,7 +58,7 @@
 
 <!-- Coming back with the Back button shows the page as it was left. -->
 <svelte:window onpageshow={() => (going = '')} />
-<svelte:head><title>Sign in to {data.site.name}</title></svelte:head>
+<svelte:head><title>{data.demo ? `${data.site.name} demo` : `Sign in to ${data.site.name}`}</title></svelte:head>
 
 {#snippet server(first: boolean)}
 	<a class={['btn big', first ? 'pri' : 'sec']} href={data.way} data-sveltekit-reload onclick={() => leave('server')} aria-busy={going === 'server'}>

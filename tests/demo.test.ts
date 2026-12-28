@@ -28,18 +28,41 @@ beforeAll(async () => {
 }, 40_000);
 afterAll(() => void child.kill('SIGTERM'));
 
-/** Someone who opened the page, and whose browser asked for something after that. */
+/** Someone who opened the page, and pressed a button on it. */
 async function come() {
 	const v = new Visitor(url);
-	expect((await v.go('/')).url).toBe('/');
+	expect((await v.go('/')).url).toContain('/auth/choose');
 	expect([...v.cookies.keys()]).toEqual(['demo']);
-	await v.go('/requests');
+	expect((await v.go('/auth/login?with=plex&next=%2F')).url).toBe('/');
 	return v;
 }
 const leave = (v: Visitor) => v.post('/demo/again', {});
 
-it('opens right away, as the admin, with a house full of made-up things', async () => {
+it('starts at the sign-in page, where either button leads in without an account', async () => {
 	const v = new Visitor(url);
+	const { html, status } = await v.go('/');
+	expect(status).toBe(200);
+	for (const words of ['Welcome to the Arrhouse demo', 'All your arrs. One front door.', 'both sign-ins are only a simulation', 'Continue with Plex', 'Use my Arrhouse account']) expect(html).toContain(words);
+	const posters = [...new Set(html.match(/\/wall\/[\w-]+/g))];
+	expect(posters.length).toBeGreaterThan(20);
+	expect((await fetch(url + posters[0])).headers.get('content-type')).toBe('image/webp');
+	expect((await new Visitor(url).go('/robots.txt')).html).toContain('Allow: /auth/');
+	// A page further in comes after it.
+	expect((await v.go('/apps')).url).toBe('/auth/choose?next=%2Fapps');
+	for (const way of ['plex', 'authentik']) {
+		const one = new Visitor(url);
+		await one.go('/');
+		const inside = await one.go(`/auth/login?with=${way}&next=%2Fapps`);
+		expect(inside.url).toBe('/apps');
+		expect(one.hops.every((h) => h.startsWith(url))).toBe(true);
+		// Starting over begins at the door again.
+		expect((await one.post('/demo/again', {})).url).toContain('/auth/choose');
+	}
+	await leave(v);
+});
+
+it('has a house full of made-up things, for the admin', async () => {
+	const v = await come();
 	const { html, status } = await v.go('/');
 	expect(status).toBe(200);
 	for (const words of ['The Long Tide', 'Your requests', 'Coming this week', 'Popular here', 'Demo']) expect(html).toContain(words);
@@ -48,10 +71,13 @@ it('opens right away, as the admin, with a house full of made-up things', async 
 	expect((await v.go('/activity')).html).toContain('Tin Whistle');
 	expect((await v.go('/manage/people')).html).toContain('Nina Park');
 	expect((await v.go('/search?q=glas+mountan')).html).toContain('Glass Mountain');
+	await leave(v);
 });
 
 it('starts Home with the order chosen for the demo', async () => {
-	const { html } = await new Visitor(url).go('/settings/home');
+	const v = await come();
+	const { html } = await v.go('/settings/home');
+	await leave(v);
 	const at = ['Your requests', 'Coming this week', 'New episodes', 'New movies', 'For you', 'Popular right now', 'Popular here', 'Recorded from TV'].map((name) => html.indexOf(`>${name}<`));
 	expect(at.every((n, i) => n > (at[i - 1] ?? 0)), at.join()).toBe(true);
 });
@@ -77,7 +103,7 @@ it('keeps what one visitor does away from the others', async () => {
 	expect((await a.go('/')).html).toContain('<title>Mine now');
 	expect((await b.go('/')).html).toContain('<title>Arrhouse');
 	expect((await new Visitor(url).go('/')).html).toContain('<title>Arrhouse');
-	await leave(a);
+	expect((await leave(a)).url).toContain('/auth/choose');
 	expect((await a.go('/')).html).toContain('<title>Arrhouse');
 });
 
@@ -201,15 +227,18 @@ it('takes no files, sends no real data for the streaming test, and lets a backup
 });
 
 it('answers when there is no more room, without changing anything', async () => {
-	const all = await Promise.all(Array.from({ length: 8 }, () => new Visitor(url)));
-	for (const v of all) {
+	for (let i = 0; i < 8; i++) {
+		const v = new Visitor(url);
 		await v.go('/');
-		await v.go('/requests');
+		await v.go('/auth/login?with=plex&next=%2F');
 	}
 	const late = new Visitor(url);
-	expect((await late.go('/')).status).toBe(200);
+	expect((await late.go('/')).html).toContain('Welcome to the Arrhouse demo');
+	const inside = await late.go('/auth/login?with=plex&next=%2F');
+	expect([inside.status, inside.url]).toEqual([200, '/']);
+	expect(inside.html).toContain('The Long Tide');
 	expect((await late.go('/requests')).html).toContain('Moon Janitor');
-	const no = await fetch(`${url}/manage/appearance?/save`, { method: 'POST', headers: { origin: url, cookie: `demo=${late.cookies.get('demo')}`, 'x-sveltekit-action': 'true', 'content-type': 'application/x-www-form-urlencoded' }, body: 'name=x&accent=%23ff9900' });
+	const no = await fetch(`${url}/manage/appearance?/save`, { method: 'POST', headers: { origin: url, cookie: [...late.cookies].map(([k, c]) => `${k}=${c}`).join('; '), 'x-sveltekit-action': 'true', 'content-type': 'application/x-www-form-urlencoded' }, body: 'name=x&accent=%23ff9900' });
 	expect(await no.text()).toContain('Many people are trying the demo');
 	expect((await new Visitor(url).go('/')).html).toContain('<title>Arrhouse');
 });

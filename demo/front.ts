@@ -47,7 +47,7 @@ let count = 0;
 class Copy {
 	readonly folder = join(root, String(++count));
 	readonly socket = join(root, `${count}.sock`);
-	jar: Jar;
+	jar: Jar = new Map();
 	who = ADMIN.name;
 	seen = Date.now();
 	address = '';
@@ -56,8 +56,8 @@ class Copy {
 	readonly ready: Promise<void>;
 	private readonly worker: Worker;
 
-	constructor(from?: { folder: string; jar: Jar }) {
-		this.jar = new Map(from?.jar);
+	/** Nobody is signed in to it yet. */
+	constructor(from?: { folder: string }) {
 		if (from) cpSync(from.folder, this.folder, { recursive: true });
 		else mkdirSync(this.folder);
 		this.worker = new Worker(new URL('visitor.ts', import.meta.url), {
@@ -92,11 +92,11 @@ class Copy {
 	}
 
 	/** Asks this copy something as its visitor, and keeps the cookies here. The browser never gets them. */
-	async ask(method: string, path: string, headers: IncomingHttpHeaders = {}, body?: Buffer): Promise<Answer> {
+	async ask(method: string, path: string, headers: IncomingHttpHeaders = {}, body?: Buffer, jar = this.jar): Promise<Answer> {
 		await this.ready;
 		const { host: _, connection: __, 'transfer-encoding': ___, 'content-length': ____, ...rest } = headers;
 		const answer = await new Promise<Answer>((done, failed) => {
-			const on = request({ socketPath: this.socket, method, path, headers: { ...rest, host: 'arrhouse.app', 'cf-connecting-ip': '192.0.2.1', cookie: [...this.jar].map(([k, v]) => `${k}=${v}`).join('; '), ...(body ? { 'content-length': body.length } : {}) } }, (r) => {
+			const on = request({ socketPath: this.socket, method, path, headers: { ...rest, host: 'arrhouse.app', 'cf-connecting-ip': '192.0.2.1', cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; '), ...(body ? { 'content-length': body.length } : {}) } }, (r) => {
 				const parts: Buffer[] = [];
 				let size = 0;
 				r.on('data', (d: Buffer) => {
@@ -108,8 +108,8 @@ class Copy {
 		});
 		for (const c of answer.headers['set-cookie'] ?? []) {
 			const [, name, value] = c.match(/^([^=]+)=([^;]*)/)!;
-			if (/max-age=0/i.test(c)) this.jar.delete(name);
-			else this.jar.set(name, value);
+			if (/max-age=0/i.test(c)) jar.delete(name);
+			else jar.set(name, value);
 		}
 		delete answer.headers['set-cookie'];
 		if (answer.headers.location) answer.headers.location = await this.inside(answer.headers.location);
@@ -134,8 +134,8 @@ class Copy {
 	}
 
 	/** Looks at everything once, so the first visitor doesn't see numbers change. */
-	async warm() {
-		await this.ask('GET', '/activity', { accept: 'text/html' });
+	async warm(jar: Jar) {
+		await this.ask('GET', '/activity', { accept: 'text/html' }, undefined, new Map(jar));
 		return this;
 	}
 
@@ -188,6 +188,9 @@ async function fillHouse(first: Copy, folder: string): Promise<Jar> {
 	for (const [name, port] of [['Photos', ''], ['Files', '']]) await first.fill('/manage/test?/save', { name, host: `${name.toLowerCase()}.${DOMAIN}`, port });
 	await first.fill('/manage/sign-in?/save', { issuer: SIGN_IN, clientId: 'arrhouse', secret: 'demo', viewerGroups: 'friends', familyGroups: 'family', adminGroups: 'admins' });
 	await first.become(ADMIN.name);
+	await first.fill('/manage/appearance?/save', { name: 'Arrhouse', accent: '#ff8b66', welcome: 'on', line: 'on', tagline: 'All your arrs. One front door.', hinted: 'on', hint: 'This is a demo, and both sign-ins are only a simulation. Press either one to come in. You don’t need an account.', backdrop: '', posters: 'on' });
+	// Answers when the posters are there, and then every copy has them from the start.
+	await first.open('/manage/appearance/posters');
 	await first.fill('/manage/sign-in?/ways', { way: 'server', on: '1' });
 	await first.fill('/settings/home?/order', { order: 'requests,week,episodes,movies,forYou,popular,watched,tv', for: 'everyone' });
 	// Everyone has used both ways in, so either button on the sign-in page leads to the same person.
@@ -230,7 +233,7 @@ function liveIn(file: string) {
 }
 
 let house: { folder: string; jar: Jar };
-/** Shows the first page and the pictures to everyone. Nobody can change anything in it. */
+/** Shows the sign-in page and the pictures to everyone, and the rest to who finds no room. Nobody can change anything in it. */
 let lobby: Copy;
 /** Started already, so the next visitor doesn't have to wait. */
 let spare: Copy;
@@ -240,8 +243,9 @@ const visitors = new Map<string, Copy>();
 async function refresh() {
 	const next = await furnish();
 	const [hall, fresh] = [new Copy(next), new Copy(next)];
+	hall.jar = new Map(next.jar);
 	try {
-		await Promise.all([hall.warm(), fresh.warm()]);
+		await Promise.all([hall.warm(next.jar), fresh.warm(next.jar)]);
 	} catch (error) {
 		await Promise.all([hall.end(), fresh.end()]);
 		rmSync(next.folder, { recursive: true, force: true });
@@ -268,7 +272,7 @@ function copyFor(id: string, address: string): Copy | null {
 	}
 	const mine = spare.ended ? new Copy(house) : spare;
 	spare = new Copy(house);
-	spare.warm().catch(() => {});
+	spare.warm(house.jar).catch(() => {});
 	mine.address = address;
 	void mine.tell({ begin: true });
 	visitors.set(id, mine);
@@ -310,7 +314,7 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
 	const method = req.method!;
 	const reading = method === 'GET' || method === 'HEAD';
 	const path = req.url!;
-	if (path === '/robots.txt') return text(res, 200, 'User-agent: *\nAllow: /$\nDisallow: /\n');
+	if (path === '/robots.txt') return text(res, 200, 'User-agent: *\nAllow: /$\nAllow: /auth/\nAllow: /wall/\nAllow: /_app/\nDisallow: /\n');
 	if (path === '/health') return text(res, 200, 'ok');
 	if (path === '/service-worker.js' || path.startsWith('/service-worker.js?')) return text(res, 404, 'Not in the demo');
 
@@ -327,15 +331,22 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
 		res.writeHead(answer.status, { ...rest, 'content-length': answer.body.length, ...extra }).end(answer.body);
 	};
 
+	/** For someone who isn't signed in. What that sets is thrown away. */
+	const outside = () => lobby.ask(method, path, headers, undefined, new Map());
+
 	// Files of the app and pictures are the same for everyone.
 	if (reading && path.startsWith('/_app/')) return send(await lobby.ask(method, path, headers));
-	if (reading && path.startsWith('/img/')) {
+	if (reading && /^\/(img|wall)\//.test(path)) {
 		const answer = await lobby.ask(method, path, headers);
 		const mine = id && visitors.get(id);
 		return send(answer.status < 400 || !mine ? answer : await mine.ask(method, path, headers));
 	}
-	// A first look needs no copy, so whatever only passes by, such as a search engine, doesn't start one.
-	if (!id && reading) return send(await lobby.ask(method, path, headers), { 'set-cookie': cookie(req, randomBytes(16).toString('hex')) });
+	// The sign-in page needs no copy, so whatever only passes by, such as a search engine, doesn't start one.
+	if (!id && reading) return send(await outside(), { 'set-cookie': cookie(req, randomBytes(16).toString('hex')) });
+	const looks = /(?:^|;\s*)looks=1(?:;|$)/.test(req.headers.cookie ?? '');
+	const page = path.split('?')[0];
+	const coming = page === '/auth/login' && /[?&]with=/.test(path);
+	if (reading && !looks && !visitors.has(id!) && (page === '/' || page === '/auth/choose' || (page === '/auth/login' && !coming))) return send(await outside());
 
 	const body = reading ? undefined : await bodyOf(req);
 	if (body === null) return text(res, 413, 'That is too big for the demo.');
@@ -347,6 +358,7 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
 		if (path === '/demo/again') {
 			void visitors.get(visitor)?.end();
 			visitors.delete(visitor);
+			return res.writeHead(303, { location: '/', 'cache-control': 'no-store', ...extra }).end();
 		}
 		const mine = copyFor(visitor, address);
 		if (path === '/demo/admin' || path === '/demo/person') await mine?.become(path === '/demo/admin' ? ADMIN.name : OTHER.name);
@@ -354,6 +366,8 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
 	}
 	const mine = copyFor(visitor, address);
 	if (!mine) {
+		// Pressing a button still leads in, to a house that can only be looked at.
+		if (coming) return res.writeHead(303, { location: '/', 'cache-control': 'no-store', 'set-cookie': 'looks=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=600' }).end();
 		if (reading) return send(await lobby.ask(method, path, headers));
 		return action ? refuse(res, FULL) : text(res, 503, FULL);
 	}

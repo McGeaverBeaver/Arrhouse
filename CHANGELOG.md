@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.40
+
+- Copying posters for the sign-in page stops while less than 100 MB is free on the disk, and copies that were cut off are cleaned up.
+- The demo at arrhouse.app starts at the sign-in page, with posters moving by behind it. Either button leads in, without an account.
+
 ## 1.0.39
 
 - Let posters from your own Radarr and Sonarr move by behind the sign-in page. Turn it on with **Library posters on the sign-in page** in Settings > Appearance. Anyone who opens your site can see them, so it's off until you do.

@@ -55,7 +55,8 @@
 	});
 </script>
 
-<button class={['mark', inside && 'inside']} type="button" onclick={() => dialog.showModal()} aria-haspopup="dialog">Demo</button>
+<!-- The sign-in page says so itself, and on a phone this would be in front of it. -->
+{#if inside}<button class="mark inside" type="button" onclick={() => dialog.showModal()} aria-haspopup="dialog">Demo</button>{/if}
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog bind:this={dialog} class="sheet" aria-labelledby="demo" onclick={(e) => e.target === dialog && dialog.close()}>
