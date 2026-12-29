@@ -213,7 +213,8 @@ it.skipIf(!CHROME)('works with real buttons, from the code to Home', async () =>
 it.skipIf(!CHROME)('keeps what is typed before the page has started', async () => {
 	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
 	try {
-		const page = await browser.newPage();
+		// The service worker would hand out the scripts at once.
+		const page = await browser.newPage({ serviceWorkers: 'block' });
 		page.setDefaultTimeout(20_000);
 		await page.goto(app.url);
 		await page.getByLabel('Code').fill(app.code());
