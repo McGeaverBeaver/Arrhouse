@@ -6,7 +6,7 @@ Thanks for wanting to help. Bug reports, ideas and code are all welcome.
 - **A question:** ask it in [Discussions](https://github.com/McGeaverBeaver/Arrhouse/discussions).
 - **A security problem:** [report it privately](https://github.com/McGeaverBeaver/Arrhouse/security/advisories/new), never in an issue.
 
-Everyone can read issues, Discussions and pull requests. Leave out keys, addresses, email addresses and names, also in logs and pictures.
+Everyone can read issues, Discussions and pull requests. Leave out keys, addresses, email addresses and names, also in logs and pictures. And please be kind: see the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Code
 
