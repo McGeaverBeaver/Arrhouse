@@ -1,0 +1,61 @@
+name: Pull request
+
+# What someone sends in is tested here before anyone takes it in: the types, every test, the image, and whether it starts.
+# This runs code that nobody has looked at yet, so it gets nothing worth taking: a token that can only read what is public
+# anyway, no secrets, and no cache. It publishes nothing, and image.yml takes nothing from it.
+# Never change this to pull_request_target, which would hand the same code the rights of this repository.
+on:
+  pull_request:
+    branches: [main]
+  # So a change to this file shows at once whether it works.
+  push:
+    branches: [main]
+    paths: [.github/workflows/pull-request.yml]
+
+permissions:
+  contents: read
+
+# Only the newest state of a pull request matters.
+concurrency:
+  group: pull-request-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      # Some tests depend on timing, so they get a second chance.
+      - run: npx vitest run || npx vitest run
+
+  image:
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker build --pull -t arrhouse .
+      # The same as in image.yml.
+      - name: Check that it starts
+        run: |
+          id=$(docker run -d --user 99:100 --tmpfs /config:uid=99,gid=100 -e ORIGIN=https://localhost -e SELF_SIGNED=true arrhouse)
+          trap 'docker logs "$id"; docker rm -f "$id" >/dev/null' EXIT
+          for i in $(seq 20); do
+            # Port 80, the port of older installs, and HTTPS.
+            docker exec -e NODE_TLS_REJECT_UNAUTHORIZED=0 "$id" node -e "Promise.all(['http://127.0.0.1','http://127.0.0.1:3000','https://127.0.0.1'].map(async a=>{if(!(await fetch(a+'/health')).ok)throw 0})).then(()=>process.exit(0),()=>process.exit(1))" && exit 0
+            sleep 1
+          done
+          exit 1

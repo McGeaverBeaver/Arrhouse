@@ -128,7 +128,8 @@ jobs:
         run: |
           npm ci
           npm run check
-          npm run build
+          # Versions up to 1.0.45 need a folder for this that they can write to.
+          CONFIG_DIR="$RUNNER_TEMP/config" npm run build
           # Some tests depend on timing, so they get a second chance.
           npx vitest run || npx vitest run
 

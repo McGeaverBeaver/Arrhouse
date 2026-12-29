@@ -2,6 +2,9 @@ import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
 
+// A build starts the app for a moment, and that must never touch the data of a real one in /config.
+if (process.argv.includes('build')) process.env.CONFIG_DIR ||= '.svelte-kit/config';
+
 export default defineConfig({
 	plugins: [
 		sveltekit({
