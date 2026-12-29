@@ -57,4 +57,5 @@ body:
     id: log
     attributes:
       label: Lines from the container's log
+      description: Leave out keys, addresses and names.
       render: text
