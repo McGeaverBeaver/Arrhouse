@@ -1,0 +1,17 @@
+name: An idea
+description: Something Arrhouse could do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would it do?
+    validations:
+      required: true
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who is it for?
+      options:
+        - Everyone on the site
+        - Only the admin

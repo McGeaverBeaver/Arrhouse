@@ -1,0 +1,60 @@
+name: Something's wrong
+description: The site didn't do what it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Everyone can read this. Leave out keys, addresses, email addresses and names, also in pictures.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, and what did you expect instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Arrhouse version
+      description: An admin finds it under Settings, Version.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Where does it run?
+      options:
+        - Unraid
+        - Docker
+    validations:
+      required: true
+  - type: dropdown
+    id: server
+    attributes:
+      label: Media server
+      options:
+        - Plex
+        - Jellyfin
+        - Not connected yet
+    validations:
+      required: true
+  - type: dropdown
+    id: sign-in
+    attributes:
+      label: How do people sign in?
+      multiple: true
+      options:
+        - Plex
+        - Jellyfin
+        - authentik
+        - Another provider
+  - type: input
+    id: device
+    attributes:
+      label: Browser or phone
+      placeholder: Chrome on Windows, or the installed app on an iPhone
+  - type: textarea
+    id: log
+    attributes:
+      label: Lines from the container's log
+      render: text
