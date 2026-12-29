@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.46
+
+- On a slow phone or computer, what you type into a form before the page has finished loading now stays. It could vanish before.
+
 ## 1.0.45
 
 - An app's own icon now also loads when its address has unusual characters in it.
