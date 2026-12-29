@@ -16,6 +16,9 @@
 				window.installPrompt = e;
 				dispatchEvent(new Event('installable'));
 			});
+			// What is typed before the rest of the page runs (early.ts).
+			window.typedEarly = new Set();
+			addEventListener('input', ({ target: e }) => (e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement) && window.typedEarly?.add(e), true);
 		</script>
 		%sveltekit.head%
 	</head>

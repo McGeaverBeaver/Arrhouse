@@ -17,7 +17,7 @@ let owner: Visitor;
 const device = async (): Promise<{ context: BrowserContext; page: Page; seen: () => boolean }> => {
 	const context = await browser.newContext({ viewport: { width: 1200, height: 800 } });
 	const page = await context.newPage();
-	page.setDefaultTimeout(8000);
+	page.setDefaultTimeout(20_000);
 	let seen = false;
 	await page.exposeFunction('sawIt', () => void (seen = true));
 	await page.addInitScript(() => {

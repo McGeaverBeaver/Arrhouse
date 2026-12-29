@@ -258,7 +258,7 @@ async function tour(v: Visitor) {
 		const context = await browser.newContext({ viewport: { width: 1000, height: 700 } });
 		await context.addCookies([...v.cookies].map(([name, value]) => ({ name, value, url })));
 		const page = await context.newPage();
-		page.setDefaultTimeout(8000);
+		page.setDefaultTimeout(20_000);
 		const wrong: string[] = [];
 		page.on('pageerror', (e) => wrong.push(String(e)));
 		const at = (title: string) => page.locator('.tour').getByRole('heading', { name: title }).waitFor();

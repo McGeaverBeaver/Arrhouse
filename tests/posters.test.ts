@@ -99,7 +99,10 @@ it('shows random ones to everyone after that, and says nothing about them', asyn
 	const html = await signIn();
 	const wall = wallOf(html);
 	expect(wall).toHaveLength(64);
-	expect(html).not.toMatch(/Secret|movie-|tv-|\b(7\d\d|80\d)\.webp|107\d\d|208\d\d/);
+	// Without what is random or belongs to the build, which could hold any of this by chance.
+	const said = html.replace(/\/wall\/[\w-]+|\/_app\/[\w./-]+|nonce="[^"]*"|\b\d{13}\b/g, '');
+	expect(said.length).toBeGreaterThan(1000);
+	expect(said).not.toMatch(/Secret|movie-|tv-|\b(7\d\d|80\d)\.webp|\b107\d\d\b|\b208\d\d\b/);
 	const one = await stranger().go(wall[5]);
 	expect([one.status, one.headers.get('content-type'), one.headers.get('cache-control')]).toEqual([200, 'image/webp', 'private, max-age=3600']);
 	for (const wrong of ['0', '700', 'movie-700', copies()[0], '..%2fhome.db', 'x'.repeat(22)]) expect((await stranger().go(`/wall/${wrong}`)).status).toBe(404);

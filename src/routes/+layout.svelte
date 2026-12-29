@@ -14,6 +14,7 @@
 	import Install from '#lib/Install.svelte';
 	import { launchName, SCREENS } from '#lib/launch.ts';
 	import { stayCurrent } from '#lib/current.ts';
+	import { keepEarly } from '#lib/early.ts';
 	import { onMount } from 'svelte';
 	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -21,6 +22,7 @@
 	const PULSE = 'M3 12h4l3-8 4 16 3-8h4';
 	const GEAR = 'M9.9 5.3L10.2 2.6L13.8 2.6L14.1 5.3L15.3 5.8L17.4 4.1L19.9 6.6L18.2 8.7L18.7 9.9L21.4 10.2L21.4 13.8L18.7 14.1L18.2 15.3L19.9 17.4L17.4 19.9L15.3 18.2L14.1 18.7L13.8 21.4L10.2 21.4L9.9 18.7L8.7 18.2L6.6 19.9L4.1 17.4L5.8 15.3L5.3 14.1L2.6 13.8L2.6 10.2L5.3 9.9L5.8 8.7L4.1 6.6L6.6 4.1L8.7 5.8zM15 12a3 3 0 1 1-6 0a3 3 0 0 1 6 0';
 	let { data, children } = $props();
+	keepEarly();
 	$effect(lookAtPhone);
 	// The demo isn't something to install, or to be notified by.
 	onMount(() => (data.demo ? undefined : lookAtInstall()));

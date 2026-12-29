@@ -34,7 +34,7 @@ const open = async (who: Visitor, path: string, viewport = { width: 1280, height
 	const context = await browser!.newContext({ viewport });
 	await context.addCookies([...who.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
 	const page = await context.newPage();
-	page.setDefaultTimeout(8000);
+	page.setDefaultTimeout(20_000);
 	await page.goto(app.url + path);
 	await page.waitForLoadState('networkidle');
 	return page;

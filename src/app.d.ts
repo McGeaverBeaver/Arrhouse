@@ -11,6 +11,8 @@ declare global {
 	}
 	interface Window {
 		installPrompt?: InstallPrompt;
+		/** Only until the page has started. */
+		typedEarly?: Set<HTMLInputElement | HTMLTextAreaElement>;
 	}
 	namespace App {
 		interface Platform {

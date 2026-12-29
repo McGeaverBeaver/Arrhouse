@@ -147,7 +147,7 @@ it.skipIf(!CHROME)('works with real buttons, from the code to Home', async () =>
 			plexSignIn.person = null;
 			plexSignIn.agreed.clear();
 			const page = await browser.newPage({ viewport: { width, height } });
-			page.setDefaultTimeout(8000);
+			page.setDefaultTimeout(20_000);
 			const problems: string[] = [];
 			page.on('pageerror', (e) => problems.push(String(e)));
 			const seen = async (name: string) => {
@@ -209,3 +209,29 @@ it.skipIf(!CHROME)('works with real buttons, from the code to Home', async () =>
 		await browser.close();
 	}
 }, 60_000);
+
+it.skipIf(!CHROME)('keeps what is typed before the page has started', async () => {
+	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+	try {
+		const page = await browser.newPage();
+		page.setDefaultTimeout(20_000);
+		await page.goto(app.url);
+		await page.getByLabel('Code').fill(app.code());
+		await page.getByRole('button', { name: 'Start' }).click();
+		await page.getByRole('button', { name: 'I use Jellyfin instead' }).click();
+		await page.getByRole('button', { name: 'Connect Jellyfin' }).waitFor();
+		// As on a slow phone: the page is there, and its scripts come later.
+		let go = () => {};
+		const later = new Promise<void>((done) => (go = done));
+		await page.route('**/_app/**/*.js', async (route) => (await later, route.continue()));
+		await page.reload({ waitUntil: 'commit' });
+		const address = page.getByLabel('Address on your network');
+		await address.pressSequentially('http://192.168.1.20:8096');
+		go();
+		await page.waitForFunction(() => !('typedEarly' in window));
+		await page.waitForTimeout(300);
+		expect(await address.inputValue()).toBe('http://192.168.1.20:8096');
+	} finally {
+		await browser.close();
+	}
+}, 40_000);

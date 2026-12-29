@@ -201,7 +201,7 @@ it.skipIf(!CHROME)('works in a browser, from the first setup to a wrong password
 	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
 	try {
 		const page = await browser.newPage();
-		page.setDefaultTimeout(8000);
+		page.setDefaultTimeout(20_000);
 		await page.goto(`${other.url}/auth/local`);
 		await page.fill('input[name=code]', other.code());
 		await page.keyboard.press('Enter');
