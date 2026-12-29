@@ -60,7 +60,8 @@ async function get(start: URL, limit: number, accept: string): Promise<{ url: UR
 	return null;
 }
 
-const plain = (s: string) => s.replace(/&amp;/g, '&').replace(/&#x2F;/gi, '/').replace(/&quot;/g, '"');
+/** The & comes last, or &amp;quot; would be read twice. */
+const plain = (s: string) => s.replace(/&#x2F;/gi, '/').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 const attribute = (tag: string, name: string) => plain(tag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'))?.slice(1).find((v) => v !== undefined) ?? '');
 const largest = (sizes: string) => Math.max(0, ...sizes.split(/\s+/).map((s) => parseInt(s) || 0));
 

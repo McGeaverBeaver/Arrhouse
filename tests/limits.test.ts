@@ -4,6 +4,7 @@ import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { iconsIn } from '../src/lib/server/icons.ts';
 import { imageType } from '../src/lib/server/logo.ts';
 import { App, Visitor } from './app.ts';
 import { control, KEYS, PEOPLE, PLEX_OWNER, plexSignIn, startStandIns } from './stand-ins.ts';
@@ -77,6 +78,11 @@ it('takes the right local code whatever strangers tried before', async () => {
 	for (let i = 0; i < 15; i++) expect((await stranger.post('/auth/local', { code: 'nope' })).status).toBe(400);
 	expect((await new Visitor(fresh.url).post('/auth/local', { code: fresh.code() })).url).toBe('/setup');
 	await fresh.stop();
+});
+
+it('reads the address of an icon once, not twice', () => {
+	const { icons } = iconsIn('<link rel="icon" href="&#x2F;a.png?b=1&amp;c=&amp;quot;">', new URL('https://photos.example.com/'));
+	expect(icons.map((i) => i.url.href)).toEqual(['https://photos.example.com/a.png?b=1&c=&quot;']);
 });
 
 it('goes on while it reads a page or picture made to be slow', async () => {
