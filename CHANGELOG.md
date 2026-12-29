@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.45
+
+- An app's own icon now also loads when its address has unusual characters in it.
+- Search engines may use the demo's phone icon.
+
 ## 1.0.44
 
 - The demo has an icon in the formats that search engines look for, so its search result can show the logo.
