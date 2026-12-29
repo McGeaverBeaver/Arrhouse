@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.44
+
+- The demo has an icon in the formats that search engines look for, so its search result can show the logo.
+
 ## 1.0.43
 
 - The demo's robots.txt kept Google from reading its sitemap. Fixed.

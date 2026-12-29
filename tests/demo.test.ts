@@ -133,6 +133,20 @@ it('tells search engines and shared links what it is, on the front page and nowh
 	expect((await bot.go('/apps')).headers.get('x-robots-tag')).toBe('noindex');
 });
 
+it('has an icon for search results, where they look for one', async () => {
+	const icons = [...(await (await fetch(url + '/')).text()).matchAll(/<link rel="icon"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+	expect(icons).toContain('/front/icon.png');
+	for (const path of [...icons, '/favicon.ico']) {
+		const r = await fetch(url + path, { redirect: 'manual' });
+		expect(r.status, path).toBe(200);
+		expect(r.headers.get('content-type'), path).toMatch(/^image\//);
+		expect(r.headers.get('x-robots-tag'), path).toBeNull();
+		expect(await mayCrawl(path), path).toBe(true);
+	}
+	const png = Buffer.from(await (await fetch(url + '/front/icon.png')).arrayBuffer());
+	expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([192, 192]);
+});
+
 /** The way Google reads robots.txt: the longest rule that fits decides, and Allow wins a tie. */
 async function mayCrawl(path: string): Promise<boolean> {
 	const rules = [...(await (await fetch(url + '/robots.txt')).text()).matchAll(/^(Allow|Disallow): (.+)$/gm)].map(([, kind, rule]) => ({ allow: kind === 'Allow', rule }));

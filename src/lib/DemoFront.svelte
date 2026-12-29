@@ -25,6 +25,8 @@
 	<title>{TITLE}</title>
 	<meta name="description" content={ABOUT} />
 	<link rel="canonical" href={SITE} />
+	<!-- Next to the drawn one, for search engines that want a picture. -->
+	<link rel="icon" type="image/png" sizes="192x192" href="/front/icon.png" />
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="Arrhouse" />
 	<meta property="og:title" content={TITLE} />
