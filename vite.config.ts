@@ -30,5 +30,5 @@ export default defineConfig({
 	],
 	// The security policy allows no embedded fonts.
 	build: { assetsInlineLimit: 0 },
-	test: { include: ['tests/**/*.test.ts'], environment: 'node' }
+	test: { include: ['tests/**/*.test.ts'], environment: 'node', testTimeout: 15_000 }
 });

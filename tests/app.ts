@@ -19,8 +19,9 @@ export class App {
 	private child?: ChildProcess;
 	constructor(readonly env: Record<string, string>, readonly config = mkdtempSync(join(tmpdir(), 'home-'))) {}
 
-	async start(extra: Record<string, string> = {}, port?: number) {
-		port ??= Number(this.url.split(':')[2]) || (await freePort());
+	async start(extra: Record<string, string> = {}, port?: number): Promise<this> {
+		const own = port ?? Number(this.url.split(':')[2]);
+		port = own || (await freePort());
 		this.url = `http://127.0.0.1:${port}`;
 		this.log = '';
 		this.child = spawn('node', ['build'], {
@@ -28,7 +29,13 @@ export class App {
 		});
 		for (const s of [this.child.stdout!, this.child.stderr!]) s.on('data', (d) => (this.log += d));
 		for (let i = 0; i < 100; i++) {
-			if (await fetch(this.url + '/health').then((r) => r.ok, () => false)) return this;
+			if (this.child.exitCode !== null) {
+				// Another test took the port first, and its site would answer here.
+				if (own || !this.log.includes('EADDRINUSE')) break;
+				this.url = '';
+				return this.start(extra);
+			}
+			if (this.log.includes('Listening on') && (await fetch(this.url + '/health').then((r) => r.ok, () => false))) return this;
 			await new Promise((r) => setTimeout(r, 100));
 		}
 		throw new Error('The app did not start:\n' + this.log);
