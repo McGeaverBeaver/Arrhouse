@@ -368,6 +368,8 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
 
 	const send = (answer: Answer, extra: Record<string, string> = {}) => {
 		const { connection: _, 'keep-alive': __, 'transfer-encoding': ___, ...rest } = answer.headers;
+		// Search engines may show the icon next to the front page.
+		if (page.startsWith('/app-icon/')) delete rest['x-robots-tag'];
 		res.writeHead(answer.status, { ...rest, 'content-length': answer.body.length, ...extra }).end(answer.body);
 	};
 

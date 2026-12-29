@@ -134,8 +134,9 @@ it('tells search engines and shared links what it is, on the front page and nowh
 });
 
 it('has an icon for search results, where they look for one', async () => {
-	const icons = [...(await (await fetch(url + '/')).text()).matchAll(/<link rel="icon"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+	const icons = [...(await (await fetch(url + '/')).text()).matchAll(/<link rel="(?:apple-touch-)?icon"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
 	expect(icons).toContain('/front/icon.png');
+	expect(icons.some((i) => i.startsWith('/app-icon/apple.png'))).toBe(true);
 	for (const path of [...icons, '/favicon.ico']) {
 		const r = await fetch(url + path, { redirect: 'manual' });
 		expect(r.status, path).toBe(200);
