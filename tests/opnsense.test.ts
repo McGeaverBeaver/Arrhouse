@@ -72,7 +72,7 @@ beforeEach(() => void Object.assign(fire, { status: 200, out: 80_000 }));
 
 it('shows what is left from Plex alone until OPNsense is connected, and asks it nothing', async () => {
 	expect(await gauge(admin, true)).toEqual({ left: 92, used: 66, free: 734 });
-	expect(await gauge(friend)).toEqual({ left: 90 });
+	expect(await gauge(friend)).toEqual({ left: 92, used: 66, free: 734 });
 	expect(fire.asked).toBe(0);
 });
 
@@ -101,8 +101,8 @@ it('counts the whole home, and never Plex twice', async () => {
 	fire.out = 700_000;
 	await wait(320);
 	expect(await gauge(admin)).toEqual({ left: 38, live: true, used: 66, free: 300 });
-	expect(await gauge(friend)).toEqual({ left: 40, live: true });
-	expect(JSON.parse((await friend.go('/streams')).html).capacity).toEqual({ left: 40, live: true });
+	expect(await gauge(friend)).toEqual({ left: 38, live: true, used: 66, free: 300 });
+	expect(JSON.parse((await friend.go('/streams')).html).capacity).toEqual({ left: 38, live: true, used: 66, free: 300 });
 	const { html } = await admin.go('/activity');
 	expect(html).toContain('66 Mbps used');
 	expect(html).toContain('300 Mbps available');
@@ -142,7 +142,7 @@ it('goes by Plex alone when OPNsense doesn’t answer, and tells admins', async 
 	fire.status = 500;
 	await wait(320);
 	expect(await gauge(admin)).toEqual({ left: 92, live: true, used: 66, free: 734, warn: 'OPNsense can’t be read. It answered with an error (500).' });
-	expect(await gauge(friend)).toEqual({ left: 90, live: true });
+	expect(await gauge(friend)).toEqual({ left: 92, live: true, used: 66, free: 734 });
 	// It isn't asked again and again.
 	fire.asked = 0;
 	await wait(320);

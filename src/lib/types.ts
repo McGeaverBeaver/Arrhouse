@@ -179,8 +179,8 @@ export interface Problem extends Line {
 }
 export interface Download extends Line { note: string; percent: number; paused: boolean; canPause: boolean; canMove: boolean; canRetry: boolean }
 /**
- * How much of the upload at home is left, in percent, or null as long as that is being counted. The numbers behind it,
- * in Mbps, are for admins: what Plex uses, or the whole home when Plex has no limit, and what is still `free` for it. `live` when there is more to ask than Plex, and
+ * How much of the upload at home is left, in percent, or null as long as that is being counted. The numbers behind it
+ * are in Mbps: what Plex uses, or the whole home when Plex has no limit, and what is still `free` for it. `live` when there is more to ask than Plex, and
  * `down` when that doesn't answer and there is nothing else to go by.
  */
 export interface Capacity { left: number | null; live?: true; down?: true; used?: number; free?: number; warn?: string }

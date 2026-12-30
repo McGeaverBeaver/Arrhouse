@@ -87,7 +87,10 @@ it('counts the upload that is left the way Plex does, and never guesses', async 
 		expect(await left(20_000, [{ ...on(10), Player: { state: 'playing', local: '1' }, Session: { bandwidth: 10_000 } }])).toMatchObject({ left: 100 });
 		// Behind a reverse proxy everybody has an address at home. Plex still says who is away.
 		expect(await left(20_000, [{ ...on(10), Player: { state: 'playing', address: '192.168.1.50' } }])).toMatchObject({ left: 50 });
-		expect(await left(800_000, [on(54)], false)).toEqual({ left: 90 });
+		// Everyone sees the same, and it is only full or empty when it really is.
+		expect(await left(800_000, [on(54)], false)).toEqual({ left: 93, used: 54, free: 746 });
+		expect(await left(800_000, [on(2)], false)).toEqual({ left: 99, used: 2, free: 798 });
+		expect(await left(800_000, [on(799)], false)).toEqual({ left: 1, used: 799, free: 1 });
 		for (const none of [0, undefined, '', 'fast', -5]) expect(await left(none, [on(4)])).toBeNull();
 		// When only its settings can't be read, the last limit still counts.
 		expect(await left(800_000, [on(54)])).toMatchObject({ free: 746 });
@@ -122,9 +125,9 @@ it('tells everyone whether Plex is healthy, and only admins why not', async () =
 		await friend.go('/');
 		const json = async (v: Visitor, path: string, body: object = {}) => (await v.go(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).html;
 		const result = async (v: Visitor) => json(v, '/test/done', { ticket: JSON.parse(await json(v, '/test/start')).ticket, outcome: { level: 3, speed: 64, slowest: 48, idle: 18, busy: 41 } });
-		expect(JSON.parse(await result(friend))).toEqual({ health: { healthy: false }, capacity: { left: 80 } });
+		expect(JSON.parse(await result(friend))).toEqual({ health: { healthy: false }, capacity: { left: 79, used: 4.2, free: 16 } });
 		const { capacity: theirs, list } = JSON.parse((await friend.go('/streams')).html) as { capacity: object; list: { facts: { value: string; counted?: string }[] }[] };
-		expect(theirs).toEqual({ left: 80 });
+		expect(theirs).toEqual({ left: 79, used: 4.2, free: 16 });
 		expect(list.length).toBeGreaterThan(0);
 		expect(JSON.stringify(list)).not.toContain('counted');
 		// Nothing else of what Plex said: no account, address or port.

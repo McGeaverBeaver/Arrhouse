@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.51
+
+- Internet capacity now shows everyone the real Mbps used and available. It was rounded to steps of 10% for people who aren't admins.
+
 ## 1.0.50
 
 - Apps is only in the menu when there is an app to see. Admins add the first one in Settings > App list.

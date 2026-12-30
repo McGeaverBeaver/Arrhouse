@@ -44,10 +44,7 @@ export async function plexLimit(): Promise<PlexLimit> {
 
 const mbps = (kbps: number) => (kbps > 0 && kbps < 10_000 ? Number((kbps / 1000).toFixed(1)) : Math.round(kbps / 1000));
 
-/**
- * From what is known already. The numbers are for admins, and others get steps of ten. That is
- * coarse, not secret: on a slow line one big stream still moves it, and that tells somebody is watching away from home, but never who.
- */
+/** From what is known already, and the same for everyone. Only what is wrong with OPNsense is for admins. */
 export async function capacity(admin: boolean): Promise<Capacity | null> {
 	const plex = mediaServer() === 'plex' && connection('plex') !== null;
 	const [speed, used] = plex ? await Promise.all([upload.get(), setAside()]) : [null, 0];
@@ -60,11 +57,13 @@ export async function capacity(admin: boolean): Promise<Capacity | null> {
 	const all = Math.max(used, home?.out ?? 0);
 	// What Plex can still use: the rest of its own limit, or less when the rest of the line is smaller.
 	const free = Math.max(0, Math.min(...(mine ? [mine - used] : []), ...(home ? [home.total - all] : [])));
-	const at = Math.round((free / Math.min(...sizes)) * 100);
-	const left = !mine && home?.out == null ? null : admin ? at : Math.round(at / 10) * 10;
+	const size = Math.min(...sizes);
+	// It is only full when nothing counts, and only empty when nothing is left.
+	const at = free > 0 && free < size ? Math.min(99, Math.max(1, Math.round((free / size) * 100))) : (free / size) * 100;
+	const left = !mine && home?.out == null ? null : at;
 	return {
 		left, ...(home && { live: true }), ...(left === null && home?.error && { down: true }),
-		...(admin && left !== null && { used: mbps(mine ? used : all), free: mbps(free) }),
+		...(left !== null && { used: mbps(mine ? used : all), free: mbps(free) }),
 		...(admin && home?.error && { warn: `OPNsense can’t be read. ${home.error}` })
 	};
 }

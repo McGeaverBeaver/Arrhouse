@@ -127,7 +127,7 @@ With **Library posters on the sign-in page**, posters from Radarr and Sonarr mov
 
 - **The size of the tank** is the **Internet upload speed** under **Remote Access** in Plex's own settings, or your ISP upload bandwidth when that is less.
 - **What Plex uses** is what it sets aside for each stream away from home that isn't paused. That stays the same during a movie, so the gauge doesn't jump. Streams at home don't count, because they don't use the internet. For admins, the speed of a stream that counts has the colour of the gauge.
-- Admins see how much Plex uses and how much is available to it. Without a limit in Plex, **used** is everything at home. Everyone else sees steps of 10%. On a slow line that can still show that somebody is watching away from home, but not who.
+- Everyone sees how much Plex uses and how much is available to it. Without a limit in Plex, **used** is everything at home. This can show that somebody is watching away from home. Who that is, and from where, is only for admins.
 - Without the upload speed in Plex, and without OPNsense, there's no gauge.
 
 ### Count everything at home, with OPNsense

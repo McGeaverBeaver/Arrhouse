@@ -32,8 +32,7 @@
 		<p><strong>Internet capacity</strong><span style:color={at.color}>{at.word}</span></p>
 		<div class="tank" role="meter" aria-label="Internet capacity left" aria-valuemin="0" aria-valuemax="100" aria-valuenow={now.left ?? 0} aria-valuetext={now.left === null ? at.word : `${now.left}%, ${at.word}`}><span style:width="{now.left ?? 0}%" style:background={at.color}></span></div>
 		<p class="soft">
-			{#if now.free !== undefined}<span>{now.used} Mbps used</span><span>{now.free} Mbps available</span>
-			{:else}<span>{now.left === null ? '' : `${now.left}% left`}</span>{/if}
+			{#if now.free !== undefined}<span>{now.used} Mbps used</span><span>{now.free} Mbps available</span>{:else}<span></span>{/if}
 		</p>
 		{#if now.warn}<p class="warn">{now.warn}</p>{/if}
 	</div>
