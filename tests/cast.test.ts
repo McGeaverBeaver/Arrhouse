@@ -1,15 +1,18 @@
+import { existsSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import sharp from 'sharp';
 import { expect, it } from 'vitest';
 import { App, Visitor } from './app.ts';
 import { control, KEYS, PEOPLE, seerrState, startStandIns } from './stand-ins.ts';
 
-it('leaves the initials as they are when a photo can’t be loaded', async () => {
+const CHROME = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
+
+it.skipIf(!CHROME)('leaves the initials as they are when a photo can’t be loaded', async () => {
 	const s = await startStandIns();
 	const red = await sharp({ create: { width: 185, height: 278, channels: 3, background: '#c33' } }).jpeg().toBuffer();
 	control.picture = () => red;
 	const app = await new App({ PLEX_TV_URL: s.tv, OWNER: PEOPLE.admin.email }).start({ LOCAL_LOGIN: 'true' });
-	const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--no-proxy-server'] });
+	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--no-proxy-server'] });
 	try {
 		const v = new Visitor(app.url);
 		await v.post('/auth/local', { code: app.code() });
