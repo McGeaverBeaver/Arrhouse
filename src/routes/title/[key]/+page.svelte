@@ -20,6 +20,8 @@
 	live(() => moving(data.status.step) || (more?.seasons.some((s) => moving(s.status?.step ?? 0)) ?? false));
 	const t = $derived(data.item);
 	const initials = (name: string) => name.split(' ').filter(Boolean).map((w) => w[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('');
+	/** The words IMDb asks for. */
+	const CREDIT = 'Information courtesy of IMDb (https://www.imdb.com). Used with permission.';
 	const FAME = { star: 'Top star', trending: 'Trending now' };
 	const episodes = (n: number) => `${n} ${n === 1 ? 'episode' : 'episodes'}`;
 
@@ -53,7 +55,7 @@
 		{#if ratings.length}
 			<p class="ratings">
 				{#each ratings as r (r.name)}
-					{#if r.href}<a href={r.href} target="_blank" rel="noopener noreferrer">{r.name} <b>{r.value}</b></a>{:else}<span>{r.name} <b>{r.value}</b></span>{/if}
+					{#if r.href}<a href={r.href} target="_blank" rel="noopener noreferrer" title={r.name === 'IMDb' ? CREDIT : undefined}>{r.name} <b>{r.value}</b></a>{:else}<span>{r.name} <b>{r.value}</b></span>{/if}
 				{/each}
 			</p>
 		{/if}

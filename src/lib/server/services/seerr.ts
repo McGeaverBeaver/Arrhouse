@@ -389,8 +389,8 @@ export const titleDetails = (kind: Kind, id: number) => detailsKept.get(`${kind}
 export const rottenTomatoes = (kind: Kind, id: number): Promise<Rating[]> =>
 	rottenKept.get(`${kind}-${id}`, async () => {
 		const found = await call<{ criticsScore?: number; audienceScore?: number; url?: string }>(`/${kind}/${id}/ratings`).catch((error) => {
-			// It says so with an error when there are none, and then there won't be any soon.
-			if (error instanceof ServiceError && error.status >= 404) return null;
+			// There are none, and there won't be any soon. Anything else is asked again.
+			if (error instanceof ServiceError && error.status === 404) return null;
 			throw error;
 		});
 		const href = /^https:\/\/www\.rottentomatoes\.com\/[\w/.-]+$/.test(found?.url ?? '') ? found!.url! : '';

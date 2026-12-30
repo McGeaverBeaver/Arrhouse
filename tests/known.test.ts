@@ -81,6 +81,15 @@ it('finds a rating whether or not its number starts with zeros', async () => {
 	expect((await v.go('/title/movie-501')).html).toMatch(/IMDb <b[^>]*>6\.4</);
 });
 
+it('asks again soon when Rotten Tomatoes itself is down', async () => {
+	seerrState.scored = [];
+	seerrState.scores['tv-611'] = { broken: true };
+	expect((await v.go('/title/tv-611')).html).not.toContain('Rotten');
+	seerrState.scores['tv-611'] = { criticsScore: 70 };
+	expect((await v.go('/title/tv-611')).html).toContain('value:"70%"');
+	expect(seerrState.scored).toEqual(['tv-611', 'tv-611']);
+});
+
 it('asks Seerr for the scores of a title once a day, also when there are none', async () => {
 	seerrState.scored = [];
 	for (let i = 0; i < 3; i++) for (const t of ['101', '201']) await v.go(`/title/${t}`);

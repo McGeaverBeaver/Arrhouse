@@ -51,6 +51,8 @@ async function save(name: string, content: string | Uint8Array): Promise<void> {
 
 const RATINGS = 'imdb-ratings.bin';
 const FEWEST = 50;
+/** Several times as many as there are, so an endless file can't fill the memory. */
+const MOST_RATED = 5_000_000;
 /** The numbers of the titles, in order, and ten times the rating of each. */
 let rated = { at: 0, ids: new Uint32Array(), tens: new Uint8Array() };
 
@@ -61,7 +63,7 @@ async function readRatings(): Promise<void> {
 		const [id, rating, votes] = line.split('\t');
 		const number = /^tt\d{1,9}$/.test(id) ? Number(id.slice(2)) : 0;
 		const tens = Math.round(Number(rating) * 10);
-		if (number && tens >= 10 && tens <= 100 && Number(votes) >= FEWEST) found.push(number * 128 + tens);
+		if (number && tens >= 10 && tens <= 100 && Number(votes) >= FEWEST && found.push(number * 128 + tens) > MOST_RATED) throw new Error('That is not the file it should be');
 	});
 	if (!found.length) throw new Error('IMDb’s file has no ratings');
 	const all = Float64Array.from(found).sort();

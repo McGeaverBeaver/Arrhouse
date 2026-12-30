@@ -57,7 +57,7 @@ To change someone's libraries later, or to remove them, use Plex or Jellyfin its
 
 Under a title are its ratings, as far as they are known:
 
-- **IMDb**, from the [file it publishes](https://developer.imdb.com/non-commercial-datasets) for personal and non-commercial use. Arrhouse downloads it every three days, about 9 MB. Titles with fewer than 50 votes are left out. Information courtesy of IMDb (https://www.imdb.com). Used with permission.
+- **IMDb**, from the [file it publishes](https://developer.imdb.com/non-commercial-datasets) for personal and non-commercial use. If people pay you for your server, that isn't covered, and you need a license from IMDb. Arrhouse downloads it every three days, about 9 MB. Titles with fewer than 50 votes are left out. Information courtesy of IMDb (https://www.imdb.com). Used with permission.
 - **Rotten Tomatoes**, critics and audience, through Seerr. It's looked up by name and year, so some titles don't have it.
 
 Two marks can be on someone's photo:

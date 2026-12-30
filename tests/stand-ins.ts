@@ -689,6 +689,7 @@ const seerr: Handler = (req, res, url, body) => {
 	if (scores) {
 		s.scored.push(`${scores[1]}-${scores[2]}`);
 		const found = s.scores[`${scores[1]}-${scores[2]}`];
+		if (found && 'broken' in found) return void no(500, 'Unable to retrieve series ratings.');
 		return void (found ? json(res, found) : no(404, 'Rotten Tomatoes ratings not found.'));
 	}
 	const one = path.match(/^\/(movie|tv)\/(\d+)$/);
