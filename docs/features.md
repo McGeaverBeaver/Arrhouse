@@ -53,6 +53,20 @@ To change someone's libraries later, or to remove them, use Plex or Jellyfin its
 - **Your requests** on Home shows how far each one is. A finished one leaves once that person has watched it, or after two days. With Plex, knowing what they watched needs Tautulli.
 - Everyone can see the full list in **Settings > Requests**. Only admins approve, decline or retry.
 
+## Ratings, and stars in the cast
+
+Under a title are its ratings, as far as they are known:
+
+- **IMDb**, from the [file it publishes](https://developer.imdb.com/non-commercial-datasets) for personal and non-commercial use. Arrhouse downloads it every three days, about 9 MB. Titles with fewer than 50 votes are left out. Information courtesy of IMDb (https://www.imdb.com). Used with permission.
+- **Rotten Tomatoes**, critics and audience, through Seerr. It's looked up by name and year, so some titles don't have it.
+
+Two marks can be on someone's photo:
+
+- **A gold star** for the 1,000 people who get the most attention on TMDB, now and a month ago taken together.
+- **A green arrow** for someone who climbed fast in the last month. That can be a newcomer, and also someone older whose movie is on TV again.
+
+They come from the [file of people](https://developer.themoviedb.org/docs/daily-id-exports) that TMDB publishes, about 80 MB once a week, and a few times more in the first month. Only about 3 MB of both files is kept. The marks need Seerr, which says who is who, so without it that file isn't downloaded. Nothing about your site is sent along.
+
 ## Suggestions and what's popular
 
 - **For you** suggests titles your server doesn't have, newest first, from what that person watched and asked for. It's kept in memory only, and never shown to anyone else.

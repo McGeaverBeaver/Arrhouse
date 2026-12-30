@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.48
+
+- Title pages now show ratings from IMDb and Rotten Tomatoes, for movies and shows.
+- In the cast, a gold star marks the most popular people, and a green arrow marks who is trending. This needs Seerr.
+- For this, Arrhouse downloads a file from IMDb (9 MB, every three days) and one from TMDB (80 MB, once a week).
+
 ## 1.0.47
 
 - Title pages now show photos of the cast. They come from the same place as the posters, or else from Plex or Jellyfin. People without a photo keep their initials.

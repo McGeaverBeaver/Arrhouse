@@ -1,10 +1,10 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { toCard } from '#lib/server/cards.ts';
 import { seasonsOf } from '#lib/server/services/seasons.ts';
-import { askerFor, cancellable, moreAbout, outside, parseSlug, requestActions } from '#lib/server/requests.ts';
+import { askerFor, byImdb, byRotten, cancellable, imdbId, moreAbout, outside, parseSlug, requestActions } from '#lib/server/requests.ts';
 import { report, reportedBy } from '#lib/server/reports.ts';
 import { getItem, playUrl, sectionsFor } from '#lib/server/services/media.ts';
-import { inLibrary, seerrReady, titleStatus } from '#lib/server/services/seerr.ts';
+import { inLibrary, seerrReady, titleStatus, tmdbId } from '#lib/server/services/seerr.ts';
 import { plural, runtime } from '#lib/server/text.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -21,7 +21,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		return {
 			item: toCard(item), play: playUrl(item.key), trailer: findTrailer(item.title, item.year ?? ''), status: ready, asked: '', show: item.type === 'show', canReport: true, reported: reportedBy(user.id, item.key), request: '', cancel: 0, note: '',
 			// Arrives after the page itself, so a slow Plex doesn't hold it up.
-			more: moreAbout(item, asker)
+			more: moreAbout(item, asker), imdb: byImdb(imdbId(item.guids)), rotten: byRotten(item.type === 'movie' ? 'movie' : 'tv', tmdbId(item.guids))
 		};
 	}
 	if (!seerrReady()) error(404, 'We couldn’t find that title. It may have been removed.');
@@ -40,7 +40,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		asked: more.asked, show: slug.kind === 'tv', canReport: false, reported: false,
 		cancel: cancellable(slug.kind, slug.id, asker),
 		note: status.state !== 'none' ? '' : asker.problem === 'unmatched' ? 'Requests aren’t set up for your account yet. Ask the person who runs this site to link it.' : asker.problem === 'down' ? 'Requests aren’t working right now. Please try again in a few minutes.' : asker.may[slug.kind] ? '' : 'Your account isn’t allowed to request this.',
-		more: Promise.resolve(more)
+		more: Promise.resolve(more), imdb: byImdb((slug.kind === 'movie' ? d.imdbId : d.externalIds?.imdbId) ?? ''), rotten: byRotten(slug.kind, slug.id)
 	};
 };
 

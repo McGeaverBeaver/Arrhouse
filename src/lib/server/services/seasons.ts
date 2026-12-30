@@ -33,6 +33,7 @@ export async function refreshSeasons(): Promise<void> {
 	if (!from) return void (listed = { at: Date.now(), from, shows: new Map() });
 	const shows = new Map<string, number>();
 	for (const s of await read<Show[]>('sonarr', '/series', {}, 60_000)) {
+		if (!s) continue;
 		const seasons = count(s.seasons, ({ statistics: n }) => !!(n?.previousAiring || n?.episodeFileCount) || !(n?.nextAiring || n?.totalEpisodeCount === 0));
 		if (!seasons) continue;
 		if (s.tvdbId) shows.set(`tvdb://${s.tvdbId}`, seasons);

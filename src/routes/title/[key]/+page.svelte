@@ -14,10 +14,13 @@
 	let { data, form } = $props();
 	const later = arrived(() => data.more, () => data.item.key);
 	const more = $derived(later.value);
+	const rotten = arrived(() => data.rotten, () => data.item.key);
+	const ratings = $derived([...data.imdb, ...(rotten.value ?? [])]);
 	const moving = (step: number) => step > 0 && step < 4;
 	live(() => moving(data.status.step) || (more?.seasons.some((s) => moving(s.status?.step ?? 0)) ?? false));
 	const t = $derived(data.item);
 	const initials = (name: string) => name.split(' ').filter(Boolean).map((w) => w[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('');
+	const FAME = { star: 'Top star', trending: 'Trending now' };
 	const episodes = (n: number) => `${n} ${n === 1 ? 'episode' : 'episodes'}`;
 
 	let cameFromHere = $state(false);
@@ -47,6 +50,13 @@
 	<div class={['pad about', t.backdrop && 'low']}>
 		<h1>{t.title}</h1>
 		<p class="soft">{more?.meta || t.meta}</p>
+		{#if ratings.length}
+			<p class="ratings">
+				{#each ratings as r (r.name)}
+					{#if r.href}<a href={r.href} target="_blank" rel="noopener noreferrer">{r.name} <b>{r.value}</b></a>{:else}<span>{r.name} <b>{r.value}</b></span>{/if}
+				{/each}
+			</p>
+		{/if}
 		{#if t.summary}<p class="long">{t.summary}</p>{/if}
 		{#if data.play || data.status.step === 0}<StatusLine status={data.status} />{/if}
 		{#if data.note}<p class="warn">{data.note}</p>{/if}
@@ -97,7 +107,15 @@
 						<ul>
 							{#each more.cast as c, i (i)}
 								<li>
-									<span class="face" aria-hidden="true">{initials(c.name)}{#if c.photo}<span class="photo" style:background-image="url({c.photo})"></span>{/if}</span>
+									<span class="who">
+										<span class="face" aria-hidden="true">{initials(c.name)}{#if c.photo}<span class="photo" style:background-image="url({c.photo})"></span>{/if}</span>
+										{#if c.fame}
+											<span class={['mark', c.fame]} role="img" aria-label={FAME[c.fame]} title={FAME[c.fame]}>
+												{#if c.fame === 'star'}<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.800l3.100 6.700 7.300.9-5.400 5 1.400 7.200L12 18l-6.400 3.600L7 14.400l-5.400-5 7.300-.9z" /></svg>
+												{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-9M14.500 6H21v6.500" /></svg>{/if}
+											</span>
+										{/if}
+									</span>
 									<span><strong>{c.name}</strong>{#if c.role}<span class="soft">{c.role}</span>{/if}</span>
 								</li>
 							{/each}
@@ -239,6 +257,58 @@
 	li .soft {
 		font-size: 14px;
 	}
+	.ratings {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 20px;
+		margin: -10px 0 0;
+		font-size: 15px;
+		color: var(--soft);
+	}
+	.ratings > * {
+		padding: 4px 0;
+		color: inherit;
+		text-decoration: none;
+	}
+	.ratings b {
+		margin-left: 3px;
+		font-size: 17px;
+		font-weight: 700;
+		color: var(--ink);
+	}
+	@media (hover: hover) {
+		.ratings a:hover {
+			text-decoration: underline;
+		}
+	}
+	.who {
+		flex: none;
+		position: relative;
+	}
+	.mark {
+		position: absolute;
+		right: -5px;
+		bottom: -4px;
+		box-sizing: border-box;
+		width: 24px;
+		height: 24px;
+		border: 3px solid var(--bg);
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+	}
+	.mark svg {
+		width: 12px;
+		height: 12px;
+	}
+	.star {
+		background: #f5c542;
+		color: #2b1d00;
+	}
+	.trending {
+		background: #7fdca4;
+		color: #06301a;
+	}
 	.face {
 		flex: none;
 		width: 48px;
@@ -263,6 +333,14 @@
 		.face {
 			width: 56px;
 			height: 56px;
+		}
+		.mark {
+			width: 27px;
+			height: 27px;
+		}
+		.mark svg {
+			width: 14px;
+			height: 14px;
 		}
 		.art {
 			height: 700px;

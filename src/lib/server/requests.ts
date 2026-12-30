@@ -1,14 +1,15 @@
 import { error, fail, type RequestEvent } from '@sveltejs/kit';
-import type { Found, RequestCard, SessionUser, Status } from '#lib/types.ts';
+import type { Found, Rating, RequestCard, SessionUser, Status } from '#lib/types.ts';
 import { toCard } from './cards.js';
 import { audit } from './db.js';
 import { agreeWithSeerr, rulesFor, takeRoom } from './rules.js';
 import { ruleOf } from './services/permissions.js';
 import { text } from './form.js';
 import { faceAddress } from './images.js';
+import { fameOf, imdbRating, type Fame } from './known.js';
 import { normalise, plural } from './text.js';
 import {
-	accountFor, accountName, allRequests, ask, decide, describe, furthest, inLibrary, isOpen, isPending, isReady, mayRequest, qualitiesFor, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
+	accountFor, accountName, allRequests, ask, decide, describe, furthest, inLibrary, isOpen, isPending, isReady, mayRequest, qualitiesFor, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
 	type Account, type Details, type Kind, type Request, type Title
 } from './services/seerr.js';
 import { learnSeasons } from './services/seasons.js';
@@ -105,7 +106,7 @@ export interface More {
 	/** Who asked for what is still on its way. */
 	asked: string;
 	/** `photo` is empty for people without one. */
-	cast: { name: string; role: string; photo: string }[];
+	cast: { name: string; role: string; photo: string; fame: Fame }[];
 	seasons: SeasonRow[];
 	trailer: string;
 	/** The number to request more seasons with, empty when that isn't possible. */
@@ -126,13 +127,25 @@ export async function moreAbout(item: Item, asker: Asker): Promise<More> {
 		id && seerrReady() ? titleDetails(kind, id).catch(() => null) : null
 	]);
 	// TMDB's photos, like the posters, and the server's own for people that Seerr doesn't name.
-	const photos = new Map((known?.credits?.cast ?? []).map((c) => [normalise(c.name), picture('face', c.profilePath)]));
-	const cast = (own?.cast ?? []).map((c) => ({ ...c, photo: photos.get(normalise(c.name)) || faceAddress(c.photo) }));
+	const people = new Map((known?.credits?.cast ?? []).map((c) => [normalise(c.name), c]));
+	const cast = (own?.cast ?? []).map((c) => {
+		const same = people.get(normalise(c.name));
+		return { ...c, photo: picture('face', same?.profilePath) || faceAddress(c.photo), fame: fameOf(same?.id) };
+	});
 	// Without Plex's own list every season would look missing, so nothing is offered then.
 	const seasons = kind === 'tv' && own ? joinSeasons(own.seasons, known, id ? seasonsRequested(id) : new Map(), asker.may.tv) : [];
 	if (kind === 'tv' && id && known) learnSeasons(id, known);
 	return { meta: toCard(item).meta, asked: askedBy(kind, id, asker), cast, seasons, trailer: trailerOf(known), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '' };
 }
+
+/** By IMDb, which is known right away. */
+export function byImdb(id = ''): Rating[] {
+	const rating = imdbRating(id);
+	return rating ? [{ name: 'IMDb', value: rating.toFixed(1), href: `https://www.imdb.com/title/${id}/` }] : [];
+}
+export const imdbId = (guids: string) => guids.match(/(?:^| )imdb:\/\/(tt\d+)/)?.[1];
+/** By Rotten Tomatoes, which Seerr has to look up. */
+export const byRotten = (kind: Kind, id: number | null): Promise<Rating[]> => (id && seerrReady() ? rottenTomatoes(kind, id).catch(() => []) : Promise.resolve([]));
 
 export async function outside(kind: Kind, id: number, asker: Asker): Promise<{ title: Title; details: Details; more: More }> {
 	const d = await titleDetails(kind, id).catch(() => error(502, 'We can’t look that title up right now. Please try again in a few minutes.'));
@@ -141,7 +154,7 @@ export async function outside(kind: Kind, id: number, asker: Asker): Promise<{ t
 		title: toTitle(d, kind), details: d,
 		more: {
 			meta: '', asked: askedBy(kind, id, asker),
-			cast: (d.credits?.cast ?? []).slice(0, 8).map((c) => ({ name: c.name, role: c.character ?? '', photo: picture('face', c.profilePath) })),
+			cast: (d.credits?.cast ?? []).slice(0, 8).map((c) => ({ name: c.name, role: c.character ?? '', photo: picture('face', c.profilePath), fame: fameOf(c.id) })),
 			seasons, trailer: trailerOf(d), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : ''
 		}
 	};

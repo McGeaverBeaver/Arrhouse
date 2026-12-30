@@ -317,3 +317,10 @@ export interface Rules {
 /** The parts of the site's settings that an owner can let others manage. */
 export const SITE_PARTS = ['people', 'apps', 'connections', 'sign-in', 'appearance'] as const;
 export type SitePart = (typeof SITE_PARTS)[number];
+
+/** What a site thinks of a title. `href` is its page there. */
+export interface Rating {
+	name: string;
+	value: string;
+	href: string;
+}

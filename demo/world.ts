@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { castOf, episodeName, TITLES, type Title } from './titles.ts';
 
 /**
@@ -222,7 +223,7 @@ const has = (text: string, q: string) => q.toLowerCase().split(/\s+/).filter(Boo
 
 // ---- Plex.
 
-const guids = (t: Known) => [{ id: `tmdb://${t.tmdb}` }, ...(t.kind === 'tv' ? [{ id: `tvdb://${t.tvdb}` }] : [])];
+const guids = (t: Known) => [{ id: `imdb://tt${t.tmdb}` }, { id: `tmdb://${t.tmdb}` }, ...(t.kind === 'tv' ? [{ id: `tvdb://${t.tvdb}` }] : [])];
 const meta = (k: Kept) => {
 	const { t } = k;
 	const seasons = new Set(episodes(t).filter((e) => k.files.has(e.id)).map((e) => e.season));
@@ -517,11 +518,12 @@ const seerr: Service = (a) => {
 	if (path === '/search') return list(ALL.filter((t) => has(t.title, q.get('query') ?? '')).slice(0, 20));
 	if (path === '/discover/trending') return list(trending);
 	if (path === '/discover/movies' || path === '/discover/tv') { const from = (Number(q.get('page') ?? 1) - 1) * 20; return list(ALL.filter((t) => t.kind === (path.endsWith('tv') ? 'tv' : 'movie')).slice(from, from + 20)); }
-	const [, kind, id, more] = path.match(/^\/(movie|tv)\/(\d+)(\/recommendations)?$/) ?? [];
+	const [, kind, id, more] = path.match(/^\/(movie|tv)\/(\d+)(\/recommendations|\/ratings)?$/) ?? [];
 	const t = kind && ALL.find((t) => t.kind === kind && t.tmdb === Number(id));
+	if (t && more === '/ratings') return json({ title: t.title, criticsScore: Math.round(t.rating * 10 + (t.n % 11)), audienceScore: Math.round(t.rating * 10 - (t.n % 7)) });
 	if (t && more) return list(alike(t));
 	if (t) return json({
-		...result(t), genres: t.genres.map((name) => ({ name })), credits: { cast: castOf(t.n).map((c) => ({ name: c.name, character: c.role })) },
+		...result(t), imdbId: `tt${t.tmdb}`, externalIds: { imdbId: `tt${t.tmdb}` }, genres: t.genres.map((name) => ({ name })), credits: { cast: castOf(t.n).map((c) => ({ id: c.id, name: c.name, character: c.role })) },
 		...(t.kind === 'movie' ? { runtime: t.minutes } : { numberOfSeasons: t.seasons.length, seasons: t.seasons.map((episodeCount, i) => ({ seasonNumber: i + 1, name: `Season ${i + 1}`, episodeCount, airDate: day(episodes(t).find((e) => e.season === i + 1)!.at) })) })
 	});
 	const limits = path.match(/^\/user\/(\d+)\/settings\/permissions$/);
@@ -726,7 +728,20 @@ const webdav: Service = ({ method, url, path }) => {
 	return new Response(`<d:multistatus xmlns:d="DAV:">${['', ...folder].map((f) => `<d:response><d:href>${url.pathname}${encodeURIComponent(f)}</d:href></d:response>`).join('')}</d:multistatus>`, { status: 207, headers: { 'content-type': 'application/xml' } });
 };
 
+// ---- The files of IMDb and TMDB.
+
+const zipped = (lines: string[]) => new Response(gzipSync(lines.join('\n')));
+const imdb: Service = () => zipped(ALL.map((t) => `tt${t.tmdb}\t${t.rating.toFixed(1)}\t${900 + t.n * 77}`));
+/** Of the people in the casts, every fourth is a star, and every fifth came from nowhere this month. The rest is other people. */
+const famous: Service = ({ path }) => {
+	const [month, date, year] = path.match(/\d+/g)!.map(Number);
+	const before = Date.now() - Date.UTC(year, month - 1, date) > 15 * 24 * HOUR;
+	const popular = (id: number) => (id > 224 ? 5 : id % 4 === 0 ? 50 : id % 5 === 0 && !before ? 30 : 1);
+	return zipped(Array.from({ length: 7000 }, (_, i) => `{"adult":false,"id":${i + 1},"name":"","popularity":${popular(i + 1)}}`));
+};
+
 const HOSTS: Record<string, Service> = {
+	'datasets.imdbws.com': imdb, 'files.tmdb.org': famous,
 	...Object.fromEntries(Object.entries({ plex, sonarr: arr('tv'), radarr: arr('movie'), seerr, tautulli, sabnzbd, prunerrxt, opendvr, opnsense }).map(([id, answer]) => [new URL(PLACES[id as keyof typeof PLACES]).host, answer])),
 	'plex.tv': plexTv, 'image.tmdb.org': ({ path }) => pictureAt(path), 'artworks.thetvdb.com': ({ path }) => pictureAt(path), [new URL(SIGN_IN).host]: signIn,
 	[`plex.${DOMAIN}:32400`]: () => new Response('ok'),

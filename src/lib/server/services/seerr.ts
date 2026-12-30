@@ -4,7 +4,7 @@ import { isServerOnly } from '../roles.js';
 import { connection, mediaServer } from './connections.js';
 import { linkedTo } from './linked.js';
 import { join, request, ServiceError } from './http.js';
-import type { Rules } from '#lib/types.ts';
+import type { Rating, Rules } from '#lib/types.ts';
 import { givenBack, isAboveRules, permissionsFor } from './permissions.js';
 import { findByGuid, onServer, accountNames } from './media.js';
 import { normalise } from '../text.js';
@@ -61,7 +61,9 @@ export interface Details extends Result {
 	numberOfSeasons?: number;
 	genres?: { name: string }[];
 	seasons?: { seasonNumber: number; name: string; episodeCount: number; airDate?: string | null }[];
-	credits?: { cast?: { name: string; character?: string; profilePath?: string | null }[] };
+	credits?: { cast?: { id?: number; name: string; character?: string; profilePath?: string | null }[] };
+	imdbId?: string | null;
+	externalIds?: { imdbId?: string | null };
 	relatedVideos?: { site?: string; type?: string; key?: string }[];
 }
 export interface Title {
@@ -138,11 +140,12 @@ const qualitiesKept = remembered<Qualities>(5);
 const trendingKept = remembered<Title[]>(60);
 const knownKept = remembered<Title[]>(24 * 60);
 const alikeKept = remembered<Title[]>(24 * 60, 2000);
+const rottenKept = remembered<Rating[]>(24 * 60, 2000);
 
 export const seerrReady = () => connection('seerr') !== null;
 
 export function forgetSeerr() {
-	for (const kept of [accountsKept, detailsKept, searchesKept, trendingKept, knownKept, alikeKept, qualitiesKept]) kept.clear();
+	for (const kept of [accountsKept, detailsKept, searchesKept, trendingKept, knownKept, alikeKept, rottenKept, qualitiesKept]) kept.clear();
 	snapshot = { at: 0, from: '', list: [], error: '' };
 	latest = { at: -Infinity, open: '', list: [] };
 	lastAccounts = null;
@@ -381,6 +384,18 @@ export async function nearTitles(q: string): Promise<Title[]> {
 }
 
 export const titleDetails = (kind: Kind, id: number) => detailsKept.get(`${kind}-${id}`, () => call<Details>(`/${kind}/${id}`));
+
+/** What critics and the audience think by Rotten Tomatoes, as far as Seerr finds the title there. */
+export const rottenTomatoes = (kind: Kind, id: number): Promise<Rating[]> =>
+	rottenKept.get(`${kind}-${id}`, async () => {
+		const found = await call<{ criticsScore?: number; audienceScore?: number; url?: string }>(`/${kind}/${id}/ratings`).catch((error) => {
+			// It says so with an error when there are none, and then there won't be any soon.
+			if (error instanceof ServiceError && error.status >= 404) return null;
+			throw error;
+		});
+		const href = /^https:\/\/www\.rottentomatoes\.com\/[\w/.-]+$/.test(found?.url ?? '') ? found!.url! : '';
+		return ([['Rotten Tomatoes', found?.criticsScore], ['Audience', found?.audienceScore]] as const).flatMap(([name, n]) => (n && n > 0 && n <= 100 ? [{ name, value: `${Math.round(n)}%`, href }] : []));
+	});
 
 export const inLibrary = (kind: Kind, id: number, sections: string[]) => findByGuid(kind === 'movie' ? 'movie' : 'show', `tmdb://${id}`, sections);
 

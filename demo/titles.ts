@@ -103,5 +103,5 @@ const PARTS = ['The keeper', 'A stranger', 'Her brother', 'The captain', 'The ne
 const EPISODES = ['First Light', 'The Wrong Door', 'Salt and Smoke', 'A Quiet Word', 'Half the Map', 'The Long Table', 'Somebody Else’s Coat', 'Low Water', 'Two of a Kind', 'What the Cat Saw', 'The Back Stairs', 'Home by Dark', 'One Good Reason', 'The Guest Room', 'Loose Change', 'Before the Rain', 'Old Friends', 'The Other Key', 'Nothing to Declare', 'Last Orders'];
 
 /** The same people every time, and different ones for each title. */
-export const castOf = (n: number) => Array.from({ length: 6 }, (_, i) => ({ name: `${FIRST[(n * 5 + i * 7) % FIRST.length]} ${LAST[(n * 3 + i * 5) % LAST.length]}`, role: PARTS[(n + i * 2) % PARTS.length] }));
+export const castOf = (n: number) => Array.from({ length: 6 }, (_, i) => [(n * 5 + i * 7) % FIRST.length, (n * 3 + i * 5) % LAST.length, i]).map(([first, last, i]) => ({ id: 1 + first * LAST.length + last, name: `${FIRST[first]} ${LAST[last]}`, role: PARTS[(n + i * 2) % PARTS.length] }));
 export const episodeName = (n: number, season: number, episode: number) => EPISODES[(n * 7 + season * 11 + episode * 3) % EPISODES.length];
