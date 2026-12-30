@@ -78,7 +78,7 @@ They come from the [file of people](https://developer.themoviedb.org/docs/daily-
 
 ![Choosing and ordering apps](images/settings-my-apps.webp)
 
-- **Apps** shows every app someone may open, in groups. With **Arrange**, they make their own groups and order.
+- **Apps** shows every app someone may open, in groups. With **Arrange**, they make their own groups and order. It is in the menu once there is an app for them.
 - **Settings > My apps** decides the menu. It shows as many apps as fit on the screen.
 - You choose what everyone starts with, and who may see which app, in **Settings > App list**.
 

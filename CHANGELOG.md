@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.50
+
+- Apps is only in the menu when there is an app to see. Admins add the first one in Settings > App list.
+- When Pause all doesn't work in one of two download apps, the message now says which one.
+- An answer from another app that never ends can't fill the memory anymore.
+
 ## 1.0.49
 
 - NZBGet now works in Activity the same way as SABnzbd: progress, speed, pausing, moving and removing downloads.

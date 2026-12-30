@@ -323,7 +323,20 @@ describe('what each person can see', () => {
 	it('gives each role its own apps', async () => {
 		const admin = await as(PEOPLE.admin);
 		const add = (name: string, minRole: string, url = 'https://photos.example.com') => admin.v.post('/manage/apps?/save', { id: '0', name, url, minRole, group: 'Everyday', description: '' });
+		// Without an app to see there is no Apps in the menu, and admins add the first one in Settings.
+		const inMenu = async (v: Visitor) => (await v.go('/settings/home')).html.includes('href="/apps"');
+		const shortcuts = async () => JSON.stringify((JSON.parse((await admin.v.go('/manifest.webmanifest')).html) as { shortcuts: object[] }).shortcuts);
+		const { v: viewer } = await as(PEOPLE.friend);
+		expect(await inMenu(admin.v)).toBe(false);
+		expect((await admin.v.go('/settings/home')).html).toContain('href="/manage/apps"');
+		expect(await shortcuts()).not.toContain('/apps');
+		await add('Short', 'family');
+		expect([await inMenu(admin.v), await inMenu(viewer)]).toEqual([true, false]);
+		expect(await shortcuts()).toContain('/apps');
+		await admin.v.post('/manage/apps?/remove', { id: appId((await admin.v.go('/manage/apps')).html, 'Short') });
+		expect(await inMenu(admin.v)).toBe(false);
 		await add('Wiki', 'viewer');
+		expect(await inMenu(viewer)).toBe(true);
 		await add('Photos', 'family');
 		await add('Router', 'admin');
 		expect((await add('Bad', 'viewer', 'javascript:alert(1)')).status).toBe(400);

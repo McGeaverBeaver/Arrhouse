@@ -1,6 +1,7 @@
 import { iconVersion } from '#lib/server/app-icons.ts';
 import { seerrReady } from '#lib/server/services/seerr.ts';
 import { appearance } from '#lib/server/settings.ts';
+import { allTiles } from '#lib/server/tiles.ts';
 
 export const GET = ({ url }) => {
 	const { name, tagline } = appearance();
@@ -15,7 +16,7 @@ export const GET = ({ url }) => {
 			// A link to the site goes to the window that is already open.
 			launch_handler: { client_mode: ['navigate-existing', 'auto'] },
 			icons: [icon('192.png', 192, 'any'), icon('512.png', 512, 'any'), icon('round-192.png', 192, 'maskable'), icon('round-512.png', 512, 'maskable')],
-			shortcuts: [shortcut('Search', '/search'), ...(seerrReady() ? [shortcut('Requests', '/requests')] : []), shortcut('Apps', '/apps')]
+			shortcuts: [shortcut('Search', '/search'), ...(seerrReady() ? [shortcut('Requests', '/requests')] : []), ...(allTiles().some((t) => !t.hidden) ? [shortcut('Apps', '/apps')] : [])]
 		},
 		{ headers: { 'content-type': 'application/manifest+json', 'cache-control': 'no-cache' } }
 	);

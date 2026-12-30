@@ -6,8 +6,7 @@ import { connection, mediaServer, serverName } from '#lib/server/services/connec
 import { mediaReady } from '#lib/server/services/media.ts';
 import { libraryOn } from '#lib/server/services/library.ts';
 import { seerrReady } from '#lib/server/services/seerr.ts';
-import { rulesFor } from '#lib/server/rules.ts';
-import { menuFor } from '#lib/server/tiles.ts';
+import { menuFor, tilesFor } from '#lib/server/tiles.ts';
 import { getSetting } from '#lib/server/db.ts';
 import { testOn } from '#lib/server/tester.ts';
 import { appearance } from '#lib/server/settings.ts';
@@ -16,7 +15,8 @@ import type { LayoutServerLoad } from './$types';
 export const load: LayoutServerLoad = ({ locals }) => {
 	const admin = locals.user?.role === 'admin';
 	const requests = seerrReady();
-	const apps = locals.user !== null && rulesFor(locals.user).apps;
+	// Also for whoever hid all of them, because the page is where they bring them back.
+	const apps = locals.user !== null && tilesFor(locals.user).length > 0;
 	const on = libraryOn();
 	const shelves = locals.library && (on.movie || on.tv);
 	return {
