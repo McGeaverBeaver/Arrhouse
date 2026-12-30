@@ -139,6 +139,10 @@ it('keeps the rest going while it is down, and works next to SABnzbd', async () 
 	await act('all', '', 'resume');
 
 	control.down.nzbget = true;
+	const half = await act('all', '', 'pause');
+	expect(half).toContain('SABnzbd is paused, but NZBGet couldn’t be paused. It answered with an error (500).');
+	expect((await me.go('/manage/changes')).html).toContain('Paused all downloads in SABnzbd');
+	await act('all', '', 'resume');
 	await me.post('/manage?/save', { id: 'nzbget', url: services.nzbget, key, secret });
 	html = await see();
 	expect(html).toContain('NZBGet can’t be read. It answered with an error (500).');

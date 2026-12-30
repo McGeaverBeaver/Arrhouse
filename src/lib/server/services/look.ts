@@ -116,7 +116,8 @@ async function clientsFrom(id: 'sonarr' | 'radarr'): Promise<Told[]> {
 		return host && URL.canParse(url) ? [{ id: app, url, user }] : [];
 	});
 }
-const clients = async () => (await Promise.all([clientsFrom('sonarr'), clientsFrom('radarr')])).flat();
+/** A few are enough, because every one of them is asked whether it's there. */
+const clients = async () => (await Promise.all([clientsFrom('sonarr'), clientsFrom('radarr')])).flatMap((list) => list.slice(0, 5));
 
 /** The first address where the app answers. One on the home network goes before a name, which only some networks know. */
 async function firstOf(id: Findable, named: string[]): Promise<string | undefined> {

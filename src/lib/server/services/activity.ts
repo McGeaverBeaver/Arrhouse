@@ -436,10 +436,17 @@ export async function findJob(id: string): Promise<Job> {
 }
 
 export async function setPaused(paused: boolean): Promise<Done> {
-	const done = await Promise.allSettled(DOWNLOADER_IDS.filter((id) => connection(SERVICE_OF[id])).map((id) => DOWNLOADERS[id].pauseAll(paused)));
+	const ids = DOWNLOADER_IDS.filter((id) => connection(SERVICE_OF[id]));
+	if (!ids.length) throw new ServiceError('No download app is connected.');
+	const done = await Promise.allSettled(ids.map((id) => DOWNLOADERS[id].pauseAll(paused)));
+	const names = (status: 'fulfilled' | 'rejected') => ids.filter((_, i) => done[i].status === status).map((id) => SERVICES[SERVICE_OF[id]].name).join(' and ');
 	const failed = done.find((d) => d.status === 'rejected');
-	if (failed) throw failed.reason;
-	if (!done.length) throw new ServiceError('No download app is connected.');
+	if (failed) {
+		const worked = names('fulfilled');
+		const why = `${names('rejected')} couldn’t be ${paused ? 'paused' : 'resumed'}. ${failed.reason instanceof ServiceError ? failed.reason.message : 'It answered in a way we did not expect.'}`;
+		if (!worked) throw new ServiceError(why);
+		return { message: `${worked} ${paused ? 'is paused' : 'is running again'}, but ${why}`, log: `${paused ? 'Paused' : 'Resumed'} all downloads in ${worked}` };
+	}
 	return paused ? { message: 'All downloads are paused.', log: 'Paused all downloads' } : { message: 'Downloads are running again.', log: 'Resumed all downloads' };
 }
 

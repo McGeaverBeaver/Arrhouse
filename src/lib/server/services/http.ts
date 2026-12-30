@@ -6,11 +6,26 @@ export class ServiceError extends Error {
 	}
 }
 
+/** Far more than any app has to say. Without it, an answer that never ends would fill the memory. */
+const MOST = 256e6;
+function capped(response: Response, url: URL): Response {
+	if (!response.body) return response;
+	let size = 0;
+	const { status, statusText, headers } = response;
+	const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+		transform(part, out) {
+			if ((size += part.length) > MOST) throw new ServiceError(`The answer from ${url.host} was too long.`);
+			out.enqueue(part);
+		}
+	}));
+	return new Response(body, { status, statusText, headers });
+}
+
 export async function request(url: URL, headers: Record<string, string>, timeout = 8000, init: Pick<RequestInit, 'method' | 'body'> = {}): Promise<Response> {
 	let response: Response;
 	try {
 		// Redirects are not followed, so a key is never sent on to another address.
-		response = await fetch(url, { ...init, headers, redirect: 'manual', signal: AbortSignal.timeout(timeout) });
+		response = capped(await fetch(url, { ...init, headers, redirect: 'manual', signal: AbortSignal.timeout(timeout) }), url);
 	} catch (error) {
 		throw new ServiceError(explain(error, url), 0, '', { cause: error });
 	}
