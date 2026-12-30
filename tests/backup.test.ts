@@ -181,7 +181,7 @@ it('says what is wrong with a file, and changes nothing', async () => {
 	const flipped = Buffer.from(made);
 	flipped[flipped.length - 20] ^= 1;
 	const older = Buffer.from(made);
-	older[8] = 13;
+	older[8] = 14;
 	const tries: [Buffer, string, string][] = [
 		[Buffer.from('not a backup at all, but long enough to be one'), PASSWORD, 'This isn’t a backup'],
 		[made, 'the wrong password', 'doesn’t open this file'],
@@ -439,7 +439,7 @@ it('takes any schedule, and only makes a backup when there is something to prove
 	expect(count()).toBe(before);
 	// It comes along in a backup, and one from before this could be picked still opens.
 	const saved = Buffer.from(await (await download(robin)).arrayBuffer());
-	expect(saved[8]).toBe(12);
+	expect(saved[8]).toBe(13);
 	expect((await check(robin, saved)).html).toContain('Replace everything');
 	const old = seal(contents({ settings: { backup_to: 'folder', backup_every: 'month', backup_keep: '7' } }));
 	expect((await check(robin, old)).html).toContain('Backup of Test');

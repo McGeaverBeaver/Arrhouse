@@ -108,6 +108,9 @@ export interface Status {
 }
 
 /** A title that drops down under the search box. */
+/** Where other apps answered, and the username that Sonarr or Radarr uses for NZBGet. */
+export type Around = Partial<Record<'seerr' | 'sonarr' | 'radarr' | 'tautulli' | 'sabnzbd' | 'nzbget' | 'user', string>>;
+
 export interface Suggestion {
 	key: string;
 	title: string;

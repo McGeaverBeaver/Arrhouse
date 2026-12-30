@@ -3,6 +3,7 @@ import { tryDvr } from './opendvr.js';
 import { getJson, join, ServiceError } from './http.js';
 import { tryOpnsense } from './internet.js';
 import { tryJellyfin } from './jellyfin.js';
+import { tryNzbget } from './nzbget.js';
 import { tryTautulli } from './tautulli.js';
 
 interface Definition {
@@ -11,6 +12,8 @@ interface Definition {
 	keyLabel: string;
 	/** For a service whose key comes in two parts. They're kept as one, with a colon between them. */
 	secretLabel?: string;
+	/** What is saved when it asks for neither part. Then the first part is a name, and nothing to hide while typing. */
+	without?: string;
 	/** Where to find the key, when that isn't obvious. */
 	keyHelp?: string;
 	example: string;
@@ -18,6 +21,9 @@ interface Definition {
 	row?: string;
 	test: (url: string, key: string) => Promise<string>;
 }
+
+/** NZBGet's key is "username:password". It can also be set to ask for neither, and then it is only a colon. */
+export const NO_LOGIN = ':';
 
 const version = (v: unknown) => (typeof v === 'string' && v ? `, version ${v}` : '');
 
@@ -76,6 +82,11 @@ export const SERVICES = {
 			return `Connected${version(r.queue.version)}.`;
 		}
 	},
+	nzbget: {
+		name: 'NZBGet', use: 'Controlling downloads in Activity', keyLabel: 'Username', secretLabel: 'Password', without: NO_LOGIN,
+		keyHelp: 'In NZBGet: Settings > Security.',
+		example: 'http://192.168.1.10:6789', test: tryNzbget
+	},
 	prunerrxt: {
 		name: 'PrunerrXT', use: 'What leaves the library soon. Never deletes at once', keyLabel: 'API key', example: 'http://192.168.1.10:3000',
 		async test(url, key) {
@@ -126,8 +137,8 @@ export function connection(id: ServiceId): { url: string; key: string } | null {
 /** What the Manage page may see. The key itself is never included. */
 export const listConnections = () =>
 	(Object.keys(SERVICES) as ServiceId[]).filter(isUsed).map((id) => {
-		const { name, use, keyLabel, secretLabel, keyHelp, example, row }: Definition = SERVICES[id];
-		return { id, row: row ?? '', app: Number(getSetting(`app:${id}`)), name, use, keyLabel, secretLabel: secretLabel ?? '', keyHelp: keyHelp ?? '', example, url: getSetting(`url:${id}`), hasKey: hasSecret(id) };
+		const { name, use, keyLabel, secretLabel, without, keyHelp, example, row }: Definition = SERVICES[id];
+		return { id, row: row ?? '', app: Number(getSetting(`app:${id}`)), name, use, keyLabel, secretLabel: secretLabel ?? '', isLogin: without !== undefined, keyHelp: keyHelp ?? '', example, url: getSetting(`url:${id}`), hasKey: hasSecret(id) };
 	});
 
 /** Returns the tidied address, or null when it isn't a web address. */
@@ -139,6 +150,21 @@ export function cleanUrl(input: string): string | null {
 	} catch {
 		return null;
 	}
+}
+
+/**
+ * The key from what was typed in a form, '' when nothing was, or null when only one of two parts was.
+ * `saved` says whether there is one already, because then empty means that it stays.
+ */
+export function typedKey(id: ServiceId, key: string, secret: string, saved: boolean): string | null {
+	const { secretLabel, without }: Definition = SERVICES[id];
+	if (!secretLabel) return key;
+	if (!key && !secret) return saved ? '' : (without ?? '');
+	return key && secret ? `${key}:${secret}` : null;
+}
+export function bothParts(id: ServiceId): string {
+	const { keyLabel, secretLabel }: Definition = SERVICES[id];
+	return `Enter both the ${keyLabel.toLowerCase()} and the ${secretLabel?.toLowerCase()}.`;
 }
 
 export async function testConnection(id: ServiceId, url: string, key: string): Promise<{ ok: boolean; message: string }> {

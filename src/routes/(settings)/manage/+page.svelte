@@ -3,6 +3,7 @@
 	import { keep } from '#lib/keep.ts';
 	import { arrived } from '#lib/live.svelte.ts';
 	import { picked } from '#lib/picked.svelte.ts';
+	import type { Around } from '#lib/types.ts';
 	import WithRemove from '#lib/WithRemove.svelte';
 	let { data, form } = $props();
 	const jellyfin = $derived(data.kind === 'jellyfin');
@@ -12,6 +13,11 @@
 	const rest = $derived(data.connections.filter((c) => ['seerr', 'sonarr', 'radarr'].includes(c.id) && !c.hasKey));
 
 	const open = picked('app', () => (form?.id.startsWith('quick') ? null : form));
+	/** What Sonarr and Radarr know about the download app. */
+	let around = $state.raw<Around>({});
+	$effect(() => {
+		void data.offered.then((found) => (around = found));
+	});
 	const chosen = $derived(data.connections.find((c) => c.id === open.id));
 	/** Stays while a new one is on its way, so the box and what was typed in it do too. */
 	const limit = arrived(() => data.limit, () => data.kind);
@@ -136,8 +142,9 @@
 			<input type="hidden" name="id" value={c.id} />
 			<div class="part">
 				{#if c.id === 'plex'}<h3>By hand</h3>{/if}
-				<label class="field">Address<input name="url" type="url" inputmode="url" value={c.url} placeholder={c.example} autocomplete="off" required /></label>
-				<label class="field">{c.keyLabel}{#if c.keyHelp}<small>{c.keyHelp}</small>{/if}<input name="key" type="password" placeholder={c.hasKey ? 'Saved. Leave empty to keep it' : ''} autocomplete="new-password" data-1p-ignore data-bwignore /></label>
+				<!-- Only the default, because it can come in while somebody types. -->
+				<label class="field">Address<input name="url" type="url" inputmode="url" defaultValue={c.url || (around[c.id as keyof Around] ?? '')} placeholder={c.example} autocomplete="off" required /></label>
+				<label class="field">{c.keyLabel}{#if c.keyHelp}<small>{c.keyHelp}</small>{/if}<input name="key" type={c.isLogin ? 'text' : 'password'} defaultValue={c.isLogin && !c.hasKey ? (around.user ?? '') : ''} placeholder={c.hasKey ? 'Saved. Leave empty to keep it' : ''} autocomplete="new-password" data-1p-ignore data-bwignore /></label>
 				{#if c.secretLabel}<label class="field">{c.secretLabel}<input name="secret" type="password" placeholder={c.hasKey ? 'Saved. Leave empty to keep it' : ''} autocomplete="new-password" data-1p-ignore data-bwignore /></label>{/if}
 				{#if c.id === 'opnsense'}
 					{#if limit.value?.state === 'set'}<p class="limit">Upload limit for Plex<strong>{limit.value.mbps} Mbps</strong><small>From Plex’s settings</small></p>

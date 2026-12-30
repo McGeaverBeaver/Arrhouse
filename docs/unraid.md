@@ -7,7 +7,7 @@ You need one of these two:
 - **Plex:** a Plex server, and the Plex account that owns it.
 - **Jellyfin:** a Jellyfin server, version 10.10 or later, and an API key. You make one in Jellyfin under **Dashboard > API Keys**.
 
-Seerr, Sonarr, Radarr, SABnzbd, PrunerrXT, OpenDVR and OPNsense are optional. So is Tautulli, which only works with Plex.
+Seerr, Sonarr, Radarr, SABnzbd, NZBGet, PrunerrXT, OpenDVR and OPNsense are optional. So is Tautulli, which only works with Plex.
 
 ## Install
 
@@ -37,7 +37,7 @@ A container with its own IP address may not reach apps at your server's own addr
 3. Connect your media server.
    - **Plex:** sign in with the account that owns the server.
    - **Jellyfin:** select **I use Jellyfin instead**. Enter its address, the API key, and the address people open Jellyfin at.
-4. Connect the apps the site finds. Seerr brings Sonarr and Radarr along, and has to use the same Plex or Jellyfin server. Tautulli and SABnzbd need their API key. Skip what you don't have.
+4. Connect the apps the site finds. Seerr brings Sonarr and Radarr along, and has to use the same Plex or Jellyfin server. Tautulli and SABnzbd need their API key, NZBGet its username and password. Skip what you don't have.
 5. Choose how people sign in: with Plex or Jellyfin, or with authentik or another OpenID Connect provider. [Signing in](sign-in.md) explains both.
 
 The first person to sign in at the end is the admin. The code stops working then.

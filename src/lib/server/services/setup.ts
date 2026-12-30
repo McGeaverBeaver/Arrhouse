@@ -4,7 +4,7 @@ import { refreshCalendar } from './calendar.js';
 import { forgetServices } from './activity.js';
 import { connection, mediaServer, saveConnection, SERVICES, testConnection, type MediaServer, type ServiceId } from './connections.js';
 import { getJson, join, request, ServiceError } from './http.js';
-import { isAtHome, lastingAddress } from './look.js';
+import { isAtHome, lastingAddress, offered } from './look.js';
 import { refreshRecordings } from './opendvr.js';
 import { forgetLibrary, forgetServer, syncLibrary } from './media.js';
 import { finishPin, plexHeaders, plexTv, startPin } from './plextv.js';
@@ -16,6 +16,7 @@ import { refreshPopular } from './history.js';
 /** What has to be read again after a connection changed. */
 export function connectionChanged(id: ServiceId) {
 	forgetServices();
+	offered.forget();
 	if (id === mediaServer()) {
 		forgetServer();
 		void syncLibrary();

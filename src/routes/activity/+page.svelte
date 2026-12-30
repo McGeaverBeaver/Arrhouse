@@ -130,7 +130,7 @@
 	<section>
 		<div class="top">
 			<h2>Downloads</h2>
-			{#if a.connected.sab && (a.downloads.length || a.paused)}
+			{#if a.connected.control && (a.downloads.length || a.paused)}
 				<form method="POST" action="?/all" {@attach keep}>
 					{#if a.speed}<span class="soft">{a.speed}</span>{/if}
 					<button class="btn sec" name="do" value={a.paused ? 'resume' : 'pause'}>{a.paused ? 'Resume all' : 'Pause all'}</button>
@@ -157,7 +157,7 @@
 				{#if !a.errors.downloads.length}<p class="soft none">Nothing is downloading.</p>{/if}
 			{/each}
 		</div>
-		{#if data.manages.includes('connections') && !a.connected.sab && !a.errors.downloads.length}<p class="soft">Connect SABnzbd in <a class="txt" href="/manage">Connections</a> to pause downloads and change their order.</p>{/if}
+		{#if data.manages.includes('connections') && !a.connected.control && !a.errors.downloads.length}<p class="soft">Connect SABnzbd or NZBGet in <a class="txt" href="/manage">Connections</a> to pause downloads and change their order.</p>{/if}
 	</section>
 {/if}
 

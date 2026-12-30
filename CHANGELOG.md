@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.49
+
+- NZBGet now works in Activity the same way as SABnzbd: progress, speed, pausing, moving and removing downloads.
+- Arrhouse finds NZBGet by itself and takes the username from Sonarr or Radarr. You only type the password.
+- In Settings > Connections, the address of SABnzbd is now filled in from Sonarr or Radarr too.
+- A Rotten Tomatoes rating that couldn't be read is now asked for again, not left out for a day.
+- IMDb's credit now shows on its rating.
+
 ## 1.0.48
 
 - Title pages now show ratings from IMDb and Rotten Tomatoes, for movies and shows.

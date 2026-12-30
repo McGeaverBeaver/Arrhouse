@@ -14,7 +14,8 @@
 		sonarr: { where: 'Settings > General', path: '/settings/general' },
 		radarr: { where: 'Settings > General', path: '/settings/general' },
 		tautulli: { where: 'Settings > Web Interface, near the bottom', path: '/settings' },
-		sabnzbd: { where: 'Config > General', path: '/config/general/' }
+		sabnzbd: { where: 'Config > General', path: '/config/general/' },
+		nzbget: { where: 'Settings > Security', path: '/' }
 	} as const;
 	type Id = keyof typeof KEYS;
 
@@ -112,6 +113,12 @@
 									<input type="hidden" name="id" value={a.id} />
 									<label class="field">Address on your network<input name="url" type="url" inputmode="url" value={url ?? ''} placeholder={a.example} autocomplete="off" required /></label>
 									{#if quick}<p class="soft">No key needed. Your Plex sign-in is used, and Sonarr and Radarr are read from it.</p>
+									{:else if a.isLogin}
+										<label class="field">Username
+											<small>In {a.name}: {key.where}{#if url}. <a class="txt" href={url + key.path} target="_blank" rel="noreferrer">Open {a.name}</a>{/if}</small>
+											<input name="key" value={found?.user ?? ''} autocomplete="off" data-1p-ignore data-bwignore />
+										</label>
+										<label class="field">Password<input name="secret" type="password" autocomplete="new-password" data-1p-ignore data-bwignore /></label>
 									{:else}
 										<label class="field">API key
 											<small>In {a.name}: {key.where}{#if url}. <a class="txt" href={url + key.path} target="_blank" rel="noreferrer">Open {a.name}</a>{/if}</small>

@@ -1,9 +1,11 @@
 import { connection } from './connections.js';
 import { getJson, join, ServiceError } from './http.js';
 import { recent } from './recent.js';
+import { minutes, pace, type Downloader } from './slots.js';
 
-export interface Slot { nzo_id: string; filename: string; status: string; mb: string; mbleft: string; percentage: string; timeleft: string }
-export interface Queue { paused: boolean; kbpersec: string; slots: Slot[] }
+const MB = 1048576;
+
+interface Queue { paused: boolean; kbpersec: string; slots: { nzo_id: string; filename: string; status: string; mb: string; mbleft: string; percentage: string; timeleft: string }[] }
 
 async function call<T>(query: Record<string, string>): Promise<T> {
 	const c = connection('sabnzbd');
@@ -14,10 +16,21 @@ async function call<T>(query: Record<string, string>): Promise<T> {
 	return answer;
 }
 
-export const sabQueue = recent(async () => (connection('sabnzbd') ? (await call<{ queue: Queue }>({ mode: 'queue', limit: '200' })).queue : null), (q) => (q && !q.paused && q.slots.some((s) => s.status !== 'Paused') ? 10 : 30));
-
-export const pauseAll = (paused: boolean) => call({ mode: paused ? 'pause' : 'resume' });
-export const pauseOne = (id: string, paused: boolean) => call({ mode: 'queue', name: paused ? 'pause' : 'resume', value: id });
-export const removeOne = (id: string) => call({ mode: 'queue', name: 'delete', value: id, del_files: '1' });
-/** Puts a download in the place of another one, which moves down. */
-export const moveTo = (id: string, place: string) => call({ mode: 'switch', value: id, value2: place });
+export const sabnzbd: Downloader = {
+	queue: recent(async () => {
+		if (!connection('sabnzbd')) return null;
+		const { queue } = await call<{ queue: Queue }>({ mode: 'queue', limit: '200' });
+		return {
+			paused: queue.paused,
+			speed: Number(queue.kbpersec ?? 0) * 1024,
+			slots: queue.slots.map((s) => ({
+				id: s.nzo_id, download: s.nzo_id, name: s.filename, state: s.status === 'Paused' ? 'paused' : s.status === 'Downloading' ? 'downloading' : 'waiting',
+				size: Number(s.mb) * MB, left: Number(s.mbleft) * MB, percent: Number(s.percentage), minutes: minutes(s.timeleft)
+			}))
+		};
+	}, pace),
+	pauseAll: (paused) => call({ mode: paused ? 'pause' : 'resume' }),
+	pauseOne: (id, paused) => call({ mode: 'queue', name: paused ? 'pause' : 'resume', value: id }),
+	removeOne: (id) => call({ mode: 'queue', name: 'delete', value: id, del_files: '1' }),
+	moveTo: (id, place) => call({ mode: 'switch', value: id, value2: place })
+};

@@ -4,6 +4,7 @@ import { ago, gigabytes, plural } from '../text.js';
 import { activityOf, changeDownload, fixProblem, importNow, type Done } from './activity.js';
 import { lookAgain, queues, read, send, works, type Arr, type Episode, type Work } from './arr.js';
 import { connection, serverName } from './connections.js';
+import { isDownloader } from './downloaders.js';
 import { ServiceError } from './http.js';
 import { entryOf, leaving, letGo, letStay, protect } from './prunerrxt.js';
 import { getItem, sectionsFor } from './media.js';
@@ -329,7 +330,7 @@ async function download({ arr, work }: Target, id: string, what: Step, user: Pic
 		if (user.role !== 'admin') throw new ServiceError('Only an admin can import it by hand.');
 		return importNow(id);
 	}
-	return id.startsWith('sab-') || (what !== 'again' && what !== 'remove') ? changeDownload(id, what) : fixProblem(id, what);
+	return isDownloader(id.split('-')[0]) || (what !== 'again' && what !== 'remove') ? changeDownload(id, what) : fixProblem(id, what);
 }
 
 export async function change(key: string, c: Change, user: Pick<SessionUser, 'id' | 'email' | 'role' | 'name'>): Promise<Done> {

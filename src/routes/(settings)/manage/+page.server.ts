@@ -3,12 +3,12 @@ import { audit, getSecret, getSetting, setSetting } from '#lib/server/db.ts';
 import { EXAMPLE } from '#lib/server/env.ts';
 import { text } from '#lib/server/form.ts';
 import { plexLimit } from '#lib/server/services/capacity.ts';
-import { cleanUrl, connection, isService, isUsed, listConnections, mediaServer, removeConnection, saveConnection, serverName, SERVICES, testConnection, type ServiceId } from '#lib/server/services/connections.ts';
+import { bothParts, cleanUrl, connection, isService, isUsed, listConnections, mediaServer, removeConnection, saveConnection, serverName, SERVICES, testConnection, typedKey, type ServiceId } from '#lib/server/services/connections.ts';
 import { internet, settle, unsettle } from '#lib/server/services/internet.ts';
 import { syncStatus } from '#lib/server/services/media.ts';
 import { ServiceError } from '#lib/server/services/http.ts';
 import { serverOn } from '#lib/server/server-login.ts';
-import { goesByName } from '#lib/server/services/look.ts';
+import { goesByName, offered } from '#lib/server/services/look.ts';
 import { changeServer, connectionChanged, fillFromSeerr, keepJellyfinLogin, offeredServers, PLEX_SAYS, takeServer, useNumbers, usePlex } from '#lib/server/services/setup.ts';
 import { allTiles } from '#lib/server/tiles.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -26,6 +26,8 @@ export const load: PageServerLoad = ({ url, locals }) => {
 	const { at, error, busy } = syncStatus();
 	const connections = listConnections();
 	return {
+		/** Where Sonarr and Radarr say that the download app is. */
+		offered: offered.get().then((o) => o.value ?? {}),
 		connections, byName: byName(locals.owner).map((id) => SERVICES[id].name), kind: mediaServer(), publicUrl: getSetting('jellyfin_public'),
 		/** Whoever came in with the account of the server would be out after going to another one. */
 		mayChange: locals.owner && locals.user!.kind !== mediaServer(),
@@ -46,14 +48,13 @@ function read(data: FormData) {
 	const no = (message: string) => ({ stop: fail(400, { id, ok: false, message }) });
 	const url = cleanUrl(text(data, 'url', 500));
 	if (!url) return no(`Enter a full address, such as ${SERVICES[id].example}`);
-	const parts = 'secretLabel' in SERVICES[id] ? [text(data, 'key', 500), text(data, 'secret', 500)] : null;
-	if (parts && !parts[0] !== !parts[1]) return no('Enter both the key and the secret.');
-	const typed = parts ? parts.filter(Boolean).join(':') : text(data, 'key', 500);
 	const speed = text(data, 'speed', 12);
 	if (id === 'opnsense' && !/^[1-9]\d{0,5}$/.test(speed)) return no('Enter your ISP upload bandwidth in Mbps, such as 50.');
 	const saved = getSetting(`url:${id}`);
 	// A saved key only ever goes to the address it was saved for.
 	const sameHost = saved !== '' && new URL(saved).origin === new URL(url).origin;
+	const typed = typedKey(id, text(data, 'key', 500), text(data, 'secret', 500), sameHost && getSecret(id) !== '');
+	if (typed === null) return no(bothParts(id));
 	const key = typed || (sameHost ? getSecret(id) : '');
 	if (!key) return no(saved && !sameHost ? 'The address changed, so please enter the key again.' : 'Enter the key too.');
 	const typedPublic = text(data, 'public', 500);

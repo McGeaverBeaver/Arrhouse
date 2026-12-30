@@ -1,5 +1,6 @@
 import { read, type Arr } from './arr.js';
 import { SERVICES } from './connections.js';
+import { isDownloader, SERVICE_OF } from './downloaders.js';
 import { ServiceError } from './http.js';
 import { seconds } from './recent.js';
 
@@ -109,7 +110,7 @@ export async function settle(listed: (key: string) => boolean | null) {
 		const arr = key.split('-')[0];
 		if (p.done === Infinity && Date.now() >= p.ask) await askAbout(arr as Arr, p);
 		if (p.back || Date.now() - p.done < seconds(GRACE)) return;
-		const app = arr === 'sonarr' || arr === 'radarr' ? SERVICES[arr].name : 'SABnzbd';
+		const app = SERVICES[isDownloader(arr) ? SERVICE_OF[arr] : (arr as Arr)].name;
 		p.back =
 			p.what === 'import' ? `The import didn’t finish. ${app} tried it, but the download is still waiting there.`
 			: p.what === 'again' ? `${app} still lists this download, so getting another release may not have worked.`

@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 /** One dot. A browser ignores what comes after it in a file. */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
-export const KEYS = { plex: 'plex-secret-token', sonarr: 'sonarr-secret-key', radarr: 'radarr-secret-key', oidc: 'oidc-secret', seerr: 'seerr-secret-key', sabnzbd: 'sab-secret-key', prunerrxt: 'prune-secret-key', opendvr: 'odvr_secret-token', tautulli: 'tautulli-secret-key' };
+export const KEYS = { plex: 'plex-secret-token', sonarr: 'sonarr-secret-key', radarr: 'radarr-secret-key', oidc: 'oidc-secret', seerr: 'seerr-secret-key', sabnzbd: 'sab-secret-key', nzbget: 'boss:nzb:sécret', prunerrxt: 'prune-secret-key', opendvr: 'odvr_secret-token', tautulli: 'tautulli-secret-key' };
 
 export interface Persona { sub: string; name: string; email: string; groups: string[] }
 export const PEOPLE = {
@@ -55,9 +55,10 @@ export const control = {
 	oidcDelay: 0,
 	/** People authentik has switched off. */
 	disabled: new Set<string>(),
-	down: { plex: false, prefs: false, oidc: false, sonarr: false, tv: false, seerr: false, sabnzbd: false, prunerrxt: false, opendvr: false, tautulli: false },
-	/** The port Sonarr says SABnzbd is on. */
+	down: { plex: false, prefs: false, oidc: false, sonarr: false, tv: false, seerr: false, sabnzbd: false, nzbget: false, prunerrxt: false, opendvr: false, tautulli: false },
+	/** The port Sonarr says SABnzbd is on, and Radarr NZBGet. */
 	downloadClient: 0,
+	nzbgetClient: 0,
 	offlineAccess: true,
 	plexPass: true,
 	/** What Plex says about itself, the way 1.43 does. */
@@ -416,6 +417,43 @@ const sabnzbd: Handler = (_, res, url) => {
 	else work.slots[at].status = name === 'pause' ? 'Paused' : 'Queued';
 	json(res, { status: true });
 };
+/** NZBGet the way 26.3 answers. What Sonarr and Radarr call a download is in its parameters. */
+interface Group { NZBID: number; NZBName: string; Status: string; MaxPriority: number; FileSizeLo: number; FileSizeHi: number; RemainingSizeLo: number; RemainingSizeHi: number; PausedSizeLo: number; PausedSizeHi: number; Parameters: { Name: string; Value: string }[] }
+const group = (id: number, name: string, size: number, left: number, Status: string, drone = '', aside = 0, MaxPriority = 0): Group => {
+	const halves = (n: number) => [n % 2 ** 32, Math.floor(n / 2 ** 32)].map(Math.trunc);
+	const [[FileSizeLo, FileSizeHi], [RemainingSizeLo, RemainingSizeHi], [PausedSizeLo, PausedSizeHi]] = [size + aside, left + aside, aside].map(halves);
+	return { NZBID: id, NZBName: name, Status, MaxPriority, FileSizeLo, FileSizeHi, RemainingSizeLo, RemainingSizeHi, PausedSizeLo, PausedSizeHi, Parameters: [...(drone ? [{ Name: 'drone', Value: drone }] : []), { Name: '*Unpack:', Value: 'yes' }] };
+};
+export const nzb = { paused: false, /** Asks for no login. */ open: false, groups: [] as Group[] };
+export const resetNzb = () => void Object.assign(nzb, { paused: false, open: false, groups: [
+	group(1, 'unpacking.2025', 3 * GB, 0, 'UNPACKING'),
+	group(2, 'harp.2025', 8.4 * GB, 3.3 * GB, 'DOWNLOADING', 'SABnzbd_nzo_harp', 0.5 * GB),
+	group(3, 'manual.2025', 1 * GB, 1 * GB, 'QUEUED'),
+	group(4, 'kitchen.2025', 1.9 * GB, 1.9 * GB, 'QUEUED', 'SABnzbd_nzo_kitchen'),
+	group(5, 'harlan.2025', 6.2 * GB, 6.2 * GB, 'QUEUED', 'SABnzbd_nzo_harlan', 0, 50)
+] });
+const nzbget: Handler = (req, res, url, body) => {
+	if (control.down.nzbget) return void res.writeHead(500).end();
+	res.setHeader('server', 'nzbget-26.3');
+	if (!nzb.open && req.headers.authorization !== `Basic ${Buffer.from(KEYS.nzbget).toString('base64')}`) return void res.writeHead(401, { 'www-authenticate': 'Basic realm="NZBGet"' }).end();
+	const { method, params = [] } = url.pathname === '/jsonrpc' ? (JSON.parse(body) as { method: string; params?: unknown[] }) : { method: url.pathname.split('/')[2] };
+	const say = (result: unknown) => void json(res, { version: '1.1', result });
+	if (method === 'version') return say('26.3');
+	if (method === 'listgroups') return say(nzb.groups);
+	if (method === 'status') return say({ DownloadPaused: nzb.paused, DownloadRate: 5e6, DownloadRateLo: 5e6, DownloadRateHi: 0 });
+	if (method === 'pausedownload' || method === 'resumedownload') return (nzb.paused = method === 'pausedownload'), say(true);
+	if (method !== 'editqueue') return void json(res, { version: '1.1', error: { name: 'JSONRPCError', code: 1, message: 'Invalid procedure' } });
+	const [command, param, [id]] = params as [string, string, [number]];
+	const at = nzb.groups.findIndex((g) => g.NZBID === id);
+	if (at < 0) return say(false);
+	if (command === 'GroupPause') nzb.groups[at].Status = 'PAUSED';
+	else if (command === 'GroupResume') nzb.groups[at].Status = 'QUEUED';
+	else if (command === 'GroupFinalDelete') nzb.groups.splice(at, 1);
+	else if (command === 'GroupSetPriority') nzb.groups[at].MaxPriority = Number(param);
+	else if (command === 'GroupMoveOffset') nzb.groups.splice(at + Number(param), 0, ...nzb.groups.splice(at, 1));
+	else return say(false);
+	say(true);
+};
 const prunerrxt: Handler = (req, res, url, body) => {
 	if (control.down.prunerrxt) return void res.writeHead(500).end();
 	if (req.headers['x-api-key'] !== KEYS.prunerrxt) return void json(res, { success: false, error: 'Invalid API key.' }, 401);
@@ -606,6 +644,7 @@ const radarr: Handler = (req, res, url, body) => {
 	if (url.pathname === '/ping') return void json(res, { status: 'OK' });
 	if (req.headers['x-api-key'] !== KEYS.radarr) return void res.writeHead(401).end();
 	if (url.pathname === '/api/v3/system/status') return void json(res, { appName: 'Radarr', version: '5.0' });
+	if (url.pathname === '/api/v3/downloadclient') return void json(res, control.nzbgetClient ? [{ implementation: 'Nzbget', enable: true, fields: [{ name: 'host', value: 'localhost' }, { name: 'port', value: control.nzbgetClient }, { name: 'useSsl', value: false }, { name: 'urlBase' }, { name: 'username', value: 'boss' }, { name: 'password', value: '********' }] }] : []);
 	if (arrWork('radarr', req, res, url, body)) return;
 	json(res, [{ title: 'Deep Field', tmdbId: 503, digitalRelease: `${new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'America/New_York' })}T00:00:00Z`, overview: 'Two astronomers find a light that answers back.', images: [{ coverType: 'poster', remoteUrl: 'https://image.tmdb.org/t/p/original/deep.jpg' }, { coverType: 'fanart', remoteUrl: 'https://image.tmdb.org/t/p/original/deep-wide.jpg' }] }, { title: 'Cinema Only', tmdbId: 6, inCinemas: inDays(2) }]);
 };
@@ -823,7 +862,7 @@ function oidc() {
 }
 
 export async function startStandIns() {
-	const all = await Promise.all([serve(plex), serve(tv), serve(sonarr), serve(radarr), serve(oidc()), serve(seerr), serve(sabnzbd), serve(prunerrxt), serve(opendvr), serve(tautulli), serve(apps)]);
-	const [p, t, s, r, o, q, d, c, v, w, i] = all;
-	return { plex: p.url, tv: t.url, sonarr: s.url, radarr: r.url, oidc: o.url, seerr: q.url, sabnzbd: d.url, prunerrxt: c.url, opendvr: v.url, tautulli: w.url, apps: i.url, close: () => all.forEach((x) => x.close()) };
+	const all = await Promise.all([serve(plex), serve(tv), serve(sonarr), serve(radarr), serve(oidc()), serve(seerr), serve(sabnzbd), serve(nzbget), serve(prunerrxt), serve(opendvr), serve(tautulli), serve(apps)]);
+	const [p, t, s, r, o, q, d, n, c, v, w, i] = all;
+	return { plex: p.url, tv: t.url, sonarr: s.url, radarr: r.url, oidc: o.url, seerr: q.url, sabnzbd: d.url, nzbget: n.url, prunerrxt: c.url, opendvr: v.url, tautulli: w.url, apps: i.url, close: () => all.forEach((x) => x.close()) };
 }

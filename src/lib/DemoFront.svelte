@@ -18,7 +18,7 @@
 		{ picture: 'search', alt: 'Search results, some ready to play in Plex and some with a button to request them', name: 'Request movies and shows', text: 'One search for all of it. Requests go to Seerr, and nobody has to learn it.' },
 		{ picture: 'activity', alt: 'Two Plex streams, with their quality, device and connection', name: 'Everything on your media server', text: 'Streams, downloads and problems, without opening five other apps.' }
 	];
-	const apps = ['Plex', 'Jellyfin', 'Seerr', 'Sonarr', 'Radarr', 'Tautulli', 'SABnzbd', 'authentik', 'OPNsense'];
+	const apps = ['Plex', 'Jellyfin', 'Seerr', 'Sonarr', 'Radarr', 'Tautulli', 'SABnzbd', 'NZBGet', 'authentik', 'OPNsense'];
 </script>
 
 <svelte:head>

@@ -6,7 +6,7 @@ import { restoreActions } from '#lib/server/restore-form.ts';
 import { text } from '#lib/server/form.ts';
 import { issuerAt, oidcReady } from '#lib/server/oidc.ts';
 import { serverOn, switchOidc, switchServer } from '#lib/server/server-login.ts';
-import { cleanUrl, isUsed, listConnections, mediaServer, saveConnection, serverName, SERVICES, testConnection, type MediaServer } from '#lib/server/services/connections.ts';
+import { bothParts, cleanUrl, isUsed, listConnections, mediaServer, saveConnection, serverName, SERVICES, testConnection, typedKey, type MediaServer } from '#lib/server/services/connections.ts';
 import { ServiceError } from '#lib/server/services/http.ts';
 import { FINDABLE, lookAround, type Findable } from '#lib/server/services/look.ts';
 import { changeServer, connectionChanged, fillFromSeerr, offeredServers, PLEX_SAYS, takeServer, usePlex } from '#lib/server/services/setup.ts';
@@ -31,7 +31,7 @@ export const load: PageServerLoad = ({ url, locals }) => {
 		step, servers, backup: step === 'restore' ? looked(locals.user!) : null, origin: url.origin, withServer: serverOn(), kind, publicUrl: getSetting('jellyfin_public'),
 		main: { hasKey: main.hasKey, example: main.example, url: main.url, ok: outcome === 'connected', message: Object.hasOwn(PLEX_SAYS, outcome) ? PLEX_SAYS[outcome] : '' },
 		// Seerr first, because it brings Sonarr and Radarr along.
-		apps: FINDABLE.filter(isUsed).map((id) => { const { name, use, hasKey, example } = all.find((c) => c.id === id)!; return { id, name, use, hasKey, example }; }),
+		apps: FINDABLE.filter(isUsed).map((id) => { const { name, use, hasKey, example, isLogin } = all.find((c) => c.id === id)!; return { id, name, use, hasKey, example, isLogin }; }),
 		found: step === 'apps' ? lookAround() : null,
 		openid: { on: url.searchParams.get('with') === 'openid', issuer, clientId, ready: oidcReady(), redirectUri: `${url.origin}/auth/callback` }
 	};
@@ -71,7 +71,8 @@ export const actions: Actions = {
 			for (const s of saved) audit(locals.user!.name, `Saved the ${SERVICES[s].name} connection`);
 			return saved.includes('seerr') ? { id, ok, message: lines.join(' ') } : fail(400, { id, ok: false, message: lines.join(' '), byHand: true });
 		}
-		const key = text(data, 'key', 500);
+		const key = typedKey(service, text(data, 'key', 500), text(data, 'secret', 500), false);
+		if (key === null) return no(id, bothParts(service));
 		if (!key) return no(id, 'Enter the key too.');
 		const result = await testConnection(service, url, key);
 		if (!result.ok) return no(id, result.message);

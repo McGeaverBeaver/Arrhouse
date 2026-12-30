@@ -114,8 +114,10 @@ With **Library posters on the sign-in page**, posters from Radarr and Sonarr mov
 - It's for admins. It shows downloads, problems, who's watching and what leaves the library soon.
 - A download that needs you says why, with what came next to what was expected, and what Sonarr or Radarr said about it. When only the name is unusual, it says that it looks like the right one. You can complete the import, pick the right title, delete it, or delete it and get another release. That last one never uses the same release again.
 - After you press a button, the alert is gone for every admin. If it didn't work, it comes back by itself and says why.
+- With SABnzbd or NZBGet connected, you can pause downloads, change their order, and see the speed. Sonarr and Radarr tell the site where that app is, but keep its key or password to themselves, so that part is typed once. If NZBGet asks for no login, leave its username and password empty.
+- NZBGet downloads what has a higher priority first. Moving a download above one of those gives it the same priority.
 - Removing a download only removes what was still on its way.
-- Each app is asked once for everyone who is looking: Sonarr and Radarr twice a minute, SABnzbd every ten seconds while something downloads. With nobody here, only a few background checks go on.
+- Each app is asked once for everyone who is looking: Sonarr and Radarr twice a minute, SABnzbd or NZBGet every ten seconds while something downloads. With nobody here, only a few background checks go on.
 - **Keep it** protects a title in PrunerrXT.
 - TV recordings from OpenDVR have their own tab. On Home, their row follows one of your apps: the same people see it.
 

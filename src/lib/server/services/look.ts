@@ -1,30 +1,35 @@
+import type { Around } from '#lib/types.ts';
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIPv4 } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { connection, testConnection, type ServiceId } from './connections.js';
 import { getJson, isPublicHost, join } from './http.js';
+import { isNzbget } from './nzbget.js';
+import { recent } from './recent.js';
 
 /**
  * Looks for the other apps, so a new admin doesn't have to type addresses. It only asks the machines that are
  * already known, on each app's usual port, for what the app tells anyone. No key is sent.
  */
 
-export const FINDABLE = ['seerr', 'sonarr', 'radarr', 'tautulli', 'sabnzbd'] as const;
+export const FINDABLE = ['seerr', 'sonarr', 'radarr', 'tautulli', 'sabnzbd', 'nzbget'] as const;
 export type Findable = (typeof FINDABLE)[number];
 
 type Says = { version?: string; commitTag?: string; status?: string; result?: string };
-const APPS: Record<Findable, { port: number; /** Names a container often has on a shared Docker network. */ names: string[]; path: string; query?: Record<string, string>; is: (r: Says) => boolean }> = {
+const APPS: Record<Findable, { port: number; /** Names a container often has on a shared Docker network. */ names: string[]; path?: string; query?: Record<string, string>; is?: (r: Says) => boolean }> = {
 	seerr: { port: 5055, names: ['seerr', 'jellyseerr', 'overseerr'], path: '/api/v1/status', is: (r) => Boolean(r.version) && r.commitTag !== undefined },
 	sonarr: { port: 8989, names: ['sonarr'], path: '/ping', is: (r) => r.status === 'OK' },
 	radarr: { port: 7878, names: ['radarr'], path: '/ping', is: (r) => r.status === 'OK' },
 	tautulli: { port: 8181, names: ['tautulli'], path: '/status', is: (r) => r.result === 'success' },
-	sabnzbd: { port: 8080, names: ['sabnzbd'], path: '/api', query: { mode: 'version', output: 'json' }, is: (r) => Boolean(r.version) }
+	sabnzbd: { port: 8080, names: ['sabnzbd'], path: '/api', query: { mode: 'version', output: 'json' }, is: (r) => Boolean(r.version) },
+	nzbget: { port: 6789, names: ['nzbget'] }
 };
 
 const usualPort = (id: Findable) => process.env[`LOOK_${id.toUpperCase()}`] || String(APPS[id].port);
 
 async function answers(id: Findable, url: string): Promise<boolean> {
 	const { path, query, is } = APPS[id];
+	if (!path || !is) return isNzbget(url, 2500);
 	return getJson<Says | null>(join(url, path, query), {}, 2500).then((r) => r !== null && typeof r === 'object' && is(r), () => false);
 }
 
@@ -89,40 +94,58 @@ export async function lastingAddress(id: ServiceId, address: string, key: string
 
 interface DownloadClient { implementation: string; enable?: boolean; fields?: { name: string; value?: unknown }[] }
 
-/** Sonarr and Radarr know where SABnzbd is. They keep its key to themselves. */
-async function sabFrom(id: 'sonarr' | 'radarr'): Promise<string[]> {
+const CLIENTS = { sabnzbd: { implementation: 'Sabnzbd', port: 8080 }, nzbget: { implementation: 'Nzbget', port: 6789 } } as const;
+type Client = keyof typeof CLIENTS;
+const isClient = (id: string): id is Client => Object.hasOwn(CLIENTS, id);
+export interface Told { id: Client; url: string; user: string }
+
+/** Sonarr and Radarr know where the download app is, and the username. They keep its key or password to themselves. */
+async function clientsFrom(id: 'sonarr' | 'radarr'): Promise<Told[]> {
 	const c = connection(id);
 	if (!c) return [];
 	const list = await getJson<DownloadClient[]>(join(c.url, '/api/v3/downloadclient'), { 'x-api-key': c.key }, 5000).catch(() => []);
-	return (Array.isArray(list) ? list : []).filter((d) => d.implementation === 'Sabnzbd').flatMap((d) => {
+	return (Array.isArray(list) ? list : []).flatMap((d) => {
+		const app = (Object.keys(CLIENTS) as Client[]).find((k) => CLIENTS[k].implementation === d.implementation);
+		if (!app) return [];
 		const field = (name: string) => d.fields?.find((f) => f.name === name)?.value;
 		const said = String(field('host') ?? '');
 		const host = ['localhost', '127.0.0.1'].includes(said) ? hostOf(c.url) : said;
 		const base = String(field('urlBase') ?? '').replace(/^\/*|\/*$/g, '');
-		const url = `${field('useSsl') ? 'https' : 'http'}://${host}:${Number(field('port')) || 8080}${base && `/${base}`}`;
-		return host && URL.canParse(url) ? [url] : [];
+		const url = `${field('useSsl') ? 'https' : 'http'}://${host}:${Number(field('port')) || CLIENTS[app].port}${base && `/${base}`}`;
+		const user = String((app === 'nzbget' && field('username')) || '').slice(0, 200);
+		return host && URL.canParse(url) ? [{ id: app, url, user }] : [];
 	});
 }
+const clients = async () => (await Promise.all([clientsFrom('sonarr'), clientsFrom('radarr')])).flat();
 
-/** The address of each app that answered. One on the home network goes before a name, which only some networks know. */
-export async function lookAround(): Promise<Partial<Record<Findable, string>>> {
-	const hosts = [...new Set((['plex', 'jellyfin', ...FINDABLE] as const).flatMap((id) => connection(id)?.url ?? []).map(hostOf))];
-	const wanted = FINDABLE.filter((id) => !connection(id));
-	const found = await Promise.all(
-		wanted.map(async (id) => {
-			const told = id === 'sabnzbd' ? (await Promise.all([sabFrom('sonarr'), sabFrom('radarr')])).flat() : [];
-			const named = [...told, ...[...hosts, ...APPS[id].names].map((h) => `http://${h}:${usualPort(id)}`)];
-			const numbered = await Promise.all(
-				named.map(async (address) => {
-					const url = new URL(address);
-					if (url.protocol !== 'http:') return [];
-					return (await numbersOf(url.hostname)).map((ip) => address.replace(`//${url.hostname}`, `//${ip}`));
-				})
-			);
-			const urls = [...new Set([...numbered.flat(), ...named])];
-			const good = await Promise.all(urls.map((url) => answers(id, url)));
-			return [id, urls.find((_, i) => good[i])] as const;
+/** The first address where the app answers. One on the home network goes before a name, which only some networks know. */
+async function firstOf(id: Findable, named: string[]): Promise<string | undefined> {
+	const numbered = await Promise.all(
+		named.map(async (address) => {
+			const url = new URL(address);
+			if (url.protocol !== 'http:') return [];
+			return (await numbersOf(url.hostname)).map((ip) => address.replace(`//${url.hostname}`, `//${ip}`));
 		})
 	);
-	return Object.fromEntries(found.filter(([, url]) => url));
+	const urls = [...new Set([...numbered.flat(), ...named])];
+	const good = await Promise.all(urls.map((url) => answers(id, url)));
+	return urls.find((_, i) => good[i]);
 }
+
+/** The address of each app that answered, and the username that Sonarr or Radarr uses for NZBGet. */
+export async function lookAround(): Promise<Around> {
+	const hosts = [...new Set((['plex', 'jellyfin', ...FINDABLE] as const).flatMap((id) => connection(id)?.url ?? []).map(hostOf))];
+	const wanted = FINDABLE.filter((id) => !connection(id));
+	const told = wanted.some(isClient) ? await clients() : [];
+	const found = await Promise.all(wanted.map(async (id) => [id, await firstOf(id, [...told.filter((t) => t.id === id).map((t) => t.url), ...[...hosts, ...APPS[id].names].map((h) => `http://${h}:${usualPort(id)}`)])] as const));
+	const user = told.find((t) => t.user)?.user;
+	return Object.fromEntries([...found.filter(([, url]) => url), ...(user && found.some(([id, url]) => id === 'nzbget' && url) ? [['user', user]] : [])]);
+}
+
+/** What Sonarr and Radarr use for downloading, for whoever hasn't connected that here yet. */
+export const offered = recent(async (): Promise<Around> => {
+	const told = (await clients()).filter((t) => !connection(t.id));
+	const found = await Promise.all([...new Set(told.map((t) => t.id))].map(async (id) => [id, await firstOf(id, told.filter((t) => t.id === id).map((t) => t.url))] as const));
+	const user = told.find((t) => t.user)?.user;
+	return Object.fromEntries([...found.filter(([, url]) => url), ...(user ? [['user', user]] : [])]);
+}, () => 600);

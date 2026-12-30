@@ -7,15 +7,17 @@ import { cameBack, clearHandled, handle, isHandled, refuseHandled, settle } from
 import { ServiceError } from './http.js';
 import { findByGuid, getItem, mediaReady, sectionsFor, type Item } from './media.js';
 import { keepIt, leaving, type Goodbye } from './prunerrxt.js';
-import { moveTo, pauseAll, pauseOne, removeOne, sabQueue, type Slot } from './sabnzbd.js';
+import { DOWNLOADER_IDS, DOWNLOADERS, isDownloader, SERVICE_OF, type DownloaderId } from './downloaders.js';
 import { isAnothers, likely, plain, type Likely } from './release-names.js';
 import { requestsFor, titleDetails, toTitle, type Kind } from './seerr.js';
+import { minutes, type Queue, type Slot } from './slots.js';
 import { forgetStreams, watching } from './streams.js';
 
 /** What the services are doing right now, in words, and the few things an admin can do about it. */
 
+const forgetQueues = () => [queues.sonarr, queues.radarr, ...DOWNLOADER_IDS.map((id) => DOWNLOADERS[id].queue)].forEach((s) => s.forget());
 /** After somebody did something about a download. The disks and the rest didn't change because of it. */
-export const forgetActivity = () => ([queues.sonarr, queues.radarr, sabQueue].forEach((s) => s.forget()), (looked = 0));
+export const forgetActivity = () => (forgetQueues(), (looked = 0));
 /** After a connection changed. */
 export function forgetServices() {
 	forgetActivity();
@@ -231,12 +233,6 @@ const wanted = ({ arr, all }: Job) => [...new Set(all.map((q) => (arr === 'sonar
 
 // ---- Downloads.
 
-/** "1:02:03", and with days in front "1:02:03:04" or "1.02:03:04". */
-export function minutes(time = ''): number {
-	const m = time.match(/^(?:(\d+)[.:])?(\d+):(\d+):(\d+)(?:\.\d+)?$/);
-	return m ? Number(m[1] ?? 0) * 1440 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4]) / 60 : NaN;
-}
-
 function sizes(left: number, size: number): string {
 	if (left <= 0 || left >= size) return gigabytes(size);
 	const [done, all] = [gigabytes(size - left), gigabytes(size)];
@@ -247,9 +243,9 @@ const capital = (s: string) => s.slice(0, 1).toUpperCase() + s.slice(1);
 const clamp = (n: number) => (Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 0);
 
 function slotNote(slot: Slot, place: number, stopped: boolean, who: string): string {
-	const [size, left] = [Number(slot.mb) * 1048576, Number(slot.mbleft) * 1048576];
-	const time = about(minutes(slot.timeleft));
-	const state = stopped || slot.status === 'Paused' ? 'Paused' : slot.status === 'Downloading' || place === 0 ? (time ? `${capital(time)} left` : 'Starting') : place === 1 ? 'Next up' : 'Waiting';
+	const { size, left } = slot;
+	const time = about(slot.minutes);
+	const state = stopped || slot.state === 'paused' ? 'Paused' : slot.state === 'downloading' || place === 0 ? (time ? `${capital(time)} left` : 'Starting') : place === 1 ? 'Next up' : 'Waiting';
 	return words(state, size > 0 ? sizes(left, size) : '', who);
 }
 function jobNote({ first, all }: Job, who: string): string {
@@ -268,26 +264,30 @@ function jobNote({ first, all }: Job, who: string): string {
 
 // ---- The page.
 
+/** A download as one of the download apps has it. `id` is the one that the page uses. */
+interface Row { id: string; app: DownloaderId; slot: Slot; queue: Queue }
+
 async function everything() {
-	const [sonarr, radarr, sab] = await Promise.all([queues.sonarr.get(), queues.radarr.get(), sabQueue.get()]);
+	const [sonarr, radarr, ...answers] = await Promise.all([queues.sonarr.get(), queues.radarr.get(), ...DOWNLOADER_IDS.map((id) => DOWNLOADERS[id].queue.get())]);
+	const apps = DOWNLOADER_IDS.map((id, i) => ({ id, queue: answers[i].value, error: answers[i].error }));
 	const list = [...jobs('radarr', radarr.value ?? []), ...jobs('sonarr', sonarr.value ?? [])];
-	const slots = sab.value?.slots ?? [];
+	const rows = apps.flatMap(({ id: app, queue }): Row[] => queue?.slots.map((slot) => ({ id: `${app}-${slot.id}`, app, slot, queue })) ?? []);
 	await settle((key) => {
-		const [app, id] = [key.slice(0, key.indexOf('-')) as Arr | 'sab', key.slice(key.indexOf('-') + 1)];
-		if ({ sonarr, radarr, sab }[app]?.error) return null;
-		return list.some((j) => keyOf(j) === key) || slots.some((s) => s.nzo_id === id);
+		const from = key.slice(0, key.indexOf('-'));
+		if (isArr(from) ? { sonarr, radarr }[from].error : apps.find((a) => a.id === from)?.error) return null;
+		return list.some((j) => keyOf(j) === key) || rows.some((r) => r.id === key);
 	});
-	return { sonarr, radarr, sab, whole: list, list: list.filter((j) => !isHandled(keyOf(j))) };
+	return { sonarr, radarr, apps, rows, whole: list, list: list.filter((j) => !isHandled(keyOf(j))) };
 }
 type Everything = Awaited<ReturnType<typeof everything>>;
 
-/** Downloads in the order they come in. SABnzbd's own list comes first, because only that one can be reordered. */
-function inOrder({ list, sab }: Everything): { slot: Slot | null; job: Job | null }[] {
-	const slots = (sab.value?.slots ?? []).filter((s) => !['sab', ...ARRS].some((app) => isHandled(`${app}-${s.nzo_id}`))).map((slot) => ({ slot, job: list.find((j) => j.first.downloadId === slot.nzo_id) ?? null }));
-	const taken = new Set(slots.map((s) => s.job));
-	return [...list.filter((j) => !taken.has(j) && !troubleWith(j)).map((job) => ({ slot: null, job })), ...slots].sort((a, b) => Number(!a.slot) - Number(!b.slot));
+/** Downloads in the order they come in. Those of a download app come last, because only they can be reordered. */
+function inOrder({ list, rows }: Everything): { row: Row | null; job: Job | null }[] {
+	const theirs = rows.filter((r) => ![r.id, ...ARRS.map((arr) => `${arr}-${r.slot.download}`)].some(isHandled)).map((row) => ({ row, job: list.find((j) => j.first.downloadId === row.slot.download) ?? null }));
+	const taken = new Set(theirs.map((s) => s.job));
+	return [...list.filter((j) => !taken.has(j) && !troubleWith(j)).map((job) => ({ row: null, job })), ...theirs];
 }
-const inQueue = (all: Everything, job: Job) => (all.sab.value?.slots ?? []).some((s) => s.nzo_id === job.first.downloadId);
+const inQueue = (all: Everything, job: Job) => all.rows.some((r) => r.slot.download === job.first.downloadId);
 const problems = (all: Everything, list = all.list) => list.filter((j) => troubleWith(j) && !inQueue(all, j));
 
 async function lowSpace(): Promise<{ title: string; note: string } | null> {
@@ -329,22 +329,20 @@ const asProblems = (list: Job[], sections: string[]) =>
 	}));
 
 function asDownloads(all: Everything, sections: string[], only: (job: Job | null) => boolean = () => true) {
-	const sab = all.sab.value;
-	const paused = sab?.paused ?? false;
-	let place = 0;
-	const placed = inOrder(all).map((row) => ({ ...row, at: row.slot && row.slot.status !== 'Paused' ? place++ : -1 }));
-	return Promise.all(placed.filter(({ job }) => only(job)).map(async ({ slot, job, at }): Promise<Download> => {
+	const places: Record<string, number> = {};
+	const placed = inOrder(all).map((r) => ({ ...r, at: r.row && r.row.slot.state !== 'paused' ? (places[r.row.app] = (places[r.row.app] ?? -1) + 1) : -1 }));
+	return Promise.all(placed.filter(({ job }) => only(job)).map(async ({ row, job, at }): Promise<Download> => {
 		const asked = job && askedBy(job);
 		const who = asked ? `for ${asked.who}` : '';
 		const size = job?.all[0].size ?? 0;
 		return {
-			id: slot ? `sab-${slot.nzo_id}` : job!.id, title: job ? nameOf(job) : slot!.filename,
+			id: row?.id ?? job!.id, title: job ? nameOf(job) : row!.slot.name,
 			...(job ? await lookOfJob(job, sections) : { poster: '', href: '' }),
-			note: words((job && cameBack(keyOf(job))) || (slot ? cameBack(`sab-${slot.nzo_id}`) : ''), slot ? slotNote(slot, at, paused, who) : jobNote(job!, who)),
-			percent: clamp(slot ? Number(slot.percentage) : size > 0 ? (1 - (job!.first.sizeleft ?? 0) / size) * 100 : 0),
-			paused: slot?.status === 'Paused',
-			canPause: slot !== null && !paused,
-			canMove: slot !== null && slot !== sab!.slots[0] && at !== 0,
+			note: words((job && cameBack(keyOf(job))) || (row ? cameBack(row.id) : ''), row ? slotNote(row.slot, at, row.queue.paused, who) : jobNote(job!, who)),
+			percent: clamp(row ? row.slot.percent : size > 0 ? (1 - (job!.first.sizeleft ?? 0) / size) * 100 : 0),
+			paused: row?.slot.state === 'paused',
+			canPause: row !== null && !row.queue.paused,
+			canMove: row !== null && row.slot !== row.queue.slots[0] && at !== 0,
 			canRetry: job !== null && wanted(job).length > 0
 		};
 	}));
@@ -372,7 +370,7 @@ export function problemCount(): number {
 }
 
 export interface Activity {
-	connected: Record<'downloads' | 'sab' | 'watching' | 'cleanup', boolean>;
+	connected: Record<'downloads' | 'control' | 'watching' | 'cleanup', boolean>;
 	/** Services that didn't answer, in a sentence each. */
 	errors: Record<'downloads' | 'watching' | 'cleanup', string[]>;
 	space: { title: string; note: string } | null;
@@ -390,17 +388,17 @@ export async function activity(user: Pick<SessionUser, 'id' | 'email' | 'role'>)
 	const [all, watched, goodbyes, space, { sections }] = await Promise.all([everything(), watching(user), leaving.get(), lowSpace(), sectionsFor(user)]);
 	const on = (id: ServiceId) => connection(id) !== null;
 	const down = (id: ServiceId, error: string) => (error ? [`${SERVICES[id].name} can’t be read. ${error}`] : []);
-	const sab = all.sab.value;
-	const paused = sab?.paused ?? false;
-	const speed = Number(sab?.kbpersec ?? 0) * 1024;
+	const running = all.apps.flatMap((a) => a.queue ?? []);
+	const paused = running.length > 0 && running.every((q) => q.paused);
+	const speed = running.reduce((sum, q) => sum + (q.paused ? 0 : q.speed), 0);
 
 	[stuck, looked] = [problems(all, all.whole), Date.now()];
 	const [troubles, downloads] = await Promise.all([asProblems(problems(all), sections), asDownloads(all, sections)]);
 
 	return {
-		connected: { downloads: on('sonarr') || on('radarr') || on('sabnzbd'), sab: sab !== null, watching: mediaReady(), cleanup: on('prunerrxt') },
+		connected: { downloads: on('sonarr') || on('radarr') || all.apps.some((a) => on(SERVICE_OF[a.id])), control: running.length > 0, watching: mediaReady(), cleanup: on('prunerrxt') },
 		errors: {
-			downloads: [...down('sonarr', all.sonarr.error), ...down('radarr', all.radarr.error), ...down('sabnzbd', all.sab.error)],
+			downloads: [...down('sonarr', all.sonarr.error), ...down('radarr', all.radarr.error), ...all.apps.flatMap((a) => down(SERVICE_OF[a.id], a.error))],
 			watching: down(mediaServer(), watched.error), cleanup: down('prunerrxt', goodbyes.error)
 		},
 		space, problems: troubles, downloads, paused,
@@ -421,7 +419,7 @@ export type Done = { message: string; log: string };
 const GONE = 'That one isn’t on the list anymore.';
 
 async function fresh() {
-	for (const s of [queues.sonarr, queues.radarr, sabQueue]) s.forget();
+	forgetQueues();
 	return everything();
 }
 
@@ -438,34 +436,38 @@ export async function findJob(id: string): Promise<Job> {
 }
 
 export async function setPaused(paused: boolean): Promise<Done> {
-	await pauseAll(paused);
+	const done = await Promise.allSettled(DOWNLOADER_IDS.filter((id) => connection(SERVICE_OF[id])).map((id) => DOWNLOADERS[id].pauseAll(paused)));
+	const failed = done.find((d) => d.status === 'rejected');
+	if (failed) throw failed.reason;
+	if (!done.length) throw new ServiceError('No download app is connected.');
 	return paused ? { message: 'All downloads are paused.', log: 'Paused all downloads' } : { message: 'Downloads are running again.', log: 'Resumed all downloads' };
 }
 
 export async function changeDownload(id: string, what: Step): Promise<Done> {
 	const all = await fresh();
-	const row = inOrder(all).find(({ slot, job }) => (slot ? `sab-${slot.nzo_id}` : job!.id) === id);
-	if (!row) throw new ServiceError(all.sab.error || GONE);
-	const { slot, job } = row;
-	const name = job ? nameOf(job) : slot!.filename;
+	const hit = inOrder(all).find(({ row, job }) => (row?.id ?? job!.id) === id);
+	if (!hit) throw new ServiceError(all.apps.find((a) => id.startsWith(`${a.id}-`))?.error || GONE);
+	const { row, job } = hit;
+	const name = job ? nameOf(job) : row!.slot.name;
 	if (what === 'remove') {
 		// Sonarr and Radarr take it out of the download app as well, and stop waiting for it.
 		if (job) await takeAway(job);
-		else await handle(`sab-${slot!.nzo_id}`, 'remove', () => removeOne(slot!.nzo_id));
+		else await handle(id, 'remove', () => DOWNLOADERS[row!.app].removeOne(row!.slot.id));
 		return { message: `${name} was removed.`, log: `Removed the download of ${name}` };
 	}
 	if (what === 'again') {
 		if (!job) throw new ServiceError('It isn’t clear which title this is, so there is nothing to look for. Remove it instead.');
 		return anotherCopy(job);
 	}
-	if (!slot) throw new ServiceError('Only downloads in SABnzbd can be paused or moved.');
+	if (!row) throw new ServiceError('Only downloads in SABnzbd or NZBGet can be paused or moved.');
+	const { slot, queue } = row;
+	const app = DOWNLOADERS[row.app];
 	if (what === 'up') {
-		const slots = all.sab.value!.slots;
-		const above = slots[slots.indexOf(slot) - 1];
-		if (above) await moveTo(slot.nzo_id, above.nzo_id);
+		const above = queue.slots[queue.slots.indexOf(slot) - 1];
+		if (above) await app.moveTo(slot.id, above.id);
 		return { message: `${name} moved up.`, log: `Moved up the download of ${name}` };
 	}
-	await pauseOne(slot.nzo_id, what === 'pause');
+	await app.pauseOne(slot.id, what === 'pause');
 	return what === 'pause' ? { message: `${name} is paused.`, log: `Paused the download of ${name}` } : { message: `${name} is running again.`, log: `Resumed the download of ${name}` };
 }
 

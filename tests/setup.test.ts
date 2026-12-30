@@ -12,7 +12,7 @@ let me: Visitor;
 const port = (url: string) => new URL(url).port;
 
 /** Nothing is set but the address, as someone new would start it. */
-const asNew = () => ({ PLEX_TV_URL: services.tv, PLEX_APP_URL: services.tv, LOOK_SEERR: port(services.seerr), LOOK_SONARR: port(services.sonarr), LOOK_RADARR: port(services.radarr), LOOK_TAUTULLI: port(services.tautulli), LOOK_SABNZBD: '9' });
+const asNew = () => ({ PLEX_TV_URL: services.tv, PLEX_APP_URL: services.tv, LOOK_SEERR: port(services.seerr), LOOK_SONARR: port(services.sonarr), LOOK_RADARR: port(services.radarr), LOOK_TAUTULLI: port(services.tautulli), LOOK_SABNZBD: '9', LOOK_NZBGET: '9' });
 
 beforeAll(async () => {
 	services = await startStandIns();
@@ -21,6 +21,7 @@ beforeAll(async () => {
 	seerrState.radarr = [arr(services.radarr, KEYS.radarr)];
 	plexAccount.servers = [{ name: 'House', id: 'machine1', owned: true, urls: [services.plex] }];
 	control.downloadClient = Number(port(services.sabnzbd));
+	control.nzbgetClient = Number(port(services.nzbget));
 });
 afterAll(() => services.close());
 beforeEach(async () => {
@@ -83,6 +84,12 @@ it('finds the apps, connects them, and makes the first person the admin', async 
 	// A wrong key is not kept.
 	expect((await me.post('/setup?/connect', { id: 'sabnzbd', url: services.sabnzbd, key: 'nope' })).html).toContain('did not accept the key');
 	expect(await found()).toContain(`sabnzbd:"${services.sabnzbd}"`);
+	// Radarr also tells the username for NZBGet, so only the password is left to type.
+	expect(filled.html).toContain(`nzbget:"${services.nzbget}"`);
+	expect(filled.html).toContain('user:"boss"');
+	expect((await me.post('/setup?/connect', { id: 'nzbget', url: services.nzbget, key: 'boss', secret: 'nope' })).html).toContain('did not accept the username and password');
+	expect((await me.post('/setup?/connect', { id: 'nzbget', url: services.nzbget, key: 'boss' })).html).toContain('Enter both the username and the password.');
+	expect((await me.post('/setup?/connect', { id: 'nzbget', url: services.nzbget, key: 'boss', secret: KEYS.nzbget.slice(5) })).html).toContain('Connected, version 26.3.');
 	expect((await me.post('/setup?/connect', { id: 'tautulli', url: services.tautulli, key: KEYS.tautulli })).html).toContain('It follows House');
 	expect((await me.post('/setup?/connect', { id: 'opendvr', url: services.opendvr, key: KEYS.opendvr })).status).toBe(400);
 	for (const key of Object.values(KEYS)) expect(await found()).not.toContain(key);
