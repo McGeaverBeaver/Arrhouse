@@ -1,5 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { toCard } from '#lib/server/cards.ts';
+import { seasonsOf } from '#lib/server/services/seasons.ts';
 import { askerFor, cancellable, moreAbout, outside, parseSlug, requestActions } from '#lib/server/requests.ts';
 import { report, reportedBy } from '#lib/server/reports.ts';
 import { getItem, playUrl, sectionsFor } from '#lib/server/services/media.ts';
@@ -32,7 +33,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	return {
 		item: {
 			key: params.key, title: t.title, note: '', summary: t.summary, poster: t.poster, backdrop: t.backdrop,
-			meta: [slug.kind === 'movie' ? 'Movie' : 'Show', t.year, d.genres?.[0]?.name, slug.kind === 'movie' ? runtime((d.runtime ?? 0) * 60_000) : d.numberOfSeasons ? plural(d.numberOfSeasons, 'season') : ''].filter(Boolean).join(' · ')
+			meta: [slug.kind === 'movie' ? 'Movie' : 'Show', t.year, d.genres?.[0]?.name, slug.kind === 'movie' ? runtime((d.runtime ?? 0) * 60_000) : seasonsOf(d) ? plural(seasonsOf(d), 'season') : ''].filter(Boolean).join(' · ')
 		},
 		play: '', trailer: findTrailer(t.title, t.year), status,
 		request: open && asker.may[slug.kind] ? params.key : '',

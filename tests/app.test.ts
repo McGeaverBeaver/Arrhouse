@@ -940,8 +940,17 @@ describe('requests', () => {
 		expect(tom).toMatch(/^\/img\/face\//);
 		for (const at of ['/img/new/face/mara.jpg', tom]) expect((await v.go(at)).headers.get('content-type'), at).toBe('image/jpeg');
 		expect(control.lastImage).toBe('https://people.example.com/tom.jpg');
+		// Plex can take addresses from .nfo files, so nobody can read them. They stay the same, so browsers can keep the photo.
+		const at = tom.slice('/img/face/'.length);
+		expect(Buffer.from(at, 'base64url').toString('latin1')).not.toMatch(/http|example|tom/);
+		expect(own).not.toContain('people.example.com');
+		expect(photoOf((await v.go('/title/101')).html, 'Tom Adeyemi')).toBe(tom);
+		const changed = Buffer.from(at, 'base64url');
+		changed[changed.length - 5] ^= 1;
 		const other = Buffer.from('http://192.168.1.1/admin').toString('base64url');
-		for (const wrong of [tom.replace(/face\/[^?]+/, `face/${other}`), tom.split('?')[0], tom.slice(0, -1), `/img/face/${other}`, '/img/101/face']) expect((await v.go(wrong)).status, wrong).toBe(404);
+		const asked = control.counts.image;
+		for (const wrong of [`/img/face/${changed.toString('base64url')}`, tom.slice(0, -1), tom.slice(0, 40), '/img/face/x', `/img/face/${other}`, '/img/101/face']) expect((await v.go(wrong)).status, wrong).toBe(404);
+		expect(control.counts.image).toBe(asked);
 		const stranger = await new Visitor(app.url).go(tom);
 		expect(stranger.status).toBe(401);
 		resetSeerr();

@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { readFile, rename, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { hash, isSigned, sign, token } from './crypto.js';
+import { hash, hide, token } from './crypto.js';
 import { CONFIG_DIR } from './env.js';
 import { error } from '@sveltejs/kit';
 import { fetchImage, type SIZES } from './services/media.js';
@@ -41,14 +41,10 @@ type Kind = keyof typeof SIZES;
 export const cachedImage = (path: string, kind: Kind) => cached(`${kind}:${path}`, () => fetchImage(path, kind));
 
 /**
- * Where the browser gets the photo of someone in the cast. The server can say where that is, also elsewhere on the internet,
- * so it is signed: nobody can have the server fetch anything else.
+ * Where the browser gets the photo of someone in the cast. Plex can say that it is anywhere, also inside the house or with a
+ * key in the address, so nobody can read it, and nobody can have the server fetch anything else.
  */
-export const faceAddress = (path: string) => (path ? `/img/face/${Buffer.from(path).toString('base64url')}?s=${sign(`face:${path}`)}` : '');
-export function facePath(at: string, by: string): string | null {
-	const path = Buffer.from(at, 'base64url').toString();
-	return isSigned(`face:${path}`, by) ? path : null;
-}
+export const faceAddress = (path: string) => (path ? `/img/face/${hide(path)}` : '');
 
 const TVDB = process.env.TVDB_IMAGE_URL || 'https://artworks.thetvdb.com';
 const TMDB = process.env.TMDB_IMAGE_URL || 'https://image.tmdb.org';

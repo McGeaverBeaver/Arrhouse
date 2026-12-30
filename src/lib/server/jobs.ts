@@ -9,6 +9,7 @@ import { prepareLibrary } from './services/library.js';
 import { refreshRecordings } from './services/opendvr.js';
 import { syncLibrary } from './services/media.js';
 import { afterReading, refreshRequests } from './services/seerr.js';
+import { refreshSeasons } from './services/seasons.js';
 import { refreshPopular } from './services/history.js';
 import { checkUpdateWhenDue } from './update.js';
 import { noticeWatched } from './watched.js';
@@ -49,6 +50,7 @@ export function startJobs() {
 	every(1, () => backUpWhenDue().catch((error) => console.error('Backups could not be checked:', error instanceof Error ? error.message : error)));
 	every(10, refreshCalendar);
 	every(10, () => checkUpdateWhenDue().catch((error) => console.error('Updates could not be checked:', error instanceof Error ? error.message : error)));
+	every(10, () => refreshSeasons().catch((error) => console.error('The seasons could not be counted:', error instanceof Error ? error.message : error)));
 	every(60, refreshIcons);
 	void prepareLibrary().then(() => every(60, () => keepPosters().catch((error) => console.error('The posters could not be kept:', error instanceof Error ? error.message : error))));
 	every(2, refreshRecordings, 10);

@@ -3,6 +3,7 @@
 ## 1.0.47
 
 - Title pages now show photos of the cast. They come from the same place as the posters, or else from Plex or Jellyfin. People without a photo keep their initials.
+- A show now says how many seasons it has run for, not how many are in the library.
 
 ## 1.0.46
 

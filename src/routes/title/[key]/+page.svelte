@@ -46,7 +46,7 @@
 	</div>
 	<div class={['pad about', t.backdrop && 'low']}>
 		<h1>{t.title}</h1>
-		<p class="soft">{t.meta}</p>
+		<p class="soft">{more?.meta || t.meta}</p>
 		{#if t.summary}<p class="long">{t.summary}</p>{/if}
 		{#if data.play || data.status.step === 0}<StatusLine status={data.status} />{/if}
 		{#if data.note}<p class="warn">{data.note}</p>{/if}
@@ -97,7 +97,7 @@
 						<ul>
 							{#each more.cast as c, i (i)}
 								<li>
-									<span class="face" aria-hidden="true">{initials(c.name)}{#if c.photo}<img src={c.photo} alt="" loading="lazy" />{/if}</span>
+									<span class="face" aria-hidden="true">{initials(c.name)}{#if c.photo}<span class="photo" style:background-image="url({c.photo})"></span>{/if}</span>
 									<span><strong>{c.name}</strong>{#if c.role}<span class="soft">{c.role}</span>{/if}</span>
 								</li>
 							{/each}
@@ -253,14 +253,11 @@
 		position: relative;
 		overflow: hidden;
 	}
-	/* Over the initials, which stay for people without a photo. */
-	.face img {
+	/* Over the initials. A background, because browsers mark an <img> that can't load, and that would cover them. */
+	.photo {
 		position: absolute;
 		inset: 0;
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-		object-position: 50% 20%;
+		background: 50% 20% / cover no-repeat;
 	}
 	@media (min-width: 900px) {
 		.face {
