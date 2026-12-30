@@ -130,6 +130,12 @@ it('reads movies, shows, seasons and pictures', async () => {
 	expect(page).toContain('Play in Jellyfin');
 	for (const words of ['Mia Hart', 'Inspector', 'Season 1', 'Season 2']) expect(page).toContain(words);
 	expect(page).toMatch(/episodes:3,|3 episodes/);
+	if (!real) {
+		const movie = (await owner.go(`/title/${await keyOf('The Long Tide')}`)).html;
+		const face = movie.match(/name:"Mia Hart",role:"Keeper",photo:"([^"]+)"/)![1];
+		expect((await owner.go(face)).headers.get('content-type')).toBe('image/jpeg');
+		expect(movie).toMatch(/name:"Leo Finch",role:"Sailor",photo:""/);
+	}
 	for (const kind of ['poster', 'backdrop']) {
 		const picture = await owner.go(`/img/${key}/${kind}`);
 		expect(picture.status).toBe(200);

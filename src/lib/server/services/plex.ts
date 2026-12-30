@@ -7,7 +7,7 @@ import { linkedTo } from './linked.js';
 import { SIZES, type Account, type Arrived, type Details, type Item, type Library, type Size } from './media.js';
 import { plexHeaders, plexTv } from './plextv.js';
 
-interface Tag { tag: string; role?: string }
+interface Tag { tag: string; role?: string; thumb?: string }
 interface Meta {
 	ratingKey: string;
 	type: string;
@@ -241,7 +241,7 @@ export async function details(item: Item): Promise<Details> {
 	const path = `/library/metadata/${encodeURIComponent(item.key)}`;
 	const [meta, children] = await Promise.all([plex(path), item.type === 'show' ? plex(`${path}/children`) : null]);
 	return {
-		cast: (meta.MediaContainer.Metadata?.[0]?.Role ?? []).slice(0, 8).map((r) => ({ name: r.tag, role: r.role ?? '' })),
+		cast: (meta.MediaContainer.Metadata?.[0]?.Role ?? []).slice(0, 8).map((r) => ({ name: r.tag, role: r.role ?? '', photo: r.thumb ?? '' })),
 		seasons: (children?.MediaContainer.Metadata ?? [])
 			.filter((s) => s.type === 'season')
 			.map((s) => ({ number: s.index ?? -1, name: s.index === 0 ? 'Specials' : s.title, episodes: s.leafCount ?? 0, url: playUrl(s.ratingKey) }))

@@ -67,6 +67,8 @@ export const control = {
 	upload: 0 as unknown,
 	/** Seerr doesn't let anyone change what people may do. */
 	locked: false,
+	/** What Plex was last asked to shrink. */
+	lastImage: '',
 	counts: { refresh: 0, image: 0, shares: 0, asked: 0 },
 	/** Lets the browser checks use real pictures. */
 	picture: null as null | ((name: string) => Buffer | null)
@@ -129,6 +131,7 @@ const plex: Handler = (req, res, url) => {
 	}
 	if (url.pathname === '/photo/:/transcode') {
 		control.counts.image++;
+		control.lastImage = url.searchParams.get('url') ?? '';
 		const name = (url.searchParams.get('url') ?? '').split('/').pop()!;
 		return void res.writeHead(200, { 'content-type': 'image/jpeg' }).end(control.picture?.(name) ?? DOT);
 	}
@@ -139,7 +142,7 @@ const plex: Handler = (req, res, url) => {
 		return void json(res, { MediaContainer: { Metadata: [[1, 8], [2, 2]].flatMap(([season, count]) => Array.from({ length: count }, (_, e) => ({ ratingKey: `${item.ratingKey}s${season}e${e + 1}`, type: 'episode', title: `Episode ${e + 1}`, parentIndex: season, index: e + 1 }))) } });
 	if (meta[2])
 		return void json(res, { MediaContainer: { Metadata: [{ type: 'all', title: 'All episodes' }, ...[1, 2].map((n) => ({ ratingKey: `${item.ratingKey}s${n}`, type: 'season', title: `Season ${n}`, index: n, leafCount: n === 1 ? 8 : 1 }))] } });
-	json(res, { MediaContainer: { Metadata: [{ ...item, Role: [{ tag: 'Mara Ellison', role: 'Captain' }, { tag: 'Tom Adeyemi', role: 'Cook' }, { tag: 'Priya Nair' }] }] } });
+	json(res, { MediaContainer: { Metadata: [{ ...item, Role: [{ tag: 'Mara Ellison', role: 'Captain' }, { tag: 'Tom Adeyemi', role: 'Cook', thumb: 'https://people.example.com/tom.jpg' }, { tag: 'Priya Nair' }] }] } });
 };
 
 /** What signing in with Plex finds. The addresses are filled in by each test. */
@@ -683,7 +686,7 @@ const seerr: Handler = (req, res, url, body) => {
 		const t = OUTSIDE.find((x) => x.mediaType === one[1] && x.id === Number(one[2]));
 		if (!t) return void no(500, 'Unable to retrieve');
 		return void json(res, {
-			...withInfo(t), runtime: 104, genres: [{ name: 'Drama' }], credits: { cast: [{ name: 'Ruth Hallam', character: 'Ada' }] }, relatedVideos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }],
+			...withInfo(t), runtime: 104, genres: [{ name: 'Drama' }], credits: { cast: [{ name: 'Ruth Hallam', character: 'Ada', profilePath: '/ruth.jpg' }, { name: 'Mara Ellison', character: 'Captain', profilePath: '/mara.jpg' }, { name: 'Priya Nair', profilePath: null }] }, relatedVideos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }],
 			...(t.mediaType === 'tv' ? { numberOfSeasons: 4, seasons: [0, 1, 2, 3, 4].map((n) => ({ seasonNumber: n, name: `Season ${n}`, episodeCount: 8, airDate: '2024-01-01' })) } : {})
 		});
 	}

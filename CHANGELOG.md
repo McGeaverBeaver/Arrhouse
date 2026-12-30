@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.47
+
+- Title pages now show photos of the cast. They come from the same place as the posters, or else from Plex or Jellyfin. People without a photo keep their initials.
+
 ## 1.0.46
 
 - On a slow phone or computer, what you type into a form before the page has finished loading now stays. It could vanish before.

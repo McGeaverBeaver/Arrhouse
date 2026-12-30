@@ -926,6 +926,24 @@ describe('requests', () => {
 		const { v } = await as(PEOPLE.friend);
 		expect((await v.go('/img/new/poster/harp.jpg')).headers.get('content-type')).toBe('image/jpeg');
 		expect((await v.go('/img/new/poster/..%2F..%2Fx.jpg')).status).toBe(404);
+	});
+
+	it('shows the cast with photos from TMDB, or else from Plex, and never fetches another address', async () => {
+		const { v } = await as(PEOPLE.friend);
+		const photoOf = (html: string, name: string) => html.match(new RegExp(`name:"${name}",role:"[^"]*",photo:"([^"]*)"`))?.[1];
+		const outside = (await v.go('/title/movie-501')).html;
+		expect(photoOf(outside, 'Ruth Hallam')).toBe('/img/new/face/ruth.jpg');
+		const own = (await v.go('/title/101')).html;
+		expect(photoOf(own, 'Mara Ellison')).toBe('/img/new/face/mara.jpg');
+		expect(photoOf(own, 'Priya Nair')).toBe('');
+		const tom = photoOf(own, 'Tom Adeyemi')!;
+		expect(tom).toMatch(/^\/img\/face\//);
+		for (const at of ['/img/new/face/mara.jpg', tom]) expect((await v.go(at)).headers.get('content-type'), at).toBe('image/jpeg');
+		expect(control.lastImage).toBe('https://people.example.com/tom.jpg');
+		const other = Buffer.from('http://192.168.1.1/admin').toString('base64url');
+		for (const wrong of [tom.replace(/face\/[^?]+/, `face/${other}`), tom.split('?')[0], tom.slice(0, -1), `/img/face/${other}`, '/img/101/face']) expect((await v.go(wrong)).status, wrong).toBe(404);
+		const stranger = await new Visitor(app.url).go(tom);
+		expect(stranger.status).toBe(401);
 		resetSeerr();
 	});
 });

@@ -61,7 +61,7 @@ export interface Details extends Result {
 	numberOfSeasons?: number;
 	genres?: { name: string }[];
 	seasons?: { seasonNumber: number; name: string; episodeCount: number; airDate?: string | null }[];
-	credits?: { cast?: { name: string; character?: string }[] };
+	credits?: { cast?: { name: string; character?: string; profilePath?: string | null }[] };
 	relatedVideos?: { site?: string; type?: string; key?: string }[];
 }
 export interface Title {
@@ -329,7 +329,7 @@ export function seasonsRequested(id: number): Map<number, Status> {
 
 // ---- Finding titles.
 
-const picture = (kind: 'poster' | 'backdrop', path?: string | null) => (path && /^\/[\w-]+\.(jpg|png)$/.test(path) ? `/img/new/${kind}${path}` : '');
+export const picture = (kind: 'poster' | 'backdrop' | 'face', path?: string | null) => (path && /^\/[\w-]+\.(jpg|png)$/.test(path) ? `/img/new/${kind}${path}` : '');
 /** The same picture through this server, from its address at TMDB. */
 export const fromTmdb = (kind: 'poster' | 'backdrop', url = '') => (/^https:\/\/image\.tmdb\.org\//.test(url) ? picture(kind, url.slice(url.lastIndexOf('/'))) : '');
 

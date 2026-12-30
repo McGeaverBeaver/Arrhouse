@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { readFile, rename, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { hash, token } from './crypto.js';
+import { hash, isSigned, sign, token } from './crypto.js';
 import { CONFIG_DIR } from './env.js';
 import { error } from '@sveltejs/kit';
 import { fetchImage, type SIZES } from './services/media.js';
@@ -40,11 +40,22 @@ type Kind = keyof typeof SIZES;
 /** Plex shrinks each picture once; after that it comes from disk. */
 export const cachedImage = (path: string, kind: Kind) => cached(`${kind}:${path}`, () => fetchImage(path, kind));
 
+/**
+ * Where the browser gets the photo of someone in the cast. The server can say where that is, also elsewhere on the internet,
+ * so it is signed: nobody can have the server fetch anything else.
+ */
+export const faceAddress = (path: string) => (path ? `/img/face/${Buffer.from(path).toString('base64url')}?s=${sign(`face:${path}`)}` : '');
+export function facePath(at: string, by: string): string | null {
+	const path = Buffer.from(at, 'base64url').toString();
+	return isSigned(`face:${path}`, by) ? path : null;
+}
+
 const TVDB = process.env.TVDB_IMAGE_URL || 'https://artworks.thetvdb.com';
 const TMDB = process.env.TMDB_IMAGE_URL || 'https://image.tmdb.org';
-/** Pictures of titles that aren't in the library. They come through here so browsers only talk to this site. */
+const TMDB_SIZES = { poster: 'w342', backdrop: 'w1280', face: 'w185' };
+/** Pictures of titles that aren't in the library, and of people. They come through here so browsers only talk to this site. */
 export const outsideImage = (file: string, kind: Kind) =>
-	cached(`tmdb:${kind}:${file}`, () => request(new URL(`${TMDB}/t/p/${kind === 'poster' ? 'w342' : 'w1280'}/${file}`), {}, 15_000));
+	cached(`tmdb:${kind}:${file}`, () => request(new URL(`${TMDB}/t/p/${TMDB_SIZES[kind]}/${file}`), {}, 15_000));
 
 export const guideImage = (url: URL) => cached(`guide:${url.href}`, () => request(url, {}, 15_000));
 

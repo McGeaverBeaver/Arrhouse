@@ -34,11 +34,12 @@ export interface Item {
 /** How many episodes of a show arrived lately, and when the last one did. */
 export interface Arrived { show: string; section: string; count: number; latest: number; /** The key of each one, by season and number: "2x4". */ keys: Map<string, string> }
 export interface Library { items: Item[]; episodes: Arrived[] }
-export interface Details { cast: { name: string; role: string }[]; seasons: { number: number; name: string; episodes: number; url: string }[] }
+/** `photo` is what `fetchImage` takes. */
+export interface Details { cast: { name: string; role: string; photo: string }[]; seasons: { number: number; name: string; episodes: number; url: string }[] }
 /** Someone's account on the media server, as an admin picks it. */
 export interface Account { id: string; name: string }
 
-export const SIZES = { poster: [360, 540], backdrop: [1600, 900] } as const;
+export const SIZES = { poster: [360, 540], backdrop: [1600, 900], face: [185, 278] } as const;
 export type Size = keyof typeof SIZES;
 
 /** Whether there is a server to read from. */

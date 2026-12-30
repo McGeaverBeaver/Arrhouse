@@ -97,7 +97,7 @@
 						<ul>
 							{#each more.cast as c, i (i)}
 								<li>
-									<span class="face" aria-hidden="true">{initials(c.name)}</span>
+									<span class="face" aria-hidden="true">{initials(c.name)}{#if c.photo}<img src={c.photo} alt="" loading="lazy" />{/if}</span>
 									<span><strong>{c.name}</strong>{#if c.role}<span class="soft">{c.role}</span>{/if}</span>
 								</li>
 							{/each}
@@ -250,8 +250,23 @@
 		font-weight: 600;
 		background: var(--card2);
 		color: var(--soft);
+		position: relative;
+		overflow: hidden;
+	}
+	/* Over the initials, which stay for people without a photo. */
+	.face img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: 50% 20%;
 	}
 	@media (min-width: 900px) {
+		.face {
+			width: 56px;
+			height: 56px;
+		}
 		.art {
 			height: 700px;
 		}

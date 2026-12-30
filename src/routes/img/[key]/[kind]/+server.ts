@@ -8,7 +8,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	const kind = params.kind as keyof typeof SIZES;
 	const { sections } = await sectionsFor(locals.user!);
 	const item = getItem(params.key, sections);
-	const path = kind === 'poster' ? item?.thumb : item?.art;
+	const path = kind === 'poster' ? item?.thumb : kind === 'backdrop' ? item?.art : null;
 	if (!path) error(404, 'Not found');
 	const image = await cachedImage(path, kind).catch(() => null);
 	if (!image) error(502, 'The picture isn’t available right now.');

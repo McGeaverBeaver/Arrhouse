@@ -5,9 +5,10 @@ import { audit } from './db.js';
 import { agreeWithSeerr, rulesFor, takeRoom } from './rules.js';
 import { ruleOf } from './services/permissions.js';
 import { text } from './form.js';
-import { plural } from './text.js';
+import { faceAddress } from './images.js';
+import { normalise, plural } from './text.js';
 import {
-	accountFor, accountName, allRequests, ask, decide, describe, furthest, inLibrary, isOpen, isPending, isReady, mayRequest, qualitiesFor, notOutYet, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
+	accountFor, accountName, allRequests, ask, decide, describe, furthest, inLibrary, isOpen, isPending, isReady, mayRequest, qualitiesFor, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
 	type Account, type Details, type Kind, type Request, type Title
 } from './services/seerr.js';
 import { details, playUrl, sectionsFor, type Item } from './services/media.js';
@@ -100,7 +101,8 @@ export function joinSeasons(have: { number: number; name: string; episodes: numb
 export interface More {
 	/** Who asked for what is still on its way. */
 	asked: string;
-	cast: { name: string; role: string }[];
+	/** `photo` is empty for people without one. */
+	cast: { name: string; role: string; photo: string }[];
 	seasons: SeasonRow[];
 	trailer: string;
 	/** The number to request more seasons with, empty when that isn't possible. */
@@ -120,9 +122,12 @@ export async function moreAbout(item: Item, asker: Asker): Promise<More> {
 		details(item).catch(() => null),
 		id && seerrReady() ? titleDetails(kind, id).catch(() => null) : null
 	]);
+	// TMDB's photos, like the posters, and the server's own for people that Seerr doesn't name.
+	const photos = new Map((known?.credits?.cast ?? []).map((c) => [normalise(c.name), picture('face', c.profilePath)]));
+	const cast = (own?.cast ?? []).map((c) => ({ ...c, photo: photos.get(normalise(c.name)) || faceAddress(c.photo) }));
 	// Without Plex's own list every season would look missing, so nothing is offered then.
 	const seasons = kind === 'tv' && own ? joinSeasons(own.seasons, known, id ? seasonsRequested(id) : new Map(), asker.may.tv) : [];
-	return { asked: askedBy(kind, id, asker), cast: own?.cast ?? [], seasons, trailer: trailerOf(known), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '' };
+	return { asked: askedBy(kind, id, asker), cast, seasons, trailer: trailerOf(known), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '' };
 }
 
 export async function outside(kind: Kind, id: number, asker: Asker): Promise<{ title: Title; details: Details; more: More }> {
@@ -132,7 +137,7 @@ export async function outside(kind: Kind, id: number, asker: Asker): Promise<{ t
 		title: toTitle(d, kind), details: d,
 		more: {
 			asked: askedBy(kind, id, asker),
-			cast: (d.credits?.cast ?? []).slice(0, 8).map((c) => ({ name: c.name, role: c.character ?? '' })),
+			cast: (d.credits?.cast ?? []).slice(0, 8).map((c) => ({ name: c.name, role: c.character ?? '', photo: picture('face', c.profilePath) })),
 			seasons, trailer: trailerOf(d), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : ''
 		}
 	};

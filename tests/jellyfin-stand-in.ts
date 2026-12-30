@@ -20,7 +20,7 @@ const TITLES: Title[] = [];
 const movie = (name: string, folder: string, tmdb: number, genre: string, rating: number, age: number) =>
 	TITLES.push({
 		Id: id(name), Name: name, Type: 'Movie', folder, rating, made: hours(age), ProductionYear: 2026, Overview: `About ${name}.`, Genres: [genre], ProviderIds: { Tmdb: String(tmdb) }, RunTimeTicks: 600 * TICKS,
-		ImageTags: { Primary: id(`${name} poster`) }, BackdropImageTags: [id(`${name} wide`)], People: [{ Name: 'Mia Hart', Role: 'Keeper', Type: 'Actor' }, { Name: 'Leo Finch', Role: 'Sailor', Type: 'Actor' }, { Name: 'Somebody Else', Type: 'Director' }],
+		ImageTags: { Primary: id(`${name} poster`) }, BackdropImageTags: [id(`${name} wide`)], People: [{ Name: 'Mia Hart', Role: 'Keeper', Type: 'Actor', Id: id('Mia Hart'), PrimaryImageTag: 'mia' }, { Name: 'Leo Finch', Role: 'Sailor', Type: 'Actor' }, { Name: 'Somebody Else', Type: 'Director' }],
 		MediaStreams: [{ Type: 'Video', Index: 0, Codec: 'h264', Width: 640, Height: 360, RealFrameRate: 5, VideoRangeType: 'SDR' }, { Type: 'Audio', Index: 1, Codec: 'aac', Channels: 1 }]
 	});
 const show = (name: string, tmdb: number, tvdb: number, seasons: Record<number, number>) => {
@@ -78,7 +78,7 @@ export async function startJellyfin() {
 		const about = { Id: MACHINE, Version: state.version, ServerName: 'House', ProductName: state.product, StartupWizardCompleted: true };
 		if (at === '/System/Info/Public') return json(about);
 		const image = at.match(/^\/Items\/(\w+)\/Images\/(Primary|Backdrop)$/);
-		if (image) return TITLES.some((t) => t.Id === image[1]) ? void res.writeHead(200, { 'content-type': 'image/jpeg' }).end(DOT) : stop(404);
+		if (image) return TITLES.some((t) => t.Id === image[1]) || (image[1] === id('Mia Hart') && url.searchParams.get('tag') === 'mia') ? void res.writeHead(200, { 'content-type': 'image/jpeg' }).end(DOT) : stop(404);
 
 		const start = (u: User) => {
 			const token = randomBytes(16).toString('hex');
