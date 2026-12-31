@@ -62,6 +62,8 @@ With Seerr connected, the page of a title also says who made it: the director an
 - **Popular with them:** what the server doesn't have yet, to ask for. Talk shows and single guest appearances are left out.
 - **You may also like:** what TMDB suggests to people who like their best known titles, in the languages you watch.
 
+**Search** finds them by name as well. Half a name shows everyone who fits, below the titles. With a whole name, that person or studio comes first, with six of their titles. TMDB has many people and small companies that nobody looks for, so only those with a photo or a logo are shown. The network of a show can't be searched, only opened from the show.
+
 Titles in a library that isn't shared with someone never show up there. Someone in the cast that TMDB doesn't know by the same name has no page. The answers are kept for an hour, so opening a page again asks Seerr nothing.
 
 ## Ratings, and stars in the cast

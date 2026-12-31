@@ -520,7 +520,11 @@ const seerr: Service = (a) => {
 	if (path === '/status') return json({ version: '3.0.1', commitTag: 'local' });
 	if (path === '/auth/me') return json(account(me));
 	if (path === '/user') return json({ results: PEOPLE.map((_, i) => account(i + 1)) });
-	if (path === '/search') return list(ALL.filter((t) => has(t.title, q.get('query') ?? '')).slice(0, 20));
+	if (path === '/search') return json({ page: 1, results: [
+		...TROUPE.filter((p) => has(p.name, q.get('query') ?? '')).map((p) => ({ id: p.id, mediaType: 'person', name: p.name, adult: false, profilePath: photoOf(p, true), knownFor: ALL.filter((t) => [...castOf(t.n), ...crewOf(t.n)].some((c) => c.id === p.id)).slice(0, 3).map(result) })),
+		...ALL.filter((t) => has(t.title, q.get('query') ?? '')).slice(0, 20).map(result)
+	] });
+	if (path === '/search/company') return json({ page: 1, results: STUDIOS.filter((s) => has(s.name, q.get('query') ?? '')).map((s) => ({ id: s.id, name: s.name, logo_path: `/${s.logo}.png`, origin_country: '' })) });
 	const page = (some: Known[]) => { const from = (Number(q.get('page') ?? 1) - 1) * 20; return list(some.slice(from, from + 20)); };
 	if (path === '/discover/trending') return page([...trending, ...ALL.filter((t) => !trending.includes(t))]);
 	if (/^\/discover\/(movies|tv)(\/language\/en)?$/.test(path)) return page(ALL.filter((t) => t.kind === (path.startsWith('/discover/tv') ? 'tv' : 'movie')));

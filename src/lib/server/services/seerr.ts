@@ -149,7 +149,8 @@ function remembered<T>(minutes: number, limit = 500, pause = 0) {
 
 const accountsKept = remembered<Account[]>(5);
 const detailsKept = remembered<Details>(10);
-const searchesKept = remembered<Title[]>(5);
+const searchesKept = remembered<{ titles: Title[]; people: Hit[] }>(5);
+const companiesKept = remembered<Hit[]>(60);
 const qualitiesKept = remembered<Qualities>(5);
 /** Home asks for these on every look, so while TMDB or Seerr is down they wait. */
 const PAUSE = 5;
@@ -164,12 +165,13 @@ const studiosKept = remembered<Studio>(60);
 export const seerrReady = () => connection('seerr') !== null;
 
 export function forgetSeerr() {
-	for (const kept of [accountsKept, detailsKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, qualitiesKept, peopleKept, studiosKept]) kept.clear();
+	for (const kept of [accountsKept, detailsKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, companiesKept, qualitiesKept, peopleKept, studiosKept]) kept.clear();
 	snapshot = { at: 0, from: '', list: [], error: '' };
 	latest = { at: -Infinity, open: '', list: [] };
 	lastAccounts = null;
 	slow.at = silent = -Infinity;
 	rests.clear();
+	noAnswer.clear();
 }
 
 // ---- When TMDB or Seerr is down.
@@ -401,8 +403,24 @@ export function toTitle(r: Result, kind: Kind): Title {
 }
 const toTitles = (list: Result[]) => list.filter((r) => (r.mediaType === 'movie' || r.mediaType === 'tv') && !r.adult).map((r) => toTitle(r, r.mediaType as Kind));
 
-export const searchTitles = (q: string) =>
-	searchesKept.get(q.toLowerCase(), async () => toTitles((await call<{ results: Result[] }>('/search', { query: q, page: '1' })).results));
+/** Someone or a studio that a search found. */
+export interface Hit { id: number; name: string; photo: string; /** Titles somebody is known for. */ known: string[] }
+/** Every word that was typed begins a word of the name. */
+function isCalled(name: string, q: string): boolean {
+	const words = normalise(name).split(' ');
+	return normalise(q).split(' ').every((w) => w !== '' && words.some((n) => n.startsWith(w)));
+}
+/** Titles, and people by name, best first. Of the people only those that somebody may know. */
+export const searchAll = (q: string) => searchesKept.get(q.toLowerCase(), async () => {
+	const { results } = await call<{ results: (Result & { profilePath?: string | null; knownFor?: Result[] })[] }>('/search', { query: q, page: '1' });
+	const people = results.filter((r) => r.mediaType === 'person' && !r.adult && r.name && r.profilePath && isCalled(r.name, q)).map((r) => ({ id: r.id, name: r.name!, photo: picture('face', r.profilePath), known: toTitles(r.knownFor ?? []).map((t) => t.title) }));
+	return { titles: toTitles(results), people: people.filter((p) => p.known.length) };
+});
+export const searchTitles = async (q: string) => (await searchAll(q)).titles;
+/** TMDB has many small companies by the same name. The ones with a logo are those that people mean. Seerr passes these on as TMDB wrote them. */
+export const searchStudios = (q: string) => companiesKept.get(q.toLowerCase(), async () =>
+	(await call<{ results: { id: number; name: string; logo_path?: string | null }[] }>('/search/company', { query: q, page: '1' })).results
+		.filter((c) => c.logo_path && isCalled(c.name, q)).map((c) => ({ id: c.id, name: c.name, photo: picture('logo', c.logo_path), known: [] })));
 
 const oneOfEach = (list: Title[]) => [...new Map(list.map((t) => [`${t.kind}-${t.id}`, t])).values()];
 
@@ -424,8 +442,14 @@ export const popularIn = (language: string) => popularKept.get(language, async (
 	return oneOfEach(Array.from({ length: Math.max(movies.length, shows.length) }, (_, i) => [movies[i], shows[i]].filter(Boolean)).flat());
 });
 
+/** Titles that got an error, and until when they are passed over. Some are gone from TMDB for good. */
+const noAnswer = new Map<string, number>();
+export const isPassedOver = (kind: Kind, id: number) => (noAnswer.get(`${kind}-${id}`) ?? 0) > Date.now();
 /** What TMDB suggests to people who like a title, best first. */
-export const titlesLike = (kind: Kind, id: number) => alikeKept.get(`${kind}-${id}`, async () => toTitles((await gently('alike', () => call<{ results: Result[] }>(`/${kind}/${id}/recommendations`, { page: '1' }))).results.map((r) => ({ ...r, mediaType: kind }))));
+export const titlesLike = (kind: Kind, id: number) => alikeKept.get(`${kind}-${id}`, async () => toTitles((await gently('alike', () => call<{ results: Result[] }>(`/${kind}/${id}/recommendations`, { page: '1' }).catch((error) => {
+	noAnswer.set(`${kind}-${id}`, Date.now() + 3_600_000);
+	throw error;
+}))).results.map((r) => ({ ...r, mediaType: kind }))));
 
 // ---- People and studios.
 

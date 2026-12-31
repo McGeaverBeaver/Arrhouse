@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Suggestion } from './types.ts';
+	import Photo from './Photo.svelte';
 	import Poster from './Poster.svelte';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -70,8 +71,12 @@
 		if (first?.length) show(words, first, false);
 		const all = [...(first ?? []), ...((await rest) ?? [])];
 		if (mine.signal.aborted) return;
-		const once = [...new Map(all.map((s) => [s.key, s])).values()];
-		show(words, [...once.filter((s) => !s.near), ...once.filter((s) => s.near)].slice(0, 8), true);
+		const own = all.filter((s) => s.top);
+		const once = [...new Map([...own, ...all].map((s) => [s.key, s])).values()].map((s) => own.find((o) => o.key === s.key) ?? s);
+		const others = once.filter((s) => s.who && !s.top);
+		const titles = once.filter((s) => !s.who && !s.top && !s.near);
+		// There's always room for people, however many titles there are.
+		show(words, [...own, ...titles.slice(0, Math.max(0, 8 - own.length - others.length)), ...others, ...(own.length ? [] : once.filter((s) => s.near))].slice(0, 8), true);
 	}
 	function show(words: string, found: Suggestion[], whole: boolean) {
 		about = words;
@@ -136,7 +141,7 @@
 
 {#snippet option(s: Suggestion)}
 	<a id="found-{s.key}" role="option" aria-selected={on === s.key} tabindex="-1" class={['one', on === s.key && 'at']} href={s.href} onpointermove={() => (on = s.key)}>
-		<span class="pic"><Poster src={s.poster} title="" /></span>
+		{#if s.who}<Photo name={s.title} photo={s.poster} studio={s.who === 'studio'} small />{:else}<span class="pic"><Poster src={s.poster} title="" /></span>{/if}
 		<span class="what">
 			<strong>{s.title}</strong>
 			<span class="soft">{s.line}</span>
@@ -160,7 +165,7 @@
 		oninput={typed}
 		onkeydown={pressed}
 		onclick={() => { if (about === text) open = true; }}
-		name="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Find a movie or show" aria-label="Find a movie or show"
+		name="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Find a movie, show or person" aria-label="Find a movie, show or person"
 		role="combobox" aria-expanded={shown} aria-controls="suggestions" aria-autocomplete="list" aria-activedescendant={shown && on ? `found-${on}` : undefined}
 	/>
 	{#if q}

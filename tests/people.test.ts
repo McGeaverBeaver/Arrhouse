@@ -97,6 +97,41 @@ it('takes a request there', async () => {
 	expect((await v.go('/person/71')).html).toContain('Waiting for approval');
 });
 
+it('finds people and studios by name', async () => {
+	const v = await as(PEOPLE.friend);
+	const suggest = async (who: Visitor, q: string) => JSON.parse((await who.go(`/search/suggest?q=${encodeURIComponent(q)}&more`)).html) as { key: string; title: string; line: string; who?: string; top?: boolean; href: string }[];
+	// Half a name finds everyone who fits, after the titles. Someone without a photo is hardly the one.
+	const some = await suggest(v, 'ruth ha');
+	expect(some.map((s) => [s.key, s.line, s.href, s.top])).toEqual([
+		['person-71', 'Known for The Harp Maker and Hard Water', '/person/71', false], ['person-81', 'Known for The Harp Maker and Hard Water', '/person/81', false]
+	]);
+	// A whole name comes first, with their own titles.
+	const all = await suggest(v, 'Ruth HALLAM');
+	expect(all.every((s) => s.top)).toBe(true);
+	expect(all.map((s) => `${s.title} | ${s.line}`)).toEqual([
+		'Ruth Hallam | Actor and director · Born 1984', 'The Long Tide | Movie · 2026 · with Ruth Hallam', 'Kitchen Rivals | Show · 2024 · with Ruth Hallam',
+		'The Harp Maker | Movie · 2025 · with Ruth Hallam', 'Hard Water | Movie · 2025 · with Ruth Hallam', 'Old Pier | Movie · 1994 · by Ruth Hallam'
+	]);
+	const page = (await v.go('/search?q=ruth+hallam')).html;
+	expect(page).toMatch(/exact:\{who:\{name:"Ruth Hallam"/);
+	expect(page).not.toMatch(/Private Home Video|A secret part/);
+	const studio = await suggest(v, 'tidewater films');
+	expect(studio[0]).toMatchObject({ key: 'studio-420', who: 'studio', top: true, line: 'Studio · Porto, Portugal' });
+	expect(studio.slice(1).every((t) => t.line.endsWith('· by Tidewater Films'))).toBe(true);
+	expect((await suggest(v, 'tidewater')).map((s) => s.key)).toEqual(['studio-420']);
+	// A title by that name is meant first.
+	const harp = await suggest(v, 'harp');
+	expect(harp[0].key).toBe('movie-501');
+	expect(harp.filter((s) => s.who).map((s) => [s.key, s.title, s.top])).toEqual([['person-81', 'Ruth Harper', false], ['studio-422', 'Harp & Sons', false]]);
+	// Sam only sees the shows there too.
+	expect((await suggest(await as(PEOPLE.family), 'ruth hallam')).map((s) => s.title)).not.toContain('The Long Tide');
+	// Asked once for everyone, and two letters aren't enough for a studio.
+	seerrState.searches = [];
+	for (let i = 0; i < 3; i++) await suggest(v, 'ruth hallam');
+	await suggest(v, 'ti');
+	expect(seerrState.searches).toEqual(['ti']);
+});
+
 it('says so when there is nobody, or no answer', async () => {
 	const v = await as(PEOPLE.friend);
 	for (const at of ['/person/0', '/person/x', '/person/71%2F..', '/person/99999999999', '/studio/tv-', '/studio/tv-0', '/studio/../x']) expect((await v.go(at)).status, at).toBe(404);

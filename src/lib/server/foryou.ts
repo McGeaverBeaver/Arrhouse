@@ -3,7 +3,7 @@ import { db } from './db.js';
 import { forgetFailures, knownAs, mainLanguage, tasteOf, type Known, type Taste } from './languages.js';
 import { askerFor, own, type Asker } from './requests.js';
 import { getItem, mediaReady, newest, sectionsFor } from './services/media.js';
-import { isHere, isUnclaimed, popularIn, resting, seerrReady, titlesLike, trending, type Title } from './services/seerr.js';
+import { isHere, isPassedOver, isUnclaimed, popularIn, resting, seerrReady, titlesLike, trending, type Title } from './services/seerr.js';
 import { normalise } from './text.js';
 
 /**
@@ -72,7 +72,9 @@ async function workOut(user: SessionUser, asker: Asker): Promise<{ titles: Title
 		...own(asker).toSorted((a, b) => b.id - a.id).map((r) => ({ kind: r.type, id: r.media.tmdbId }))
 	];
 	if (seeds.length < ENOUGH) seeds.push(...[...newest('movie', sections, 5), ...newest('show', sections, 5)].flatMap(knownAs));
-	const chosen = [...new Map(seeds.map((s) => [`${s.kind}-${s.id}`, s])).values()].slice(0, SEEDS);
+	const chosen = [...new Map(seeds.map((s) => [`${s.kind}-${s.id}`, s])).values()].filter((s) => !isPassedOver(s.kind, s.id)).slice(0, SEEDS);
+	// The last list goes on until one of them is asked again.
+	if (seeds.length && !chosen.length) throw new Error('No title had an answer lately.');
 	const like = (some: Known[]) => Promise.allSettled(some.map((s) => titlesLike(s.kind, s.id)));
 	const alike = await like(chosen.slice(0, 3));
 	// Then the others would most likely fail too.

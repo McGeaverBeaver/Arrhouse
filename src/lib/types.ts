@@ -122,6 +122,10 @@ export interface Suggestion {
 	href: string;
 	state: Status['state'];
 	status: string;
+	/** A person or a studio, with a page of their own. */
+	who?: 'person' | 'studio';
+	/** It is exactly what was typed, or belongs to that. */
+	top?: boolean;
 	/** It only comes close to what was typed. */
 	near: boolean;
 }

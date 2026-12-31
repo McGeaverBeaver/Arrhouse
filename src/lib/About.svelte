@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import type { About } from '#lib/server/people.ts';
+	import type { Card, Found } from '#lib/types.ts';
 	import Back from './Back.svelte';
 	import { fromFound } from './found.ts';
 	import { initials } from './initials.ts';
@@ -10,8 +10,8 @@
 	import Toast from './Toast.svelte';
 	import ToAsk from './ToAsk.svelte';
 	/** A person or a studio, with what the server has of them and what else there is. */
-	let { about: a, join, form }: { about: About; join: 'with' | 'from'; form: { ok: boolean; message: string } | null } = $props();
-	const like = arrived(() => a.like, () => page.url.pathname);
+	let { about: a, later, join, form }: { about: { name: string; line: string; bio: string; photo: string; ready: Card[]; popular: Found[] }; later: Promise<Found[]>; join: 'with' | 'from'; form: { ok: boolean; message: string } | null } = $props();
+	const like = arrived(() => later, () => page.url.pathname);
 	let pickedKey = $state('');
 	const picked = $derived([...a.popular, ...(like.value ?? [])].find((c) => c.key === pickedKey));
 	const studio = $derived(join === 'from');

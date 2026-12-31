@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.54
+
+- Search finds people and studios too. Type a whole name, and their titles come right below it.
+- For you no longer stays empty when TMDB has removed the titles somebody watched last.
+
 ## 1.0.53
 
 - Titles now show the director, the producer and the studio, or the creator and the network of a show.

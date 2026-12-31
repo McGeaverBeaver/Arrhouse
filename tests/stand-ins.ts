@@ -713,12 +713,18 @@ const seerr: Handler = (req, res, url, body) => {
 	const withInfo = (t: (typeof OUTSIDE)[number]) => ({ ...t, mediaInfo: info(t) });
 	if (path === '/auth/me') return void json(res, me);
 	if (path === '/user') return void json(res, { results: s.users });
+	if (path === '/search/company') {
+		s.searches.push(`company:${url.searchParams.get('query')}`);
+		const q = url.searchParams.get('query')!.toLowerCase();
+		return void json(res, { results: [{ id: 420, name: 'Tidewater Films', logo_path: '/tidewater.png' }, { id: 421, name: 'Tidewater Without A Logo', logo_path: null }, { id: 422, name: 'Harp & Sons', logo_path: '/harp.png' }].filter((c) => c.name.toLowerCase().includes(q)) });
+	}
 	if (path === '/search') {
 		// The real one refuses these too.
 		if (/[+!'()*]/.test(url.search)) return void no(400, 'Parameter must be url encoded');
 		s.searches.push(url.searchParams.get('query')!);
 		const q = url.searchParams.get('query')!.toLowerCase();
-		return void json(res, { results: [...OUTSIDE.filter((t) => ((t as { title?: string }).title ?? (t as { name?: string }).name)!.toLowerCase().includes(q)).map(withInfo), { id: 7, mediaType: 'person', name: 'Harry Person' }] });
+		return void json(res, { results: [...OUTSIDE.filter((t) => ((t as { title?: string }).title ?? (t as { name?: string }).name)!.toLowerCase().includes(q)).map(withInfo), { id: 7, mediaType: 'person', name: 'Harry Person' },
+			...['Ruth Hallam', 'Ruth Harper', 'Ruthless Nobody'].flatMap((name, i) => (name.toLowerCase().includes(q) ? [{ id: 71 + i * 10, mediaType: 'person', name, adult: false, profilePath: i === 2 ? null : '/ruth.jpg', knownFor: [withInfo(OUTSIDE[0]), withInfo(OUTSIDE[2])] }] : []))] });
 	}
 	if (/^\/(discover|movie|tv)\//.test(path)) world.asked.push(path);
 	const spoken = path.match(/^\/discover\/(movies|tv)\/language\/(\w+)$/);

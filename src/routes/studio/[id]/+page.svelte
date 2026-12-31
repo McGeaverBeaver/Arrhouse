@@ -3,4 +3,4 @@
 	let { data, form } = $props();
 </script>
 
-<About about={data.about} join="from" {form} />
+<About about={data.about} later={data.like} join="from" {form} />

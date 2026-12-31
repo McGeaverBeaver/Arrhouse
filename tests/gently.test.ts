@@ -42,3 +42,22 @@ it('waits longer each time, for everyone, and starts afresh once there is an ans
 	}
 	expect(waits).toEqual([5, 10, 20, 40, 60, 60, 60]);
 });
+
+it('passes over a title that got an error for an hour, so the next ones get their turn', async () => {
+	vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] });
+	const { saveConnection } = await import('../src/lib/server/services/connections.ts');
+	saveConnection('seerr', 'http://192.168.1.10:5055', 'key');
+	seerr.forgetSeerr();
+	vi.stubGlobal('fetch', async (input: URL) => (/\/movie\/[123]\//.test(String(input)) ? new Response('{}', { status: 500 }) : Response.json({ results: [] })));
+	for (const id of [1, 2, 3]) await seerr.titlesLike('movie', id).catch(() => {});
+	expect(seerr.resting('alike')).toBe(true);
+	// Not asked, so not to blame.
+	await seerr.titlesLike('movie', 4).catch(() => {});
+	expect([1, 2, 3, 4].map((id) => seerr.isPassedOver('movie', id))).toEqual([true, true, true, false]);
+	vi.setSystemTime(Date.now() + 6 * 60_000);
+	expect(await seerr.titlesLike('movie', 4)).toEqual([]);
+	expect(seerr.isPassedOver('movie', 1)).toBe(true);
+	vi.setSystemTime(Date.now() + 3_600_000);
+	expect(seerr.isPassedOver('movie', 1)).toBe(false);
+	vi.unstubAllGlobals();
+});

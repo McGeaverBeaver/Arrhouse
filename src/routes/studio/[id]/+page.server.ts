@@ -8,7 +8,9 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ params, locals }) => {
 	const [, tv, id] = params.id.match(/^(tv-)?([1-9]\d{0,8})$/) ?? error(404, 'We couldn’t find that studio.');
 	const [{ sections }, asker] = await Promise.all([sectionsFor(locals.user!), askerFor(locals.user!)]);
-	return { about: await studio(locals.user!, asker, sections, tv ? 'tv' : 'movie', Number(id)) };
+	const { like, by: _, ...about } = await studio(locals.user!, asker, sections, tv ? 'tv' : 'movie', Number(id));
+	// Arrives after the page itself.
+	return { about, like: like() };
 };
 
 export const actions: Actions = { request: requestActions.request };

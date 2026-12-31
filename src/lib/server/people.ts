@@ -10,7 +10,9 @@ import { isHere, personOf, seerrReady, studioOf, titlesLike, type Credit, type K
 const ROW = 20;
 const MOST_HERE = 60;
 
-export interface About { name: string; line: string; bio: string; photo: string; ready: Card[]; popular: Found[]; like: Promise<Found[]> }
+/** The keys of titles that somebody made, and isn't in. */
+type By = Set<string>;
+export interface About { name: string; line: string; bio: string; photo: string; ready: Card[]; popular: Found[]; by: By; /** Asks for more, so only for a page that shows it. */ like: () => Promise<Found[]> }
 
 const later = () => error(502, 'We can’t look that up right now. Please try again in a few minutes.');
 const slug = (t: Title) => `${t.kind}-${t.id}`;
@@ -66,6 +68,7 @@ export async function person(user: SessionUser, asker: Asker, sections: string[]
 	const p = await personOf(id).catch(later);
 	const titles = p.credits.map((c) => c.title);
 	const own = here(titles, sections);
+	const by = new Set(p.credits.filter((c) => !c.part).flatMap((c) => [slug(c.title), own.get(slug(c.title))?.key ?? '']));
 	const role = (c: Credit) => (c.part && (p.field === 'Acting' || !c.jobs.length) ? c.part : together(c.jobs.slice(0, 2)));
 	const best = p.credits.filter((c) => !c.guest).sort((a, b) => weight(b) - weight(a)).map((c) => c.title);
 	const [born, died] = [p.born.slice(0, 4), p.died.slice(0, 4)];
@@ -75,8 +78,8 @@ export async function person(user: SessionUser, asker: Asker, sections: string[]
 		ready: p.credits.filter((c) => own.has(slug(c.title)))
 			.sort((a, b) => Number(a.guest) - Number(b.guest) || b.title.date.localeCompare(a.title.date))
 			.slice(0, MOST_HERE).map((c) => toCard(own.get(slug(c.title))!, role(c))),
-		popular: missing(best, own, asker, sections),
-		like: alike(user, asker, sections, best, new Set(titles.map(slug))).catch(() => [])
+		popular: missing(best, own, asker, sections), by,
+		like: () => alike(user, asker, sections, best, new Set(titles.map(slug))).catch(() => [])
 	};
 }
 
@@ -92,7 +95,7 @@ export async function studio(user: SessionUser, asker: Asker, sections: string[]
 		name: s.name, bio: '', photo: s.logo,
 		line: [kind === 'tv' ? 'Network' : 'Studio', s.place].filter(Boolean).join(' · '),
 		ready: [...items.values()].sort((a, b) => (b.year ?? 0) - (a.year ?? 0)).slice(0, MOST_HERE).map((i) => toCard(i)),
-		popular: missing(s.titles, own, asker, sections),
-		like: alike(user, asker, sections, s.titles, new Set(s.titles.map(slug))).catch(() => [])
+		popular: missing(s.titles, own, asker, sections), by: new Set(),
+		like: () => alike(user, asker, sections, s.titles, new Set(s.titles.map(slug))).catch(() => [])
 	};
 }
