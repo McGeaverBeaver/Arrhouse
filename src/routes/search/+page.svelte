@@ -31,7 +31,7 @@
 			<div class="exact">
 				<Who who={outside.exact.who} />
 				{#each outside.exact.titles as r (r.key)}<Result {r} partial={outside.partial.includes(r.key)} />{/each}
-				<p><a class="btn sec" href={outside.exact.who.href}>See everything {outside.exact.who.studio ? 'from' : 'with'} {outside.exact.who.name}</a></p>
+				<p><a class="btn sec" href={outside.exact.who.href} data-sveltekit-preload-data="off">See everything {outside.exact.who.studio ? 'from' : 'with'} {outside.exact.who.name}</a></p>
 			</div>
 		{/if}
 		<div>

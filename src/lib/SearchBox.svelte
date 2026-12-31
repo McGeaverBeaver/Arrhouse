@@ -140,7 +140,7 @@
 </script>
 
 {#snippet option(s: Suggestion)}
-	<a id="found-{s.key}" role="option" aria-selected={on === s.key} tabindex="-1" class={['one', on === s.key && 'at']} href={s.href} onpointermove={() => (on = s.key)}>
+	<a id="found-{s.key}" role="option" aria-selected={on === s.key} tabindex="-1" class={['one', on === s.key && 'at']} href={s.href} data-sveltekit-preload-data={s.who ? 'off' : undefined} onpointermove={() => (on = s.key)}>
 		{#if s.who}<Photo name={s.title} photo={s.poster} studio={s.who === 'studio'} small />{:else}<span class="pic"><Poster src={s.poster} title="" /></span>{/if}
 		<span class="what">
 			<strong>{s.title}</strong>

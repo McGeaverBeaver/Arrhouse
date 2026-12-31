@@ -5,7 +5,7 @@
 	let { who: w }: { who: Who } = $props();
 </script>
 
-<svelte:element this={w.href ? 'a' : 'div'} class="who" href={w.href || undefined}>
+<svelte:element this={w.href ? 'a' : 'div'} class="who" href={w.href || undefined} data-sveltekit-preload-data="off">
 	<Photo name={w.name} photo={w.photo} studio={w.studio} fame={w.fame} />
 	<span class="words"><strong>{w.name}</strong>{#if w.role}<span class="soft">{w.role}</span>{/if}</span>
 </svelte:element>

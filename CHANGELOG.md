@@ -2,14 +2,11 @@
 
 ## 1.0.54
 
-- Search finds people and studios too. Type a whole name, and their titles come right below it.
-- For you no longer stays empty when TMDB has removed the titles somebody watched last.
-
-## 1.0.53
-
 - Titles now show the director, the producer and the studio, or the creator and the network of a show.
 - Press anyone in the cast, a director or a studio to open their page: their story, what's ready to watch, what's popular with them, and what you may also like. This needs Seerr.
+- Search finds people and studios too. Type a whole name, and their titles come right below it.
 - On a computer, the cast stands closer together.
+- For you no longer stays empty when TMDB has removed the titles somebody watched last.
 
 ## 1.0.52
 
