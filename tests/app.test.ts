@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import ece from 'http_ece';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
-import { App, Visitor, visible, wordsOf } from './app.ts';
+import { App, shows, Visitor, visible, wordsOf } from './app.ts';
 import { control, home, invites, KEYS, LIBRARY, PEOPLE, plays, plexAccount, png, resetSeerr, resetWork, seerrState, site, startStandIns, work, type Persona, resetShelf, shelf } from './stand-ins.ts';
 
 let services: Awaited<ReturnType<typeof startStandIns>>;
@@ -490,7 +490,7 @@ describe('what each person can see', () => {
 		const friend = (await as(PEOPLE.friend)).v;
 		const family = (await as(PEOPLE.family)).v;
 		const scans = { name: 'Scans', url: 'https://scans.example.com', who: 'some' };
-		const sees = async (v: Visitor) => (await v.go('/apps')).html.includes('scans.example.com');
+		const sees = async (v: Visitor) => shows((await v.go('/apps')).html, 'Scans');
 		expect((await admin.post('/manage/apps?/save', { id: '0', ...scans })).html).toContain('Pick at least one group or person.');
 		expect((await admin.post('/manage/apps?/save', { id: '0', ...scans, emails: 'nobody' })).status).toBe(400);
 		await admin.post('/manage/apps?/save', { id: '0', ...scans, seen: 'id:u-friend' });
@@ -521,7 +521,7 @@ describe('what each person can see', () => {
 		const friend = (await as(PEOPLE.friend)).v;
 		const family = (await as(PEOPLE.family)).v;
 		const other = (await as(PEOPLE.newcomer)).v;
-		const who = async () => (await Promise.all([admin, family, friend, other].map(async (v) => (await v.go('/apps')).html.includes('scans.example.com')))).map(Number).join('');
+		const who = async () => (await Promise.all([admin, family, friend, other].map(async (v) => shows((await v.go('/apps')).html, 'Scans')))).map(Number).join('');
 		let id = '0';
 		const save = async (seen: string[], more: Record<string, string> = {}) => {
 			const { html } = await admin.post('/manage/apps?/save', { id, name: 'Scans', url: 'https://scans.example.com', who: 'some', seen, ...more });
@@ -1946,6 +1946,22 @@ describe('appearance', () => {
 		expect(await page()).toContain(usual);
 		await save({ line: 'on', welcome: 'on', tagline: '' });
 		expect(await page()).toMatch(/<h1 class="(?![^"]*hush)[^"]*">Welcome to Casa</);
+	});
+
+	it('lets the posters lie and move differently, within limits', async () => {
+		const { v } = await as(PEOPLE.admin);
+		const save = async (fields: Record<string, string>) => (await v.post('/manage/appearance?/save', { name: 'Casa', accent: '#8fd0c0', ...fields })).status;
+		const look = async () => (await v.go('/manage/appearance/preview')).html.match(/--angle: (-?\d+)deg; --depth: (\d+)deg; --speed: ([\d.]+)/)?.slice(1).join(' ');
+		expect(await look()).toBe('-9 38 1');
+		expect(await save({ wall: 'drawn', angle: '12', depth: '0', speed: '250' })).toBe(200);
+		expect(await look()).toBe('12 0 2.5');
+		// The ones from the library have their own, and saving the rest of the page changes neither.
+		expect(await save({ wall: 'posters', angle: '-3', depth: '20', speed: '50' })).toBe(200);
+		expect(await save({})).toBe(200);
+		expect(await look()).toBe('12 0 2.5');
+		for (const bad of [{ angle: '90' }, { depth: '-5' }, { speed: '0' }, { speed: '100;x' }]) expect(await save({ wall: 'drawn', angle: '0', depth: '0', speed: '100', ...bad })).toBe(400);
+		expect(await save({ wall: 'drawn', angle: '-9', depth: '38', speed: '100' })).toBe(200);
+		expect(await look()).toBe('-9 38 1');
 	});
 });
 

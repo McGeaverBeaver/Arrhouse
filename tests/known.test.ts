@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { App, Visitor } from './app.ts';
@@ -75,6 +76,17 @@ it('shows what IMDb and Rotten Tomatoes say, and leaves out what nobody knows', 
 	expect(outside).not.toContain('javascript:alert');
 	// Twelve votes are too few.
 	expect((await v.go('/title/tv-502')).html).not.toContain('IMDb');
+});
+
+it('shows IMDb’s rating of a title that Plex knows only by its TMDB number', async () => {
+	const numbers = (to: string) => {
+		const db = new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
+		db.prepare("UPDATE items SET guids = ? WHERE key = '101'").run(to);
+		db.close();
+	};
+	numbers('tmdb://9101');
+	expect((await v.go('/title/101')).html).toContain('[{name:"IMDb",value:"8.0",href:"https://www.imdb.com/title/tt9101/"},{name:"Rotten Tomatoes",value:"91%"');
+	numbers('imdb://tt9101 tmdb://9101');
 });
 
 it('finds a rating whether or not its number starts with zeros', async () => {

@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes, scrypt, type ScryptOptions } from 'node:crypto';
 import { promisify } from 'node:util';
 import { gunzip, gzip } from 'node:zlib';
+import { motionOf } from '#lib/motion.ts';
 import { isDay } from '#lib/schedule.ts';
 import { areRights } from '#lib/rights.ts';
 import { LEAVES, NATIVES, RIGHTS, SITE_PARTS, TROUBLES } from '#lib/types.ts';
@@ -22,7 +23,7 @@ import { isBare } from './tester.js';
  */
 
 /** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
-export const FORMAT = 15;
+export const FORMAT = 16;
 const MAGIC = Buffer.from('ARRHOUSE');
 const HEAD = MAGIC.length + 1 + 16 + 12;
 const TAG = 16;
@@ -106,6 +107,7 @@ const SETTINGS: [RegExp, Check][] = [
 	[/^hint$/, text(160)],
 	[/^(tagline|welcome|hint)_off$/, oneOf(['1'])],
 	[/^posters$/, oneOf(['1'])],
+	[/^motion_(posters|drawn)$/, (v) => typeof v === 'string' && motionOf(v.split(' ')) !== null],
 	[/^accent$/, like(/^#[0-9a-f]{6}$/)],
 	[/^home_order$/, text(300)],
 	[/^rules$/, json(limits)],

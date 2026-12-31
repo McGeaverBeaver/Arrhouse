@@ -1,13 +1,14 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import type { Motion, Wall } from './motion.ts';
 	import PosterWall from './PosterWall.svelte';
 	import Scenes from './Scenes.svelte';
 	/** The page people sign in on: pictures all around, and next to them who runs this and what to press. */
-	let { site, wall, title, hush = false, lead, show = true, more = '', children }: { site: { name: string; logo: string; background: string | null }; wall: string[] | null; title: string; /** Leaves the title to screen readers. */ hush?: boolean; lead: string; /** False keeps the page away for a moment longer. */ show?: boolean; /** What a link at the bottom says, when the page goes on below this. */ more?: string; children: Snippet } = $props();
+	let { site, wall, title, hush = false, lead, show = true, more = '', children }: { site: { name: string; logo: string; background: string | null; motion: Record<Wall, Motion> }; wall: string[] | null; title: string; /** Leaves the title to screen readers. */ hush?: boolean; lead: string; /** False keeps the page away for a moment longer. */ show?: boolean; /** What a link at the bottom says, when the page goes on below this. */ more?: string; children: Snippet } = $props();
 </script>
 
 <div class={['stage', show && 'now', (wall || site.background) && 'own', more && 'part']}>
-	{#if wall}<PosterWall posters={wall} />{:else if site.background}<img class="photo" src={site.background} alt="" />{:else}<Scenes />{/if}
+	{#if wall}<PosterWall posters={wall} motion={site.motion.posters} />{:else if site.background}<img class="photo" src={site.background} alt="" />{:else}<Scenes motion={site.motion.drawn} />{/if}
 	<div class="shade"></div>
 	<main>
 		<img class="logo" src={site.logo} alt={site.name} />

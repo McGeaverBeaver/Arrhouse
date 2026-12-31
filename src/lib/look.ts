@@ -1,3 +1,5 @@
+import type { Motion, Wall } from './motion.ts';
+
 /** What the sign-in page shows of the site. Appearance sends it to its preview while someone is still choosing. */
 export interface Look {
 	name: string;
@@ -8,6 +10,7 @@ export interface Look {
 	background: string | null;
 	/** Posters from the library, which go before the background. */
 	wall: string[] | null;
+	motion: Record<Wall, Motion>;
 }
 
 /** The words under the ways to sign in, until an admin writes others. */

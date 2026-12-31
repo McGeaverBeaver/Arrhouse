@@ -170,6 +170,9 @@ export function byImdb(id = ''): Rating[] {
 	return rating ? [{ name: 'IMDb', value: rating.toFixed(1), href: `https://www.imdb.com/title/${id}/` }] : [];
 }
 export const imdbId = (guids: string) => guids.match(/(?:^| )imdb:\/\/(tt\d+)/)?.[1];
+/** For a title the server knows only by its TMDB number. Seerr knows the other one. */
+export const byImdbLater = (kind: Kind, id: number | null): Promise<Rating[]> =>
+	id && seerrReady() ? titleDetails(kind, id).then((d) => byImdb((kind === 'movie' ? d.imdbId : d.externalIds?.imdbId) ?? ''), () => []) : Promise.resolve([]);
 /** By Rotten Tomatoes, which Seerr has to look up. */
 export const byRotten = (kind: Kind, id: number | null): Promise<Rating[]> => (id && seerrReady() ? rottenTomatoes(kind, id).catch(() => []) : Promise.resolve([]));
 

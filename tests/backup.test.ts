@@ -102,7 +102,7 @@ beforeAll(async () => {
 	await local.post('/auth/local', { code: app.code() });
 	await local.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc });
 	for (const id of ['plex', 'tautulli', 'sonarr'] as const) expect((await local.post('/manage?/save', { id, url: services[id], key: KEYS[id] })).status).toBe(200);
-	await local.post('/manage/appearance?/save', { name: 'Reed house', tagline: 'Popcorn is ready', hint: 'Ask Robin', accent: '#88ccff', logo: new File([LOGO], 'l.svg'), background: new File([await sharp({ create: { width: 60, height: 40, channels: 3, background: '#336699' } }).png().toBuffer()], 'b.png') });
+	await local.post('/manage/appearance?/save', { name: 'Reed house', tagline: 'Popcorn is ready', hint: 'Ask Robin', accent: '#88ccff', wall: 'drawn', angle: '7', depth: '21', speed: '150', logo: new File([LOGO], 'l.svg'), background: new File([await sharp({ create: { width: 60, height: 40, channels: 3, background: '#336699' } }).png().toBuffer()], 'b.png') });
 	await local.post('/manage/apps?/save', { name: 'Photos', url: 'https://photos.example.com/', who: 'some', seen: ['role:family', 'role:admin'], group: 'Everyday', icon: new File([LOGO], 'i.svg') });
 	await local.post('/manage/apps?/save', { name: 'Files', url: 'https://files.example.com/', who: 'everyone' });
 	await app.stop();
@@ -191,7 +191,7 @@ it('says what is wrong with a file, and changes nothing', async () => {
 	const flipped = Buffer.from(made);
 	flipped[flipped.length - 20] ^= 1;
 	const older = Buffer.from(made);
-	older[8] = 16;
+	older[8] = 17;
 	const tries: [Buffer, string, string][] = [
 		[Buffer.from('not a backup at all, but long enough to be one'), PASSWORD, 'This isn’t a backup'],
 		[made, 'the wrong password', 'doesn’t open this file'],
@@ -452,7 +452,7 @@ it('takes any schedule, and only makes a backup when there is something to prove
 	expect(count()).toBe(before);
 	// It comes along in a backup, and one from before this could be picked still opens.
 	const saved = Buffer.from(await (await download(robin)).arrayBuffer());
-	expect(saved[8]).toBe(15);
+	expect(saved[8]).toBe(16);
 	expect((await check(robin, saved)).html).toContain('Replace everything');
 	const old = seal(contents({ settings: { backup_to: 'folder', backup_every: 'month', backup_keep: '7' } }));
 	expect((await check(robin, old)).html).toContain('Backup of Test');

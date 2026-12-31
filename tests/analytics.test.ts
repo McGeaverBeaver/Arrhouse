@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { App, Visitor, visible } from './app.ts';
 import { arrShelf, GB, movie, show } from './arr-shelf.ts';
-import { control, KEYS, PEOPLE, plays, startStandIns, type Persona } from './stand-ins.ts';
+import { control, KEYS, LIBRARY, PEOPLE, plays, startStandIns, type Persona } from './stand-ins.ts';
 
 /** Analytics: the numbers add up, each disk counts once, and what somebody may not see isn't in it. */
 const CREW: Persona = { sub: 'u-crew', name: 'Kim Crew', email: 'kim@example.com', groups: ['crew'] };
@@ -33,6 +33,8 @@ const day = (ago: number) => new Date(Date.now() - ago * DAY * 1000).toLocaleDat
 
 beforeAll(async () => {
 	services = await startStandIns();
+	// Matched long ago by one of Plex's old agents, so the only number is in the address.
+	Object.assign(LIBRARY['1'].items.find((i) => i.ratingKey === '103')!, { Guid: undefined, guid: 'com.plexapp.agents.themoviedb://9103?lang=en' });
 	movies = await arrShelf('movie', KEYS.radarr, [
 		movie(1, 'The Long Tide', { tmdbId: 9101, sizeOnDisk: 20 * GB }), movie(2, 'Saltwater Road', { tmdbId: 9102, sizeOnDisk: 30 * GB }), movie(3, 'The Last Orchard', { tmdbId: 9103, sizeOnDisk: 12 * GB }),
 		movie(4, 'Private Home Video', { tmdbId: 9301, sizeOnDisk: 50 * GB }), movie(5, 'Only in Radarr', { sizeOnDisk: 90 * GB })
@@ -131,6 +133,13 @@ it('lists the biggest titles nobody watched, also after a title got another numb
 	expect(part).toContain('note:"Never watched · added ');
 	expect(part).toContain('note:"Last watched ');
 	expect(html).not.toContain('Only in Radarr');
+	// A title without any number is found by its name and year, and not by its name alone.
+	const without = (year: number) => db((d) => d.prepare("UPDATE items SET guids = '', year = ? WHERE key = '301'").run(year));
+	without(movie(4, 'x').year);
+	expect(await page(owner)).toContain('count:3,size:"102 GB"');
+	without(1950);
+	expect(await page(owner)).toContain('count:2,size:"52 GB"');
+	db((d) => d.prepare("UPDATE items SET guids = 'tmdb://9301', year = 0 WHERE key = '301'").run());
 });
 
 it('shows a role with this right only the titles they may see, and nothing else of Activity', async () => {

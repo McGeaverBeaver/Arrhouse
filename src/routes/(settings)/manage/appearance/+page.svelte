@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { keep } from '#lib/keep.ts';
 	import { inPage, shrink, type Look } from '#lib/look.ts';
+	import { RANGE, USUAL, type Motion, type Wall } from '#lib/motion.ts';
 	let { data, form } = $props();
 	let welcome = $derived(data.site.welcome);
 	let line = $derived(data.site.tagline !== '');
@@ -32,9 +33,25 @@
 	let problem = $state('');
 	/** What the words say that aren't saved yet. */
 	let typed = $state.raw<{ name: string; tagline: string; hint: string }>();
+	/** How the posters lie and move. A picture stands still. */
+	const kind = $derived<Wall>(wall ? 'posters' : 'drawn');
+	const still = $derived(!wall && !!(background || data.site.background));
+	let popup = $state<HTMLDialogElement>();
+	/** What the sliders say while the popup is open. */
+	let moving = $state<Motion>();
 	const look = $derived<Look>({
 		name: typed?.name ?? data.site.name, welcome, tagline: !line ? '' : (typed?.tagline ?? data.tagline), hint: !hinted ? '' : (typed?.hint ?? data.hint),
-		logo: logo || data.site.logo, background: background || data.site.background, wall
+		logo: logo || data.site.logo, background: background || data.site.background, wall,
+		motion: moving ? { ...data.site.motion, [kind]: moving } : data.site.motion
+	});
+
+	const SLIDERS = ([['angle', 'Angle'], ['depth', 'Perspective'], ['speed', 'Speed']] as const).map(([name, label]) => ({ name, label, least: RANGE[name][0], most: RANGE[name][1], step: RANGE[name][2] }));
+	function adjust() {
+		moving = { ...data.site.motion[kind] };
+		popup?.showModal();
+	}
+	$effect(() => {
+		if (form?.ok) popup?.close();
 	});
 
 	function type() {
@@ -100,6 +117,7 @@
 		{ on: 'phone', width: 390, height: 844 }
 	];
 	let widths = $state([0, 0]);
+	let shown = $state(0);
 </script>
 
 <svelte:window onmessage={hear} />
@@ -172,15 +190,61 @@
 			<div><a class="btn sec" href="/manage/appearance/preview" target="_blank" rel="opener">See it full size</a></div>
 		</div>
 	</div>
+	{#if !still}
+		<div class="panel">
+			<header><h2>Moving posters</h2></header>
+			<div><button type="button" class="btn sec" aria-haspopup="dialog" onclick={adjust}>Angle and speed</button></div>
+		</div>
+	{/if}
 	<div class="panel stack">
 		{#if form?.message}<p class={form.ok ? 'good' : 'warn'} role="status">{form.message}</p>{/if}
 		<div><button class="btn pri" formaction="?/save">Save</button></div>
 	</div>
+	<!-- In the form, so Save keeps whatever else was changed on the page too. -->
+	<!-- A click on the dimmed page around the dialog lands on the dialog itself. -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+	<dialog class="sheet" bind:this={popup} aria-labelledby="moving" onclose={() => (moving = undefined)} onclick={(e) => e.target === popup && popup?.close()}>
+		{#if moving}
+			<div class="moving">
+				<h2 id="moving">Moving posters</h2>
+				<div class="screen" style="--w: 1440; --h: 810" bind:clientWidth={shown}>
+					{#if shown}<iframe src="/manage/appearance/preview" title="The sign-in page" tabindex="-1" width="1440" height="810" style:transform="scale({shown / 1440})"></iframe>{/if}
+				</div>
+				<input type="hidden" name="wall" value={kind} />
+				{#each SLIDERS as { name, label, least, most, step } (name)}
+						<label class="slide">{label}<input type="range" {name} min={least} max={most} {step} bind:value={moving[name]} /></label>
+				{/each}
+				{#if form && !form.ok}<p class="warn" role="alert">{form.message}</p>{/if}
+				<div class="acts">
+					<button class="btn pri" formaction="?/save">Save</button>
+					<button class="btn sec" type="button" onclick={() => popup?.close()}>Cancel</button>
+					<button class="txt" type="button" onclick={() => (moving = { ...USUAL[kind] })}>Reset</button>
+				</div>
+			</div>
+		{/if}
+	</dialog>
 </form>
 <!-- A form of its own, because Enter in a field presses the first button of its form. -->
 <form id="restore" method="POST" action="?/restore" hidden {@attach keep}></form>
 
 <style>
+	.moving {
+		display: grid;
+		gap: 18px;
+		padding: 24px 20px calc(24px + env(safe-area-inset-bottom));
+	}
+	.slide {
+		display: grid;
+		grid-template-columns: 110px 1fr;
+		align-items: center;
+		min-height: 44px;
+	}
+	.slide input {
+		width: 100%;
+		height: 44px;
+		margin: 0;
+		accent-color: var(--acc);
+	}
 	.line {
 		display: flex;
 		flex-wrap: wrap;

@@ -8,7 +8,7 @@ import { filled, libraryOn } from './services/library.js';
 import { getItem, known, sectionsFor } from './services/media.js';
 import { recent, type Answer } from './services/recent.js';
 import { titleMark } from './services/tautulli.js';
-import { dayOf, gigabytes, plural } from './text.js';
+import { dayOf, gigabytes, normalise, plural } from './text.js';
 
 /** A few numbers about the house. For the details there are Tautulli, Sonarr and Radarr. */
 
@@ -132,6 +132,8 @@ function shape(w: Lately, sections: string[], admin: boolean) {
 const LONG = 182 * DAY;
 const month = (at: number) => new Date(at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
+const named = (type: string, title: string, year: number | null) => `${type} ${normalise(title)} (${year})`;
+
 async function cleanUp(last: LastPlays, sections: string[]) {
 	const since = Date.now() - LONG;
 	// With a shorter memory than that, everything would seem forgotten.
@@ -141,15 +143,17 @@ async function cleanUp(last: LastPlays, sections: string[]) {
 	const items = known(sections);
 	for (const item of items) {
 		const id = item.guids.match(item.type === 'movie' ? /(?:^| )tmdb:\/\/(\d+)/ : /(?:^| )tvdb:\/\/(\d+)/)?.[1];
-		if (id) there.set(`${item.type} ${id}`, [...(there.get(`${item.type} ${id}`) ?? []), item]);
+		// Without a number, the name and the year have to do.
+		const mark = id ? `${item.type} ${id}` : named(item.type, item.title, item.year);
+		there.set(mark, [...(there.get(mark) ?? []), item]);
 	}
 	const found: { key: string; size: number; at: number; added: number }[] = [];
 	for (const kind of ['movie', 'tv'] as const) {
 		const type = kind === 'movie' ? 'movie' : 'show';
 		for (const t of on[kind] ? await filled(kind) : []) {
 			// The same title can be in more than one library.
-			const copies = there.get(`${type} ${t.ids}`);
-			if (!t.ids || !copies) continue;
+			const copies = [...((t.ids && there.get(`${type} ${t.ids}`)) || []), ...((t.year && there.get(named(type, t.title, t.year))) || [])];
+			if (!copies.length) continue;
 			const at = Math.max(...copies.map((c) => Math.max(last.keys.get(c.key) ?? 0, last.titles.get(titleMark(type, c.title, c.year)) ?? 0)));
 			const added = Math.max(...copies.map((c) => c.added_at * 1000));
 			if (at < since && added < since) found.push({ key: copies[0].key, size: t.size, at, added });

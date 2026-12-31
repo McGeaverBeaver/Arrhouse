@@ -110,6 +110,8 @@ With **Library posters on the sign-in page**, posters from Radarr and Sonarr mov
 - Arrhouse keeps a small copy of every poster in `/config/posters`, about 30 MB for each 1,000 titles. The first ones are there in seconds, and the rest follow at a few per second. After that it looks for new titles every hour. A visitor never makes Radarr or Sonarr do anything.
 - It needs at least 12 titles with files. It stops copying while less than 100 MB is free. For people whose device asks for less motion, the posters stand still.
 
+**Moving posters > Angle and speed** changes how the posters lie and how fast they go, with a preview. The drawn posters and the ones from your library each keep their own settings, and **Reset** brings back the usual ones. Your own background picture stands still, so there it isn't shown.
+
 ## On a phone
 
 - Arrhouse can be installed from the browser on Android and iPhone. On an iPhone it shows the steps, because a page there can't install an app.
@@ -144,12 +146,12 @@ A tab in **Activity**, for admins and for roles with that right (see [What a rol
 - **How fast it fills up** comes from one reading a day that Arrhouse saves itself. It starts after a week, and looks back up to three months.
 - **Plays** come from Tautulli. The number of plays and the busiest hour leave music out; the people and the server load include it. Jellyfin only keeps the last time for each person and title, so watching a movie twice counts once.
 - **Server load** needs Tautulli. **Converted** is what Plex calls transcoding: the server makes another version while someone watches, which is hard work for it. Streams that are only repackaged don't count.
-- **Not watched in six months** has titles that were added more than six months ago and that nobody has started since. The sizes come from Sonarr and Radarr. Tautulli only knows what happened since it was installed, so this starts once it has six months of history. Nothing is deleted from here; press a title to manage it.
+- **Not watched in six months** has titles that were added more than six months ago and that nobody has started since. The sizes come from Sonarr and Radarr. Tautulli only knows what happened since it was installed, so this starts once it has six months of history. A title that Plex has no TMDB or TVDB number for is found by its name and year. Nothing is deleted from here; press a title to manage it.
 - Tautulli and Jellyfin are only asked while someone has the page open: every half hour at most, and twice a day for the titles nobody watches.
 
 ## Capacity
 
-**Internet capacity** is a fuel gauge in **Watching now**, in **Activity** and at the end of the streaming test. It's full when nothing at home is using your upload, and it empties as more goes out. It never changes the rating of the streaming test. Press it to check again. That works once in ten seconds, for everybody together.
+**Internet capacity** is a fuel gauge in **Watching now**, in **Activity** and at the end of the streaming test. The number above the pump is what's left. It's full when nothing at home is using your upload, and it empties as more goes out. It never changes the rating of the streaming test. Press it to check again. That works once in ten seconds, for everybody together.
 
 - **The size of the tank** is the **Internet upload speed** under **Remote Access** in Plex's own settings, or your ISP upload bandwidth when that is less.
 - **What Plex uses** is what it sets aside for each stream away from home that isn't paused. That stays the same during a movie, so the gauge doesn't jump. Streams at home don't count, because they don't use the internet. For admins, the speed of a stream that counts has the colour of the gauge.
@@ -203,6 +205,6 @@ Anyone who is signed in can open **Settings > Streaming test** to see how well m
 
 - Everyone who is signed in sees how many streams are playing, and how they play: the title, the quality, the kind of app and the bandwidth. Only titles from libraries they can see themselves are in there.
 - Only admins see who is watching, on which device, from where and at which address, and only they can stop a stream.
-- Everyone sees in **Internet capacity** how much of your upload is left, and only admins see the Mbps. See [Capacity](#capacity).
+- Everyone sees in **Internet capacity** how much of your upload is left, in per cent and in Mbps. See [Capacity](#capacity).
 - Only admins see what someone watched lately, and when a title was last watched.
 - What admins change is written to **Settings > Recent changes**. Search it, or filter by kind, such as Requests or People.

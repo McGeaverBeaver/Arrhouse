@@ -106,5 +106,7 @@ function without(html: string, from: string, to: string, put = ''): string {
 }
 /** What a page shows: our own HTML without its scripts and comments. */
 export const visible = (html: string) => without(without(html, '<script', '</script>'), '<!--', '-->');
+/** Whether these words are on a page, for someone to read. Give the name of an app, not its address. */
+export const shows = (html: string, words: string) => wordsOf(html, ' ').includes(words);
 /** Only the words of it, with `put` in place of each tag. */
 export const wordsOf = (html: string, put = '') => without(visible(html), '<', '>', put);

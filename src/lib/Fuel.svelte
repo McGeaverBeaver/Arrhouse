@@ -27,8 +27,11 @@
 
 {#if now}
 <div class={['fuel', { busy }]}>
-	<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V5.500A1.500 1.500 0 0 1 6.500 4h6A1.500 1.500 0 0 1 14 5.500V20M3.500 20h12M7.500 7.500h4v3.500h-4zM14 12h1.500a1.500 1.500 0 0 1 1.500 1.500V16a1.500 1.500 0 0 0 3 0V9l-3-3" /></svg>
-	<div>
+	<div class={['side', { full: now.left !== null }]} aria-hidden="true">
+		{#if now.left !== null}<b>{now.left}%</b>{/if}
+		<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V5.500A1.500 1.500 0 0 1 6.500 4h6A1.500 1.500 0 0 1 14 5.500V20M3.500 20h12M7.500 7.500h4v3.500h-4zM14 12h1.500a1.500 1.500 0 0 1 1.500 1.500V16a1.500 1.500 0 0 0 3 0V9l-3-3" /></svg>
+	</div>
+	<div class="rest">
 		<p><strong>Internet capacity</strong><span style:color={at.color}>{at.word}</span></p>
 		<div class="tank" role="meter" aria-label="Internet capacity left" aria-valuemin="0" aria-valuemax="100" aria-valuenow={now.left ?? 0} aria-valuetext={now.left === null ? at.word : `${now.left}%, ${at.word}`}><span style:width="{now.left ?? 0}%" style:background={at.color}></span></div>
 		<p class="soft">
@@ -45,7 +48,7 @@
 		position: relative;
 		display: flex;
 		align-items: center;
-		gap: 16px;
+		gap: 12px;
 		padding: 14px 0 16px;
 		border-top: 1px solid var(--line);
 	}
@@ -67,7 +70,23 @@
 		flex: none;
 		color: var(--acc);
 	}
-	.fuel > div {
+	/* As wide as 100%, so nothing moves when it changes. The number is beside the heading, and the icon beside the tank. */
+	.side {
+		flex: none;
+		display: grid;
+		justify-items: center;
+		gap: 5px;
+		width: 42px;
+	}
+	.full {
+		align-self: flex-start;
+	}
+	b {
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.rest {
 		flex: 1;
 		min-width: 0;
 	}
@@ -109,7 +128,11 @@
 	/* The narrowest phones: both words still fit on one line. */
 	@media (max-width: 359px) {
 		.fuel {
-			gap: 12px;
+			gap: 8px;
+		}
+		.side {
+			width: 38px;
+			font-size: 15px;
 		}
 		p {
 			gap: 8px;

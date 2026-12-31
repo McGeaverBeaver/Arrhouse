@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { toCard } from '#lib/server/cards.ts';
 import { seasonsOf } from '#lib/server/services/seasons.ts';
-import { askerFor, byImdb, byRotten, cancellable, imdbId, moreAbout, outside, parseSlug, requestActions } from '#lib/server/requests.ts';
+import { askerFor, byImdb, byImdbLater, byRotten, cancellable, imdbId, moreAbout, outside, parseSlug, requestActions } from '#lib/server/requests.ts';
 import { report, reportedBy } from '#lib/server/reports.ts';
 import { getItem, playUrl, sectionsFor } from '#lib/server/services/media.ts';
 import { inLibrary, seerrReady, titleStatus, tmdbId } from '#lib/server/services/seerr.ts';
@@ -18,10 +18,12 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	if (!slug) {
 		const item = getItem(params.key, sections);
 		if (!item) error(404, 'We couldn’t find that title. It may have been removed.');
+		const [kind, id, imdb] = [item.type === 'movie' ? 'movie' as const : 'tv' as const, tmdbId(item.guids), imdbId(item.guids)];
+		const rotten = byRotten(kind, id);
 		return {
 			item: toCard(item), play: playUrl(item.key), trailer: findTrailer(item.title, item.year ?? ''), status: ready, asked: '', show: item.type === 'show', canReport: true, reported: reportedBy(user.id, item.key), request: '', cancel: 0, note: '',
 			// Arrives after the page itself, so a slow Plex doesn't hold it up.
-			more: moreAbout(item, asker), imdb: byImdb(imdbId(item.guids)), rotten: byRotten(item.type === 'movie' ? 'movie' : 'tv', tmdbId(item.guids))
+			more: moreAbout(item, asker), imdb: byImdb(imdb), rotten: imdb ? rotten : Promise.all([byImdbLater(kind, id), rotten]).then((both) => both.flat())
 		};
 	}
 	if (!seerrReady()) error(404, 'We couldn’t find that title. It may have been removed.');

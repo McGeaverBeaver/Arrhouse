@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { chromium, type Browser } from 'playwright-core';
 import sharp from 'sharp';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { App, Visitor } from './app.ts';
+import { App, shows, Visitor } from './app.ts';
 import { control, KEYS, startStandIns } from './stand-ins.ts';
 
 /** Forms the way a browser sends them, with Enter and without JavaScript. */
@@ -142,7 +142,7 @@ it('a connection and a service of the streaming test ask before they go, with Re
 		if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${open || 'sonarr'}-${width}.png` });
 		if (width === 320) {
 			await bar.getByRole('button', { name: 'Yes, remove it' }).click();
-			await expect.poll(async () => (await robin.go(open ? at : '/manage/changes')).html.includes(open ? 'player.example.com' : 'Removed the Sonarr connection'), { timeout: 5000 }).toBe(!open);
+			await expect.poll(async () => shows((await robin.go(open ? at : '/manage/changes')).html, open || 'Removed the Sonarr connection'), { timeout: 5000 }).toBe(!open);
 		} else {
 			await remove.click();
 			await bar.getByRole('button', { name: 'Save' }).waitFor();

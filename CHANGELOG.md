@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.60
+
+- **Not watched in six months** in Analytics left out movies and shows that Plex matched years ago with one of its old agents, so the list could be far too short. They are in it now.
+- Those titles also get what they were missing elsewhere, such as ratings and the photos of the cast.
+- New: choose the angle, the perspective and the speed of the posters behind the sign-in page, in **Settings > Appearance > Moving posters**.
+- The internet capacity in Watching now says how many per cent are left, above the fuel pump.
+- The drawn posters on the sign-in page now fill the corners of wide screens.
+
 ## 1.0.59
 
 - Analytics shows two disks of the same size as two, also when they have nearly the same space left. Before, the fuller one could be hidden.

@@ -1,14 +1,20 @@
 <script lang="ts">
+	import { motionStyle, USUAL, type Motion } from './motion.ts';
+	let { motion = USUAL.drawn }: { motion?: Motion } = $props();
 	/**
 	 * The wall behind the sign-in page. These pictures are drawn here and belong to no film: people who aren't
 	 * signed in don't get to see what is in the library.
 	 */
 	const COLUMNS = [
+		[6, 0, 8, 4, 5],
+		[7, 2, 4, 6, 3],
 		[0, 3, 6, 1, 8],
 		[4, 7, 2, 5, 0],
 		[8, 1, 5, 3, 6],
 		[2, 6, 0, 7, 4],
-		[5, 8, 3, 4, 1]
+		[5, 8, 3, 4, 1],
+		[1, 5, 7, 0, 2],
+		[3, 0, 8, 2, 6]
 	];
 </script>
 
@@ -45,7 +51,7 @@
 		<!-- A road through the forest -->
 		<symbol id="s8" viewBox="0 0 200 300"><path fill="url(#w8)" d="M0 0h200v300H0z" /><path fill="#dfe7b4" d="M0 0h200L108 150H92z" opacity=".5" /><path fill="#1b3526" d="M0 60l92 100v140H0zM200 60l-92 100v140h92z" /><path fill="#0d1d16" d="M0 130l66 80-30 90H0zM200 130l-66 80 30 90h36z" /><path fill="#53605a" d="M94 158h12l54 142H40z" /><path stroke="#e9dfae" stroke-width="4" stroke-dasharray="16 14" d="M100 176v124" /></symbol>
 	</svg>
-	<div class="tilt">
+	<div class="tilt" style={motionStyle(motion)}>
 		{#each COLUMNS as column, c (c)}
 			<div class="column" style="--c: {c}">
 				<!-- Three times, so it goes on without a seam and is always taller than the screen. -->
@@ -62,18 +68,23 @@
 		overflow: hidden;
 	}
 	.tilt {
+		--wide: max(134px, 25vw);
+		--gap: 12px;
+		--far: 2925px;
+		--count: 7;
 		position: absolute;
 		top: 50%;
 		left: 50%;
 		display: grid;
-		grid-template-columns: repeat(5, 150px);
-		gap: 14px;
+		grid-template-columns: repeat(var(--count), var(--wide));
+		gap: var(--gap);
 		/* The columns move by a third of their length, some up and some down. From here both always fill the screen. */
-		transform: translate(-50%, -33.300%) perspective(1400px) rotateX(16deg) rotateZ(-9deg);
+		transform-origin: 50% 33.300%;
+		transform: translate(-50%, -33.300%) perspective(var(--far)) rotateX(calc(var(--depth) * 0.82)) rotate(var(--angle));
 	}
 	.column {
 		display: grid;
-		gap: 14px;
+		gap: var(--gap);
 	}
 	.column:nth-child(even) {
 		margin-top: -110px;
@@ -83,39 +94,34 @@
 		width: 100%;
 		border-radius: 8px;
 	}
+	@media (max-width: 899.980px) {
+		.column:nth-child(n + 8) {
+			display: none;
+		}
+	}
 	@media (min-width: 900px) {
 		.tilt {
+			--wide: max(165px, 10.700vw + 41px, 13vh);
+			--gap: 16px;
+			--far: max(110vw + 1800px, 220vh);
+			--count: 9;
 			left: 71%;
-			grid-template-columns: repeat(5, max(190px, 16vw));
-			gap: 20px;
-		}
-		.column {
-			gap: 20px;
+			transform: translate(-50%, -33.300%) perspective(var(--far)) rotateX(var(--depth)) rotate(var(--angle));
 		}
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.column {
-			animation: drift 120s linear infinite;
+			animation: drift calc(120s / var(--speed)) linear infinite;
 		}
 		.column:nth-child(even) {
 			animation-direction: reverse;
-			animation-duration: 150s;
-		}
-	}
-	@media (prefers-reduced-motion: no-preference) and (min-width: 900px) {
-		.column {
-			animation-name: drift-wide;
+			animation-duration: calc(150s / var(--speed));
 		}
 	}
 	/* A third of it, and a third of a gap. */
 	@keyframes drift {
 		to {
-			transform: translateY(calc((-100% - 14px) / 3));
-		}
-	}
-	@keyframes drift-wide {
-		to {
-			transform: translateY(calc((-100% - 20px) / 3));
+			transform: translateY(calc((-100% - var(--gap)) / 3));
 		}
 	}
 </style>

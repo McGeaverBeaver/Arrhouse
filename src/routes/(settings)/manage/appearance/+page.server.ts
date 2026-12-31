@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { usualHint } from '#lib/look.ts';
+import { motionOf, USUAL, written } from '#lib/motion.ts';
 import { audit, getSetting, setSetting } from '#lib/server/db.ts';
 import { text } from '#lib/server/form.ts';
 import { background, drawBackground, imageType, logo, MAX_LOGO } from '#lib/server/logo.ts';
@@ -28,6 +29,10 @@ export const actions: Actions = {
 		if (!/^#[0-9a-f]{6}$/.test(accent)) return fail(400, { ok: false, message: 'Pick a colour.' });
 		if ((luminance(accent) + 0.05) / (luminance('#111113') + 0.05) < 3)
 			return fail(400, { ok: false, message: 'That colour is too dark to see on this background. Pick a lighter one.' });
+		/** Only from the popup: how the posters lie and move, for the kind that is there now. */
+		const of = data.has('wall') && (text(data, 'wall') === 'posters' ? 'posters' : 'drawn');
+		const motion = of && motionOf(['angle', 'depth', 'speed'].map((name) => text(data, name)));
+		if (of && !motion) return fail(400, { ok: false, message: 'That didn’t work. Reload the page and try again.' });
 		const [picked, behind] = [data.get('logo'), data.get('background')];
 		let drawn: Uint8Array | null = null;
 		if (behind instanceof File && behind.size && !(drawn = await drawBackground(new Uint8Array(await behind.arrayBuffer()))))
@@ -47,6 +52,7 @@ export const actions: Actions = {
 		}
 		setSetting('site_name', text(data, 'name', 40));
 		setSetting('accent', accent);
+		if (of && motion) setSetting(`motion_${of}`, written(motion) === written(USUAL[of]) ? '' : written(motion));
 		if (data.has('tagline')) {
 			const tagline = text(data, 'tagline', 100).replace(/\s+/g, ' ');
 			setSetting('tagline', tagline === DEFAULT_TAGLINE ? '' : tagline);

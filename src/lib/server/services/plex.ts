@@ -28,6 +28,8 @@ interface Meta {
 	studio?: string;
 	Genre?: Tag[];
 	Role?: Tag[];
+	/** What matched it. From an old agent it holds the only number there is. */
+	guid?: string;
 	Guid?: { id: string }[];
 }
 interface Container {
@@ -74,13 +76,24 @@ export async function readLibrary(since: number): Promise<Library> {
 			items.push({
 				key: m.ratingKey, section: s.key, type: m.type as Item['type'], title: m.title, year: m.year ?? null, summary: m.summary ?? '',
 				genre: m.Genre?.[0]?.tag ?? '', duration: m.duration ?? null, seasons: m.childCount ?? null, thumb: m.thumb ?? null, art: m.art ?? null,
-				guids: (m.Guid ?? []).map((g) => g.id).join(' '), added_at: m.addedAt ?? 0, studios: studioNames([m.studio])
+				guids: guidsOf(m), added_at: m.addedAt ?? 0, studios: studioNames([m.studio])
 			});
 		if (s.type !== 'show') continue;
 		const fresh = await all(s.key, { type: '4', sort: 'addedAt:desc', 'addedAt>>': String(Math.floor(since)) });
 		episodes.push(...groupEpisodes(s.key, fresh, since));
 	}
 	return { items, episodes };
+}
+
+const OLD_AGENTS: Record<string, string> = { imdb: 'imdb', themoviedb: 'tmdb', thetvdb: 'tvdb' };
+/**
+ * "tmdb://123 imdb://tt123". What was matched before Plex had its own agent, and never since, has no list of numbers.
+ * There the number is in the address: com.plexapp.agents.themoviedb://123?lang=en
+ */
+export function guidsOf(m: Pick<Meta, 'guid' | 'Guid'>): string {
+	if (m.Guid?.length) return m.Guid.map((g) => g.id).join(' ');
+	const [, agent, id] = m.guid?.match(/^com\.plexapp\.agents\.(imdb|themoviedb|thetvdb):\/\/((?:tt)?\d+)(?=[?/]|$)/) ?? [];
+	return agent && id.startsWith('tt') === (agent === 'imdb') ? `${OLD_AGENTS[agent]}://${id}` : '';
 }
 
 /** One entry per show, however many episodes arrived. */

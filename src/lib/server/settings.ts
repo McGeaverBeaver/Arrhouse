@@ -1,4 +1,5 @@
 import { getSetting, setSetting } from './db.js';
+import { readMotion } from '#lib/motion.ts';
 import { background, logo } from './logo.js';
 
 export const DEFAULT_NAME = 'Arrhouse';
@@ -22,7 +23,8 @@ export function appearance() {
 		/** For the browser's tab, where words are too small to read. */
 		tabIcon: logo.address() ?? '/arrhouse-tab.svg',
 		/** Behind the sign-in page. Without one, the drawn pictures are there. */
-		background: background.address()
+		background: background.address(),
+		motion: { posters: readMotion('posters', getSetting('motion_posters')), drawn: readMotion('drawn', getSetting('motion_drawn')) }
 	};
 }
 /** What the line says when it is on. */
