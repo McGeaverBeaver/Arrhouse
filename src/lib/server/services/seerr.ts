@@ -57,6 +57,7 @@ interface Result {
 	adult?: boolean;
 	voteAverage?: number;
 	voteCount?: number;
+	genreIds?: number[];
 	mediaInfo?: Media;
 }
 export interface Company { id: number; name: string; logoPath?: string | null; headquarters?: string }
@@ -89,6 +90,8 @@ export interface Title {
 	votes: number;
 	/** The language it was made in, as two letters. Empty when that isn't known. */
 	language: string;
+	/** TMDB's numbers for them. Only what comes from a list has these. */
+	genres: number[];
 }
 
 /** When Seerr last didn't answer at all. For a while after that nobody waits long for it. */
@@ -161,11 +164,19 @@ const alikeKept = remembered<Title[]>(24 * 60, 2000, PAUSE);
 const rottenKept = remembered<Rating[]>(24 * 60, 2000);
 const peopleKept = remembered<Person>(60);
 const studiosKept = remembered<Studio>(60);
+const foundKept = remembered<{ titles: Title[]; total: number }>(60, 300);
+/** Lists that hardly ever change. */
+const genresKept = remembered<Genre[]>(24 * 60, 2, PAUSE);
+const sliderKept = remembered<{ id: number; name: string; picture: string }[]>(24 * 60, 1, PAUSE);
+const servicesKept = remembered<Service[]>(24 * 60, 100);
+const placesKept = remembered<{ code: string; name: string }[]>(24 * 60, 2);
+const countryKept = remembered<string>(60, 1, PAUSE);
+const wordsKept = remembered<{ id: number; name: string }[]>(60, 200);
 
 export const seerrReady = () => connection('seerr') !== null;
 
 export function forgetSeerr() {
-	for (const kept of [accountsKept, detailsKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, companiesKept, qualitiesKept, peopleKept, studiosKept]) kept.clear();
+	for (const kept of [accountsKept, detailsKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, companiesKept, qualitiesKept, peopleKept, studiosKept, foundKept, genresKept, sliderKept, servicesKept, placesKept, countryKept, wordsKept]) kept.clear();
 	snapshot = { at: 0, from: '', list: [], error: '' };
 	latest = { at: -Infinity, open: '', list: [] };
 	lastAccounts = null;
@@ -398,7 +409,8 @@ export function toTitle(r: Result, kind: Kind): Title {
 		media: r.mediaInfo,
 		rating: r.voteAverage ?? 0,
 		votes: r.voteCount ?? 0,
-		language: languageOf(r)
+		language: languageOf(r),
+		genres: r.genreIds ?? []
 	};
 }
 const toTitles = (list: Result[]) => list.filter((r) => (r.mediaType === 'movie' || r.mediaType === 'tv') && !r.adult).map((r) => toTitle(r, r.mediaType as Kind));
@@ -451,9 +463,47 @@ export const titlesLike = (kind: Kind, id: number) => alikeKept.get(`${kind}-${i
 	throw error;
 }))).results.map((r) => ({ ...r, mediaType: kind }))));
 
+// ---- Browsing, with everything Seerr can filter by.
+
+export interface Genre { id: number; name: string }
+export interface Service { id: number; name: string; logo: string }
+const many = (kind: Kind) => (kind === 'tv' ? 'tv' : 'movies');
+
+/** Twenty titles that fit, and how many there are in all. */
+export const discover = (kind: Kind, query: Record<string, string>, page: number) => foundKept.get(`${kind} ${page} ${new URLSearchParams(query)}`, async () => {
+	const { results, totalResults } = await call<{ results: Result[]; totalResults?: number }>(`/discover/${many(kind)}`, { ...query, page: String(page) });
+	return { titles: toTitles(results.map((r) => ({ ...r, mediaType: kind }))), total: totalResults ?? results.length };
+});
+
+export const genresOf = (kind: Kind) => genresKept.get(kind, async () => (await call<Genre[]>(`/genres/${kind}`)).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)));
+
+/** Each genre of movies with a picture of something popular, and no picture twice. Seerr asks TMDB for every one of them, so it is asked once a day. */
+export const genrePictures = () => sliderKept.get('movie', async () => {
+	const used = new Set<string>();
+	return (await call<(Genre & { backdrops: string[] })[]>('/discover/genreslider/movie', {}, { timeout: 30_000 })).map(({ id, name, backdrops }) => {
+		const path = backdrops.find((b) => !used.has(b)) ?? backdrops[0] ?? '';
+		used.add(path);
+		return { id, name, picture: picture('wide', path) };
+	});
+});
+
+/** The country that streaming services are looked up for, as set in Seerr. */
+export const homeCountry = () => countryKept.get('all', async () => {
+	const s = await call<{ streamingRegion?: string; discoverRegion?: string }>('/settings/public');
+	return [s.streamingRegion, s.discoverRegion].find((r) => /^[A-Z]{2}$/.test(r ?? '')) ?? 'US';
+});
+/** The best known first, as TMDB orders them. */
+export const servicesIn = (kind: Kind, country: string) => servicesKept.get(`${kind}-${country}`, async () =>
+	(await call<{ id: number; name: string; logoPath?: string | null; displayPriority?: number }[]>(`/watchproviders/${many(kind)}`, { watchRegion: country }))
+		.sort((a, b) => (a.displayPriority ?? 999) - (b.displayPriority ?? 999)).map((s) => ({ id: s.id, name: s.name, logo: picture('service', s.logoPath) })));
+const byName = (list: { code: string; name: string }[]) => list.filter((x) => x.code && x.name).sort((a, b) => a.name.localeCompare(b.name));
+export const countries = () => placesKept.get('countries', async () => byName((await call<{ iso_3166_1: string; english_name: string }[]>('/watchproviders/regions')).map((r) => ({ code: r.iso_3166_1, name: r.english_name }))));
+export const spokenLanguages = () => placesKept.get('languages', async () => byName((await call<{ iso_639_1: string; english_name: string }[]>('/languages')).map((l) => ({ code: l.iso_639_1, name: l.english_name })).filter((l) => l.code !== 'xx')));
+export const searchKeywords = (q: string) => wordsKept.get(q.toLowerCase(), async () => (await call<{ results: { id: number; name: string }[] }>('/search/keyword', { query: q, page: '1' })).results.slice(0, 12).map(({ id, name }) => ({ id, name })));
+
 // ---- People and studios.
 
-interface Part extends Result { character?: string; job?: string; episodeCount?: number; genreIds?: number[] }
+interface Part extends Result { character?: string; job?: string; episodeCount?: number }
 /** What somebody did for a title. */
 export interface Credit { title: Title; /** The part they play, empty behind the camera. */ part: string; jobs: string[]; /** One evening as a guest, or as themselves. */ guest: boolean }
 export interface Person { name: string; born: string; died: string; /** Such as "Acting" or "Directing". */ field: string; bio: string; photo: string; credits: Credit[] }

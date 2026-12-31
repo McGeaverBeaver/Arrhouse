@@ -188,8 +188,11 @@ function mediaOf(t: Known) {
 		downloadStatus: downloads.filter((d) => d.k.t === t).map((d) => ({ size: d.size, sizeLeft: d.left, status: d.trouble === 'failed' ? 'failed' : 'downloading', estimatedCompletionTime: iso(Date.now() + (ahead(d) / SPEED) * 1000) }))
 	} : undefined;
 }
+const GENRE_IDS: Record<string, number> = { Action: 28, Adventure: 12, Animation: 16, Comedy: 35, Crime: 80, Documentary: 99, Drama: 18, Family: 10751, Fantasy: 14, History: 36, Horror: 27, Music: 10402, Mystery: 9648, Romance: 10749, 'Sci-Fi': 878, Science: 878, Thriller: 53, War: 10752, Western: 37 };
+const GENRES = [...new Set(TITLES.flatMap((t) => t.genres))].sort();
+const genreId = (name: string) => GENRE_IDS[name] ?? 90_000 + GENRES.indexOf(name);
 const result = (t: Known) => ({
-	id: t.tmdb, mediaType: t.kind, overview: t.text, posterPath: `/${t.art}.jpg`, backdropPath: `/${t.art}-wide.jpg`, adult: false, voteAverage: t.rating, voteCount: 200 + t.n * 31, mediaInfo: mediaOf(t),
+	id: t.tmdb, mediaType: t.kind, overview: t.text, posterPath: `/${t.art}.jpg`, backdropPath: `/${t.art}-wide.jpg`, adult: false, genreIds: t.genres.map(genreId), originalLanguage: 'en', voteAverage: t.rating, voteCount: 200 + t.n * 31, mediaInfo: mediaOf(t),
 	...(t.kind === 'movie' ? { title: t.title, releaseDate: day(t.date) } : { name: t.title, firstAirDate: day(t.date) })
 });
 const asked = (r: Ask) => {
@@ -508,6 +511,22 @@ const sabnzbd: Service = ({ q }) => {
 // ---- Seerr.
 
 const trending = ['moon', 'cafe', 'deep', 'nightbus', 'octopus', 'harbour', 'glass', 'whale', 'campfire', 'heist', 'parcel', 'submarine', 'honey', 'kitchen', 'candle', 'pizza', 'maze', 'cat', 'longtide', 'book'].map(called);
+const genresIn = (kind: string) => GENRES.filter((g) => ALL.some((t) => t.kind === kind && t.genres.includes(g))).map((name) => ({ id: genreId(name), name }));
+const STREAMERS = ['Lanternfish Plus', 'Kite', 'Harbour TV Go', 'Nightjar Now', 'Tin Roof Play', 'Puffin', 'Moonbeam', 'Cinema Club', 'Bright Box', 'Channel North', 'Oak & Ivy', 'Sofa', 'Teapot TV', 'Matinee', 'Night Owl', 'Family Room', 'Snowglobe', 'Paper Lantern'];
+const WORDS = ['lighthouse', 'heist', 'road trip', 'small town', 'detective', 'space travel', 'friendship', 'based on true story'];
+/** What a list on Seerr shows with these filters. */
+function browse(q: URLSearchParams, kind: string): Known[] {
+	const has = (name: string, some: (string | number)[]) => !q.get(name) || q.get(name)!.split(/[|,]/).some((v) => some.map(String).includes(v));
+	const least = (names: string[], value: string | number) => names.every((n) => !q.get(n) || (typeof value === 'number' ? value >= Number(q.get(n)) : value >= q.get(n)!));
+	const most = (names: string[], value: string | number) => names.every((n) => !q.get(n) || (typeof value === 'number' ? value <= Number(q.get(n)) : value <= q.get(n)!));
+	const some = ALL.filter((t) => t.kind === kind && has('genre', t.genres.map(genreId)) && has('watchProviders', [t.n % STREAMERS.length, (t.n * 7) % STREAMERS.length].map((i) => i + 1)) && has('certification', [['G', 'PG', 'PG-13', 'R'][t.n % 4]]) && has('status', [t.n % 2 ? 0 : 3])
+		&& (!q.get('studio') || studioOf(t.n).id === Number(q.get('studio'))) && has('keywords', [(t.n % WORDS.length) + 1]) && !(q.get('excludeKeywords') && has('excludeKeywords', [(t.n % WORDS.length) + 1])) && ['', 'all', 'en'].some((l) => (q.get('language') ?? '').split('|').includes(l))
+		&& least(['primaryReleaseDateGte', 'firstAirDateGte'], day(t.date)) && most(['primaryReleaseDateLte', 'firstAirDateLte'], day(t.date)) && least(['withRuntimeGte'], t.minutes) && most(['withRuntimeLte'], t.minutes)
+		&& least(['voteAverageGte'], t.rating) && most(['voteAverageLte'], t.rating) && least(['voteCountGte'], 200 + t.n * 31) && most(['voteCountLte'], 200 + t.n * 31));
+	const [by, way] = (q.get('sortBy') ?? '').split('.');
+	const order = by.includes('date') ? (a: Known, b: Known) => a.date - b.date : by.includes('vote') ? (a: Known, b: Known) => a.rating - b.rating : by.includes('original') ? (a: Known, b: Known) => a.title.localeCompare(b.title) : null;
+	return order ? some.toSorted((a, b) => order(a, b) * (way === 'asc' ? 1 : -1)) : some;
+}
 const alike = (t: Known) => ALL.filter((o) => o !== t).map((o) => ({ o, score: o.genres.filter((g) => t.genres.includes(g)).length * 10 + o.rating })).filter((x) => x.score > 10).sort((a, b) => b.score - a.score).slice(0, 40).map((x) => x.o);
 /** Only one of them has a photo that is more than a face. */
 const photoOf = (p: { photo: string }, small = false) => (p.photo ? `/${p.photo}${small && p.photo === 'ruth' ? '-face' : ''}.jpg` : null);
@@ -516,7 +535,7 @@ const seerr: Service = (a) => {
 	const { method, q, headers } = a;
 	const path = a.path.replace('/api/v1', '');
 	const me = Number(headers.get('x-api-user') ?? 1);
-	const list = (some: Known[]) => json({ page: 1, results: some.map(result) });
+	const list = (some: Known[], all = some) => json({ page: 1, totalResults: all.length, results: some.map(result) });
 	if (path === '/status') return json({ version: '3.0.1', commitTag: 'local' });
 	if (path === '/auth/me') return json(account(me));
 	if (path === '/user') return json({ results: PEOPLE.map((_, i) => account(i + 1)) });
@@ -525,9 +544,16 @@ const seerr: Service = (a) => {
 		...ALL.filter((t) => has(t.title, q.get('query') ?? '')).slice(0, 20).map(result)
 	] });
 	if (path === '/search/company') return json({ page: 1, results: STUDIOS.filter((s) => has(s.name, q.get('query') ?? '')).map((s) => ({ id: s.id, name: s.name, logo_path: `/${s.logo}.png`, origin_country: '' })) });
-	const page = (some: Known[]) => { const from = (Number(q.get('page') ?? 1) - 1) * 20; return list(some.slice(from, from + 20)); };
+	const page = (some: Known[]) => { const from = (Number(q.get('page') ?? 1) - 1) * 20; return list(some.slice(from, from + 20), some); };
 	if (path === '/discover/trending') return page([...trending, ...ALL.filter((t) => !trending.includes(t))]);
-	if (/^\/discover\/(movies|tv)(\/language\/en)?$/.test(path)) return page(ALL.filter((t) => t.kind === (path.startsWith('/discover/tv') ? 'tv' : 'movie')));
+	if (/^\/discover\/(movies|tv)(\/language\/en)?$/.test(path)) return page(browse(q, path.startsWith('/discover/tv') ? 'tv' : 'movie'));
+	if (/^\/genres\/(movie|tv)$/.test(path)) return json(genresIn(path.endsWith('tv') ? 'tv' : 'movie'));
+	if (path === '/discover/genreslider/movie') return json(genresIn('movie').map((g) => ({ ...g, backdrops: ALL.filter((t) => t.kind === 'movie' && t.genres.includes(g.name)).map((t) => `/${t.art}-wide.jpg`) })));
+	if (path === '/settings/public') return json({ streamingRegion: 'CA', discoverRegion: '', originalLanguage: '' });
+	if (path === '/watchproviders/regions') return json([['CA', 'Canada'], ['NO', 'Norway'], ['PT', 'Portugal'], ['GB', 'United Kingdom'], ['US', 'United States of America']].map(([iso_3166_1, english_name]) => ({ iso_3166_1, english_name })));
+	if (/^\/watchproviders\/(movies|tv)$/.test(path)) return json(STREAMERS.map((name, i) => ({ id: i + 1, name, logoPath: null, displayPriority: i })));
+	if (path === '/languages') return json([['en', 'English'], ['fr', 'French'], ['no', 'Norwegian'], ['pt', 'Portuguese']].map(([iso_639_1, english_name]) => ({ iso_639_1, english_name })));
+	if (path === '/search/keyword') return json({ results: WORDS.filter((w) => has(w, q.get('query') ?? '')).map((name) => ({ id: WORDS.indexOf(name) + 1, name })) });
 	const [, field, number, all] = path.match(/^\/(person|discover\/movies\/studio|discover\/tv\/network)\/(\d+)(\/combined_credits)?$/) ?? [];
 	const who = field === 'person' && TROUPE.find((p) => p.id === Number(number));
 	if (who && all) return json({ cast: ALL.flatMap((t) => castOf(t.n).filter((c) => c.id === who.id).map((c) => ({ ...result(t), character: c.role, episodeCount: 8 }))), crew: ALL.flatMap((t) => crewOf(t.n).filter((c) => c.id === who.id).map((c) => ({ ...result(t), job: c.job }))) });

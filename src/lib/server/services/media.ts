@@ -22,6 +22,8 @@ export interface Item {
 	year: number | null;
 	summary: string;
 	genre: string;
+	/** All that the server names, with a bar between them. */
+	genres: string;
 	/** Milliseconds. */
 	duration: number | null;
 	seasons: number | null;
@@ -81,12 +83,12 @@ async function sync() {
 	const { items, episodes } = await server().readLibrary(Date.now() / 1000 - NEW_EPISODE_DAYS * 86_400);
 	if (mine !== round) return;
 	const insert = db.prepare(
-		`INSERT OR REPLACE INTO items (key, section, type, title, search, year, summary, genre, duration, seasons, thumb, art, guids, added_at, studios)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		`INSERT OR REPLACE INTO items (key, section, type, title, search, year, summary, genre, duration, seasons, thumb, art, guids, added_at, studios, genres)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	);
 	atomically(() => {
 		db.exec('DELETE FROM items');
-		for (const i of items) insert.run(i.key, i.section, i.type, i.title, ' ' + normalise(i.title), i.year, i.summary, i.genre, i.duration, i.seasons, i.thumb, i.art, i.guids, i.added_at, i.studios);
+		for (const i of items) insert.run(i.key, i.section, i.type, i.title, ' ' + normalise(i.title), i.year, i.summary, i.genre, i.duration, i.seasons, i.thumb, i.art, i.guids, i.added_at, i.studios, i.genres);
 	});
 	spelled = null;
 	recent = episodes.sort((a, b) => b.latest - a.latest);
@@ -220,6 +222,9 @@ export function findNumbers(type: 'movie' | 'show', numbers: Set<number>, sectio
 	}
 	return found;
 }
+
+/** Every movie, the latest first. */
+export const allMovies = (sections: string[]): Item[] => newest('movie', sections, -1);
 
 /** What is there by a studio or a network, newest first. */
 export function byStudio(name: string, sections: string[]): Item[] {

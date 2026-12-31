@@ -5,7 +5,7 @@
 	import type { Card } from './types.js';
 	import { glide, step } from './glide.ts';
 	import Poster from './Poster.svelte';
-	let { title, cards, under, pick, wide = false, others = '' }: { title: string; cards: T[] | null; under?: Snippet<[T]>; pick?: (card: T) => void; wide?: boolean; /** Which row to show others in, when there are any. */ others?: string } = $props();
+	let { title, cards, under, pick, wide = false, others = '', href = '', tile }: { title: string; /** The whole list. */ href?: string; /** Instead of a poster with the title under it. */ tile?: Snippet<[T]>; cards: T[] | null; under?: Snippet<[T]>; pick?: (card: T) => void; wide?: boolean; /** Which row to show others in, when there are any. */ others?: string } = $props();
 	let busy = $state(false);
 	const again = () => {
 		busy = true;
@@ -38,7 +38,7 @@
 
 <div class="pad head">
 	<div class="name">
-		<h2>{title}</h2>
+		<h2>{#if href}<a class="all" {href} data-sveltekit-preload-data="off">{title}<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></a>{:else}{title}{/if}</h2>
 		{#if others}
 			<form
 				method="POST"
@@ -60,15 +60,17 @@
 <ul bind:this={list} class={['row', wide && 'wide', !ends.start && 'before', !ends.end && 'after']} onscroll={measure} {@attach glide}>
 	{#each cards ?? [] as c (c.key)}
 		<li>
-			<a href={c.href ?? `/title/${c.key}`} onclick={(e) => open(e, c)} aria-haspopup={pick ? 'dialog' : undefined} {...c.href?.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {}}>
+			<a href={c.href ?? `/title/${c.key}`} onclick={(e) => open(e, c)} aria-haspopup={pick ? 'dialog' : undefined} {...c.href?.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {}} data-sveltekit-preload-data={tile ? 'off' : undefined}>
+				{#if tile}<span class="pic">{@render tile(c)}</span>{:else}
 				<span class="pic"><Poster src={wide ? c.backdrop : c.poster} title={c.title} {wide} />{#if c.badge}<span class="badge">{c.badge}</span>{/if}</span>
 				<h3>{c.title}</h3>
 				{#if c.note}<span class="note">{c.note}</span>{/if}
+				{/if}
 			</a>
 			{#if under}<div class="under">{@render under(c)}</div>{/if}
 		</li>
 	{:else}
-		{#each { length: 10 }}<li aria-hidden="true"><span class="blank"></span></li>{/each}
+		{#each { length: 10 }}<li aria-hidden="true"><span class={['blank', tile && 'low']}></span></li>{/each}
 	{/each}
 </ul>
 
@@ -101,6 +103,16 @@
 		display: grid;
 		place-items: center;
 		border-radius: 50%;
+		color: var(--soft);
+	}
+	.all {
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.all svg {
+		flex: none;
 		color: var(--soft);
 	}
 	path {
@@ -203,6 +215,10 @@
 		border-radius: 8px;
 		background: var(--card);
 	}
+	.low {
+		aspect-ratio: 16 / 9;
+		margin-bottom: 0;
+	}
 	.arrows {
 		display: none;
 	}
@@ -248,6 +264,10 @@
 		}
 	}
 	@media (hover: hover) {
+		.all:hover svg {
+			color: var(--acc);
+			translate: 3px 0;
+		}
 		.name button:hover {
 			background: var(--card2);
 			color: var(--ink);

@@ -112,7 +112,7 @@ function toItem(m: Meta, section: string): Item {
 	const [poster, wide] = [m.ImageTags?.Primary, m.BackdropImageTags?.[0]];
 	return {
 		key: m.Id, section, type: m.Type === 'Movie' ? 'movie' : 'show', title: m.Name, year: m.ProductionYear ?? null, summary: m.Overview ?? '',
-		genre: m.Genres?.[0] ?? '', duration: m.Type === 'Movie' && m.RunTimeTicks ? Math.round(m.RunTimeTicks / (TICKS / 1000)) : null, seasons: null,
+		genre: m.Genres?.[0] ?? '', genres: (m.Genres ?? []).join('|'), duration: m.Type === 'Movie' && m.RunTimeTicks ? Math.round(m.RunTimeTicks / (TICKS / 1000)) : null, seasons: null,
 		thumb: poster ? `/Items/${m.Id}/Images/Primary?tag=${poster}` : null, art: wide ? `/Items/${m.Id}/Images/Backdrop?tag=${wide}` : null,
 		guids: guidsOf(m), added_at: seconds(m.DateCreated), studios: studioNames((m.Studios ?? []).map((s) => s.Name))
 	};

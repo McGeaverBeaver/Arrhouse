@@ -63,6 +63,15 @@ it.skipIf(!CHROME)('asks nothing about people until somebody presses a name', as
 		expect(await passOver('a.who')).toBe(2);
 		await page.getByRole('combobox').fill('ruth ha');
 		expect(await passOver('[role=option][href^="/person/"]')).toBe(2);
+		// The headings on Home and what is on the pages behind them look things up as well, once somebody presses.
+		await page.goto(app.url);
+		await page.getByRole('link', { name: 'Popular right now' }).waitFor();
+		expect(await passOver('.head h2 a')).toBeGreaterThan(2);
+		await page.goto(`${app.url}/browse/popular?genre=28`);
+		expect(await passOver('main nav a, .count a')).toBeGreaterThan(2);
+		await page.goto(`${app.url}/search?q=ruth`);
+		await page.getByRole('combobox').fill('ruth ha');
+		await page.waitForSelector('[role=option][href="/person/71"]');
 		// A press still opens the page.
 		await page.click('[role=option][href="/person/71"]');
 		await page.waitForURL('**/person/71');

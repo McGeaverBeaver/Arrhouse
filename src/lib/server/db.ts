@@ -170,6 +170,8 @@ db.exec("DELETE FROM settings WHERE name IN ('url:mealie', 'app:mealie', 'secret
 
 if (!(db.prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'studios'").get()))
 	db.exec("ALTER TABLE items ADD COLUMN studios TEXT NOT NULL DEFAULT ''");
+if (!(db.prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'genres'").get()))
+	db.exec("ALTER TABLE items ADD COLUMN genres TEXT NOT NULL DEFAULT ''");
 
 if (!(db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'home_order'").get()))
 	db.exec("ALTER TABLE users ADD COLUMN home_order TEXT NOT NULL DEFAULT ''");

@@ -53,8 +53,8 @@ function whoAsked(all: Request[], asker: Asker, always = false): string {
 }
 export const askedBy = (kind: Kind, id: number | null, asker: Asker) => (id === null ? '' : whoAsked(requestsFor(kind, id).filter(isActive), asker, true));
 
-export function fromTitle(t: Title, asker: Asker, sections: string[]): Found {
-	const item = inLibrary(t.kind, t.id, sections);
+/** Looking for one in the library takes a moment, so for many at once `item` says what was found. */
+export function fromTitle(t: Title, asker: Asker, sections: string[], item: Item | null | undefined = inLibrary(t.kind, t.id, sections)): Found {
 	if (item) return fromLibrary(item);
 	const status = titleStatus(t);
 	const slug = `${t.kind}-${t.id}`;

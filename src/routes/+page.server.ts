@@ -11,6 +11,7 @@ import { mediaReady, newEpisodes, newest, playUrl, sectionsFor, sharesKnown } fr
 import { plural } from '#lib/server/text.ts';
 import { askerFor, cards, fromTitle, own, requestActions } from '#lib/server/requests.ts';
 import { popularHere } from '#lib/server/services/history.ts';
+import { genrePictures, seerrReady } from '#lib/server/services/seerr.ts';
 import { isCurrent } from '#lib/server/watched.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -31,6 +32,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		asked: await cards(own(asker).filter(isCurrent).slice(0, 3), asker, sections, false),
 		popular: toAsk('popular', popularNow),
 		forYou: toAsk('forYou', forYou),
+		genres: off.includes('genres') || !seerrReady() ? Promise.resolve([]) : genrePictures().then((all) => all.map((g) => ({ key: String(g.id), title: g.name, backdrop: g.picture })), () => []),
 		connected: mediaReady(), known: sharesKnown(),
 		feature: top ? { ...toCard(top), play: playUrl(top.key) } : null,
 		movies: movies.filter((m) => m !== top).slice(0, ROW).map((m) => toCard(m)),

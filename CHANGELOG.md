@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.61
+
+- New: press the name of a row on Home, such as **New movies**, **New episodes**, **For you**, **Popular here** or **Popular right now**, to open its full page. There you can find a title, filter, sort, and request what isn't there yet.
+- **Popular right now** goes on with everything Seerr can find, for movies and TV shows, with Seerr's filters: genre, year, streaming service with its logo, release date, age rating, length, score, votes, language, studio and keywords.
+- New: a row with **Movie genres** on Home. It's off at first. Turn it on in **Settings > Home page**.
+
 ## 1.0.60
 
 - **Not watched in six months** in Analytics left out movies and shows that Plex matched years ago with one of its old agents, so the list could be far too short. They are in it now.

@@ -18,6 +18,8 @@ const SEEDS = 14;
 /** With fewer of their own, the newest of the library fills in. */
 const ENOUGH = 4;
 const KEEP = 96;
+/** About as many as a row on Home has. */
+const ROW_FULL = 16;
 /** Out of this many times as many good matches come the ones to show, so newest first doesn't mean anything goes. */
 const BEST = 1.5;
 const HOUR = 3_600_000;
@@ -128,11 +130,14 @@ function choose(user: SessionUser, row: RowId, rows: Title[][]): Shown {
 	return rows.length ? { titles: rows[turnOf(user, row) % rows.length], more: rows.length > 1 } : NONE;
 }
 
+/** Everything there is to suggest, best first. */
+export const allForYou = async (user: SessionUser, asker: Asker): Promise<Title[]> =>
+	!seerrReady() || !(asker.may.movie || asker.may.tv) ? [] : (await lists.get(user, asker).then((l) => l.titles, () => [])).filter((t) => asker.may[t.kind] && isUnclaimed(t));
+
 /** The newest of the best matches, newest first. What the server got or somebody asked for in the meantime is left out. */
 export async function forYou(user: SessionUser, asker: Asker, most: number): Promise<Shown> {
-	if (!seerrReady() || !(asker.may.movie || asker.may.tv)) return NONE;
 	const rows: Title[][] = [];
-	let rest = (await lists.get(user, asker).then((l) => l.titles, () => [])).filter((t) => asker.may[t.kind] && isUnclaimed(t));
+	let rest = await allForYou(user, asker);
 	const size = evenly(rest.length, most);
 	while (rest.length) {
 		const row = rest.slice(0, size * BEST).sort((a, b) => b.date.localeCompare(a.date)).slice(0, size);
@@ -142,15 +147,18 @@ export async function forYou(user: SessionUser, asker: Asker, most: number): Pro
 	return choose(user, 'forYou', rows);
 }
 
+/** The languages somebody watches, as TMDB writes them. */
+export const spokenBy = async (user: SessionUser, asker: Asker): Promise<string[]> => [...(await taste(user, asker)).languages.keys()].flatMap((l) => (l === 'zh' ? ['zh', 'cn'] : [l]));
+
 /** What is popular in the languages this person watches, each as often as they watch it. */
-export async function popularNow(user: SessionUser, asker: Asker, most: number): Promise<Shown> {
-	if (!seerrReady()) return NONE;
+export async function allPopular(user: SessionUser, asker: Asker): Promise<Title[]> {
+	if (!seerrReady()) return [];
 	const [all, { languages }] = await Promise.all([trending(), taste(user, asker)]);
 	const [main] = languages.keys();
 	const waiting = await Promise.all([...languages].map(async ([language, weight]) => {
 		const list = all.filter((t) => (t.language || main) === language);
 		// The world's list has little in most languages, so theirs has a list of its own.
-		const own = list.length < most * 2 ? await popularIn(language).catch(() => []) : [];
+		const own = list.length < ROW_FULL * 2 ? await popularIn(language).catch(() => []) : [];
 		return { weight, given: 0, list: [...new Map([...list, ...own].map((t) => [`${t.kind}-${t.id}`, t])).values()] };
 	}));
 	const mixed: Title[] = [];
@@ -161,6 +169,10 @@ export async function popularNow(user: SessionUser, asker: Asker, most: number):
 		if (!next) break;
 		mixed.push(next.list[next.given++]);
 	}
+	return mixed;
+}
+export async function popularNow(user: SessionUser, asker: Asker, most: number): Promise<Shown> {
+	const mixed = await allPopular(user, asker);
 	const size = evenly(mixed.length, most);
 	return choose(user, 'popular', Array.from({ length: Math.ceil(mixed.length / size) || 0 }, (_, i) => mixed.slice(i * size, (i + 1) * size)));
 }

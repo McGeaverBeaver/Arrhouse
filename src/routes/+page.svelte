@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { Coming, Found, Peek } from '#lib/types.ts';
 	import { fromFound, goTo } from '#lib/found.ts';
-	import { SECTIONS } from '#lib/home.ts';
+	import { toneOf } from '#lib/genres.ts';
+	import { PAGES, SECTIONS } from '#lib/home.ts';
 	import { arrived, live } from '#lib/live.svelte.ts';
 	import NoLibrary from '#lib/NoLibrary.svelte';
 	import Play from '#lib/Play.svelte';
@@ -15,6 +16,7 @@
 	let { data, form } = $props();
 	const popular = arrived(() => data.popular, () => 'popular');
 	const forYou = arrived(() => data.forYou, () => 'forYou');
+	const genres = arrived(() => data.genres, () => 'genres');
 	const moving = $derived(data.asked.some((r) => r.status.step > 0 && r.status.step < 4));
 	live(() => moving);
 	// A new report shows up by itself.
@@ -44,7 +46,7 @@
 
 {#snippet toAsk(id: 'forYou' | 'popular', row: { cards: Found[]; more: boolean } | null)}
 	<section>
-		<ToAsk title={SECTIONS[id]} cards={row?.cards ?? null} others={row?.more ? id : ''} pick={(key) => (pickedKey = key)} />
+		<ToAsk title={SECTIONS[id]} cards={row?.cards ?? null} href="/browse/{PAGES[id]}" others={row?.more ? id : ''} pick={(key) => (pickedKey = key)} />
 	</section>
 {/snippet}
 
@@ -83,11 +85,11 @@
 				<div class="asked">{#each data.asked as r (r.id)}<RequestRow {r} />{/each}</div>
 			</section>
 		{:else if id === 'movies' && data.movies.length}
-			<section><Row title="New movies" cards={data.movies} /></section>
+			<section><Row title="New movies" href="/browse/{PAGES.movies}" cards={data.movies} /></section>
 		{:else if id === 'episodes' && data.episodes.length}
-			<section><Row title="New episodes" cards={data.episodes} /></section>
+			<section><Row title="New episodes" href="/browse/{PAGES.episodes}" cards={data.episodes} /></section>
 		{:else if id === 'watched' && data.watched.length > 2}
-			<section><Row title="Popular here" cards={data.watched} /></section>
+			<section><Row title="Popular here" href="/browse/{PAGES.watched}" cards={data.watched} /></section>
 		{:else if id === 'tv' && data.tv.length}
 			<section>
 				<Row title="Recorded from TV" cards={data.tv} wide />
@@ -136,6 +138,14 @@
 			{@render toAsk('forYou', forYou.value)}
 		{:else if id === 'popular' && data.requests && (!popular.value || popular.value.cards.length)}
 			{@render toAsk('popular', popular.value)}
+		{:else if id === 'genres' && data.requests && (!genres.value || genres.value.length)}
+			<section>
+				<Row title={SECTIONS.genres} cards={genres.value?.map((g) => ({ ...g, meta: '', note: '', summary: '', poster: '', href: `/browse/${PAGES.popular}?kind=movie&genre=${g.key}` })) ?? null} wide>
+					{#snippet tile(g)}
+						<span class="genre" style:--tone={toneOf(Number(g.key))}>{#if g.backdrop}<img src={g.backdrop} alt="" loading="lazy" decoding="async" />{/if}<strong>{g.title}</strong></span>
+					{/snippet}
+				</Row>
+			</section>
 		{/if}
 	{/each}
 </main>
@@ -283,6 +293,43 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
 		gap: 0 32px;
+	}
+	/* The picture in one colour, so the names read the same on all of them. */
+	.genre {
+		position: relative;
+		display: grid;
+		place-items: center;
+		aspect-ratio: 16 / 9;
+		border-radius: 8px;
+		overflow: hidden;
+		isolation: isolate;
+		background: var(--tone);
+	}
+	.genre img {
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		filter: grayscale(1) contrast(1.1) brightness(1.7);
+		mix-blend-mode: multiply;
+	}
+	.genre::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		background: rgb(17 17 19 / 0.22);
+	}
+	.genre strong {
+		padding: 0 14px;
+		font-size: 21px;
+		line-height: 1.15;
+		font-weight: 700;
+		text-align: center;
+		color: #fff;
+		text-shadow: 0 1px 10px rgb(0 0 0 / 0.55);
 	}
 	.line {
 		padding-bottom: 18px;

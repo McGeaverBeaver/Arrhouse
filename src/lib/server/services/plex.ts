@@ -75,7 +75,7 @@ export async function readLibrary(since: number): Promise<Library> {
 		for (const m of await all(s.key, { type: s.type === 'movie' ? '1' : '2', includeGuids: '1' }))
 			items.push({
 				key: m.ratingKey, section: s.key, type: m.type as Item['type'], title: m.title, year: m.year ?? null, summary: m.summary ?? '',
-				genre: m.Genre?.[0]?.tag ?? '', duration: m.duration ?? null, seasons: m.childCount ?? null, thumb: m.thumb ?? null, art: m.art ?? null,
+				genre: m.Genre?.[0]?.tag ?? '', genres: (m.Genre ?? []).map((g) => g.tag).join('|'), duration: m.duration ?? null, seasons: m.childCount ?? null, thumb: m.thumb ?? null, art: m.art ?? null,
 				guids: guidsOf(m), added_at: m.addedAt ?? 0, studios: studioNames([m.studio])
 			});
 		if (s.type !== 'show') continue;

@@ -1720,7 +1720,7 @@ describe('managing a title', () => {
 });
 
 describe('home', () => {
-	const headings = (html: string) => ['New movies', 'New episodes', 'Coming this week'].map((t) => [t, html.search(new RegExp(`<h2[^>]*>${t}`))] as const).sort((a, b) => a[1] - b[1]).map(([t]) => t);
+	const headings = (html: string) => ['New movies', 'New episodes', 'Coming this week'].map((t) => [t, wordsOf(html, '|').indexOf(`|${t}|`)] as const).sort((a, b) => a[1] - b[1]).map(([t]) => t);
 
 	it('has a default order from the admin, and one of your own on top', async () => {
 		const friend = (await as(PEOPLE.friend)).v;
@@ -1794,7 +1794,7 @@ describe('search', () => {
 
 	it('answers quickly with a large library', async () => {
 		const db = new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
-		db.exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000) INSERT INTO items SELECT 'x' || i, '1', 'movie', 'Filler ' || i, ' filler ' || i, 2000, '', '', 1, NULL, NULL, NULL, '', 0, '' FROM n");
+		db.exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000) INSERT INTO items SELECT 'x' || i, '1', 'movie', 'Filler ' || i, ' filler ' || i, 2000, '', '', 1, NULL, NULL, NULL, '', 0, '', '' FROM n");
 		db.close();
 		const { v } = await as(PEOPLE.friend);
 		const start = performance.now();
@@ -1808,6 +1808,11 @@ describe('search', () => {
 		const person = performance.now();
 		expect((await v.go('/person/71')).status).toBe(200);
 		expect(performance.now() - person).toBeLessThan(500);
+		for (const at of ['/browse/new-movies?sort=title', '/browse/new-movies?q=filler&page=300', '/browse/popular']) {
+			const begun = performance.now();
+			expect((await v.go(at)).status).toBe(200);
+			expect(performance.now() - begun, at).toBeLessThan(700);
+		}
 	});
 });
 

@@ -676,7 +676,7 @@ export const OUTSIDE = [
 /** What TMDB suggests to people who like a title. 605 is on the server under its name only. */
 export const ALIKE: Record<string, number[]> = { 'movie-9101': [602, 9102, 601, 604, 504, 605, 501, 603], 'tv-9201': [611, 9201, 610] };
 /** Titles for tests about languages: those out in the world, and what the library's own were made in. */
-export const world = { titles: [] as (typeof OUTSIDE)[number][], library: {} as Record<string, string>, asked: [] as string[] };
+export const world = { titles: [] as (typeof OUTSIDE)[number][], library: {} as Record<string, string>, asked: [] as string[], /** What somebody browsed for, with everything it was asked with. */ browsed: [] as string[] };
 export const worldTitle = (id: number, mediaType: 'movie' | 'tv', originalLanguage: string) => title(id, mediaType, `Title ${id}`, 'x', { originalLanguage });
 export const seerrState = { /** By Rotten Tomatoes, and which ones were asked for. */ scores: {} as Record<string, object>, scored: [] as string[], /** A fifth season of every show that hasn't begun. */ announced: false, jellyfin: null as null | { serverId: string }, sonarr: [] as object[], radarr: [] as object[], session: '', users: [] as SeerrUser[], media: [] as Media[], requests: [] as Ask[], next: 1, alike: [] as string[], searches: [] as string[] };
 export function resetSeerr() {
@@ -755,6 +755,19 @@ const seerr: Handler = (req, res, url, body) => {
 		const like = (t: object) => Number((t as { originalLanguage?: string }).originalLanguage === world.library[`/${by[1]}/${by[2]}`]);
 		if (world.titles.length) return void json(res, { results: world.titles.filter((_, i) => i % 4 === Number(by[2]) % 4).sort((a, b) => like(b) - like(a)).map(withInfo) });
 		return void json(res, { results: (ALIKE[`${by[1]}-${by[2]}`] ?? []).flatMap((id) => OUTSIDE.find((t) => t.id === id) ?? []).map(withInfo) });
+	}
+	if (/^\/(genres|watchproviders|languages|settings\/public|search\/keyword|discover\/(movies|tv|genreslider\/movie))/.test(path)) world.browsed.push(path + decodeURIComponent(url.search));
+	if (path === '/genres/movie') return void json(res, [{ id: 28, name: 'Action' }, { id: 18, name: 'Drama' }, { id: 10770, name: 'TV Movie' }]);
+	if (path === '/genres/tv') return void json(res, [{ id: 10759, name: 'Action & Adventure' }]);
+	if (path === '/discover/genreslider/movie') return void json(res, [{ id: 28, name: 'Action', backdrops: ['/one.jpg', '/two.jpg'] }, { id: 18, name: 'Drama', backdrops: ['/one.jpg', '/two.jpg'] }]);
+	if (path === '/settings/public') return void json(res, { streamingRegion: 'CA', discoverRegion: 'US' });
+	if (path === '/watchproviders/regions') return void json(res, [{ iso_3166_1: 'US', english_name: 'United States of America' }, { iso_3166_1: 'CA', english_name: 'Canada' }]);
+	if (/^\/watchproviders\/(movies|tv)$/.test(path)) return void json(res, [{ id: 9, name: 'Second Stream', logoPath: '/second.jpg', displayPriority: 5 }, { id: 8, name: 'First Stream', logoPath: '/first.jpg', displayPriority: 1 }]);
+	if (path === '/languages') return void json(res, [{ iso_639_1: 'fr', english_name: 'French', name: '' }, { iso_639_1: 'xx', english_name: 'No Language', name: '' }, { iso_639_1: 'en', english_name: 'English', name: '' }]);
+	if (path === '/search/keyword') return void json(res, { results: [{ id: 77, name: 'lighthouse' }] });
+	if ((path === '/discover/movies' || path === '/discover/tv') && world.titles.length) {
+		const some = world.titles.filter((t) => t.mediaType === (path.endsWith('tv') ? 'tv' : 'movie'));
+		return void json(res, { totalResults: some.length, results: some.slice((Number(url.searchParams.get('page')) - 1) * 20).slice(0, 20).map(withInfo) });
 	}
 	if (path === '/discover/movies' || path === '/discover/tv') return void json(res, { results: url.searchParams.get('page') === '1' ? OUTSIDE.filter((t) => t.mediaType === (path.endsWith('tv') ? 'tv' : 'movie') && t.id !== 602).map(withInfo) : [] });
 	const scores = path.match(/^\/(movie|tv)\/(\d+)\/ratings$/);
