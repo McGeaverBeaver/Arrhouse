@@ -18,6 +18,8 @@ const PAGE = 40;
 /** TMDB hands out twenty at a time, and nothing after page 500. */
 const THEIRS = 20;
 const LAST = 500;
+/** So many of theirs are looked through for what the row has already. */
+const HEAD = 4;
 
 const ORDER = {
 	popular: { '': 'Most popular', new: 'Newest first', old: 'Oldest first', score: 'Highest rated', title: 'By title' },
@@ -47,13 +49,14 @@ export function readBrowse(url: URL, row: PagedRow): BrowseFilters {
 	};
 	const kinds: BrowseKind[] = row === 'popular' ? ['movie', 'tv'] : row === 'movies' ? ['movie'] : row === 'episodes' ? ['tv'] : ['all', 'movie', 'tv'];
 	const kind = kinds.find((k) => k === one('kind')) ?? kinds[0];
+	const words = (name: string) => [...new Map(all(name).flatMap(named).map((w) => [w.id, w])).values()].slice(0, 10);
 	const [movie, theirs] = [kind === 'movie', row === 'popular'];
 	return {
 		kind, q: one('q'), genre: theirs ? all('genre').filter((g) => /^\d{1,6}$/.test(g)) : all('genre'), year: all('year').filter((y) => /^(19|20)\d\ds?$/.test(y)),
 		sort: Object.hasOwn(ORDER[row], one('sort')) ? one('sort') : '', page: Math.min(LAST, Math.max(1, Math.trunc(Number(one('page'))) || 1)),
 		from: theirs ? day('from') : '', to: theirs ? day('to') : '',
-		service: theirs ? all('service').filter((s) => /^\d{1,6}$/.test(s)).map(Number) : [], country: theirs && /^[A-Z]{2}$/.test(one('country')) ? one('country') : '',
-		studio: theirs && movie ? (named(one('studio'))[0] ?? null) : null, with: theirs ? all('with').flatMap(named).slice(0, 10) : [], without: theirs ? all('without').flatMap(named).slice(0, 10) : [],
+		service: theirs ? all('service').filter((s) => /^[1-9]\d{0,5}$/.test(s)).map(Number) : [], country: theirs && /^[A-Z]{2}$/.test(one('country')) ? one('country') : '',
+		studio: theirs && movie ? (named(one('studio'))[0] ?? null) : null, with: theirs ? words('with') : [], without: theirs ? words('without') : [],
 		language: theirs && /^(all|[a-z]{2})$/.test(one('language')) ? one('language') : '',
 		// TMDB says nothing about ages for lists of shows, and nothing about where a movie stands.
 		age: theirs && movie ? all('age').filter((a) => AGES.includes(a)) : [], state: theirs && !movie ? all('state').filter((s) => Object.hasOwn(STATES, s)) : [],
@@ -109,24 +112,34 @@ function toFound(titles: Title[], asker: Asker, sections: string[]): Found[] {
 
 const filtered = (f: BrowseFilters) => setBehind(f) + [f.genre, f.year, f.service].filter((x) => x.length).length;
 
-async function popular(user: SessionUser, asker: Asker, f: BrowseFilters): Promise<{ titles: Title[]; total: number }> {
+async function popular(user: SessionUser, asker: Asker, f: BrowseFilters): Promise<{ titles: Title[]; total: number; page: number }> {
 	const kind: Kind = f.kind === 'tv' ? 'tv' : 'movie';
 	const plain = !filtered(f) && !f.sort;
 	const [row, languages, country] = await Promise.all([plain ? allPopular(user, asker).catch(() => []) : [], f.language ? [] : spokenBy(user, asker), f.country || (f.service.length ? homeCountry() : '')]);
-	// It begins with the row on Home, and goes on from there.
-	const first = row.filter((t) => t.kind === kind);
-	const known = new Set(first.map((t) => t.id));
-	const start = (f.page - 1) * PAGE;
-	const titles = first.slice(start, start + PAGE);
 	const query = toSeerr(kind, f, languages, country);
-	const [from, to] = [Math.max(0, start - first.length), Math.max(0, start + PAGE - first.length)];
-	const pages: number[] = [];
-	// The first is asked for in any case, because it says how many there are.
-	for (let p = Math.floor(from / THEIRS) + 1; p <= Math.min(LAST, Math.max(1, Math.ceil(to / THEIRS))); p++) pages.push(p);
-	const got = await Promise.all(pages.map((p) => discover(kind, query, p)));
-	const begin = pages.length ? (pages[0] - 1) * THEIRS : 0;
-	titles.push(...got.flatMap((g) => g.titles).slice(from - begin, to - begin).filter((t) => !known.has(t.id)));
-	return { titles: [...new Map(titles.map((t) => [t.id, t])).values()], total: first.length + Math.min(got[0]?.total ?? 0, LAST * THEIRS) };
+	const get = (page: number) => discover(kind, query, page);
+	const one = await get(1);
+	const most = Math.min(one.total, LAST * THEIRS);
+	// It begins with the row on Home. Much of that is popular everywhere, so what comes next is put together without it first.
+	const first = row.filter((t) => t.kind === kind);
+	const pages = first.length ? Math.min(HEAD, Math.ceil(most / THEIRS)) : 0;
+	const next = await Promise.all(Array.from({ length: pages }, (_, i) => (i ? get(i + 1) : one)));
+	const lead = [...new Map([...first, ...next.flatMap((n) => n.titles)].map((t) => [t.id, t])).values()];
+	const rest = Math.max(0, most - pages * THEIRS);
+	const total = lead.length + rest;
+	const page = Math.min(f.page, Math.max(1, Math.ceil(total / PAGE)));
+	const start = (page - 1) * PAGE;
+	const titles = lead.slice(start, start + PAGE);
+	// From here on it is Seerr's own list.
+	const from = pages * THEIRS + Math.max(0, start - lead.length);
+	const to = Math.min(most, pages * THEIRS + start + PAGE - lead.length);
+	if (to > from) {
+		const begin = Math.floor(from / THEIRS);
+		const got = await Promise.all(Array.from({ length: Math.ceil(to / THEIRS) - begin }, (_, i) => get(begin + i + 1)));
+		const known = new Set(lead.map((t) => t.id));
+		titles.push(...got.flatMap((g) => g.titles).slice(from - begin * THEIRS, to - begin * THEIRS).filter((t) => !known.has(t.id)));
+	}
+	return { titles: [...new Map(titles.map((t) => [t.id, t])).values()], total, page };
 }
 
 function decades(): Option[] {
@@ -175,10 +188,10 @@ export async function browse(row: PagedRow, f: BrowseFilters, user: SessionUser,
 				page.items = await search(f.q, asker, sections, new Set());
 				return { ...page, found: page.items.length };
 			}
-			const [genres, { titles, total }] = await Promise.all([genresOf(f.kind === 'tv' ? 'tv' : 'movie').catch(() => []), popular(user, asker, f)]);
+			const [genres, { titles, total, page: at }] = await Promise.all([genresOf(f.kind === 'tv' ? 'tv' : 'movie').catch(() => []), popular(user, asker, f)]);
 			const only = f.genre.length === 1 && genres.find((g) => String(g.id) === f.genre[0]);
 			if (only) page.title = f.kind === 'tv' ? `${only.name} shows` : / movie$/i.test(only.name) ? `${only.name}s` : `${only.name} movies`;
-			return { ...page, items: toFound(titles, asker, sections), found: total, pages: Math.max(1, Math.ceil(total / PAGE)), genres: genres.map((g) => ({ value: String(g.id), label: g.name })), years: decades() };
+			return { ...page, filters: { ...f, page: at }, items: toFound(titles, asker, sections), found: total, pages: Math.max(1, Math.ceil(total / PAGE)), genres: genres.map((g) => ({ value: String(g.id), label: g.name })), years: decades() };
 		} catch (error) {
 			console.error('Titles could not be looked up:', error instanceof Error ? error.message : error);
 			return { ...page, problem: TROUBLE };

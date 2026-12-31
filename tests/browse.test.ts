@@ -70,11 +70,16 @@ it('shows the genres on Home once an admin turned them on, and asks for them onc
 
 it('starts with the row and goes on with what Seerr finds, without showing anything twice', async () => {
 	const seen: string[] = [];
-	for (let n = 1; n <= 8; n++) {
+	for (let n = 1; n <= 5; n++) {
 		const { html } = await friend.go(`/browse/popular?page=${n}`);
+		// Much of the row is in what Seerr finds too, and still every page is full.
+		expect(titles(html), `page ${n}`).toHaveLength(40);
+		expect(html).toContain('found:200,pages:5');
 		seen.push(...titles(html));
 	}
 	expect(new Set(seen).size).toBe(seen.length);
+	// Past the end is the last page, and not a dead end.
+	expect(titles((await friend.go('/browse/popular?page=500')).html)).toEqual(seen.slice(-40));
 	expect(seen.sort()).toEqual(world.titles.filter((t) => t.mediaType === 'movie').map((t) => `movie-${t.id}`).sort());
 	expect(titles((await friend.go('/browse/popular?kind=tv')).html).every((t) => t.startsWith('tv-'))).toBe(true);
 });
@@ -185,6 +190,30 @@ it.skipIf(!CHROME)('counts what is chosen in a popup once it closes, and clears 
 	} finally {
 		await browser.close();
 	}
+}, 30_000);
+
+/** 1.0.61: what Seerr finds begins with the same titles as the row from Home, and those are taken out after the page was cut. */
+it('has titles on every page, and a way on from each', async () => {
+	const per: number[] = [];
+	for (let n = 1, pages = 1; n <= pages; n++) {
+		const { html } = await friend.go(`/browse/popular?page=${n}`);
+		pages = Number(html.match(/found:\d+,pages:(\d+)/)![1]);
+		per.push(titles(html).length);
+		expect.soft(visible(html), `page ${n}`).toContain('aria-label="Pages"');
+	}
+	expect(per.filter((n) => n === 0), `titles on each page: ${per.join(' ')}`).toEqual([]);
+});
+
+it.skipIf(!CHROME)('survives the same keyword twice in the address', async () => {
+	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--no-proxy-server'] });
+	const context = await browser.newContext({ serviceWorkers: 'block' });
+	await context.addCookies([...friend.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
+	const page = await context.newPage();
+	await page.goto(`${app.url}/browse/popular?with=1-a&with=1-b`);
+	await page.waitForTimeout(1500);
+	const words = await page.locator('body').innerText();
+	await browser.close();
+	expect(words).toContain('Popular right now');
 }, 30_000);
 
 it('says so when Seerr is down', async () => {

@@ -178,14 +178,14 @@
 		<div class={{ busy: navigating.to?.url.pathname === page.url.pathname }}>
 			{#if data.items.length}
 				{@render grid(data.items, !here)}
-				{#if data.pages > 1}
-					<nav class="pages" aria-label="Pages">
-						{#if f.page > 1}<a class="btn sec" href={to(f.page - 1)} data-sveltekit-preload-data="off">Previous</a>{/if}
-						<span class="soft">Page {f.page.toLocaleString('en')} of {data.pages.toLocaleString('en')}</span>
-						{#if f.page < data.pages}<a class="btn sec" href={to(f.page + 1)} data-sveltekit-preload-data="off">Next</a>{/if}
-					</nav>
-				{/if}
 			{:else}<p class="none">{set || f.q ? `No ${word}s match.` : 'There’s nothing here yet.'}</p>{/if}
+			{#if data.pages > 1}
+				<nav class="pages" aria-label="Pages">
+					{#if f.page > 1}<a class="btn sec" href={to(f.page - 1)} data-sveltekit-preload-data="off">Previous</a>{/if}
+					<span class="soft">Page {f.page.toLocaleString('en')} of {data.pages.toLocaleString('en')}</span>
+					{#if f.page < data.pages}<a class="btn sec" href={to(f.page + 1)} data-sveltekit-preload-data="off">Next</a>{/if}
+				</nav>
+			{/if}
 			{#if others.value?.length}<h2 class="more">More titles</h2>{@render grid(others.value, true)}{/if}
 		</div>
 	{/if}
