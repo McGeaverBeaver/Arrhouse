@@ -53,6 +53,17 @@ To change someone's libraries later, or to remove them, use Plex or Jellyfin its
 - **Your requests** on Home shows how far each one is. A finished one leaves once that person has watched it, or after two days. With Plex, knowing what they watched needs Tautulli.
 - Everyone can see the full list in **Settings > Requests**. Only admins approve, decline or retry.
 
+## People and studios
+
+With Seerr connected, the page of a title also says who made it: the director and producer of a movie, or the creator, producer and network of a show, and the studio. Press anyone there or in the cast to open their page. It has:
+
+- **About them:** what they do, when they were born, and their story, from TMDB. Studios have a name, a logo and a place, but rarely a story, so none is shown.
+- **Ready to watch:** everything on your server with or by them, newest first. For a studio, that goes by the studio that Plex or Jellyfin names, and by TMDB's list of its 60 most popular titles.
+- **Popular with them:** what the server doesn't have yet, to ask for. Talk shows and single guest appearances are left out.
+- **You may also like:** what TMDB suggests to people who like their best known titles, in the languages you watch.
+
+Titles in a library that isn't shared with someone never show up there. Someone in the cast that TMDB doesn't know by the same name has no page. The answers are kept for an hour, so opening a page again asks Seerr nothing.
+
 ## Ratings, and stars in the cast
 
 Under a title are its ratings, as far as they are known:

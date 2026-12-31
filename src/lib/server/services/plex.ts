@@ -4,7 +4,7 @@ import { isServerOnly } from '../roles.js';
 import { connection } from './connections.js';
 import { getJson, join, request, ServiceError } from './http.js';
 import { linkedTo } from './linked.js';
-import { SIZES, type Account, type Arrived, type Details, type Item, type Library, type Size } from './media.js';
+import { SIZES, studioNames, type Account, type Arrived, type Details, type Item, type Library, type Size } from './media.js';
 import { plexHeaders, plexTv } from './plextv.js';
 
 interface Tag { tag: string; role?: string; thumb?: string }
@@ -24,6 +24,8 @@ interface Meta {
 	parentIndex?: number;
 	grandparentRatingKey?: string;
 	grandparentTitle?: string;
+	/** Of a show, this is the network. */
+	studio?: string;
 	Genre?: Tag[];
 	Role?: Tag[];
 	Guid?: { id: string }[];
@@ -72,7 +74,7 @@ export async function readLibrary(since: number): Promise<Library> {
 			items.push({
 				key: m.ratingKey, section: s.key, type: m.type as Item['type'], title: m.title, year: m.year ?? null, summary: m.summary ?? '',
 				genre: m.Genre?.[0]?.tag ?? '', duration: m.duration ?? null, seasons: m.childCount ?? null, thumb: m.thumb ?? null, art: m.art ?? null,
-				guids: (m.Guid ?? []).map((g) => g.id).join(' '), added_at: m.addedAt ?? 0
+				guids: (m.Guid ?? []).map((g) => g.id).join(' '), added_at: m.addedAt ?? 0, studios: studioNames([m.studio])
 			});
 		if (s.type !== 'show') continue;
 		const fresh = await all(s.key, { type: '4', sort: 'addedAt:desc', 'addedAt>>': String(Math.floor(since)) });

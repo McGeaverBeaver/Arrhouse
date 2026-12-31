@@ -8,6 +8,7 @@ import type { Rating, Rules } from '#lib/types.ts';
 import { givenBack, isAboveRules, permissionsFor } from './permissions.js';
 import { findByGuid, onServer, accountNames } from './media.js';
 import { normalise } from '../text.js';
+import type { Outside } from '../images.js';
 import { nearest } from '../typos.js';
 
 /*
@@ -58,12 +59,17 @@ interface Result {
 	voteCount?: number;
 	mediaInfo?: Media;
 }
+export interface Company { id: number; name: string; logoPath?: string | null; headquarters?: string }
 export interface Details extends Result {
 	runtime?: number;
 	numberOfSeasons?: number;
 	genres?: { name: string }[];
 	seasons?: { seasonNumber: number; name: string; episodeCount: number; airDate?: string | null }[];
-	credits?: { cast?: { id?: number; name: string; character?: string; profilePath?: string | null }[] };
+	credits?: { cast?: { id?: number; name: string; character?: string; profilePath?: string | null }[]; crew?: { id?: number; name: string; job?: string; profilePath?: string | null }[] };
+	/** Of a show. Seerr passes this on as TMDB wrote it. */
+	createdBy?: { id?: number; name: string; profile_path?: string | null }[];
+	networks?: Company[];
+	productionCompanies?: Company[];
 	imdbId?: string | null;
 	externalIds?: { imdbId?: string | null };
 	relatedVideos?: { site?: string; type?: string; key?: string }[];
@@ -152,11 +158,13 @@ const popularKept = remembered<Title[]>(6 * 60, 40, PAUSE);
 const knownKept = remembered<Title[]>(24 * 60);
 const alikeKept = remembered<Title[]>(24 * 60, 2000, PAUSE);
 const rottenKept = remembered<Rating[]>(24 * 60, 2000);
+const peopleKept = remembered<Person>(60);
+const studiosKept = remembered<Studio>(60);
 
 export const seerrReady = () => connection('seerr') !== null;
 
 export function forgetSeerr() {
-	for (const kept of [accountsKept, detailsKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, qualitiesKept]) kept.clear();
+	for (const kept of [accountsKept, detailsKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, qualitiesKept, peopleKept, studiosKept]) kept.clear();
 	snapshot = { at: 0, from: '', list: [], error: '' };
 	latest = { at: -Infinity, open: '', list: [] };
 	lastAccounts = null;
@@ -370,7 +378,7 @@ export function seasonsRequested(id: number): Map<number, Status> {
 
 // ---- Finding titles.
 
-export const picture = (kind: 'poster' | 'backdrop' | 'face', path?: string | null) => (path && /^\/[\w-]+\.(jpg|png)$/.test(path) ? `/img/new/${kind}${path}` : '');
+export const picture = (kind: Outside, path?: string | null) => (path && /^\/[\w-]+\.(jpg|png)$/.test(path) ? `/img/new/${kind}${path}` : '');
 /** The same picture through this server, from its address at TMDB. */
 export const fromTmdb = (kind: 'poster' | 'backdrop', url = '') => (/^https:\/\/image\.tmdb\.org\//.test(url) ? picture(kind, url.slice(url.lastIndexOf('/'))) : '');
 
@@ -418,6 +426,53 @@ export const popularIn = (language: string) => popularKept.get(language, async (
 
 /** What TMDB suggests to people who like a title, best first. */
 export const titlesLike = (kind: Kind, id: number) => alikeKept.get(`${kind}-${id}`, async () => toTitles((await gently('alike', () => call<{ results: Result[] }>(`/${kind}/${id}/recommendations`, { page: '1' }))).results.map((r) => ({ ...r, mediaType: kind }))));
+
+// ---- People and studios.
+
+interface Part extends Result { character?: string; job?: string; episodeCount?: number; genreIds?: number[] }
+/** What somebody did for a title. */
+export interface Credit { title: Title; /** The part they play, empty behind the camera. */ part: string; jobs: string[]; /** One evening as a guest, or as themselves. */ guest: boolean }
+export interface Person { name: string; born: string; died: string; /** Such as "Acting" or "Directing". */ field: string; bio: string; photo: string; credits: Credit[] }
+export interface Studio { name: string; place: string; logo: string; /** Most popular first. */ titles: Title[] }
+
+const TALK = [10763, 10767];
+const isGuest = (c: Part) => c.mediaType === 'tv' && ((c.episodeCount ?? 9) < 3 || (c.genreIds ?? []).some((g) => TALK.includes(g)) || /^(self|himself|herself|themselves)\b/i.test(c.character ?? ''));
+
+export const personOf = (id: number) => peopleKept.get(String(id), async () => {
+	const [p, all] = await Promise.all([
+		call<{ name: string; birthday?: string | null; deathday?: string | null; knownForDepartment?: string; biography?: string; profilePath?: string | null; adult?: boolean }>(`/person/${id}`),
+		call<{ cast?: Part[]; crew?: Part[] }>(`/person/${id}/combined_credits`)
+	]);
+	if (p.adult) throw new ServiceError('Not for here.');
+	const credits = new Map<string, Credit>();
+	const add = (list: Part[] = [], see: (c: Credit, p: Part) => void) => {
+		for (const p of list) {
+			const [title] = toTitles([p]);
+			if (!title) continue;
+			const key = `${title.kind}-${title.id}`;
+			see(credits.get(key) ?? credits.set(key, { title, part: '', jobs: [], guest: true }).get(key)!, p);
+		}
+	};
+	add(all.cast, (c, p) => {
+		c.part ||= p.character ?? '';
+		c.guest &&= isGuest(p);
+	});
+	add(all.crew, (c, p) => {
+		if (p.job && !c.jobs.includes(p.job)) c.jobs.push(p.job);
+		c.guest = false;
+	});
+	return { name: p.name, born: p.birthday ?? '', died: p.deathday ?? '', field: p.knownForDepartment ?? '', bio: p.biography ?? '', photo: picture('portrait', p.profilePath), credits: [...credits.values()] };
+});
+
+/** A studio makes movies, a network has shows. They are numbered separately. */
+export const studioOf = (kind: Kind, id: number) => studiosKept.get(`${kind}-${id}`, async () => {
+	const page = (n: number) => call<{ studio?: Company; network?: Company; results: Result[] }>(kind === 'tv' ? `/discover/tv/network/${id}` : `/discover/movies/studio/${id}`, { page: String(n) });
+	const first = await page(1);
+	const more = await Promise.all([2, 3].map((n) => page(n).then((p) => p.results, () => [])));
+	const about = first.studio ?? first.network;
+	if (!about?.name) throw new ServiceError('Seerr doesn’t know that studio.');
+	return { name: about.name, place: about.headquarters ?? '', logo: picture('logo', about.logoPath), titles: oneOfEach(toTitles([first.results, ...more].flat().map((r) => ({ ...r, mediaType: kind })))) };
+});
 
 const PAGES = 5;
 /** The titles most people look for, so a typing mistake in one of them can be recognized. TMDB only finds what is spelled right. */

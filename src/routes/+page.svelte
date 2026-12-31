@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Coming, Found, Peek } from '#lib/types.ts';
-	import Ask from '#lib/Ask.svelte';
+	import { fromFound, goTo } from '#lib/found.ts';
 	import { SECTIONS } from '#lib/home.ts';
 	import { arrived, live } from '#lib/live.svelte.ts';
 	import NoLibrary from '#lib/NoLibrary.svelte';
@@ -11,6 +11,7 @@
 	import Row from '#lib/Row.svelte';
 	import { SHORT } from '#lib/short.ts';
 	import Toast from '#lib/Toast.svelte';
+	import ToAsk from '#lib/ToAsk.svelte';
 	let { data, form } = $props();
 	const popular = arrived(() => data.popular, () => 'popular');
 	const forYou = arrived(() => data.forYou, () => 'forYou');
@@ -27,7 +28,6 @@
 	/** Only the key is kept, so the preview follows along when a request goes in. */
 	let pickedKey = $state('');
 	const found = $derived([...(forYou.value?.cards ?? []), ...(popular.value?.cards ?? [])].find((c) => c.key === pickedKey));
-	const more = (kind: string) => (kind === 'show' ? 'Go to the show' : 'Go to the movie');
 
 	/** A phone shows one day of the week at a time: the one picked, or else the first with something on it. */
 	const FEW = 5;
@@ -35,11 +35,7 @@
 	let allOfDay = $state(false);
 	const shown = $derived((data.week.find((d) => d.date === picked) ?? data.week.find((d) => d.items.length))?.date);
 
-	const fromComing = (u: Coming): Peek => ({ ...u, more: more(u.kind), status: u.play ? { state: 'ready', step: 4, text: SHORT.ready!, percent: null } : undefined });
-	const fromFound = (c: Found): Peek => ({
-		title: c.title, line: c.meta, episode: '', text: c.summary, poster: c.poster, backdrop: c.backdrop,
-		href: c.href, more: more(c.meta.startsWith('Show') ? 'show' : 'movie'), status: c.status, play: c.play, request: c.request
-	});
+	const fromComing = (u: Coming): Peek => ({ ...u, more: goTo(u.kind), status: u.play ? { state: 'ready', step: 4, text: SHORT.ready!, percent: null } : undefined });
 </script>
 
 {#snippet alert()}
@@ -48,13 +44,7 @@
 
 {#snippet toAsk(id: 'forYou' | 'popular', row: { cards: Found[]; more: boolean } | null)}
 	<section>
-		<Row title={SECTIONS[id]} cards={row?.cards ?? null} others={row?.more ? id : ''} pick={(c) => (pickedKey = c.key)}>
-			{#snippet under(c)}
-				{#if c.request}<Ask title={c.request} name={c.title} kind="plus" />
-				{:else if SHORT[c.status.state]}<span class={['state', c.status.state]}>{SHORT[c.status.state]}</span>
-				{:else}<button class="state" aria-haspopup="dialog" onclick={() => (pickedKey = c.key)}>{c.meta.startsWith('Show') ? 'Choose seasons' : 'See details'}</button>{/if}
-			{/snippet}
-		</Row>
+		<ToAsk title={SECTIONS[id]} cards={row?.cards ?? null} others={row?.more ? id : ''} pick={(key) => (pickedKey = key)} />
 	</section>
 {/snippet}
 
@@ -451,18 +441,6 @@
 			margin-top: 10px;
 		}
 	}
-	.state {
-		min-height: 44px;
-		display: flex;
-		align-items: center;
-		font-size: 14px;
-		font-weight: 500;
-		color: var(--soft);
-	}
-	.ready,
-	.partial {
-		color: var(--good);
-	}
 	@media (min-width: 900px) {
 		.hero {
 			min-height: clamp(520px, 80vh, 860px);
@@ -529,13 +507,6 @@
 	@media (hover: hover) {
 		.day li button:hover {
 			background: var(--line);
-		}
-		button.state:hover {
-			color: var(--ink);
-			text-decoration: underline;
-			text-decoration-color: var(--acc);
-			text-decoration-thickness: 2px;
-			text-underline-offset: 5px;
 		}
 	}
 	@media (min-width: 900px) and (hover: hover) {

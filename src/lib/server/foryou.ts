@@ -98,6 +98,11 @@ async function workOut(user: SessionUser, asker: Asker): Promise<{ titles: Title
 	return { titles: [...scores.values()].sort((a, b) => b.score * modern(b.t) - a.score * modern(a.t)).slice(0, KEEP).map((s) => s.t), sure };
 }
 
+/** Whether something is in a language that this person watches. */
+export async function fitsThem(user: SessionUser, asker: Asker): Promise<(t: Title) => boolean> {
+	const { languages } = await taste(user, asker);
+	return (t) => fits(t, languages);
+}
 const fits = (t: Title, languages: Map<string, number>) => t.language === '' || languages.has(t.language);
 
 // ---- Going through them.

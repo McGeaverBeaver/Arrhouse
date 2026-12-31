@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { castOf, episodeName, TITLES, type Title } from './titles.ts';
+import { bioOf, castOf, crewOf, episodeName, NETWORKS, PEOPLE as TROUPE, studioOf, STUDIOS, TITLES, type Title } from './titles.ts';
 
 /**
  * Everything the app would otherwise ask of Plex, Sonarr, Radarr, Seerr and the rest, answered from memory. One copy
@@ -213,6 +213,8 @@ const empty = (status = 204) => new Response(null, { status });
 const xml = (text: string) => new Response(`<?xml version="1.0" encoding="UTF-8"?>${text}`, { headers: { 'content-type': 'application/xml' } });
 const ART = new URL('art/', import.meta.url);
 function picture(name: string): Response {
+	const other = [...TROUPE.map((p) => p.photo), 'ruth-face'].includes(name) ? 'people/' : [...STUDIOS, ...NETWORKS].some((s) => s.logo === name) ? 'studios/' : '';
+	if (other && name) return new Response(readFileSync(new URL(`${other}${name}.webp`, ART)), { headers: { 'content-type': 'image/webp' } });
 	const known = /^([a-z]+)(-wide)?$/.exec(name);
 	return known && ALL.some((t) => t.art === known[1]) ? new Response(readFileSync(new URL(`${name}.webp`, ART)), { headers: { 'content-type': 'image/webp' } }) : empty(404);
 }
@@ -229,7 +231,7 @@ const meta = (k: Kept) => {
 	const seasons = new Set(episodes(t).filter((e) => k.files.has(e.id)).map((e) => e.season));
 	return {
 		ratingKey: t.key, type: t.kind === 'movie' ? 'movie' : 'show', title: t.title, year: year(t), summary: t.text, thumb: `/library/metadata/${t.key}/thumb/${t.art}`, art: `/library/metadata/${t.key}/art/${t.art}-wide`,
-		addedAt: seconds(t.kind === 'movie' ? newest(k) : k.added), duration: t.minutes * 60_000, ...(t.kind === 'tv' ? { childCount: seasons.size } : {}), Genre: t.genres.map((tag) => ({ tag })), Guid: guids(t)
+		addedAt: seconds(t.kind === 'movie' ? newest(k) : k.added), duration: t.minutes * 60_000, ...(t.kind === 'tv' ? { childCount: seasons.size } : {}), Genre: t.genres.map((tag) => ({ tag })), studio: studioOf(t.n).name, Guid: guids(t)
 	};
 };
 const section = (kind: 'movie' | 'tv') => (kind === 'movie' ? '1' : '2');
@@ -507,6 +509,9 @@ const sabnzbd: Service = ({ q }) => {
 
 const trending = ['moon', 'cafe', 'deep', 'nightbus', 'octopus', 'harbour', 'glass', 'whale', 'campfire', 'heist', 'parcel', 'submarine', 'honey', 'kitchen', 'candle', 'pizza', 'maze', 'cat', 'longtide', 'book'].map(called);
 const alike = (t: Known) => ALL.filter((o) => o !== t).map((o) => ({ o, score: o.genres.filter((g) => t.genres.includes(g)).length * 10 + o.rating })).filter((x) => x.score > 10).sort((a, b) => b.score - a.score).slice(0, 40).map((x) => x.o);
+/** Only one of them has a photo that is more than a face. */
+const photoOf = (p: { photo: string }, small = false) => (p.photo ? `/${p.photo}${small && p.photo === 'ruth' ? '-face' : ''}.jpg` : null);
+const company = (s: (typeof STUDIOS | typeof NETWORKS)[number]) => ({ id: s.id, name: s.name, headquarters: s.place, logoPath: `/${s.logo}.png` });
 const seerr: Service = (a) => {
 	const { method, q, headers } = a;
 	const path = a.path.replace('/api/v1', '');
@@ -519,12 +524,19 @@ const seerr: Service = (a) => {
 	const page = (some: Known[]) => { const from = (Number(q.get('page') ?? 1) - 1) * 20; return list(some.slice(from, from + 20)); };
 	if (path === '/discover/trending') return page([...trending, ...ALL.filter((t) => !trending.includes(t))]);
 	if (/^\/discover\/(movies|tv)(\/language\/en)?$/.test(path)) return page(ALL.filter((t) => t.kind === (path.startsWith('/discover/tv') ? 'tv' : 'movie')));
+	const [, field, number, all] = path.match(/^\/(person|discover\/movies\/studio|discover\/tv\/network)\/(\d+)(\/combined_credits)?$/) ?? [];
+	const who = field === 'person' && TROUPE.find((p) => p.id === Number(number));
+	if (who && all) return json({ cast: ALL.flatMap((t) => castOf(t.n).filter((c) => c.id === who.id).map((c) => ({ ...result(t), character: c.role, episodeCount: 8 }))), crew: ALL.flatMap((t) => crewOf(t.n).filter((c) => c.id === who.id).map((c) => ({ ...result(t), job: c.job }))) });
+	if (who) return json({ id: who.id, name: who.name, birthday: `${who.born}-05-04`, knownForDepartment: who.field, biography: bioOf(who), profilePath: photoOf(who), adult: false });
+	const from = field && field !== 'person' && (field.includes('tv') ? NETWORKS : STUDIOS).find((s) => s.id === Number(number));
+	if (from) return json({ [field.includes('tv') ? 'network' : 'studio']: company(from), results: q.get('page') === '1' ? ALL.filter((t) => t.kind === (field.includes('tv') ? 'tv' : 'movie') && studioOf(t.n) === from).toSorted((x, y) => y.rating - x.rating).map(result) : [] });
 	const [, kind, id, more] = path.match(/^\/(movie|tv)\/(\d+)(\/recommendations|\/ratings)?$/) ?? [];
 	const t = kind && ALL.find((t) => t.kind === kind && t.tmdb === Number(id));
 	if (t && more === '/ratings') return json({ title: t.title, criticsScore: Math.round(t.rating * 10 + (t.n % 11)), audienceScore: Math.round(t.rating * 10 - (t.n % 7)) });
 	if (t && more) return list(alike(t));
 	if (t) return json({
-		...result(t), imdbId: `tt${t.tmdb}`, externalIds: { imdbId: `tt${t.tmdb}` }, genres: t.genres.map((name) => ({ name })), credits: { cast: castOf(t.n).map((c) => ({ id: c.id, name: c.name, character: c.role })) },
+		...result(t), imdbId: `tt${t.tmdb}`, externalIds: { imdbId: `tt${t.tmdb}` }, genres: t.genres.map((name) => ({ name })), credits: { cast: castOf(t.n).map((c) => ({ id: c.id, name: c.name, character: c.role, profilePath: photoOf(c, true) })), crew: crewOf(t.n).map((c) => ({ id: c.id, name: c.name, job: c.job, profilePath: photoOf(c, true) })) },
+		...(t.kind === 'tv' ? { networks: [company(studioOf(t.n))] } : { productionCompanies: [company(studioOf(t.n))] }),
 		...(t.kind === 'movie' ? { runtime: t.minutes } : { numberOfSeasons: t.seasons.length, seasons: t.seasons.map((episodeCount, i) => ({ seasonNumber: i + 1, name: `Season ${i + 1}`, episodeCount, airDate: day(episodes(t).find((e) => e.season === i + 1)!.at) })) })
 	});
 	const limits = path.match(/^\/user\/(\d+)\/settings\/permissions$/);

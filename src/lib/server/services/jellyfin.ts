@@ -3,7 +3,7 @@ import { atomically, db, getSetting, setSetting } from '../db.js';
 import { connection } from './connections.js';
 import { getJson, join, request, ServiceError } from './http.js';
 import { linkedTo } from './linked.js';
-import { SIZES, viewOf, type Account, type Arrived, type Details, type Item, type Library, type Size } from './media.js';
+import { SIZES, studioNames, viewOf, type Account, type Arrived, type Details, type Item, type Library, type Size } from './media.js';
 
 /**
  * Jellyfin, from version 10.10. It has no service of its own on the internet like plex.tv, so all of this is asked
@@ -29,6 +29,8 @@ export interface Meta {
 	RunTimeTicks?: number;
 	DateCreated?: string;
 	Genres?: string[];
+	/** Of a show, these are the networks. */
+	Studios?: { Name?: string }[];
 	ProviderIds?: Record<string, string | null> | null;
 	ImageTags?: Record<string, string> | null;
 	BackdropImageTags?: string[] | null;
@@ -112,7 +114,7 @@ function toItem(m: Meta, section: string): Item {
 		key: m.Id, section, type: m.Type === 'Movie' ? 'movie' : 'show', title: m.Name, year: m.ProductionYear ?? null, summary: m.Overview ?? '',
 		genre: m.Genres?.[0] ?? '', duration: m.Type === 'Movie' && m.RunTimeTicks ? Math.round(m.RunTimeTicks / (TICKS / 1000)) : null, seasons: null,
 		thumb: poster ? `/Items/${m.Id}/Images/Primary?tag=${poster}` : null, art: wide ? `/Items/${m.Id}/Images/Backdrop?tag=${wide}` : null,
-		guids: guidsOf(m), added_at: seconds(m.DateCreated)
+		guids: guidsOf(m), added_at: seconds(m.DateCreated), studios: studioNames((m.Studios ?? []).map((s) => s.Name))
 	};
 }
 
@@ -121,7 +123,7 @@ export async function readLibrary(since: number): Promise<Library> {
 	const folders = (await api<Folder[]>('/Library/VirtualFolders')).filter(isVideo);
 	const items = new Map<string, Item>();
 	for (const f of folders)
-		for (const m of await every({ parentId: f.ItemId, includeItemTypes: 'Movie,Series', fields: 'ProviderIds,Overview,Genres,DateCreated', enableUserData: 'false', collapseBoxSetItems: 'false' }))
+		for (const m of await every({ parentId: f.ItemId, includeItemTypes: 'Movie,Series', fields: 'ProviderIds,Overview,Genres,DateCreated,Studios', enableUserData: 'false', collapseBoxSetItems: 'false' }))
 			items.set(m.Id, toItem(m, f.ItemId));
 	for (const season of await every({ includeItemTypes: 'Season', isMissing: 'false', enableUserData: 'false', enableImages: 'false' })) {
 		const show = items.get(season.SeriesId ?? '');

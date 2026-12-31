@@ -30,7 +30,11 @@ export interface Item {
 	guids: string;
 	/** Seconds. */
 	added_at: number;
+	/** The studios of a movie, or the networks of a show, as `studioNames` writes them. */
+	studios: string;
 }
+/** Each name between two bars, so that one can be found without the others. */
+export const studioNames = (names: (string | undefined)[]) => names.map((n) => normalise(n ?? '')).filter(Boolean).map((n) => `|${n}|`).join('');
 /** How many episodes of a show arrived lately, and when the last one did. */
 export interface Arrived { show: string; section: string; count: number; latest: number; /** The key of each one, by season and number: "2x4". */ keys: Map<string, string> }
 export interface Library { items: Item[]; episodes: Arrived[] }
@@ -77,12 +81,12 @@ async function sync() {
 	const { items, episodes } = await server().readLibrary(Date.now() / 1000 - NEW_EPISODE_DAYS * 86_400);
 	if (mine !== round) return;
 	const insert = db.prepare(
-		`INSERT OR REPLACE INTO items (key, section, type, title, search, year, summary, genre, duration, seasons, thumb, art, guids, added_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		`INSERT OR REPLACE INTO items (key, section, type, title, search, year, summary, genre, duration, seasons, thumb, art, guids, added_at, studios)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	);
 	atomically(() => {
 		db.exec('DELETE FROM items');
-		for (const i of items) insert.run(i.key, i.section, i.type, i.title, ' ' + normalise(i.title), i.year, i.summary, i.genre, i.duration, i.seasons, i.thumb, i.art, i.guids, i.added_at);
+		for (const i of items) insert.run(i.key, i.section, i.type, i.title, ' ' + normalise(i.title), i.year, i.summary, i.genre, i.duration, i.seasons, i.thumb, i.art, i.guids, i.added_at, i.studios);
 	});
 	spelled = null;
 	recent = episodes.sort((a, b) => b.latest - a.latest);
@@ -197,6 +201,25 @@ export function findByGuid(type: 'movie' | 'show', guid: string, sections: strin
 	return db
 		.prepare(`SELECT * FROM items WHERE type = ? AND (' ' || guids || ' ') LIKE ? AND ${sql} LIMIT 1`)
 		.get(type, `% ${guid} %`, ...args) as unknown as Item | undefined;
+}
+
+/** Which of these numbers from TMDB are in the library. For many at once, because looking for each one means reading everything. */
+export function findNumbers(type: 'movie' | 'show', numbers: Set<number>, sections: string[]): Map<number, Item> {
+	const found = new Map<number, Item>();
+	if (!numbers.size) return found;
+	const { sql, args } = within(sections);
+	for (const { key, guids } of db.prepare(`SELECT key, guids FROM items WHERE type = ? AND ${sql}`).all(type, ...args) as { key: string; guids: string }[]) {
+		const id = Number(guids.match(/(?:^| )tmdb:\/\/(\d+)/)?.[1]);
+		if (numbers.has(id) && !found.has(id)) found.set(id, getItem(key, sections)!);
+	}
+	return found;
+}
+
+/** What is there by a studio or a network, newest first. */
+export function byStudio(name: string, sections: string[]): Item[] {
+	const { sql, args } = within(sections);
+	const studio = studioNames([name]);
+	return studio ? (db.prepare(`SELECT * FROM items WHERE instr(studios, ?) > 0 AND ${sql} ORDER BY year DESC, added_at DESC`).all(studio, ...args) as unknown as Item[]) : [];
 }
 
 /** The keys of a title in every library this person may see. It can be in more than one. */

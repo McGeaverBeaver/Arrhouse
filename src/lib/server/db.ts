@@ -56,7 +56,9 @@ CREATE TABLE IF NOT EXISTS items (
 	thumb TEXT,
 	art TEXT,
 	guids TEXT NOT NULL,
-	added_at INTEGER NOT NULL
+	added_at INTEGER NOT NULL,
+	-- Who made it, each name between two bars.
+	studios TEXT NOT NULL DEFAULT ''
 );
 -- What each account on Jellyfin may see. Plex shares whole libraries, so it needs no such list.
 CREATE TABLE IF NOT EXISTS sees (who TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (who, key)) WITHOUT ROWID;
@@ -162,6 +164,9 @@ if (!(db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'seerr_u
 // Dinner from Mealie is gone, and its tokens have no use anymore.
 if (db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'mealie_household'").get()) db.exec('ALTER TABLE users DROP COLUMN mealie_household');
 db.exec("DELETE FROM settings WHERE name IN ('url:mealie', 'app:mealie', 'secret:mealie')");
+
+if (!(db.prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'studios'").get()))
+	db.exec("ALTER TABLE items ADD COLUMN studios TEXT NOT NULL DEFAULT ''");
 
 if (!(db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'home_order'").get()))
 	db.exec("ALTER TABLE users ADD COLUMN home_order TEXT NOT NULL DEFAULT ''");

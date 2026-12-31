@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { out } from '#lib/phone.svelte.ts';
-	import { afterNavigate } from '$app/navigation';
 	import Ask from '#lib/Ask.svelte';
+	import Back from '#lib/Back.svelte';
 	import { page } from '$app/state';
 	import { keep } from '#lib/keep.ts';
 	import { arrived, live } from '#lib/live.svelte.ts';
@@ -11,6 +11,7 @@
 	import Steps from '#lib/Steps.svelte';
 	import Tell from '#lib/Tell.svelte';
 	import Toast from '#lib/Toast.svelte';
+	import Who from '#lib/Who.svelte';
 	let { data, form } = $props();
 	const later = arrived(() => data.more, () => data.item.key);
 	const more = $derived(later.value);
@@ -19,21 +20,9 @@
 	const moving = (step: number) => step > 0 && step < 4;
 	live(() => moving(data.status.step) || (more?.seasons.some((s) => moving(s.status?.step ?? 0)) ?? false));
 	const t = $derived(data.item);
-	const initials = (name: string) => name.split(' ').filter(Boolean).map((w) => w[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('');
 	/** The words IMDb asks for. */
 	const CREDIT = 'Information courtesy of IMDb (https://www.imdb.com). Used with permission.';
-	const FAME = { star: 'Top star', trending: 'Trending now' };
 	const episodes = (n: number) => `${n} ${n === 1 ? 'episode' : 'episodes'}`;
-
-	let cameFromHere = $state(false);
-	afterNavigate(({ from }) => {
-		if (from) cameFromHere = true;
-	});
-	function back(e: MouseEvent) {
-		if (!cameFromHere) return;
-		e.preventDefault();
-		history.back();
-	}
 </script>
 
 <svelte:head><title>{t.title} – {data.site.name}</title></svelte:head>
@@ -41,14 +30,7 @@
 {#if t.backdrop}<div class="art" aria-hidden="true"><img src={t.backdrop} alt="" fetchpriority="high" /><div></div></div>{/if}
 
 <main>
-	<div class="back">
-		<a href="/" onclick={back}>
-			<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Back
-		</a>
-		<a class="phone-only find" href="/search" aria-label="Search">
-			<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.500 15.500 5 5" /></svg>
-		</a>
-	</div>
+	<Back />
 	<div class={['pad about', t.backdrop && 'low']}>
 		<h1>{t.title}</h1>
 		<p class="soft">{more?.meta || t.meta}</p>
@@ -85,8 +67,8 @@
 			</div>
 		</section>
 	{/if}
-	{#if more && (more.cast.length || more.seasons.length)}
-			<div class={['pad cols', (!more.seasons.length || !more.cast.length) && 'one']}>
+	{#if more && (more.cast.length || more.made.length || more.seasons.length)}
+			<div class={['pad cols', !more.seasons.length && 'one']}>
 				{#if more.seasons.length}
 					<section>
 						<h2>Seasons</h2>
@@ -103,26 +85,17 @@
 						{/each}
 					</section>
 				{/if}
-				{#if more.cast.length}
-					<section>
-						<h2>Cast</h2>
-						<ul>
-							{#each more.cast as c, i (i)}
-								<li>
-									<span class="who">
-										<span class="face" aria-hidden="true">{initials(c.name)}{#if c.photo}<span class="photo" style:background-image="url({c.photo})"></span>{/if}</span>
-										{#if c.fame}
-											<span class={['mark', c.fame]} role="img" aria-label={FAME[c.fame]} title={FAME[c.fame]}>
-												{#if c.fame === 'star'}<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.800l3.100 6.700 7.300.9-5.400 5 1.400 7.200L12 18l-6.400 3.600L7 14.400l-5.400-5 7.300-.9z" /></svg>
-												{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-9M14.500 6H21v6.500" /></svg>{/if}
-											</span>
-										{/if}
-									</span>
-									<span><strong>{c.name}</strong>{#if c.role}<span class="soft">{c.role}</span>{/if}</span>
-								</li>
-							{/each}
-						</ul>
-					</section>
+				{#if more.cast.length || more.made.length}
+					<div class="people">
+						{#each [['Cast', more.cast], ['Made by', more.made]] as const as [name, list] (name)}
+							{#if list.length}
+								<section>
+									<h2>{name}</h2>
+									<ul>{#each list as who, i (i)}<li><Who {who} /></li>{/each}</ul>
+								</section>
+							{/if}
+						{/each}
+					</div>
 				{/if}
 			</div>
 	{/if}
@@ -144,29 +117,6 @@
 		position: absolute;
 		inset: 0 0 -2px;
 		background: linear-gradient(to top, #111113 4%, rgba(17, 17, 19, 0.8) 26%, rgba(17, 17, 19, 0) 58%);
-	}
-	.back {
-		position: absolute;
-		z-index: 4;
-		top: calc(16px + var(--top));
-		inset-inline: max(16px, var(--edge));
-		display: flex;
-		justify-content: space-between;
-	}
-	.back a {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		min-height: 44px;
-		padding: 0 18px 0 12px;
-		border-radius: 24px;
-		background: var(--bg);
-		font-weight: 600;
-	}
-	.back .find {
-		width: 44px;
-		padding: 0;
-		justify-content: center;
 	}
 	.about {
 		position: relative;
@@ -233,6 +183,11 @@
 	.sea + .sea {
 		border-top: 1px solid var(--line);
 	}
+	.people {
+		display: grid;
+		align-content: start;
+		gap: 36px;
+	}
 	ul {
 		list-style: none;
 		margin: 18px 0 0;
@@ -240,24 +195,6 @@
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 16px 14px;
-	}
-	li {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		line-height: 1.25;
-		min-width: 0;
-	}
-	li > span:last-child {
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-	li strong {
-		display: block;
-		font-weight: 600;
-	}
-	li .soft {
-		font-size: 14px;
 	}
 	.ratings {
 		display: flex;
@@ -283,67 +220,7 @@
 			text-decoration: underline;
 		}
 	}
-	.who {
-		flex: none;
-		position: relative;
-	}
-	.mark {
-		position: absolute;
-		right: -5px;
-		bottom: -4px;
-		box-sizing: border-box;
-		width: 24px;
-		height: 24px;
-		border: 3px solid var(--bg);
-		border-radius: 50%;
-		display: grid;
-		place-items: center;
-	}
-	.mark svg {
-		width: 12px;
-		height: 12px;
-	}
-	.star {
-		background: #f5c542;
-		color: #2b1d00;
-	}
-	.trending {
-		background: #7fdca4;
-		color: #06301a;
-	}
-	.face {
-		flex: none;
-		width: 48px;
-		height: 48px;
-		border-radius: 50%;
-		display: grid;
-		place-items: center;
-		font-size: 15px;
-		font-weight: 600;
-		background: var(--card2);
-		color: var(--soft);
-		position: relative;
-		overflow: hidden;
-	}
-	/* Over the initials. A background, because browsers mark an <img> that can't load, and that would cover them. */
-	.photo {
-		position: absolute;
-		inset: 0;
-		background: 50% 20% / cover no-repeat;
-	}
 	@media (min-width: 900px) {
-		.face {
-			width: 56px;
-			height: 56px;
-		}
-		.mark {
-			width: 27px;
-			height: 27px;
-		}
-		.mark svg {
-			width: 14px;
-			height: 14px;
-		}
 		.art {
 			height: 700px;
 		}
@@ -351,15 +228,6 @@
 			background:
 				linear-gradient(to top, #111113 0, rgba(17, 17, 19, 0) 40%), var(--under-menu),
 				linear-gradient(to right, rgba(17, 17, 19, 0.92) 0, rgba(17, 17, 19, 0.72) 36%, rgba(17, 17, 19, 0) 64%);
-		}
-		.back .find {
-			display: none;
-		}
-		.back {
-			position: relative;
-			inset: auto;
-			display: flex;
-			padding: 8px var(--side) 0;
 		}
 		.about {
 			padding-top: 40px;
@@ -381,8 +249,16 @@
 		.one {
 			grid-template-columns: minmax(0, 1fr);
 		}
-		.one ul {
-			grid-template-columns: repeat(4, minmax(0, 1fr));
+		/* Close together, also on a wide screen. */
+		.one .people {
+			grid-template-columns: minmax(0, 860px) minmax(0, 300px);
+			gap: 72px;
+		}
+		.one .people > :first-child ul {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+		.one .people > :last-child:not(:first-child) ul {
+			grid-template-columns: minmax(0, 1fr);
 		}
 	}
 </style>

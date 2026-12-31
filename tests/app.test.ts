@@ -1763,7 +1763,7 @@ describe('search', () => {
 
 	it('answers quickly with a large library', async () => {
 		const db = new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
-		db.exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000) INSERT INTO items SELECT 'x' || i, '1', 'movie', 'Filler ' || i, ' filler ' || i, 2000, '', '', 1, NULL, NULL, NULL, '', 0 FROM n");
+		db.exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000) INSERT INTO items SELECT 'x' || i, '1', 'movie', 'Filler ' || i, ' filler ' || i, 2000, '', '', 1, NULL, NULL, NULL, '', 0, '' FROM n");
 		db.close();
 		const { v } = await as(PEOPLE.friend);
 		const start = performance.now();
@@ -1774,6 +1774,9 @@ describe('search', () => {
 		const again = performance.now();
 		expect((await v.go('/search/suggest?q=filelr+midnigth')).html).toBe('[]');
 		expect(performance.now() - again).toBeLessThan(300);
+		const person = performance.now();
+		expect((await v.go('/person/71')).status).toBe(200);
+		expect(performance.now() - person).toBeLessThan(500);
 	});
 });
 

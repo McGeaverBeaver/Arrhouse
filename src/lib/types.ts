@@ -24,6 +24,9 @@ export interface Card {
 	backdrop: string;
 }
 
+/** Someone in the cast, or who made it. `photo` and `href` are empty for whoever has none. */
+export interface Who { name: string; role: string; photo: string; fame: 'star' | 'trending' | ''; href: string; studio?: boolean }
+
 export interface Day {
 	name: string;
 	/** "Fri", for the row of days on a phone. */

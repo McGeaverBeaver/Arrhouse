@@ -726,6 +726,16 @@ const seerr: Handler = (req, res, url, body) => {
 	if (spoken) return void paged(world.titles.filter((t) => t.mediaType === (spoken[1] === 'tv' ? 'tv' : 'movie') && (t as { originalLanguage?: string }).originalLanguage === spoken[2]));
 	if (path === '/discover/trending' && world.titles.length) return void paged(world.titles);
 	if (path === '/discover/trending') return void json(res, { results: [OUTSIDE[1], OUTSIDE[0], OUTSIDE[7], OUTSIDE[2]].map(withInfo) });
+	const known = (id: number) => withInfo(OUTSIDE.find((t) => t.id === id)!);
+	if (path === '/person/71') return void json(res, { id: 71, name: 'Ruth Hallam', birthday: '1984-05-04', deathday: null, knownForDepartment: 'Acting', biography: 'She began on stage.\n\nThen came the sea.', profilePath: '/ruth.jpg', adult: false });
+	if (path === '/person/71/combined_credits') return void json(res, {
+		cast: [{ ...known(602), character: '' }, { ...known(9201), character: 'Self', episodeCount: 1 }, { ...known(9101), character: 'Ada' }, { ...known(9301), character: 'A secret part' }, { ...known(501), character: 'Ivy', voteCount: 900 }, { ...known(505), character: 'x' }, { ...known(605), character: 'Pilot' }, { ...known(610), character: 'Herself', episodeCount: 40, voteCount: 9000 }, { ...known(503), character: 'Diver' }],
+		crew: [{ ...known(602), job: 'Director' }, { ...known(9101), job: 'Producer' }, { ...known(602), job: 'Writer' }]
+	});
+	if (path === '/person/79') return void json(res, { id: 79, name: 'Not For Here', adult: true });
+	if (path === '/person/79/combined_credits') return void json(res, { cast: [], crew: [] });
+	if (path === '/discover/movies/studio/420') return void json(res, { studio: { id: 420, name: 'Tidewater Films', headquarters: 'Porto, Portugal', logoPath: '/tidewater.png' }, results: url.searchParams.get('page') === '1' ? [9301, 503, 9101, 501].map(known) : [] });
+	if (path === '/discover/tv/network/49') return void json(res, { network: { id: 49, name: 'Harbour TV', logoPath: null }, results: url.searchParams.get('page') === '1' ? [502, 9201].map(known) : [] });
 	const by = path.match(/^\/(movie|tv)\/(\d+)\/recommendations$/);
 	if (by) {
 		s.alike.push(`${by[1]}-${by[2]}`);
@@ -750,7 +760,8 @@ const seerr: Handler = (req, res, url, body) => {
 		if (made || (world.titles.length && !t && !gone)) return void json(res, { ...title(Number(one[2]), one[1] as 'movie', 'In the library', 'x'), originalLanguage: made });
 		if (!t) return void no(500, 'Unable to retrieve');
 		return void json(res, {
-			...withInfo(t), runtime: 104, genres: [{ name: 'Drama' }], credits: { cast: [{ id: 71, name: 'Ruth Hallam', character: 'Ada', profilePath: '/ruth.jpg' }, { id: 72, name: 'Mara Ellison', character: 'Captain', profilePath: '/mara.jpg' }, { id: 73, name: 'Priya Nair', profilePath: null }] }, ...(t.mediaType === 'tv' ? { externalIds: { imdbId: `tt${t.id}` } } : { imdbId: `tt${t.id}` }), relatedVideos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }],
+			...withInfo(t), runtime: 104, genres: [{ name: 'Drama' }], credits: { cast: [{ id: 71, name: 'Ruth Hallam', character: 'Ada', profilePath: '/ruth.jpg' }, { id: 72, name: 'Mara Ellison', character: 'Captain', profilePath: '/mara.jpg' }, { id: 73, name: 'Priya Nair', profilePath: null }], crew: [{ id: 74, name: 'Hanne Beck', job: 'Producer', profilePath: '/hanne.jpg' }, { id: 74, name: 'Hanne Beck', job: 'Director', profilePath: '/hanne.jpg' }, { id: 75, name: 'Oskar Varga', job: 'Editor' }, { id: 76, name: 'Wren Ito', job: 'Producer' }] },
+			productionCompanies: [{ id: 420, name: 'Tidewater Films', logoPath: '/tidewater.png' }], ...(t.mediaType === 'tv' ? { createdBy: [{ id: 77, name: 'Joon Santos', profile_path: '/joon.jpg' }], networks: [{ id: 49, name: 'Harbour TV', logoPath: null }] } : {}), ...(t.mediaType === 'tv' ? { externalIds: { imdbId: `tt${t.id}` } } : { imdbId: `tt${t.id}` }), relatedVideos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }],
 			...(t.mediaType === 'tv' ? { numberOfSeasons: s.announced ? 5 : 4, seasons: [0, 1, 2, 3, 4, ...(s.announced ? [5] : [])].map((n) => ({ seasonNumber: n, name: `Season ${n}`, episodeCount: 8, airDate: n === 5 ? '2099-01-01' : '2024-01-01' })) } : {})
 		});
 	}

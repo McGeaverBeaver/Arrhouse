@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.53
+
+- Titles now show the director, the producer and the studio, or the creator and the network of a show.
+- Press anyone in the cast, a director or a studio to open their page: their story, what's ready to watch, what's popular with them, and what you may also like. This needs Seerr.
+- On a computer, the cast stands closer together.
+
 ## 1.0.52
 
 - A small button beside **For you** and **Popular right now** shows other suggestions. It only changes your own row.

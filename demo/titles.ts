@@ -97,11 +97,42 @@ export const TITLES: Title[] = [
 	show('maze', 'Hedge Maze', 2, 'Sci-Fi Mystery', [8, 8], 7.5, null, 'It was a garden in spring. By autumn it has streets.')
 ];
 
-const FIRST = ['Mara', 'Tomas', 'Ruth', 'Idris', 'Lena', 'Oskar', 'Priya', 'Caleb', 'Noor', 'Hanne', 'Felix', 'Ines', 'Joon', 'Wren', 'Pavel', 'Amara'];
-const LAST = ['Ellison', 'Adeyemi', 'Hallam', 'Nair', 'Lindqvist', 'Okoro', 'Varga', 'Whitlock', 'Santos', 'Beck', 'Castell', 'Dunmore', 'Ito', 'Marlowe'];
+/** The people of this world. The ones with a photo were cut from the posters. */
+export const PEOPLE = ([
+	['Ruth Hallam', 'Acting', 1984, 'ruth'], ['Tomas Adeyemi', 'Acting', 1977, 'tomas'], ['Ines Castell', 'Acting', 1986, 'ines'], ['Felix Marlowe', 'Acting', 1979, 'felix'], ['Lena Okoro', 'Acting', 1988, 'lena'],
+	['Caleb Whitlock', 'Acting', 1951, 'caleb'], ['Oskar Varga', 'Production', 1974, 'oskar'], ['Hanne Beck', 'Directing', 1953, 'hanne'], ['Idris Santos', 'Acting', 1949, 'idris'], ['Joon Ito', 'Acting', 1990, 'joon'], ['Noor Lindqvist', 'Acting', 1992, 'noor'], ['Pavel Dunmore', 'Acting', 1985, 'pavel'],
+	['Mara Ellison', 'Acting', 1981], ['Priya Nair', 'Acting', 1989], ['Wren Adeyemi', 'Acting', 2004], ['Amara Beck', 'Acting', 1995], ['Tomas Ito', 'Directing', 1968], ['Lena Varga', 'Directing', 1980], ['Felix Santos', 'Production', 1966],
+	['Priya Castell', 'Acting', 1972], ['Oskar Hallam', 'Acting', 1999], ['Wren Lindqvist', 'Acting', 1983], ['Caleb Nair', 'Directing', 1976], ['Mara Whitlock', 'Production', 1970], ['Idris Marlowe', 'Acting', 1993], ['Amara Okoro', 'Acting', 1987]
+] as [name: string, field: string, born: number, photo?: string][]).map(([name, field, born, photo = ''], i) => ({ id: i + 1, name, field, born, photo }));
+export type Person = (typeof PEOPLE)[number];
+const BIOS: Record<string, string> = {
+	'Ruth Hallam': 'Ruth Hallam is an actor from a small fishing town, best known as the keeper in The Long Tide. She began on stage at sixteen, and spent ten years with a travelling theatre before her first movie. She also directed Tin Whistle, about a tune that travels across an island.\n\nShe still lives by the sea, and says that she has never found anything in a bottle.',
+	'Hanne Beck': 'Hanne Beck made her first movie with a borrowed camera and eleven neighbours. Most of her stories happen near water, and at least one person in each of them can’t swim.'
+};
+export const bioOf = (p: Person) => BIOS[p.name] ?? '';
+
 const PARTS = ['The keeper', 'A stranger', 'Her brother', 'The captain', 'The neighbour', 'Aunt Vera', 'The inspector', 'Little Finn', 'The mayor'];
 const EPISODES = ['First Light', 'The Wrong Door', 'Salt and Smoke', 'A Quiet Word', 'Half the Map', 'The Long Table', 'Somebody Else’s Coat', 'Low Water', 'Two of a Kind', 'What the Cat Saw', 'The Back Stairs', 'Home by Dark', 'One Good Reason', 'The Guest Room', 'Loose Change', 'Before the Rain', 'Old Friends', 'The Other Key', 'Nothing to Declare', 'Last Orders'];
 
+const of = (field: string) => PEOPLE.filter((p) => p.field === field);
+const byName = (...names: string[]) => names.map((n) => PEOPLE.find((p) => p.name === n)!);
+/** Who is on the poster comes first. */
+const LEADS: Record<string, Person[]> = { longtide: byName('Ruth Hallam', 'Tomas Adeyemi'), umbrella: byName('Ines Castell', 'Tomas Adeyemi', 'Felix Marlowe', 'Lena Okoro'), saltroad: byName('Ruth Hallam', 'Lena Okoro') };
 /** The same people every time, and different ones for each title. */
-export const castOf = (n: number) => Array.from({ length: 6 }, (_, i) => [(n * 5 + i * 7) % FIRST.length, (n * 3 + i * 5) % LAST.length, i]).map(([first, last, i]) => ({ id: 1 + first * LAST.length + last, name: `${FIRST[first]} ${LAST[last]}`, role: PARTS[(n + i * 2) % PARTS.length] }));
+export function castOf(n: number) {
+	const actors = of('Acting');
+	const leads = LEADS[TITLES[n].art] ?? [];
+	const others = Array.from({ length: 6 }, (_, i) => actors[(n * 5 + i * 7) % actors.length]);
+	return [...new Set([...leads, ...others])].slice(0, 6).map((p, i) => ({ ...p, role: PARTS[(n + i * 2) % PARTS.length] }));
+}
+/** Who made it. */
+export function crewOf(n: number) {
+	const [directors, producers] = [of('Directing'), of('Production')];
+	const director = TITLES[n].art === 'tin' ? PEOPLE[0] : TITLES[n].art === 'longtide' ? byName('Hanne Beck')[0] : directors[(n * 3 + 1) % directors.length];
+	return [{ ...director, job: 'Director' }, { ...producers[n % producers.length], job: 'Producer' }];
+}
+
+export const STUDIOS = ([['Lanternfish Pictures', 'Halifax, Canada', 'lanternfish'], ['Kite Street Films', 'Porto, Portugal', 'kite'], ['Tin Roof', 'Bergen, Norway', 'tinroof'], ['Nightjar', 'Leeds, England', 'nightjar']] as const).map(([name, place, logo], i) => ({ id: i + 1, name, place, logo }));
+export const NETWORKS = ([['Harbour TV', 'Halifax, Canada', 'harbourtv'], ['Channel Nine Past', 'Porto, Portugal', 'nine']] as const).map(([name, place, logo], i) => ({ id: i + 1, name, place, logo }));
+export const studioOf = (n: number) => (TITLES[n].kind === 'tv' ? NETWORKS : STUDIOS)[(TITLES[n].art === 'longtide' ? 0 : n * 3) % (TITLES[n].kind === 'tv' ? NETWORKS : STUDIOS).length];
 export const episodeName = (n: number, season: number, episode: number) => EPISODES[(n * 7 + season * 11 + episode * 3) % EPISODES.length];

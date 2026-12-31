@@ -34,7 +34,8 @@
 	/** The sign-in page fills the screen and has its own logo. */
 	const preview = $derived(page.route.id === '/manage/appearance/preview');
 	const bare = $derived(preview || page.route.id === '/auth/choose' || (data.demo && !data.user && path === '/'));
-	const onTitle = $derived(path.startsWith('/title/'));
+	/** These have a Back button instead of the menu on a phone. */
+	const onTitle = $derived(/^\/(title|person|studio)\//.test(path));
 	const tabs = $derived([
 		{ href: '/', label: 'Home', icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
 		...(data.shelves ? [{ href: '/library', label: 'Library', icon: 'M4 4h4v16H4zM10 4h4v16h-4zM16.500 5l3.500-1 3 15-3.500 1z' }] : []),

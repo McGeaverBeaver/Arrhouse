@@ -97,7 +97,7 @@ it('asks Seerr for the scores of a title once a day, also when there are none', 
 });
 
 it('marks who is popular all the time, and who is on the way up', async () => {
-	await expect.poll(async () => famous((await v.go('/title/movie-501')).html)).toEqual({ 'Ruth Hallam': 'star', 'Mara Ellison': 'trending', 'Priya Nair': '' });
+	await expect.poll(async () => famous((await v.go('/title/movie-501')).html)).toMatchObject({ 'Ruth Hallam': 'star', 'Mara Ellison': 'trending', 'Priya Nair': '' });
 	expect(famous((await v.go('/title/101')).html)).toMatchObject({ 'Mara Ellison': 'trending', 'Tom Adeyemi': '' });
 });
 

@@ -1,16 +1,16 @@
 import { error, fail, type RequestEvent } from '@sveltejs/kit';
-import type { Found, Rating, RequestCard, SessionUser, Status } from '#lib/types.ts';
+import type { Found, Rating, RequestCard, SessionUser, Status, Who } from '#lib/types.ts';
 import { toCard } from './cards.js';
 import { audit } from './db.js';
 import { agreeWithSeerr, rulesFor, takeRoom } from './rules.js';
 import { ruleOf } from './services/permissions.js';
 import { text } from './form.js';
 import { faceAddress } from './images.js';
-import { fameOf, imdbRating, type Fame } from './known.js';
+import { fameOf, imdbRating } from './known.js';
 import { normalise, plural } from './text.js';
 import {
 	accountFor, accountName, allRequests, ask, decide, describe, furthest, inLibrary, isOpen, isPending, isReady, mayRequest, qualitiesFor, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
-	type Account, type Details, type Kind, type Request, type Title
+	type Account, type Company, type Details, type Kind, type Request, type Title
 } from './services/seerr.js';
 import { learnSeasons } from './services/seasons.js';
 import { details, playUrl, sectionsFor, type Item } from './services/media.js';
@@ -105,8 +105,9 @@ export interface More {
 	meta: string;
 	/** Who asked for what is still on its way. */
 	asked: string;
-	/** `photo` is empty for people without one. */
-	cast: { name: string; role: string; photo: string; fame: Fame }[];
+	cast: Who[];
+	/** The director, the producer and the studio, or what a show has instead. */
+	made: Who[];
 	seasons: SeasonRow[];
 	trailer: string;
 	/** The number to request more seasons with, empty when that isn't possible. */
@@ -117,6 +118,31 @@ const trailerOf = (d: Details | null) => {
 	const v = d?.relatedVideos?.find((v) => v.site === 'YouTube' && v.type === 'Trailer' && /^[\w-]+$/.test(v.key ?? ''));
 	return v ? `https://www.youtube.com/watch?v=${v.key}` : '';
 };
+
+const pageOf = (id?: number) => (id ? `/person/${id}` : '');
+/** "Director and producer". */
+export const together = (jobs: string[]) => jobs.map((j, i) => (i ? j[0].toLowerCase() + j.slice(1) : j)).join(' and ');
+
+/** Who made it: two of each at most, and whoever did more than one thing only once. */
+function madeBy(d: Details | null, kind: Kind): Who[] {
+	const people = new Map<number, Who & { jobs: string[] }>();
+	const add = (job: string, list: { id?: number; name: string; photo?: string | null }[]) => {
+		for (const { id, name, photo } of list.filter((p, i, all) => p.id && all.findIndex((q) => q.id === p.id) === i).slice(0, 2)) {
+			const one = people.get(id!) ?? { name, role: '', photo: picture('face', photo), fame: fameOf(id), href: pageOf(id), jobs: [] };
+			one.jobs.push(job);
+			people.set(id!, one);
+		}
+	};
+	const crew = (job: string) => (d?.credits?.crew ?? []).filter((c) => c.job === job).map((c) => ({ ...c, photo: c.profilePath }));
+	if (kind === 'tv') add('Creator', (d?.createdBy ?? []).map((c) => ({ ...c, photo: c.profile_path })));
+	else add('Director', crew('Director'));
+	add('Producer', crew('Producer').length ? crew('Producer') : crew('Executive Producer'));
+	const studio = (role: string, at: string, list: Company[] = [], most: number): Who[] => list.slice(0, most).map((c) => ({ name: c.name, role, photo: picture('logo', c.logoPath), fame: '', href: `/studio/${at}${c.id}`, studio: true }));
+	return [
+		...[...people.values()].map(({ jobs, ...who }) => ({ ...who, role: together(jobs) })),
+		...(kind === 'tv' ? studio('Network', 'tv-', d?.networks, 1) : []), ...studio('Studio', '', d?.productionCompanies, kind === 'tv' ? 1 : 2)
+	];
+}
 
 /** The slower parts of a library title. Each source may fail without taking the others down. */
 export async function moreAbout(item: Item, asker: Asker): Promise<More> {
@@ -130,12 +156,12 @@ export async function moreAbout(item: Item, asker: Asker): Promise<More> {
 	const people = new Map((known?.credits?.cast ?? []).map((c) => [normalise(c.name), c]));
 	const cast = (own?.cast ?? []).map((c) => {
 		const same = people.get(normalise(c.name));
-		return { ...c, photo: picture('face', same?.profilePath) || faceAddress(c.photo), fame: fameOf(same?.id) };
+		return { ...c, photo: picture('face', same?.profilePath) || faceAddress(c.photo), fame: fameOf(same?.id), href: pageOf(same?.id) };
 	});
 	// Without Plex's own list every season would look missing, so nothing is offered then.
 	const seasons = kind === 'tv' && own ? joinSeasons(own.seasons, known, id ? seasonsRequested(id) : new Map(), asker.may.tv) : [];
 	if (kind === 'tv' && id && known) learnSeasons(id, known);
-	return { meta: toCard(item).meta, asked: askedBy(kind, id, asker), cast, seasons, trailer: trailerOf(known), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '' };
+	return { meta: toCard(item).meta, asked: askedBy(kind, id, asker), cast, made: madeBy(known, kind), seasons, trailer: trailerOf(known), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '' };
 }
 
 /** By IMDb, which is known right away. */
@@ -154,7 +180,7 @@ export async function outside(kind: Kind, id: number, asker: Asker): Promise<{ t
 		title: toTitle(d, kind), details: d,
 		more: {
 			meta: '', asked: askedBy(kind, id, asker),
-			cast: (d.credits?.cast ?? []).slice(0, 8).map((c) => ({ name: c.name, role: c.character ?? '', photo: picture('face', c.profilePath), fame: fameOf(c.id) })),
+			cast: (d.credits?.cast ?? []).slice(0, 8).map((c) => ({ name: c.name, role: c.character ?? '', photo: picture('face', c.profilePath), fame: fameOf(c.id), href: pageOf(c.id) })), made: madeBy(d, kind),
 			seasons, trailer: trailerOf(d), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : ''
 		}
 	};

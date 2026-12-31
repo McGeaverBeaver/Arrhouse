@@ -1,0 +1,98 @@
+import { error } from '@sveltejs/kit';
+import type { Card, Found, SessionUser } from '#lib/types.ts';
+import { toCard } from './cards.js';
+import { fitsThem } from './foryou.js';
+import { fromTitle, together, type Asker } from './requests.js';
+import { byStudio, findNumbers, type Item } from './services/media.js';
+import { isHere, personOf, seerrReady, studioOf, titlesLike, type Credit, type Kind, type Title } from './services/seerr.js';
+
+/** The pages of people and studios: what the server has of them, what is popular, and what else somebody may like. */
+const ROW = 20;
+const MOST_HERE = 60;
+
+export interface About { name: string; line: string; bio: string; photo: string; ready: Card[]; popular: Found[]; like: Promise<Found[]> }
+
+const later = () => error(502, 'We can’t look that up right now. Please try again in a few minutes.');
+const slug = (t: Title) => `${t.kind}-${t.id}`;
+
+function here(titles: Title[], sections: string[]): Map<string, Item> {
+	const numbers = (kind: Kind) => new Set(titles.filter((t) => t.kind === kind).map((t) => t.id));
+	return new Map((['movie', 'tv'] as const).flatMap((kind) => [...findNumbers(kind === 'tv' ? 'show' : 'movie', numbers(kind), sections)].map(([id, item]) => [`${kind}-${id}`, item] as const)));
+}
+
+/** What the server doesn't have, in any library. Looking for one takes a moment, so it stops at a row full. */
+function missing(titles: Title[], own: Map<string, Item>, asker: Asker, sections: string[]): Found[] {
+	const found: Found[] = [];
+	for (const t of titles) if (t.date && !own.has(slug(t)) && !isHere(t) && found.push(fromTitle(t, asker, sections)) === ROW) break;
+	return found;
+}
+
+/** What TMDB suggests to people who like the best known of these, in the languages this person watches. */
+async function alike(user: SessionUser, asker: Asker, sections: string[], best: Title[], known: Set<string>): Promise<Found[]> {
+	const seeds = best.slice(0, 6);
+	const [lists, fits] = await Promise.all([Promise.allSettled(seeds.map((t) => titlesLike(t.kind, t.id))), fitsThem(user, asker)]);
+	const scores = new Map<string, { t: Title; score: number }>();
+	lists.forEach((l, i) => l.status === 'fulfilled' && l.value.forEach((t, rank) => {
+		if (known.has(slug(t)) || t.votes < 40 || t.rating < 6 || !t.date || !fits(t)) return;
+		const one = scores.get(slug(t)) ?? { t, score: 0 };
+		one.score += (1 - i / 12) * (1 - rank / 30);
+		scores.set(slug(t), one);
+	}));
+	const titles = [...scores.values()].sort((a, b) => b.score - a.score).map((s) => s.t);
+	const own = here(titles, sections);
+	// Nobody hears of what is there but not shared with them.
+	const found: Found[] = [];
+	for (const t of titles) if ((own.has(slug(t)) || !isHere(t)) && found.push(fromTitle(t, asker, sections)) === ROW) break;
+	return found;
+}
+
+// ---- People.
+
+const FIELDS: Record<string, string> = { Acting: 'Actor', Directing: 'Director', Production: 'Producer', Writing: 'Writer', Creator: 'Creator', Sound: 'Composer', Camera: 'Cinematographer', Editing: 'Editor' };
+function whatTheyDo(field: string, credits: Credit[]): string {
+	const jobs = [FIELDS[field] ?? field];
+	if (field !== 'Directing' && credits.some((c) => c.jobs.includes('Director'))) jobs.push('Director');
+	if (field !== 'Acting' && jobs.length < 2 && credits.filter((c) => c.part && !c.guest).length > 4) jobs.push('Actor');
+	return together(jobs.filter(Boolean));
+}
+/** Known by many people, and what is new counts for more. */
+function weight({ title: t }: Credit): number {
+	const age = new Date().getFullYear() - Number(t.year || 0);
+	return t.votes * (age <= 1 ? 4 : age <= 4 ? 2 : 1);
+}
+
+export async function person(user: SessionUser, asker: Asker, sections: string[], id: number): Promise<About> {
+	if (!seerrReady()) error(404, 'We couldn’t find that person.');
+	const p = await personOf(id).catch(later);
+	const titles = p.credits.map((c) => c.title);
+	const own = here(titles, sections);
+	const role = (c: Credit) => (c.part && (p.field === 'Acting' || !c.jobs.length) ? c.part : together(c.jobs.slice(0, 2)));
+	const best = p.credits.filter((c) => !c.guest).sort((a, b) => weight(b) - weight(a)).map((c) => c.title);
+	const [born, died] = [p.born.slice(0, 4), p.died.slice(0, 4)];
+	return {
+		name: p.name, bio: p.bio, photo: p.photo,
+		line: [whatTheyDo(p.field, p.credits), born && died ? `${born} to ${died}` : born && `Born ${born}`].filter(Boolean).join(' · '),
+		ready: p.credits.filter((c) => own.has(slug(c.title)))
+			.sort((a, b) => Number(a.guest) - Number(b.guest) || b.title.date.localeCompare(a.title.date))
+			.slice(0, MOST_HERE).map((c) => toCard(own.get(slug(c.title))!, role(c))),
+		popular: missing(best, own, asker, sections),
+		like: alike(user, asker, sections, best, new Set(titles.map(slug))).catch(() => [])
+	};
+}
+
+// ---- Studios, and the networks of shows.
+
+export async function studio(user: SessionUser, asker: Asker, sections: string[], kind: Kind, id: number): Promise<About> {
+	if (!seerrReady()) error(404, 'We couldn’t find that studio.');
+	const s = await studioOf(kind, id).catch(later);
+	// The media server names one studio for each title, and the lists of TMDB only go so far. Together they find the most.
+	const own = here(s.titles, sections);
+	const items = new Map([...byStudio(s.name, sections), ...own.values()].map((i) => [i.key, i]));
+	return {
+		name: s.name, bio: '', photo: s.logo,
+		line: [kind === 'tv' ? 'Network' : 'Studio', s.place].filter(Boolean).join(' · '),
+		ready: [...items.values()].sort((a, b) => (b.year ?? 0) - (a.year ?? 0)).slice(0, MOST_HERE).map((i) => toCard(i)),
+		popular: missing(s.titles, own, asker, sections),
+		like: alike(user, asker, sections, s.titles, new Set(s.titles.map(slug))).catch(() => [])
+	};
+}

@@ -1,0 +1,110 @@
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { App, Visitor } from './app.ts';
+import { control, KEYS, LIBRARY, PEOPLE, seerrState, startStandIns } from './stand-ins.ts';
+
+/** The pages of people and studios, and who made a title. */
+let s: Awaited<ReturnType<typeof startStandIns>>;
+let app: App;
+const as = async (person: (typeof PEOPLE)[keyof typeof PEOPLE]) => {
+	control.person = person;
+	const v = new Visitor(app.url);
+	await v.go('/auth/login?with=authentik');
+	return v;
+};
+/** The titles of a row, by the name it has in the data. The last one arrives after the page. */
+const keys = (html: string, row: 'ready' | 'popular' | 'like') => {
+	const part = row === 'like' ? html.match(/resolve\(\d+, \(\) => \[\[(.*?)\]\]/s)?.[1] : html.match(new RegExp(`[{,]${row}:\\[(.*?)\\](?=[,}])`, 's'))?.[1];
+	return [...(part ?? '').matchAll(/\{key:"([^"]+)"/g)].map((m) => m[1]);
+};
+const film = Object.values(LIBRARY).flatMap((l) => l.items).find((i) => i.ratingKey === '102') as { studio?: string };
+
+beforeAll(async () => {
+	film.studio = 'TIDEWATER films';
+	s = await startStandIns();
+	seerrState.requests = [];
+	app = await new App({ PLEX_TV_URL: s.tv, TMDB_IMAGE_URL: s.seerr }).start({ LOCAL_LOGIN: 'true' });
+	const v = new Visitor(app.url);
+	await v.post('/auth/local', { code: app.code() });
+	await v.post('/manage/sign-in?/save', { issuer: `${s.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc });
+	await v.post('/manage?/save', { id: 'plex', url: s.plex, key: KEYS.plex });
+	await v.post('/manage?/save', { id: 'seerr', url: s.seerr, key: KEYS.seerr });
+	for (let i = 0; i < 100 && !(await v.go('/')).html.includes('The Long Tide'); i++) await new Promise((r) => setTimeout(r, 100));
+}, 60_000);
+afterAll(async () => {
+	delete film.studio;
+	await app?.stop();
+	s?.close();
+});
+
+it('says who made a title, each of them once, and leads to their pages', async () => {
+	const v = await as(PEOPLE.friend);
+	const made = (html: string) => [...html.match(/made:\[(.*?)\](?=[,}])/s)![1].matchAll(/name:"([^"]+)",role:"([^"]*)",photo:"([^"]*)",fame:"",href:"([^"]*)"/g)].map((m) => m.slice(1).join(' | '));
+	expect(made((await v.go('/title/movie-501')).html)).toEqual([
+		'Hanne Beck | Director and producer | /img/new/face/hanne.jpg | /person/74', 'Wren Ito | Producer |  | /person/76', 'Tidewater Films | Studio | /img/new/logo/tidewater.png | /studio/420'
+	]);
+	expect(made((await v.go('/title/tv-502')).html)).toEqual([
+		'Joon Santos | Creator | /img/new/face/joon.jpg | /person/77', 'Hanne Beck | Producer | /img/new/face/hanne.jpg | /person/74', 'Wren Ito | Producer |  | /person/76', 'Harbour TV | Network |  | /studio/tv-49', 'Tidewater Films | Studio | /img/new/logo/tidewater.png | /studio/420'
+	]);
+	const own = (await v.go('/title/201')).html;
+	expect(own).toMatch(/name:"Mara Ellison",role:"Captain",photo:"[^"]*",fame:"",href:"\/person\/72"/);
+	expect(own).toMatch(/name:"Tom Adeyemi",role:"Cook",photo:"[^"]*",fame:"",href:""/);
+	for (const at of ['/img/new/logo/tidewater.png', '/img/new/portrait/ruth.jpg']) expect((await v.go(at)).status, at).toBe(200);
+	expect((await v.go('/img/new/toString/ruth.jpg')).status).toBe(404);
+});
+
+it('shows a person with what is here, what is popular, and what is like it', async () => {
+	const v = await as(PEOPLE.friend);
+	const { html, status } = await v.go('/person/71');
+	expect(status).toBe(200);
+	for (const words of ['Ruth Hallam', 'Actor and director · Born 1984', 'She began on stage.', '/img/new/portrait/ruth.jpg', 'Popular with Ruth Hallam']) expect(html).toContain(words);
+	// One evening as a guest comes last, and isn't what somebody is popular for.
+	expect(keys(html, 'ready')).toEqual(['101', '201']);
+	expect(html).toContain('note:"Ada"');
+	expect(keys(html, 'popular')).toEqual(['movie-501', 'movie-503', 'movie-602']);
+	expect(keys(html, 'like')).toEqual(['movie-601', 'movie-504', 'movie-603']);
+	expect(html).not.toContain('Adult Thing');
+});
+
+it('never tells what is there but not shared', async () => {
+	const friend = await as(PEOPLE.friend);
+	const family = await as(PEOPLE.family);
+	const admin = await as(PEOPLE.admin);
+	await admin.post('/manage/people', { id: 'u-family', account: 'sam.plex@example.com' });
+	for (const at of ['/person/71', '/studio/420']) for (const v of [friend, family]) expect((await v.go(at)).html, at).not.toMatch(/Private Home Video|A secret part|9301/);
+	// Sam only has the shows, and the movie isn't offered as something to ask for either.
+	const { html } = await family.go('/person/71');
+	expect(keys(html, 'ready')).toEqual(['201']);
+	expect(html).not.toContain('The Long Tide');
+});
+
+it('shows a studio and a network', async () => {
+	const v = await as(PEOPLE.friend);
+	const { html } = await v.go('/studio/420');
+	expect(html).toContain('Studio · Porto, Portugal');
+	// One by its number, the other because Plex names the studio.
+	expect(keys(html, 'ready').sort()).toEqual(['101', '102']);
+	expect(keys(html, 'popular')).toEqual(['movie-503', 'movie-501']);
+	const network = (await v.go('/studio/tv-49')).html;
+	expect(network).toContain('Harbour TV');
+	expect(keys(network, 'ready')).toEqual(['201']);
+	expect(keys(network, 'popular')).toEqual(['tv-502']);
+});
+
+it('takes a request there', async () => {
+	const v = await as(PEOPLE.friend);
+	expect((await v.post('/person/71?/request', { title: 'movie-501' })).status).toBe(200);
+	expect(seerrState.requests.some((r) => r.media.tmdbId === 501)).toBe(true);
+	expect((await v.go('/person/71')).html).toContain('Waiting for approval');
+});
+
+it('says so when there is nobody, or no answer', async () => {
+	const v = await as(PEOPLE.friend);
+	for (const at of ['/person/0', '/person/x', '/person/71%2F..', '/person/99999999999', '/studio/tv-', '/studio/tv-0', '/studio/../x']) expect((await v.go(at)).status, at).toBe(404);
+	for (const at of ['/person/12345', '/person/79', '/studio/999']) {
+		const { status, html } = await v.go(at);
+		expect(status, at).toBe(502);
+		expect(html).toContain('We can’t look that up right now');
+		expect(html).not.toMatch(/Seerr|TMDB|Not For Here/);
+	}
+	for (const at of ['/person/71', '/studio/420']) expect((await fetch(app.url + at, { redirect: 'manual' })).status).toBe(303);
+});
