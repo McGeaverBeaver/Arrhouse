@@ -1,26 +1,21 @@
-import type { AppGroup, MyTile, Role, SessionUser, Tile } from '#lib/types.ts';
+import type { AppGroup, MyTile, SessionUser, Tile } from '#lib/types.ts';
 import { atomically, db } from './db.js';
 import { iconWidth } from './icons.js';
-import { atLeast, isServerOnly } from './roles.js';
 import { rulesFor } from './rules.js';
+import { readSeen, sees, toBefore, type Before } from './seen.js';
 
-interface Row { id: number; name: string; description: string; url: string; grp: string; min_role: Role; only_groups: string; only_people: string; hidden: number; native: Tile['native']; seems: Tile['seems']; icon_from: string; uploaded: number | null; icon_at: number | null; head: Uint8Array | null }
+interface Row extends Before { id: number; name: string; description: string; url: string; grp: string; seen_by: string; hidden: number; native: Tile['native']; seems: Tile['seems']; icon_from: string; uploaded: number | null; icon_at: number | null; head: Uint8Array | null }
 
 export const allTiles = (): Tile[] =>
 	(db.prepare(
 		`SELECT tiles.*, icons.uploaded, icons.at AS icon_at, substr(icons.bytes, 1, 400) AS head
 		 FROM tiles LEFT JOIN icons ON icons.tile_id = tiles.id ORDER BY position, tiles.id`
 	).all() as unknown as Row[]).map((r) => ({
-		id: r.id, name: r.name, description: r.description, url: r.url, group: r.grp, minRole: r.min_role, only: JSON.parse(r.only_groups), people: JSON.parse(r.only_people), hidden: r.hidden === 1, native: r.native, seems: r.seems,
+		id: r.id, name: r.name, description: r.description, url: r.url, group: r.grp, seenBy: readSeen(r), hidden: r.hidden === 1, native: r.native, seems: r.seems,
 		icon: r.head ? `/img/app/${r.id}?v=${r.icon_at}${iconWidth(r.head) < 48 ? '&small' : ''}` : '', iconFrom: r.icon_from, iconSet: r.uploaded === 1
 	}));
 
-const isPicked = (user: SessionUser, people: string[]) => people.includes(`id:${user.id}`) || (user.email !== '' && !isServerOnly(user.id) && people.includes(`email:${user.email.toLowerCase()}`));
-
-/** Admins see every app that isn't for chosen people, so a wrong group name can't hide one from the person who has to fix it. */
-const mayOpen = (user: SessionUser, t: Tile) =>
-	!t.hidden &&
-	(t.people.length ? isPicked(user, t.people) : atLeast(user.role, t.minRole) && (user.role === 'admin' || !t.only.length || t.only.some((g) => user.groups.includes(g))));
+const mayOpen = (user: SessionUser, t: Tile) => !t.hidden && sees(user, t.seenBy);
 
 const phoneApp = (t: Tile) => (t.native === 'web' ? '' : t.native || t.seems);
 
@@ -137,18 +132,30 @@ export function arrangeForAll(groups: Saved) {
 
 /** Adds the tile when its id is 0, otherwise changes it. Returns its id. */
 export function saveTile(t: Omit<Tile, 'icon' | 'iconSet' | 'seems'>): number {
+	const old = toBefore(t.seenBy);
+	const who = [old.min_role, old.only_groups, old.only_people, JSON.stringify(t.seenBy)];
 	if (t.id) {
-		db.prepare(`UPDATE tiles SET name = ?, description = ?, url = ?, grp = ?, min_role = ?, only_groups = ?, only_people = ?, hidden = ?, native = ?, icon_from = ?, seems = CASE WHEN url = ? THEN seems ELSE '' END WHERE id = ?`).run(
-			t.name, t.description, t.url, t.group, t.minRole, JSON.stringify(t.only), JSON.stringify(t.people), Number(t.hidden), t.native, t.iconFrom, t.url, t.id
+		db.prepare(`UPDATE tiles SET name = ?, description = ?, url = ?, grp = ?, min_role = ?, only_groups = ?, only_people = ?, seen_by = ?, hidden = ?, native = ?, icon_from = ?, seems = CASE WHEN url = ? THEN seems ELSE '' END WHERE id = ?`).run(
+			t.name, t.description, t.url, t.group, ...who, Number(t.hidden), t.native, t.iconFrom, t.url, t.id
 		);
 		return t.id;
 	}
 	return Number(
 		db.prepare(
-			`INSERT INTO tiles (name, description, url, grp, min_role, only_groups, only_people, hidden, native, icon_from, position, menu_position)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM tiles), (SELECT COALESCE(MAX(menu_position), 0) + 1 FROM tiles))`
-		).run(t.name, t.description, t.url, t.group, t.minRole, JSON.stringify(t.only), JSON.stringify(t.people), Number(t.hidden), t.native, t.iconFrom).lastInsertRowid
+			`INSERT INTO tiles (name, description, url, grp, min_role, only_groups, only_people, seen_by, hidden, native, icon_from, position, menu_position)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM tiles), (SELECT COALESCE(MAX(menu_position), 0) + 1 FROM tiles))`
+		).run(t.name, t.description, t.url, t.group, ...who, Number(t.hidden), t.native, t.iconFrom).lastInsertRowid
 	);
+}
+
+/** A role that is removed takes itself off every app. An app that nobody else saw is seen by nobody then. */
+export function forgetRole(id: string) {
+	for (const t of allTiles()) {
+		const left = t.seenBy.filter((s) => s !== `role:${id}` && !(id === 'family' && s.startsWith('family-group:')));
+		if (left.length === t.seenBy.length) continue;
+		const old = toBefore(left);
+		db.prepare('UPDATE tiles SET min_role = ?, only_groups = ?, only_people = ?, seen_by = ? WHERE id = ?').run(old.min_role, old.only_groups, old.only_people, JSON.stringify(left), t.id);
+	}
 }
 
 export const setSeems = (t: Pick<Tile, 'id' | 'url'>, seems: Tile['seems']) => void db.prepare('UPDATE tiles SET seems = ? WHERE id = ? AND url = ?').run(seems, t.id, t.url);

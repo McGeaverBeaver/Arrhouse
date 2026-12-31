@@ -74,7 +74,7 @@ it('keeps the site’s settings to the owner, who gives parts of them to others'
 	expect((await second.go('/activity')).status).toBe(200);
 	expect((await second.go('/streams')).status).toBe(200);
 	for (const path of ['/%6danage', '/auth/plex', '/auth/plex/back']) expect((await second.go(path)).status, path).toBe(403);
-	for (const [path, fields] of Object.entries<Record<string, string>>({ '/manage/appearance?/save': { name: 'Mine' }, '/manage/people': { id: 'everyone' }, '/manage/apps?/save': { id: '0', name: 'X', url: 'https://x.example.com', minRole: 'viewer' }, '/manage?/remove': { id: 'plex' }, '/manage/sign-in?/save': { adminGroups: 'arrhouse-users' } }))
+	for (const [path, fields] of Object.entries<Record<string, string>>({ '/manage/appearance?/save': { name: 'Mine' }, '/manage/people': { id: 'everyone' }, '/manage/apps?/save': { id: '0', name: 'X', url: 'https://x.example.com', who: 'everyone' }, '/manage?/remove': { id: 'plex' }, '/manage/sign-in?/save': { 'groups-admin': 'arrhouse-users' } }))
 		expect((await second.post(path, fields)).status, path).toBe(403);
 
 	const give = (v: Visitor, id: string, part: string[]) => v.post('/manage/people', { id, giving: '1', part });
@@ -82,7 +82,7 @@ it('keeps the site’s settings to the owner, who gives parts of them to others'
 	expect((await owner.go('/manage/changes')).html).toContain('Let Dana Friend manage App list');
 	expect(await parts(friend)).toBe('apps');
 	expect((await friend.go('/activity')).status).toBe(403);
-	expect((await friend.post('/manage/apps?/save', { id: '0', name: 'Added by Dana', url: 'https://x.example.com', minRole: 'viewer' })).html).toContain('Added by Dana');
+	expect((await friend.post('/manage/apps?/save', { id: '0', name: 'Added by Dana', url: 'https://x.example.com', who: 'everyone' })).html).toContain('Added by Dana');
 	// Saving the rest of someone's form without that part of it changes nothing about it.
 	await owner.post('/manage/people', { id: PEOPLE.friend.sub, rules: 'same' });
 	expect(await parts(friend)).toBe('apps');
@@ -113,9 +113,9 @@ it('lets nobody use a part to get more, or to touch the owner', async () => {
 	expect((await second.post('/manage/people', { id: 'everyone', ...open })).status).toBe(200);
 
 	// Where sign-ins come from, and who is an admin, stays with the owner, whatever is sent.
-	expect((await friend.go('/manage/sign-in?edit=authentik')).html).not.toMatch(/name="(issuer|clientId|secret|adminGroups)"/);
-	expect((await friend.post('/manage/sign-in?/save', { viewerGroups: 'arrhouse-users', familyGroups: 'arrhouse-family, arrhouse-users' })).status).toBe(400);
-	expect((await friend.post('/manage/sign-in?/save', { issuer: 'https://evil.example.com/', clientId: 'evil', viewerGroups: 'arrhouse-users, More', familyGroups: 'arrhouse-family', adminGroups: 'arrhouse-users' })).status).toBe(200);
+	expect((await friend.go('/manage/sign-in?edit=authentik')).html).not.toMatch(/name="(issuer|clientId|secret|groups-admin)"/);
+	expect((await friend.post('/manage/sign-in?/save', { 'groups-viewer': 'arrhouse-users', 'groups-family': 'arrhouse-family, arrhouse-users' })).status).toBe(400);
+	expect((await friend.post('/manage/sign-in?/save', { issuer: 'https://evil.example.com/', clientId: 'evil', 'groups-viewer': 'arrhouse-users, More', 'groups-family': 'arrhouse-family', 'groups-admin': 'arrhouse-users' })).status).toBe(200);
 	const { html } = await owner.go('/manage/sign-in?edit=authentik');
 	expect(html).toContain('value="arrhouse-admins"');
 	expect(html).toContain('value="arrhouse-users, More"');

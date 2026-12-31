@@ -98,7 +98,7 @@ it('shows a new background in the preview before it is saved, also from a photo 
 it('Enter in the name of an app saves it, and never removes it', async () => {
 	const names = () => { const d = db(); const all = d.prepare('SELECT id, name FROM tiles').all() as { id: number; name: string }[]; d.close(); return all; };
 	for (const [script, picture] of [[true, true], [true, false], [false, true], [false, false]]) {
-		await robin.post('/manage/apps?/save', { name: 'Before', url: 'http://127.0.0.1:9/', minRole: 'viewer', ...(picture ? { icon: new File([LOGO], 'i.svg') } : {}) });
+		await robin.post('/manage/apps?/save', { name: 'Before', url: 'http://127.0.0.1:9/', who: 'everyone', ...(picture ? { icon: new File([LOGO], 'i.svg') } : {}) });
 		const { id } = names().find((t) => t.name === 'Before')!;
 		const p = await page(script);
 		await p.goto(`${app.url}/manage/apps?app=${id}`);
@@ -166,7 +166,7 @@ it('lines about the streaming test that 1.0.6 to 1.0.17 wrote count as Connectio
 	for (const line of old) expect(html).toContain(line);
 });
 it('hides the logo in the menu only in an app window on a computer', async () => {
-	await robin.post('/manage/apps?/save', { name: 'Notes', url: 'http://127.0.0.1:9/', minRole: 'viewer' });
+	await robin.post('/manage/apps?/save', { name: 'Notes', url: 'http://127.0.0.1:9/', who: 'everyone' });
 	for (const [name, args, touch, shown] of [['tab', [], false, true], ['app', [`--app=${app.url}/health`], false, false], ['tablet', [`--app=${app.url}/health`], true, true]] as const) {
 		// A real app window, because a page can't be told that it is in one.
 		const ctx = await chromium.launchPersistentContext('', {

@@ -58,7 +58,7 @@
 <ul class="rows">
 	<li>
 		<a class="row" href={open.link('authentik')} data-sveltekit-reset="false" onclick={open.forget}>
-			<span class="main"><strong>{data.owner ? 'authentik settings' : 'authentik groups'}</strong><span class="soft">{data.owner ? 'The connection, and which group gets what' : 'Which groups are viewers and family'}</span></span>
+			<span class="main"><strong>{data.owner ? 'authentik settings' : 'authentik groups'}</strong><span class="soft">{data.owner ? 'The connection, and which group gets what' : 'Which group gets which role'}</span></span>
 			{@render next()}
 		</a>
 	</li>
@@ -97,9 +97,7 @@
 					<h3>Who gets what</h3>
 					<p class="soft">Names of authentik groups, separated by commas.</p>
 				</div>
-				<label class="field">Viewers<small>Movies, shows and viewer apps</small><input name="viewerGroups" value={data.oidc.viewerGroups} /></label>
-				<label class="field">Family<small>The same, plus family apps</small><input name="familyGroups" value={data.oidc.familyGroups} /></label>
-				{#if data.owner}<label class="field">Admins<small>Everything, including Activity</small><input name="adminGroups" value={data.oidc.adminGroups} /></label>{/if}
+				{#each data.roles as r (r.id)}<label class="field">{r.name}{#if r.was}<small>From the removed role {r.was}</small>{:else if r.id === 'admin'}<small>Everything, including Activity</small>{/if}<input name="groups-{r.id}" value={r.groups} autocomplete="off" /></label>{/each}
 			</div>
 			<div class="foot">
 				{#if open.said?.message}<p class={open.said.ok ? 'good' : 'warn'} role="status">{open.said.message}</p>{/if}

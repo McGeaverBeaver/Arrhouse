@@ -1,8 +1,8 @@
-import { ROLES, type Role, type SessionUser } from '#lib/types.ts';
+import type { Role, SessionUser } from '#lib/types.ts';
 import { atomically, audit, db, getSetting, setSetting } from './db.js';
 import { oidcReady } from './oidc.js';
 import { isOwner } from './owner.js';
-import { isServerOnly } from './roles.js';
+import { isRole, isServerOnly } from './roles.js';
 import * as jellyfin from './jellyfin-login.js';
 import * as plex from './plex-login.js';
 import { mediaServer, serverName } from './services/connections.js';
@@ -91,7 +91,7 @@ export async function stillWelcome(userId: string): Promise<SessionUser | null> 
 
 /** What someone is when they come in with the server's account. For people without an authentik account that is what they are. */
 export function setServerRole(userId: string, role: Role) {
-	if (!ROLES.includes(role)) return;
+	if (!isRole(role)) return;
 	db.prepare('UPDATE users SET plex_role = ? WHERE id = ?').run(role, userId);
 	if (isServerOnly(userId)) db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, userId);
 	db.prepare(`UPDATE sessions SET role = ? WHERE user_id = ? AND kind IN ${BOTH}`).run(role, userId);
@@ -123,7 +123,7 @@ export function join(userId: string, account: string): 'joined' | 'taken' {
 			db.prepare('UPDATE OR IGNORE put_away SET user_id = ? WHERE user_id = ?').run(userId, other.id);
 			db.prepare('DELETE FROM put_away WHERE user_id = ?').run(other.id);
 			for (const table of ['pushes', 'reports', 'approvals']) db.prepare(`UPDATE ${table} SET user_id = ? WHERE user_id = ?`).run(userId, other.id);
-			db.prepare("UPDATE tiles SET only_people = replace(only_people, ?, ?)").run(JSON.stringify(`id:${other.id}`), JSON.stringify(`id:${userId}`));
+			for (const column of ['only_people', 'seen_by']) db.prepare(`UPDATE tiles SET ${column} = replace(${column}, ?, ?)`).run(JSON.stringify(`id:${other.id}`), JSON.stringify(`id:${userId}`));
 			db.prepare('DELETE FROM sessions WHERE user_id = ?').run(other.id);
 			// Limits and links an admin gave them stay, unless this account has its own.
 			for (const field of ['rules', 'plex_account', 'home_order', 'app_groups'])
@@ -133,7 +133,8 @@ export function join(userId: string, account: string): 'joined' | 'taken' {
 		}
 		// Being an admin never comes along by itself. The owner can choose it in People.
 		// What an admin already gave the other account stays.
-		const role = ROLES[Math.max(ROLES.indexOf(other?.plex_role ?? 'viewer'), me.role === 'viewer' ? 0 : ROLES.indexOf('family'))];
+		const mine = me.role !== 'admin' ? me.role : isRole('family') ? 'family' : 'viewer';
+		const role = other && other.plex_role !== 'viewer' ? other.plex_role : mine;
 		db.prepare('UPDATE users SET plex_id = ?, plex_role = ? WHERE id = ?').run(account, role, userId);
 	});
 	audit(me.name, `Connected their ${serverName()} account for signing in`);

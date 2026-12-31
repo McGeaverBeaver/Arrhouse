@@ -54,7 +54,7 @@ beforeAll(async () => {
 	site = await new App({ PLEX_TV_URL: services.tv }).start({ LOCAL_LOGIN: 'true' });
 	const owner = new Visitor(site.url);
 	await owner.post('/auth/local', { code: site.code() });
-	await owner.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, viewerGroups: 'arrhouse-users', familyGroups: 'arrhouse-family', adminGroups: 'arrhouse-admins' });
+	await owner.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, 'groups-viewer': 'arrhouse-users', 'groups-family': 'arrhouse-family', 'groups-admin': 'arrhouse-admins' });
 	await owner.post('/manage?/save', { id: 'plex', url: services.plex, key: KEYS.plex });
 	admin = owner;
 	friend = new Visitor(site.url);

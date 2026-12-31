@@ -18,7 +18,7 @@
 <main class="center">
 	{#if data.why === 'test'}
 		<h1>{data.role ? 'The test sign-in worked' : 'Signed in, but with no access'}</h1>
-		<p><strong>{data.account}</strong> {data.role ? `would sign in as: ${data.role}.` : 'isn’t in any of the groups you entered.'}</p>
+		<p><strong>{data.account}</strong> {data.role ? `would sign in as: ${data.roleName}.` : 'isn’t in any of the groups you entered.'}</p>
 		<p class="soft">Groups it sent: {data.groups.length ? data.groups.join(', ') : 'none. Check that the profile scope is selected for the provider.'}</p>
 		{#if !data.renewable}
 			<p class="warn">The provider didn’t send a refresh token, so people would have to sign in again every 15 minutes. Add the offline_access scope there.</p>

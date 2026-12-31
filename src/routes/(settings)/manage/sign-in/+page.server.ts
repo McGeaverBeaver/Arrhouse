@@ -4,14 +4,15 @@ import { text } from '#lib/server/form.ts';
 import { oidcOn, accountIdOf, serverMoved, serverOn, switchOidc, switchServer } from '#lib/server/server-login.ts';
 import { cleanUrl, mediaServer, serverName } from '#lib/server/services/connections.ts';
 import { mediaReady } from '#lib/server/services/media.ts';
-import { roleFor, split } from '#lib/server/roles.ts';
+import { groupRoles, roleFor, roleName, saveGroups, split, withGroups } from '#lib/server/roles.ts';
 import { issuerAt, oidcReady } from '#lib/server/oidc.ts';
-import { oidcSettings, saveOidcSettings, type OidcSettings } from '#lib/server/settings.ts';
-import { ROLES } from '#lib/types.ts';
+import { oidcSettings, saveOidcSettings } from '#lib/server/settings.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ url, locals }) => ({
-	oidc: oidcSettings(),
+	oidc: { issuer: oidcSettings().issuer, clientId: oidcSettings().clientId },
+	/** What gives which role. Who is an admin is for the owner. */
+	roles: groupRoles().filter((r) => locals.owner || r.id !== 'admin').map((r) => ({ id: r.id, groups: r.groups, name: roleName(r.to ?? r.id), was: r.to ? r.name : '' })),
 	hasSecret: hasSecret('oidc'),
 	ready: oidcReady(),
 	ways: { authentik: oidcOn(), server: serverOn() },
@@ -22,11 +23,6 @@ export const load: PageServerLoad = async ({ url, locals }) => ({
 	moved: await serverMoved(),
 	redirectUri: `${url.origin}/auth/callback`
 });
-
-const rank = (groups: string[], next: OidcSettings) => {
-	const role = roleFor(groups, next);
-	return role ? ROLES.indexOf(role) : -1;
-};
 
 export const actions: Actions = {
 	/** Turns a way to sign in on or off. One always stays, and it's one that is known to work for whoever does this. */
@@ -56,12 +52,12 @@ export const actions: Actions = {
 		const data = await request.formData();
 		const user = locals.user!;
 		const old = oidcSettings();
-		const groups = (name: 'viewerGroups' | 'familyGroups' | 'adminGroups') => (data.has(name) ? text(data, name, 500) : old[name]);
+		const list = withGroups(Object.fromEntries(groupRoles().filter((r) => data.has(`groups-${r.id}`) && (locals.owner || r.id !== 'admin')).map((r) => [r.id, text(data, `groups-${r.id}`, 500)])));
 		if (!locals.owner) {
 			// Whoever decides where sign-ins come from, or who is an admin, could make themselves anyone.
-			const next = { ...old, viewerGroups: groups('viewerGroups'), familyGroups: groups('familyGroups') };
-			if (rank(user.groups, next) > ROLES.indexOf(user.role)) return fail(400, { id: 'authentik', ok: false, message: 'That would give you more access yourself. Ask the owner to change it.' });
-			saveOidcSettings(next);
+			const next = roleFor(user.groups, list);
+			if (next && next !== 'viewer' && next !== user.role) return fail(400, { id: 'authentik', ok: false, message: 'That would change your own role. Ask the owner to change it.' });
+			saveGroups(list);
 			audit(user.name, 'Changed which authentik groups may sign in');
 			return { id: 'authentik', ok: true, message: 'Saved.' };
 		}
@@ -73,14 +69,12 @@ export const actions: Actions = {
 		const next = {
 			// While it doesn't answer, it is most likely authentik, whose address ends with a slash.
 			issuer: await issuerAt(issuer).catch(() => issuer + '/'),
-			clientId: text(data, 'clientId'),
-			viewerGroups: groups('viewerGroups'),
-			familyGroups: groups('familyGroups'),
-			adminGroups: groups('adminGroups')
+			clientId: text(data, 'clientId')
 		};
 		if (!next.clientId) return fail(400, { id: 'authentik', ok: false, message: 'Enter the client ID.' });
-		if (!split(next.adminGroups).length) return fail(400, { id: 'authentik', ok: false, message: 'Enter at least one group for admins. Without one, nobody could manage this site.' });
-		saveOidcSettings(next);
+		if (!split(list.at(-1)!.groups).length) return fail(400, { id: 'authentik', ok: false, message: 'Enter at least one group for admins. Without one, nobody could manage this site.' });
+		saveOidcSettings({ ...old, ...next });
+		saveGroups(list);
 		if (secret) setSecret('oidc', secret);
 		audit(user.name, 'Changed the authentik sign-in settings');
 		return { id: 'authentik', ok: true, message: 'Saved. Now run a test sign-in.' };

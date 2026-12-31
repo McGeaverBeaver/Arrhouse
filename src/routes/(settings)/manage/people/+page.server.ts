@@ -1,11 +1,11 @@
 import { fail } from '@sveltejs/kit';
-import { ROLES, SITE_PARTS, type Role } from '#lib/types.ts';
+import { SITE_PARTS, type Role } from '#lib/types.ts';
 import { PART_NAMES } from '#lib/menus.ts';
 import { audit, db } from '#lib/server/db.ts';
 import { text } from '#lib/server/form.ts';
-import { giveParts, givenTo, hasLibrary, isOwner, ownerStatus } from '#lib/server/owner.ts';
+import { giveParts, givenTo, hasLibrary, isOwner, mayRoles, ownerStatus } from '#lib/server/owner.ts';
 import { everyonesRules, briefly, inWords, ownRules, readRules, agreeWithSeerr, saveEveryones, saveOwn, strangers, used } from '#lib/server/rules.ts';
-import { isServerOnly } from '#lib/server/roles.ts';
+import { isServerOnly, roleName, roles } from '#lib/server/roles.ts';
 import { setServerRole } from '#lib/server/server-login.ts';
 import { isAboveRules } from '#lib/server/services/permissions.ts';
 import { ago, plural } from '#lib/server/text.ts';
@@ -30,11 +30,12 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const seerr = seerrReady() ? await accounts().catch(() => null) : null;
 	return {
 		seerr: seerr?.map((a) => ({ id: a.id, name: accountName(a) === a.email ? a.email : `${accountName(a)} (${a.email})` })) ?? null,
-		serverRoles: serverRoles(locals),
+		serverRoles: serverRoles(locals), roles: roles().map(({ id, name }) => ({ id, name })),
+		mayRoles: mayRoles(locals),
 		// Someone who isn't an admin has these limits themselves.
 		history: locals.user!.role === 'admin' && historyReady(),
 		mayInvite: locals.user!.role === 'admin' && mediaReady(),
-		mayEveryone: locals.owner || locals.user!.role === 'admin',
+		mayEveryone: mayRoles(locals),
 		// Until the owner is known every admin manages everything, so there is nothing to give.
 		giving: locals.owner && ownerStatus().known ? PART_NAMES : null,
 		everyone, everyoneWords: inWords(everyone),
@@ -68,8 +69,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 /** Managing people is not a way to get more yourself, or to touch the owner. */
 const locked = (locals: App.Locals, id: string) => !locals.owner && (id === locals.user!.id || isOwner(id));
 
-/** What someone may be when they sign in with an account on the server. Only the owner makes admins, and nobody gives more than they have. */
-const serverRoles = (locals: App.Locals): Role[] => (locals.owner ? [...ROLES] : ROLES.slice(0, Math.min(ROLES.indexOf(locals.user!.role), ROLES.indexOf('family')) + 1));
+/** What someone may be when they sign in with an account on the server. Only the owner makes admins, admins give the other roles, and nobody gives more than they have. */
+const serverRoles = (locals: App.Locals): Role[] => roles().map((r) => r.id).filter((id) => locals.owner || (id !== 'admin' && (locals.user!.role === 'admin' || id === 'viewer' || id === locals.user!.role)));
 
 /** For admins only, also when somebody else may manage people. A password is in this answer and nowhere else. */
 async function sendInvite(data: FormData, by: string) {
@@ -136,7 +137,7 @@ export const actions: Actions = {
 		db.prepare('UPDATE users SET plex_account = ?, seerr_user = ? WHERE id = ?').run(pickedNow, seerrNow, id);
 		if (roleChanged) {
 			setServerRole(id, role);
-			audit(locals.user!.name, `Made ${user.name} ${role === 'viewer' ? 'a viewer' : role === 'admin' ? 'an admin' : 'family'} when signing in with ${serverName()}`);
+			audit(locals.user!.name, `Gave ${user.name} the role ${roleName(role)} for signing in with ${serverName()}`);
 		}
 		if (giving) {
 			const parts = SITE_PARTS.filter((p) => data.getAll('part').includes(p));

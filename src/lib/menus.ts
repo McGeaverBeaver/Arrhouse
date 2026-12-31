@@ -40,4 +40,6 @@ export const groups = (manages: readonly SitePart[], apps: boolean, account: boo
 	{ name: 'You', links: [...(apps ? [YOU.menu] : []), YOU.home, ...(requests ? [YOU.requests] : []), YOU.device, ...(test ? [YOU.test] : []), ...(account ? [YOU.account] : [])] },
 	...(manages.length ? [{ name: 'Site', links: [...[...SITE.slice(0, 3), TEST, ...SITE.slice(3), CHANGES].filter((e) => manages.includes(e.part)), ...(owner ? [BACKUP] : [])].map((e) => named(e, server)) }] : [])
 ];
-export const entryAt = (path: string) => [...Object.values(YOU), ...SITE, TEST, CHANGES, BACKUP, VERSION].find((e) => e.href === (path === '/manage/apps/arrange' ? '/manage/apps' : path));
+/** Pages that belong to one in the list. */
+const UNDER: Record<string, string> = { '/manage/apps/arrange': '/manage/apps', '/manage/people/roles': '/manage/people' };
+export const entryAt = (path: string) => [...Object.values(YOU), ...SITE, TEST, CHANGES, BACKUP, VERSION].find((e) => e.href === (UNDER[path] ?? path));

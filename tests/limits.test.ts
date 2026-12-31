@@ -89,7 +89,7 @@ it('goes on while it reads a page or picture made to be slow', async () => {
 	const pages = ['<link '.repeat(400_000), '<base '.repeat(400_000), '<title '.repeat(400_000), '<link rel="icon" href="/x.png?">'.repeat(80_000)];
 	const url = await serve((q, r) => void r.writeHead(200, { 'content-type': 'text/html' }).end(pages[Number(q.url!.slice(1))] ?? ''));
 	for (const i of pages.keys()) {
-		const saved = admin.post('/manage/apps?/save', { id: '0', name: `Slow ${i}`, url: `${url}/${i}`, minRole: 'viewer' });
+		const saved = admin.post('/manage/apps?/save', { id: '0', name: `Slow ${i}`, url: `${url}/${i}`, who: 'everyone' });
 		let worst = 0;
 		for (let n = 0; n < 12; n++) {
 			const from = performance.now();

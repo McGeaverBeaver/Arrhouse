@@ -149,7 +149,7 @@ it('never gives someone an account because of an email address', async () => {
 	expect(account('u-friend').plex_id).toBe('');
 
 	// An app for one person by address isn't for whoever says at Plex that it's theirs.
-	await admin.post('/manage/apps?/save', { id: '0', name: 'Only Nell', url: 'https://n.example.com', minRole: 'people', emails: 'nell@example.com' });
+	await admin.post('/manage/apps?/save', { id: '0', name: 'Only Nell', url: 'https://n.example.com', who: 'some', emails: 'nell@example.com' });
 	expect((await (await viaAuthentik({ sub: 'u-nell', name: 'Nell', email: 'nell@example.com', groups: ['arrhouse-users'] })).go('/apps')).html).toContain('Only Nell');
 	plexSignIn.removed.delete(5);
 	await plex(dana, { ...DANA, email: 'nell@example.com' }, '&fresh');
@@ -210,7 +210,7 @@ it('leaves who is an admin to the owner', async () => {
 	expect((await role(helper, 'family')).status).toBe(200);
 	expect(account('plex:1')).toMatchObject({ role: 'family', plex_role: 'family' });
 	expect((await role(admin, 'admin')).status).toBe(200);
-	expect((await admin.go('/manage/changes')).html).toContain('Made Plex Owner an admin');
+	expect((await admin.go('/manage/changes')).html).toContain('Gave Plex Owner the role Admin');
 	expect((await v.go('/activity')).status).toBe(200);
 	expect((await v.go('/manage/sign-in')).status).toBe(403);
 	// Removing Plex signs out whoever came in with it, so the question says that to them only.

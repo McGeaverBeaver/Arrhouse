@@ -192,6 +192,9 @@ if (!(db.prepare("SELECT 1 FROM pragma_table_info('tiles') WHERE name = 'only_gr
 if (!(db.prepare("SELECT 1 FROM pragma_table_info('tiles') WHERE name = 'only_people'").get()))
 	db.exec("ALTER TABLE tiles ADD COLUMN only_people TEXT NOT NULL DEFAULT '[]'");
 
+if (!(db.prepare("SELECT 1 FROM pragma_table_info('tiles') WHERE name = 'seen_by'").get()))
+	db.exec("ALTER TABLE tiles ADD COLUMN seen_by TEXT NOT NULL DEFAULT ''");
+
 if (!(db.prepare("SELECT 1 FROM pragma_table_info('tiles') WHERE name = 'in_menu'").get()))
 	db.exec('ALTER TABLE tiles ADD COLUMN in_menu INTEGER NOT NULL DEFAULT 0');
 

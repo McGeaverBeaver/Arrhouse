@@ -9,7 +9,6 @@ import { isOwner, meetOwner } from './owner.js';
 import { setServerRole, stillWelcome, welcome, type ServerPerson } from './server-login.js';
 import { isServerOnly, roleFor } from './roles.js';
 import { serverName } from './services/connections.js';
-import { oidcSettings } from './settings.js';
 
 const DAY = 86_400_000;
 export const LIFETIME = 30 * DAY;
@@ -37,7 +36,7 @@ const cookieName = (secure: boolean) => (secure ? '__Host-session' : 'session');
 const cookieOptions = (secure: boolean) => ({ path: '/', httpOnly: true, secure, sameSite: 'lax' as const });
 
 /** The owner stays an admin whatever their groups say, so changing those can't lock them out. */
-export const roleOf = (person: Person): Role | null => (isServerOnly(person.id) ? null : isOwner(person.id) ? 'admin' : roleFor(person.groups, oidcSettings()));
+export const roleOf = (person: Person): Role | null => (isServerOnly(person.id) ? null : isOwner(person.id) ? 'admin' : roleFor(person.groups));
 
 export function rememberUser(person: Person, role: Role, signedIn = false) {
 	db.prepare(

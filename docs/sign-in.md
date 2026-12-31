@@ -16,18 +16,28 @@ People can sign in with Plex or Jellyfin, whichever your site uses, with your ow
 
 | Role | Default group | Sees |
 | :-- | :-- | :-- |
-| Viewer | `arrhouse-users` | Movies, shows and viewer apps |
-| Family | `arrhouse-family` | The same, plus family apps |
+| Viewer | `arrhouse-users` | Movies, shows, and the apps for everyone or for viewers |
+| Family | `arrhouse-family` | The same, plus the apps you give to family |
 | Admin | `arrhouse-admins` | Everything, including Activity and the site settings |
 
-The groups are for authentik. Use these names, or enter your own in **Settings > Sign-in > authentik settings**. An app can also be limited to some groups in **Settings > App list**.
+The groups are for authentik. Use these names, or enter your own in **Settings > Sign-in > authentik settings**. An app can also be shared with groups in **Settings > App list**.
+
+### Your own roles
+
+Admins can add, rename and remove roles in **Settings > People > Roles**.
+
+- **Everyone has one role.** A role decides which apps someone sees. Only admins get into Activity and the site settings.
+- **Viewer and Admin always stay.** New people start as viewers, and somebody has to be an admin. You can rename both.
+- **With authentik,** enter the groups for a role in **Settings > Sign-in > authentik settings**. Someone in the groups of more than one role gets the one furthest down that list, where Admin is last. To share an app with someone for more than one reason, tick the groups or the person on the app itself.
+- **Removing a role** gives its people the role you pick. Apps that were shared with the removed role aren't shared with the other one, so nobody gets an app because of it. If only that role saw an app, nobody sees it until you share it again.
+- **Only the owner makes admins.** Admins who manage People can give the other roles. Someone else who manages People can give Viewer and the role they have themselves.
 
 ## Plex
 
 Plex has to be connected with the account that owns the server.
 
 - **Who gets in** is checked at every sign-in and every 15 minutes, by Plex account number. If plex.tv is down, people who are signed in stay for up to an hour, and nobody new gets in.
-- **New people** start as viewers. You can make them family in **Settings > People**, and the owner can make them an admin. authentik groups don't exist for them, so apps limited to a group stay hidden.
+- **New people** start as viewers. You can make them family in **Settings > People**, and the owner can make them an admin. authentik groups don't exist for them, so share an app with their role or with them.
 - **The Plex token** someone signs in with is used once and not stored.
 - **Another server:** signing in belongs to the server that was connected when you turned it on. After connecting another one, turn it off and on again.
 

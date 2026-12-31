@@ -10,15 +10,16 @@
 	import type { Tile } from '#lib/types.ts';
 	import WithRemove from '#lib/WithRemove.svelte';
 	let { data, form } = $props();
-	const blank: Tile = { id: 0, name: '', description: '', url: '', group: '', minRole: 'viewer', only: [], people: [], hidden: false, native: '', seems: '', icon: '', iconFrom: '', iconSet: false };
-	const who = { viewer: 'Everyone', family: 'Family and admins', admin: 'Admins only' };
-	const nameOf = (person: string) => data.people.find((p) => p.value === person)?.label ?? 'Someone';
+	const blank: Tile = { id: 0, name: '', description: '', url: '', group: '', seenBy: ['everyone'], hidden: false, native: '', seems: '', icon: '', iconFrom: '', iconSet: false };
 	const open = picked('app', () => form);
 	const tile = $derived(open.id === '0' ? blank : data.tiles.find((t) => String(t.id) === open.id));
 	const ordered = $derived(data.order.flatMap((id) => data.tiles.find((t) => t.id === id) ?? []).filter((t) => !t.hidden));
+	const isEveryone = (t: Tile) => t.seenBy.includes('everyone');
 	function seenBy(t: Tile): string {
-		if (t.people.length) return `Only ${t.people.length > 3 ? `${t.people.length} people` : t.people.map(nameOf).join(', ')}`;
-		return t.only.length && t.minRole !== 'admin' ? t.only.join(', ') : who[t.minRole];
+		if (isEveryone(t)) return 'Everyone';
+		const names = [...data.roles, ...data.groups, ...data.people].filter((o) => t.seenBy.includes(o.value)).map((o) => o.label);
+		if (!names.length) return 'Nobody';
+		return `Only ${names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ')}`;
 	}
 </script>
 
@@ -64,23 +65,17 @@
 			</div>
 			<div class="part who">
 				<label class="field">Who sees it
-					<select name="minRole" value={t.people.length ? 'people' : t.minRole}>{#each Object.entries(who) as [v, label] (v)}<option value={v}>{label}</option>{/each}<option value="people">Only people I pick</option></select>
+					<select name="who" value={isEveryone(t) ? 'everyone' : 'some'}><option value="everyone">Everyone</option><option value="some">Only who I pick</option></select>
 				</label>
 				<!-- After saving, these start again from what was saved, so a typed name isn't added twice. -->
-				{#key `${t.people} ${t.only}`}
-					<fieldset class="people">
-						<legend>Who can see it</legend>
-						<p class="soft">Only they see it. Admins still find it on this page.</p>
-						<Picks name="people" options={data.people.filter((p) => p.value.startsWith('id:') || t.people.includes(p.value))} picked={t.people} />
-						<label class="field">Someone who hasn’t signed in yet<small>Email addresses, with commas between</small><input name="emails" inputmode="email" maxlength="1000" placeholder="name@{data.example}" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
-					</fieldset>
-					<details class="groups" open={t.only.length > 0}>
-						<summary>Only some authentik groups<span class="soft">{t.only.length ? t.only.join(', ') : 'No limit'}</span></summary>
-						<div class="stack">
-							<Picks name="only" options={data.groups.map((g) => ({ value: g, label: g }))} picked={t.only} />
-							<label class="field">Another group<small>With commas between. Admins always see the app.</small><input name="onlyMore" maxlength="500" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
-						</div>
-					</details>
+				{#key `${t.seenBy}`}
+					{const start = $derived(isEveryone(t) ? ['role:admin'] : t.seenBy)}
+					<div class="some">
+						<fieldset><legend>Roles and groups</legend><Picks name="seen" options={[...data.roles, ...data.groups]} picked={start} /></fieldset>
+						{#if data.provider}<label class="field">Another sign-in group<small>With commas between</small><input name="groups" maxlength="500" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>{/if}
+						<fieldset><legend>People</legend><Picks name="seen" options={data.people.filter((p) => p.value.startsWith('id:') || t.seenBy.includes(p.value))} picked={start} /></fieldset>
+						{#if data.provider}<label class="field">Someone who hasn’t signed in yet<small>Email addresses, with commas between</small><input name="emails" inputmode="email" maxlength="1000" placeholder="name@{data.example}" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>{/if}
+					</div>
 				{/key}
 				<label class="switch"><span>Hide it for now</span><input type="checkbox" name="hidden" checked={t.hidden} /></label>
 			</div>
@@ -139,24 +134,25 @@
 	summary::-webkit-details-marker {
 		display: none;
 	}
-	.people,
-	.groups {
+	.groups,
+	fieldset {
 		min-width: 0;
 	}
-	.people {
-		display: none;
-		gap: 14px;
+	fieldset {
 		margin: 0;
 		padding: 0;
 		border: 0;
 	}
-	.who:has(option[value='people']:checked) .people {
+	.some {
+		display: none;
+		gap: 18px;
+		min-width: 0;
+	}
+	.who:has(option[value='some']:checked) .some {
 		display: grid;
 	}
-	.who:has(option:is([value='people'], [value='admin']):checked) .groups {
-		display: none;
-	}
 	legend {
+		margin-bottom: 8px;
 		padding: 0;
 		font-weight: 600;
 	}

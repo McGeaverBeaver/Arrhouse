@@ -121,7 +121,7 @@ see('answers every button in Settings', async () => {
 
 see('arranges the Apps page by dragging, and the menu in one list of apps', async () => {
 	const names = ['Aa', 'Bb', 'Cc', 'Dd', 'Ee', 'Ff'];
-	for (const name of names) await owner.post('/manage/apps?/save', { id: '0', name, url: `https://${name}.example.com`, minRole: 'viewer', group: name < 'Dd' ? 'One' : 'Two' });
+	for (const name of names) await owner.post('/manage/apps?/save', { id: '0', name, url: `https://${name}.example.com`, who: 'everyone', group: name < 'Dd' ? 'One' : 'Two' });
 	const page = await open(owner, '/apps?arrange', { width: 1000, height: 700 });
 	const shown = () => page.locator('main h2, main strong').allInnerTexts();
 	const order = () => page.locator('ol > li').evaluateAll((rows) => rows.map((r) => r.querySelector('input')?.value ?? r.querySelector('.name')!.textContent));

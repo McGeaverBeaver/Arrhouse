@@ -2,11 +2,13 @@ import { createCipheriv, createDecipheriv, randomBytes, scrypt, type ScryptOptio
 import { promisify } from 'node:util';
 import { gunzip, gzip } from 'node:zlib';
 import { isDay } from '#lib/schedule.ts';
-import { LEAVES, NATIVES, ROLES, SITE_PARTS, TROUBLES } from '#lib/types.ts';
+import { LEAVES, NATIVES, SITE_PARTS, TROUBLES } from '#lib/types.ts';
 import { atomically, db, getSecret, getSetting, setSecret, setSetting } from './db.js';
 import { iconType, MAX_ICON } from './icons.js';
 import { background, imageType, logo, MAX_BACKGROUND, MAX_LOGO } from './logo.js';
 import { cleanUrl, SERVICES } from './services/connections.js';
+import { MAX_NAME, ROLE_ID } from './roles.js';
+import { SEEN } from './seen.js';
 import { appearance } from './settings.js';
 import { isBare } from './tester.js';
 
@@ -19,7 +21,7 @@ import { isBare } from './tester.js';
  */
 
 /** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
-export const FORMAT = 13;
+export const FORMAT = 14;
 const MAGIC = Buffer.from('ARRHOUSE');
 const HEAD = MAGIC.length + 1 + 16 + 12;
 const TAG = 16;
@@ -70,11 +72,11 @@ const appGroups = listOf((g) => typeof g === 'object' && g !== null && text()((g
 /** The tables, in the order they go back in. A column that is missing in an older backup gets its usual value. */
 export const TABLES: Record<string, Record<string, Check>> = {
 	users: {
-		id: (v) => text(500)(v) && v !== '', name: text(), email: text(), role: oneOf(ROLES), plex_account: text(), last_seen: whole, seerr_user: whole, home_order: text(), rules: orEmpty(json(limits)), signed_in: whole,
-		parts: orEmpty(json(listOf(oneOf([...SITE_PARTS, 'library', '-library'])))), plex_id: like(/^(\d*|[\da-f]{32})$/), plex_role: oneOf(ROLES), app_groups: orEmpty(json(appGroups)), app_order: orEmpty(json(listOf(whole)))
+		id: (v) => text(500)(v) && v !== '', name: text(), email: text(), role: like(ROLE_ID), plex_account: text(), last_seen: whole, seerr_user: whole, home_order: text(), rules: orEmpty(json(limits)), signed_in: whole,
+		parts: orEmpty(json(listOf(oneOf([...SITE_PARTS, 'library', '-library'])))), plex_id: like(/^(\d*|[\da-f]{32})$/), plex_role: like(ROLE_ID), app_groups: orEmpty(json(appGroups)), app_order: orEmpty(json(listOf(whole)))
 	},
 	tiles: {
-		id, name: text(), description: text(), url: webAddress, grp: text(), min_role: oneOf(ROLES), hidden: flag, position: whole, only_groups: json(listOf(text())), only_people: json(listOf(like(/^(id|email):./))),
+		id, name: text(), description: text(), url: webAddress, grp: text(), min_role: oneOf(['viewer', 'family', 'admin']), hidden: flag, position: whole, only_groups: json(listOf(text())), only_people: json(listOf(like(/^(id|email):./))), seen_by: orEmpty(json(listOf(like(SEEN)))),
 		in_menu: flag, native: oneOf([...NATIVES, 'web', '']), seems: oneOf([...NATIVES, '']), icon_from: orEmpty(webAddress), menu_position: whole
 	},
 	icons: { tile_id: id, uploaded: oneOf([1]), asked: text(), bytes: picture(iconType, MAX_ICON), at: whole },
@@ -92,6 +94,10 @@ export const LEFT_OUT = ['sessions', 'pushes', 'items', 'sees', 'settings', 'tes
 /** Pictures the site found by itself are found again. */
 const ONLY: Record<string, string> = { icons: 'WHERE uploaded = 1 AND bytes IS NOT NULL' };
 
+const aRole: Check = (v) => {
+	const r = v as Row;
+	return typeof v === 'object' && v !== null && like(ROLE_ID)(r.id) && text(MAX_NAME)(r.name) && r.name !== '' && (r.groups === undefined || text()(r.groups)) && (r.to === undefined || (like(ROLE_ID)(r.to) && r.to !== 'admin' && r.id !== 'admin' && r.id !== 'viewer'));
+};
 const services = Object.keys(SERVICES);
 const SETTINGS: [RegExp, Check][] = [
 	[/^site_name$/, text(40)],
@@ -102,6 +108,7 @@ const SETTINGS: [RegExp, Check][] = [
 	[/^accent$/, like(/^#[0-9a-f]{6}$/)],
 	[/^home_order$/, text(300)],
 	[/^rules$/, json(limits)],
+	[/^roles$/, json(listOf(aRole))],
 	[/^oidc_issuer$/, webAddress],
 	[/^oidc_(client_id|(viewer|family|admin)_groups)$/, text()],
 	[/^login_oidc$/, oneOf(['off'])],

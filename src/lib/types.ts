@@ -1,5 +1,5 @@
-export type Role = 'viewer' | 'family' | 'admin';
-export const ROLES: Role[] = ['viewer', 'family', 'admin'];
+/** The id of a role: viewer, family, admin, or one that an admin added. See roles.ts. */
+export type Role = string;
 
 export interface SessionUser {
 	id: string;
@@ -74,14 +74,8 @@ export interface Tile {
 	description: string;
 	url: string;
 	group: string;
-	minRole: Role;
-	/** Only these authentik groups see it. Empty means everyone with the role. */
-	only: string[];
-	/**
-	 * Only these people see it, not even other admins, and then the role and groups don't count.
-	 * Each is `id:` and a person who has signed in, or `email:` and someone who still has to. Empty means no such limit.
-	 */
-	people: string[];
+	/** Anyone who fits one thing in this list sees it. What can be in it is in seen.ts. */
+	seenBy: string[];
 	hidden: boolean;
 	/** The phone app that opens instead of the website, or empty. */
 	/** What an admin picked for phones. Empty lets the app go by what the site turned out to be. */

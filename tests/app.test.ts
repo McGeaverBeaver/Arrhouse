@@ -51,6 +51,7 @@ afterEach(() => {
 	control.offlineAccess = true;
 });
 
+const SEEN: Record<string, object> = { viewer: { who: 'everyone' }, family: { who: 'some', seen: ['role:family', 'role:admin'] }, admin: { who: 'some', seen: 'role:admin' } };
 /** The number of an app, from the list an admin sees. */
 const appId = (html: string, name: string) => html.match(new RegExp(`href="\\?app=(\\d+)"(?:(?!href=)[^])*?<strong[^>]*>${name}<`))![1];
 
@@ -128,7 +129,7 @@ describe('first setup', () => {
 
 	it('connects authentik and reports on a test sign-in', async () => {
 		const saved = await local.post('/manage/sign-in?/save', {
-			issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, viewerGroups: 'arrhouse-users, plex', familyGroups: 'arrhouse-family', adminGroups: 'arrhouse-admins'
+			issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, 'groups-viewer': 'arrhouse-users, plex', 'groups-family': 'arrhouse-family', 'groups-admin': 'arrhouse-admins'
 		});
 		expect(saved.html).toContain('Now run a test sign-in');
 		control.person = PEOPLE.admin;
@@ -317,12 +318,12 @@ describe('what each person can see', () => {
 		expect((await v.post('/activity/pick', { id: 'sonarr-5', work: '11' })).status).toBe(403);
 		expect((await v.go('/manage/title/101')).status).toBe(403);
 		expect((await v.go('/manage/title/101', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"do":"remove","id":31,"files":true}' })).status).toBe(403);
-		expect((await v.post('/manage/apps?/save', { id: '0', name: 'x', url: 'https://x.example', minRole: 'viewer' })).status).toBe(403);
+		expect((await v.post('/manage/apps?/save', { id: '0', name: 'x', url: 'https://x.example', who: 'everyone' })).status).toBe(403);
 	});
 
 	it('gives each role its own apps', async () => {
 		const admin = await as(PEOPLE.admin);
-		const add = (name: string, minRole: string, url = 'https://photos.example.com') => admin.v.post('/manage/apps?/save', { id: '0', name, url, minRole, group: 'Everyday', description: '' });
+		const add = (name: string, minRole: string, url = 'https://photos.example.com') => admin.v.post('/manage/apps?/save', { id: '0', name, url, ...SEEN[minRole], group: 'Everyday', description: '' });
 		// Without an app to see there is no Apps in the menu, and admins add the first one in Settings.
 		const inMenu = async (v: Visitor) => (await v.go('/settings/home')).html.includes('href="/apps"');
 		const shortcuts = async () => JSON.stringify((JSON.parse((await admin.v.go('/manifest.webmanifest')).html) as { shortcuts: object[] }).shortcuts);
@@ -351,7 +352,7 @@ describe('what each person can see', () => {
 	it('limits an app to authentik groups, and lets people arrange their own', async () => {
 		const admin = (await as(PEOPLE.admin)).v;
 		const id = appId;
-		expect((await admin.post('/manage/apps?/save', { id: '0', name: 'Cloud', url: 'https://cloud.example.com', minRole: 'viewer', onlyMore: 'nextcloud_users, arrhouse-users' })).html).toContain('Added Cloud.');
+		expect((await admin.post('/manage/apps?/save', { id: '0', name: 'Cloud', url: 'https://cloud.example.com', who: 'some', seen: 'role:admin', groups: 'nextcloud_users, arrhouse-users' })).html).toContain('Added Cloud.');
 		const cloud = id((await admin.go('/manage/apps')).html, 'Cloud');
 		expect((await admin.go('/apps')).html).toContain('https://cloud.example.com');
 		const family = (await as(PEOPLE.family)).v;
@@ -371,7 +372,7 @@ describe('what each person can see', () => {
 		expect(await menu(friend)).toEqual(['Cloud', 'Wiki']);
 
 		// The menu follows the order someone puts it in, and nobody else's changes.
-		await admin.post('/manage/apps?/save', { id: '0', name: 'Notes', url: 'https://notes.example.com', minRole: 'viewer' });
+		await admin.post('/manage/apps?/save', { id: '0', name: 'Notes', url: 'https://notes.example.com', who: 'everyone' });
 		const notes = id((await admin.go('/manage/apps')).html, 'Notes');
 		expect(await menu(friend)).toEqual(['Cloud', 'Wiki', 'Notes']);
 		await family.post('/settings/menu?/save', { order: `${notes},${cloud}`, away: cloud });
@@ -384,9 +385,9 @@ describe('what each person can see', () => {
 		await admin.post('/manage/apps?/remove', { id: notes });
 
 		// Losing the group takes the app out of the menu too, and removing the app leaves nothing behind.
-		await admin.post('/manage/apps?/save', { id: cloud, name: 'Cloud', url: 'https://cloud.example.com', minRole: 'viewer', onlyMore: 'nextcloud_users' });
+		await admin.post('/manage/apps?/save', { id: cloud, name: 'Cloud', url: 'https://cloud.example.com', who: 'some', seen: ['role:admin', 'group:nextcloud_users'] });
 		expect((await friend.go('/requests')).html).not.toContain('cloud.example.com');
-		await admin.post('/manage/apps?/save', { id: cloud, name: 'Cloud', url: 'https://cloud.example.com', minRole: 'viewer', onlyMore: '' });
+		await admin.post('/manage/apps?/save', { id: cloud, name: 'Cloud', url: 'https://cloud.example.com', who: 'everyone' });
 		expect((await friend.go('/requests')).html).toContain('cloud.example.com');
 		await admin.post('/manage/apps?/remove', { id: cloud });
 		expect((await friend.go('/requests')).status).toBe(200);
@@ -399,7 +400,7 @@ describe('what each person can see', () => {
 		const menu = async (v: Visitor) => [...(await v.go('/requests')).html.matchAll(/aria-label="(\w+), opens in a new tab"/g)].map((m) => m[1]).filter((n) => n.length === 2).join(' ');
 		const ids: Record<string, string> = {};
 		for (const name of ['Aa', 'Bb', 'Cc', 'Dd', 'Ee', 'Ff', 'Gg']) {
-			await admin.post('/manage/apps?/save', { id: '0', name, url: `https://${name.toLowerCase()}.example.com`, minRole: name === 'Cc' ? 'family' : 'viewer' });
+			await admin.post('/manage/apps?/save', { id: '0', name, url: `https://${name.toLowerCase()}.example.com`, ...SEEN[name === 'Cc' ? 'family' : 'viewer'] });
 			ids[name] = appId((await admin.go('/manage/apps')).html, name);
 		}
 		const list = (names: string) => names.split(' ').filter(Boolean).map((n) => ids[n]).join();
@@ -449,7 +450,7 @@ describe('what each person can see', () => {
 	it('gives everyone their own settings, and keeps the phone app an admin picked', async () => {
 		const admin = (await as(PEOPLE.admin)).v;
 		const friend = (await as(PEOPLE.friend)).v;
-		const photos = { id: '0', name: 'Photos', url: 'https://photos.example.com', minRole: 'viewer' };
+		const photos = { id: '0', name: 'Photos', url: 'https://photos.example.com', who: 'everyone' };
 		const list = (await admin.post('/manage/apps?/save', { ...photos, native: 'immich' })).html;
 		// The newest of two with this name.
 		const added = appId(list.slice(list.lastIndexOf('href="?app=')), 'Photos');
@@ -488,11 +489,11 @@ describe('what each person can see', () => {
 		const admin = (await as(PEOPLE.admin)).v;
 		const friend = (await as(PEOPLE.friend)).v;
 		const family = (await as(PEOPLE.family)).v;
-		const scans = { name: 'Scans', url: 'https://scans.example.com', minRole: 'people' };
+		const scans = { name: 'Scans', url: 'https://scans.example.com', who: 'some' };
 		const sees = async (v: Visitor) => (await v.go('/apps')).html.includes('scans.example.com');
-		expect((await admin.post('/manage/apps?/save', { id: '0', ...scans })).html).toContain('Pick at least one person.');
+		expect((await admin.post('/manage/apps?/save', { id: '0', ...scans })).html).toContain('Pick at least one group or person.');
 		expect((await admin.post('/manage/apps?/save', { id: '0', ...scans, emails: 'nobody' })).status).toBe(400);
-		await admin.post('/manage/apps?/save', { id: '0', ...scans, people: 'id:u-friend' });
+		await admin.post('/manage/apps?/save', { id: '0', ...scans, seen: 'id:u-friend' });
 		expect([await sees(friend), await sees(family), await sees(admin)]).toEqual([true, false, false]);
 
 		const { html } = await admin.go('/manage/apps');
@@ -510,8 +511,37 @@ describe('what each person can see', () => {
 		expect(await sees(later)).toBe(true);
 		expect((await admin.go('/manage/apps')).html).toContain('Only Nell New');
 
-		await admin.post('/manage/apps?/save', { id, ...scans, minRole: 'viewer' });
+		await admin.post('/manage/apps?/save', { id, ...scans, who: 'everyone' });
 		expect([await sees(family), await sees(admin)]).toEqual([true, true]);
+		await admin.post('/manage/apps?/remove', { id });
+	});
+
+	it('shows an app to groups and single people together', async () => {
+		const admin = (await as(PEOPLE.admin)).v;
+		const friend = (await as(PEOPLE.friend)).v;
+		const family = (await as(PEOPLE.family)).v;
+		const other = (await as(PEOPLE.newcomer)).v;
+		const who = async () => (await Promise.all([admin, family, friend, other].map(async (v) => (await v.go('/apps')).html.includes('scans.example.com')))).map(Number).join('');
+		let id = '0';
+		const save = async (seen: string[], more: Record<string, string> = {}) => {
+			const { html } = await admin.post('/manage/apps?/save', { id, name: 'Scans', url: 'https://scans.example.com', who: 'some', seen, ...more });
+			id = appId((await admin.go('/manage/apps')).html, 'Scans');
+			return html;
+		};
+		await save(['role:family', 'id:u-friend']);
+		expect(await who()).toBe('0110');
+		expect((await admin.go('/manage/apps')).html).toContain('Only Family, Dana Friend');
+		await save(['role:admin', 'role:family', 'id:u-friend', 'nonsense', 'role:owner']);
+		expect(await who()).toBe('1110');
+		// Two groups of the sign-in provider, one of them typed, and a person by address.
+		await save(['group:arrhouse-family', 'id:u-friend'], { groups: 'arrhouse-admins' });
+		expect(await who()).toBe('1110');
+		await save(['role:viewer']);
+		expect(await who()).toBe('0011');
+		await save(['role:viewer', 'role:family', 'role:admin', 'id:u-friend']);
+		expect(await who()).toBe('1111');
+		expect((await admin.go('/manage/apps')).html).not.toContain('Only Viewers');
+		expect((await save(['nonsense']))).toContain('Pick at least one group or person.');
 		await admin.post('/manage/apps?/remove', { id });
 	});
 
@@ -972,7 +1002,7 @@ describe('requests', () => {
 describe('app icons', () => {
 	it('shows the icon of each app, but never the one of a sign-in page', async () => {
 		const admin = (await as(PEOPLE.admin)).v;
-		const save = (name: string, url: string, extra: Record<string, string | Blob> = {}) => admin.post('/manage/apps?/save', { id: '0', name, url, minRole: 'viewer', ...extra });
+		const save = (name: string, url: string, extra: Record<string, string | Blob> = {}) => admin.post('/manage/apps?/save', { id: '0', name, url, who: 'everyone', ...extra });
 		const icon = async (v: Visitor, name: string) => {
 			const { html } = await v.go('/apps');
 			const tile = html.split('class="tile ').find((t) => new RegExp(`<strong[^>]*>${name}<`).test(t))!;
@@ -996,14 +1026,14 @@ describe('app icons', () => {
 		const id = (name: string) => appId(html, name);
 		expect((await admin.go(`/manage/apps?app=${id('Drive')}`)).html).toContain('The Immich app, picked by itself');
 		expect((await admin.go(`/manage/apps?app=${id('Vault')}`)).html).not.toContain('picked by itself');
-		const drive = { id: id('Drive'), name: 'Drive', url: `${services.apps}/moved/`, minRole: 'viewer' };
+		const drive = { id: id('Drive'), name: 'Drive', url: `${services.apps}/moved/`, who: 'everyone' };
 		const phoneApps = async () => (await friend.go('/settings/device')).html.match(/natives:\[[^\]]*\]/)![0].split('immich').length - 1;
 		const known = await phoneApps();
 		await admin.post('/manage/apps?/save', { ...drive, native: 'web' });
 		expect(await phoneApps()).toBe(known - 1);
 		await admin.post('/manage/apps?/save', drive);
 		expect(await phoneApps()).toBe(known);
-		const vault = { id: id('Vault'), name: 'Vault', url: `${services.apps}/vault/`, minRole: 'viewer' };
+		const vault = { id: id('Vault'), name: 'Vault', url: `${services.apps}/vault/`, who: 'everyone' };
 		// By another address, by a file, and back.
 		expect((await admin.post('/manage/apps?/save', { ...vault, iconFrom: `${services.apps}/photos/touch.png` })).html).toContain('Saved.');
 		expect(await width(friend, await icon(friend, 'Vault'))).toBe(180);
@@ -1019,7 +1049,7 @@ describe('app icons', () => {
 		site.down = false;
 		const path = await icon(friend, 'Albums');
 		expect(await width(friend, path)).toBe(180);
-		await admin.post('/manage/apps?/save', { id: id('Albums'), name: 'Albums', url: `${services.apps}/photos/`, minRole: 'admin' });
+		await admin.post('/manage/apps?/save', { id: id('Albums'), name: 'Albums', url: `${services.apps}/photos/`, who: 'some', seen: 'role:admin' });
 		expect((await friend.go(path)).status).toBe(404);
 		expect((await friend.go('/img/app/nonsense')).status).toBe(404);
 		for (const name of ['Albums', 'Drive', 'Small', 'Vault']) await admin.post('/manage/apps?/remove', { id: id(name) });
@@ -1033,8 +1063,8 @@ describe('rows from other apps', () => {
 
 	it('shows them to the people who may open the app', async () => {
 		const admin = (await as(PEOPLE.admin)).v;
-		for (const [name, minRole, only] of [['TV recordings', 'viewer', 'arrhouse-family']]) {
-			await admin.post('/manage/apps?/save', { id: '0', name, url: `https://${name.split(' ')[0].toLowerCase()}.example.com/`, minRole, onlyMore: only });
+		for (const [name, group] of [['TV recordings', 'arrhouse-family']]) {
+			await admin.post('/manage/apps?/save', { id: '0', name, url: `https://${name.split(' ')[0].toLowerCase()}.example.com/`, who: 'some', seen: 'role:admin', groups: group });
 			const { html } = await admin.go('/manage?app=opendvr');
 			apps[name] = html.match(new RegExp(`<option value="(\\d+)"[^>]*>${name}`))![1];
 		}

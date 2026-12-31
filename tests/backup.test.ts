@@ -103,8 +103,8 @@ beforeAll(async () => {
 	await local.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc });
 	for (const id of ['plex', 'tautulli', 'sonarr'] as const) expect((await local.post('/manage?/save', { id, url: services[id], key: KEYS[id] })).status).toBe(200);
 	await local.post('/manage/appearance?/save', { name: 'Reed house', tagline: 'Popcorn is ready', hint: 'Ask Robin', accent: '#88ccff', logo: new File([LOGO], 'l.svg'), background: new File([await sharp({ create: { width: 60, height: 40, channels: 3, background: '#336699' } }).png().toBuffer()], 'b.png') });
-	await local.post('/manage/apps?/save', { name: 'Photos', url: 'https://photos.example.com/', minRole: 'family', group: 'Everyday', icon: new File([LOGO], 'i.svg') });
-	await local.post('/manage/apps?/save', { name: 'Files', url: 'https://files.example.com/', minRole: 'viewer' });
+	await local.post('/manage/apps?/save', { name: 'Photos', url: 'https://photos.example.com/', who: 'some', seen: ['role:family', 'role:admin'], group: 'Everyday', icon: new File([LOGO], 'i.svg') });
+	await local.post('/manage/apps?/save', { name: 'Files', url: 'https://files.example.com/', who: 'everyone' });
 	await app.stop();
 	await app.start();
 	const dana = await signIn(DANA);
@@ -181,7 +181,7 @@ it('says what is wrong with a file, and changes nothing', async () => {
 	const flipped = Buffer.from(made);
 	flipped[flipped.length - 20] ^= 1;
 	const older = Buffer.from(made);
-	older[8] = 14;
+	older[8] = 15;
 	const tries: [Buffer, string, string][] = [
 		[Buffer.from('not a backup at all, but long enough to be one'), PASSWORD, 'This isn’t a backup'],
 		[made, 'the wrong password', 'doesn’t open this file'],
@@ -212,6 +212,9 @@ it('refuses a file with something in it that no form would take', async () => {
 		['unknown table', contents({ tables: { sessions: [{ id: 'x' }] } })],
 		['unknown column', contents({ tables: { users: [{ ...user, 'id) SELECT 1 --': 1 }] } })],
 		['role', contents({ tables: { users: [{ ...user, role: 'god' }] } })],
+		['a role that makes admins', contents({ settings: { roles: JSON.stringify([{ id: 'r1', name: 'Kids', groups: 'kids', to: 'admin' }]) } })],
+		['a role without a name', contents({ settings: { roles: JSON.stringify([{ id: 'r1', name: '' }]) } })],
+		['who sees an app', contents({ tables: { tiles: [{ ...tile, seen_by: '["anyone"]' }] } })],
 		['colour', contents({ settings: { accent: 'red;}body{display:none' } })],
 		['key', contents({ secrets: { other: 'x' } })],
 		['logo', contents({ logo: Buffer.from('<html><script>1</script>').toString('base64') })],
@@ -332,7 +335,7 @@ it('replaces a site that is in use, after saving it', async () => {
 	const then = state(app);
 	const log = read<{ n: number }>(app, 'SELECT count(*) AS n FROM audit')[0].n;
 	await robin.post('/manage/appearance?/save', { name: 'Something else', accent: '#ffffff' });
-	await robin.post('/manage/apps?/save', { name: 'New', url: 'https://new.example.com/', minRole: 'viewer' });
+	await robin.post('/manage/apps?/save', { name: 'New', url: 'https://new.example.com/', who: 'everyone' });
 	const changed = state(app);
 	expect(changed).not.toEqual(then);
 	expect((await check(robin, made)).html).toContain('Replace everything');
@@ -439,7 +442,7 @@ it('takes any schedule, and only makes a backup when there is something to prove
 	expect(count()).toBe(before);
 	// It comes along in a backup, and one from before this could be picked still opens.
 	const saved = Buffer.from(await (await download(robin)).arrayBuffer());
-	expect(saved[8]).toBe(13);
+	expect(saved[8]).toBe(14);
 	expect((await check(robin, saved)).html).toContain('Replace everything');
 	const old = seal(contents({ settings: { backup_to: 'folder', backup_every: 'month', backup_keep: '7' } }));
 	expect((await check(robin, old)).html).toContain('Backup of Test');

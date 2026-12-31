@@ -95,7 +95,7 @@ They come from the [file of people](https://developer.themoviedb.org/docs/daily-
 
 - **Apps** shows every app someone may open, in groups. With **Arrange**, they make their own groups and order. It is in the menu once there is an app for them.
 - **Settings > My apps** decides the menu. It shows as many apps as fit on the screen.
-- You choose what everyone starts with, and who may see which app, in **Settings > App list**.
+- You choose what everyone starts with, and who may see which app, in **Settings > App list**. That can be everyone, or any mix of roles, sign-in groups and single people. When only some may see an app, an admin who isn't one of them doesn't get it in their menu, but still finds it in the App list.
 
 ## Your own look
 

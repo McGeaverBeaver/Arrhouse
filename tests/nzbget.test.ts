@@ -25,7 +25,7 @@ beforeAll(async () => {
 	app = await new App({ PLEX_TV_URL: services.tv, OWNER: 'alex@example.com' }).start({ LOCAL_LOGIN: 'true' });
 	me = new Visitor(app.url);
 	await me.post('/auth/local', { code: app.code() });
-	await me.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, adminGroups: 'arrhouse-admins' });
+	await me.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, 'groups-admin': 'arrhouse-admins' });
 	control.person = PEOPLE.admin;
 	me = new Visitor(app.url);
 	await me.go('/auth/login?with=authentik');

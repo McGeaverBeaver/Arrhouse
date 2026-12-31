@@ -1,10 +1,12 @@
 import { fail } from '@sveltejs/kit';
-import { NATIVES, ROLES, type Role } from '#lib/types.ts';
+import { NATIVES } from '#lib/types.ts';
 import { audit } from '#lib/server/db.ts';
 import { text } from '#lib/server/form.ts';
 import { forgetIcon, iconType, MAX_ICON, refreshIcon, refreshSeems, uploadIcon } from '#lib/server/icons.ts';
-import { split } from '#lib/server/roles.ts';
+import { isRole, roleName, roles, split } from '#lib/server/roles.ts';
+import { oidcOn } from '#lib/server/server-login.ts';
 import { isServerOnly } from '#lib/server/roles.ts';
+import { EVERYONE, SEEN } from '#lib/server/seen.ts';
 import { groupsSeen, peopleSeen } from '#lib/server/sessions.ts';
 import { allTiles, arrangeDefault, defaultOrder, removeTile, saveTile } from '#lib/server/tiles.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -16,10 +18,16 @@ function known(people: string[]): string[] {
 }
 
 export const load: PageServerLoad = () => {
-	const tiles = allTiles().map((t) => ({ ...t, people: known(t.people) }));
+	const tiles = allTiles().map((t) => ({ ...t, seenBy: known(t.seenBy) }));
+	const picked = [...new Set(tiles.flatMap((t) => t.seenBy))];
 	const people = peopleSeen().map((p) => ({ value: `id:${p.id}`, label: p.name, note: p.email }));
-	const waiting = [...new Set(tiles.flatMap((t) => t.people.filter((p) => p.startsWith('email:'))))].map((p) => ({ value: p, label: p.slice(6), note: 'Hasn’t signed in yet' }));
-	return { order: defaultOrder(), tiles, people: [...people, ...waiting], groups: [...new Set([...groupsSeen(), ...tiles.flatMap((t) => t.only)])].sort((a, b) => a.localeCompare(b)) };
+	const waiting = picked.filter((p) => p.startsWith('email:')).map((p) => ({ value: p, label: p.slice(6), note: 'Hasn’t signed in yet' }));
+	const groups = [...new Set([...groupsSeen().map((g) => `group:${g}`), ...picked.filter((p) => /^(family-)?group:/.test(p))])];
+	return {
+		order: defaultOrder(), tiles, people: [...people, ...waiting], provider: oidcOn(),
+		roles: roles().map((r) => ({ value: `role:${r.id}`, label: r.name })),
+		groups: groups.map((value) => ({ value, label: value.slice(value.indexOf(':') + 1), note: value.startsWith('family-') ? `Only ${roleName('family')} in it` : 'Sign-in group' })).sort((a, b) => a.label.localeCompare(b.label))
+	};
 };
 
 const all = (data: FormData, name: string) => data.getAll(name).filter((v) => typeof v === 'string');
@@ -44,17 +52,14 @@ export const actions: Actions = {
 		if (!name) return no('Enter a name.');
 		const url = URL.parse(text(data, 'url', 1000));
 		if (!url || !['http:', 'https:'].includes(url.protocol)) return no('Enter a full address that starts with https://');
-		const who = text(data, 'minRole');
-		const picking = who === 'people';
-		if (!picking && !ROLES.includes(who as Role)) return no('Pick who can see it.');
-		const emails = picking ? split(text(data, 'emails', 1000)) : [];
+		const who = text(data, 'who');
+		if (who !== 'everyone' && who !== 'some') return no('Pick who can see it.');
+		const emails = who === 'some' ? split(text(data, 'emails', 1000)) : [];
 		const wrong = emails.find((e) => !/^[^\s@]+@[^\s@]+$/.test(e));
 		if (wrong) return no(`“${wrong}” isn’t an email address.`);
-		const people = picking ? known([...all(data, 'people').filter((p) => /^(id|email):./.test(p)), ...emails.map((e) => `email:${e.toLowerCase()}`)]) : [];
-		if (picking && !people.length) return no('Pick at least one person.');
-		// The role isn't used for chosen people. It is the strictest one, so an older version of this app would not show the app to everyone.
-		const minRole = picking ? 'admin' : (who as Role);
-		const only = picking ? [] : [...new Set([...all(data, 'only'), ...split(text(data, 'onlyMore', 500))])];
+		const some = known([...all(data, 'seen').filter((s) => s !== EVERYONE && SEEN.test(s) && s.length <= 600 && (!s.startsWith('role:') || isRole(s.slice(5)))), ...split(text(data, 'groups', 500)).map((g) => `group:${g}`), ...emails.map((e) => `email:${e.toLowerCase()}`)]);
+		if (who === 'some' && !some.length) return no('Pick at least one group or person.');
+		const seenBy = who === 'everyone' ? [EVERYONE] : some;
 		const from = text(data, 'iconFrom', 1000);
 		const iconFrom = from ? URL.parse(from) : null;
 		if (from && !/^https?:$/.test(iconFrom?.protocol ?? '')) return no('Enter a full address for the icon, or leave it empty.');
@@ -64,7 +69,7 @@ export const actions: Actions = {
 		const bytes = picture && new Uint8Array(await picture.arrayBuffer());
 		if (bytes && !iconType(bytes)) return no('Use a PNG, JPEG, WebP, SVG or ICO picture for the icon.');
 		const native = [...NATIVES, 'web' as const].find((n) => n === text(data, 'native')) ?? '';
-		const saved = saveTile({ id, name, iconFrom: iconFrom?.href ?? '', url: url.href, minRole, only, people, description: text(data, 'description', 120), group: text(data, 'group', 40), hidden: data.has('hidden'), native });
+		const saved = saveTile({ id, name, iconFrom: iconFrom?.href ?? '', url: url.href, seenBy, description: text(data, 'description', 120), group: text(data, 'group', 40), hidden: data.has('hidden'), native });
 		if (data.has('iconBack')) forgetIcon(saved);
 		if (bytes) uploadIcon(saved, bytes);
 		audit(locals.user!.name, `${id ? 'Changed' : 'Added'} the app ${name}`);

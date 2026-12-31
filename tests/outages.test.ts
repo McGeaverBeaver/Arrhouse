@@ -48,7 +48,7 @@ beforeAll(async () => {
 	await app.start({ LOCAL_LOGIN: 'true' });
 	const local = new Visitor(app.url);
 	await local.post('/auth/local', { code: app.code() });
-	await local.post('/manage/sign-in?/save', { issuer: `${oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, viewerGroups: 'arrhouse-users', familyGroups: 'arrhouse-family', adminGroups: 'arrhouse-admins' });
+	await local.post('/manage/sign-in?/save', { issuer: `${oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, 'groups-viewer': 'arrhouse-users', 'groups-family': 'arrhouse-family', 'groups-admin': 'arrhouse-admins' });
 	for (const [id, url] of Object.entries({ plex: services.plex, sonarr: services.sonarr, radarr: services.radarr, seerr })) expect((await local.post('/manage?/save', { id, url, key: KEYS[id as 'plex'] })).html).toContain('Saved. Connected');
 	owner = await as(PEOPLE.admin);
 	await until(async () => (await owner.go('/')).html.includes('The Long Tide'));

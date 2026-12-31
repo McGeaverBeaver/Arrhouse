@@ -23,10 +23,10 @@
 		people: 'Links accounts and sets limits, but not for themselves or the owner. Also sees Recent changes',
 		apps: 'Adds and changes apps, and sees all of them',
 		connections: 'Connects the media server, Seerr and the other services',
-		'sign-in': 'Picks which groups are viewers and family',
+		'sign-in': 'Picks which group gets which role, but not who is an admin',
 		appearance: 'Name, logo and colour'
 	};
-	const roles = { viewer: 'Viewer', family: 'Family', admin: 'Admin' };
+	const roleName = (id: string) => data.roles.find((r) => r.id === id)?.name ?? 'No role';
 	const manages = (p: Person) => (p.owns ? '' : [...(p.library && p.role !== 'admin' ? ['Library'] : []), ...PART_NAMES.filter((x) => p.parts.includes(x.part)).map((x) => x.name)].join(', '));
 	const troubles = (p: Person) => [
 		...(p.role !== 'admin' && !p.matched ? [`No ${data.server} match`] : []),
@@ -36,17 +36,15 @@
 
 	let q = $state('');
 	let only = $state('all');
-	const KINDS: [string, string, (p: Person) => boolean][] = [
+	const KINDS: [string, string, (p: Person) => boolean][] = $derived([
 		['all', 'All', () => true],
-		['admin', 'Admins', (p) => p.role === 'admin'],
-		['family', 'Family', (p) => p.role === 'family'],
-		['viewer', 'Viewers', (p) => p.role === 'viewer'],
+		...data.roles.toReversed().map((r): [string, string, (p: Person) => boolean] => [`role-${r.id}`, r.name, (p) => p.role === r.id]),
 		['own', 'Own limits', (p) => p.short !== ''],
 		['look', 'Needs a look', (p) => troubles(p).length > 0]
-	];
+	]);
 	const kinds = $derived(KINDS.map(([id, name, fits]) => ({ id, name, n: data.people.filter(fits).length })).filter((k) => k.n));
 	const shown = $derived.by(() => {
-		const fits = KINDS.find((k) => k[0] === only)![2];
+		const fits = (KINDS.find((k) => k[0] === only) ?? KINDS[0])[2];
 		const words = q.toLowerCase().split(/\s+/).filter(Boolean);
 		return data.people.filter((p) => fits(p) && words.every((w) => `${p.name} ${p.email}`.toLowerCase().includes(w)));
 	});
@@ -81,7 +79,7 @@
 				</span>
 				<span class="soft limits wide-only">{p.short}</span>
 				<span class="soft seen wide-only">{p.seen === 'just now' ? 'Here now' : p.seen}</span>
-				<span class="role"><span class={['tag', p.owns && 'owner', !p.owns && p.role === 'viewer' && 'plain']}>{p.owns ? 'Owner' : roles[p.role]}</span></span>
+				<span class="role"><span class={['tag', p.owns && 'owner', !p.owns && p.role === 'viewer' && 'plain']}>{p.owns ? 'Owner' : roleName(p.role)}</span></span>
 				{@render next()}
 			</a>
 		</li>
@@ -91,6 +89,13 @@
 </ul>
 
 <ul class="rows">
+	{#if data.mayRoles}
+		<li>
+			<a class="row" href="/manage/people/roles">
+				<span class="main"><strong>Roles</strong><span class="soft">{data.roles.map((r) => r.name).join(', ')}</span></span>{@render next()}
+			</a>
+		</li>
+	{/if}
 	{#if data.mayEveryone}
 		<li>
 			<a class="row" href={open.link('everyone')} data-sveltekit-reset="false" onclick={start}>
@@ -134,7 +139,7 @@
 	<Drawer title={p.name} about={p.email} onleave={start}>
 		{#snippet face()}<Face name={p.name} size={52} />{/snippet}
 		<dl class="part">
-			<div><dt>Role</dt><dd>{p.owns ? 'Owner' : roles[p.role]}</dd></div>
+			<div><dt>Role</dt><dd>{p.owns ? 'Owner' : roleName(p.role)}</dd></div>
 			<div><dt>Last here</dt><dd>{p.seen}</dd></div>
 			{#if p.signedIn}<div><dt>Signed in</dt><dd>{p.signedIn}</dd></div>{/if}
 			<div><dt>Signs in with</dt><dd>{p.serverOnly ? p.by : p.withServer ? `authentik or ${data.server}` : 'authentik'}</dd></div>
@@ -152,7 +157,7 @@
 							<label class="field">Role{p.serverOnly ? '' : ` when signing in with ${data.server}`}
 								{#if !p.serverOnly}<small>With authentik, their groups decide</small>{/if}
 								<select name="serverRole" value={p.serverRole} disabled={!data.serverRoles.includes(p.serverRole)}>
-									{#each new Set([...data.serverRoles, p.serverRole]) as r (r)}<option value={r}>{roles[r]}</option>{/each}
+									{#each new Set([...data.serverRoles, p.serverRole]) as r (r)}<option value={r}>{roleName(r)}</option>{/each}
 								</select>
 							</label>
 						{/if}
@@ -294,7 +299,7 @@
 			flex-wrap: wrap;
 		}
 		.role {
-			width: 84px;
+			width: 110px;
 			flex: none;
 		}
 	}

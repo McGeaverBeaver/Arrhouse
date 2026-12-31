@@ -350,7 +350,7 @@ it('finds someone’s requests in Seerr by their account, and never by a name', 
 });
 
 it('opens one account here from Jellyfin and from authentik', async () => {
-	await owner.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, adminGroups: 'arrhouse-admins', familyGroups: 'arrhouse-family', viewerGroups: 'arrhouse-users' });
+	await owner.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, 'groups-admin': 'arrhouse-admins', 'groups-family': 'arrhouse-family', 'groups-viewer': 'arrhouse-users' });
 	const v = await viaAuthentik(PEOPLE.friend);
 	// Someone from authentik is nobody on Jellyfin yet, whatever they are called.
 	expect((await v.go('/')).html).toContain('couldn’t find your Jellyfin account');

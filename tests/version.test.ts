@@ -30,7 +30,7 @@ beforeAll(async () => {
 	await app.start({ LOCAL_LOGIN: 'true' });
 	admin = new Visitor(app.url);
 	await admin.post('/auth/local', { code: app.code() });
-	await admin.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, viewerGroups: 'arrhouse-users', familyGroups: 'arrhouse-family', adminGroups: 'arrhouse-admins' });
+	await admin.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, 'groups-viewer': 'arrhouse-users', 'groups-family': 'arrhouse-family', 'groups-admin': 'arrhouse-admins' });
 }, 60_000);
 afterAll(async () => { await app.stop(); services.close(); github.close(); });
 

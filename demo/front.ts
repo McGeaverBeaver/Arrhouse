@@ -184,9 +184,9 @@ async function fillHouse(first: Copy, folder: string): Promise<Jar> {
 	const code = first.log.match(/(?:[A-Z0-9]{4}-){3}[A-Z0-9]{4}/)?.[0] ?? '';
 	await first.fill('/auth/local', { code });
 	for (const [id, url] of Object.entries(PLACES)) await first.fill('/manage?/save', { id, url, key: keyFor(id), ...(id === 'opnsense' && { secret: 'demo', speed: '200' }) });
-	for (const a of APPS) await first.fill('/manage/apps?/save', { id: '0', name: a.name, url: `https://${a.site}.${DOMAIN}/`, minRole: 'viewer', description: a.about, group: a.group });
+	for (const a of APPS) await first.fill('/manage/apps?/save', { id: '0', name: a.name, url: `https://${a.site}.${DOMAIN}/`, who: 'everyone', description: a.about, group: a.group });
 	for (const [name, port] of [['Photos', ''], ['Files', '']]) await first.fill('/manage/test?/save', { name, host: `${name.toLowerCase()}.${DOMAIN}`, port });
-	await first.fill('/manage/sign-in?/save', { issuer: SIGN_IN, clientId: 'arrhouse', secret: 'demo', viewerGroups: 'friends', familyGroups: 'family', adminGroups: 'admins' });
+	await first.fill('/manage/sign-in?/save', { issuer: SIGN_IN, clientId: 'arrhouse', secret: 'demo', 'groups-viewer': 'friends', 'groups-family': 'family', 'groups-admin': 'admins' });
 	await first.become(ADMIN.name);
 	await first.fill('/manage/appearance?/save', { name: 'Arrhouse', accent: '#ff8b66', welcome: 'on', line: 'on', tagline: 'All your arrs. One front door.', hinted: 'on', hint: 'This is a demo, and both sign-ins are only a simulation. Press either one to come in. You don’t need an account.', backdrop: '', posters: 'on' });
 	// Answers when the posters are there, and then every copy has them from the start.

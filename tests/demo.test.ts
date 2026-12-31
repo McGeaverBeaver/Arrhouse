@@ -312,7 +312,7 @@ it('reaches nothing outside, whatever address someone enters', async () => {
 	const v = await come();
 	expect((await v.post('/manage?/test', { id: 'sonarr', url: at, key: 'x' })).html).toMatch(/can’t be reached|Check the address|didn’t answer|refused|find/i);
 	await v.post('/manage?/save', { id: 'radarr', url: at, key: 'x' });
-	await v.post('/manage/apps?/save', { id: '0', name: 'Outside', url: at, minRole: 'viewer', description: '', group: 'House' });
+	await v.post('/manage/apps?/save', { id: '0', name: 'Outside', url: at, who: 'everyone', description: '', group: 'House' });
 	const plan = { every: 'day', step: '1', time: '04:00', from: '2026-01-01', date: '1', days: '1', keep: '3', password: 'a long password', again: 'a long password' };
 	expect((await v.post('/manage/backup?/plan', { ...plan, to: 'webdav', webdavUrl: `${at}/files`, user: 'x', davPassword: 'y' })).html).toContain('first backup is made');
 	// The page about versions looks like the real one. No newer version is ever found, because nobody is asked.

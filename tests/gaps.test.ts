@@ -53,7 +53,7 @@ beforeAll(async () => {
 	app = await new App({ PLEX_TV_URL: services.tv, TMDB_IMAGE_URL: services.seerr, OWNER: 'alex@example.com' }).start({ LOCAL_LOGIN: 'true' });
 	const local = new Visitor(app.url);
 	await local.post('/auth/local', { code: app.code() });
-	await local.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, viewerGroups: 'arrhouse-users', familyGroups: 'arrhouse-family', adminGroups: 'arrhouse-admins' });
+	await local.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, 'groups-viewer': 'arrhouse-users', 'groups-family': 'arrhouse-family', 'groups-admin': 'arrhouse-admins' });
 	for (const [id, url] of Object.entries({ plex: services.plex, sonarr, radarr: services.radarr, seerr })) expect((await local.post('/manage?/save', { id, url, key: KEYS[id as 'plex'] })).html).toContain('Saved. Connected');
 	owner = await as(PEOPLE.admin);
 	await until(async () => (await owner.go('/')).html.includes('The Long Tide'));
@@ -133,11 +133,11 @@ it('a title that comes out tomorrow is not out this evening', async () => {
 	expect(html).toContain('Comes out');
 });
 it('groups that were emptied stay empty', async () => {
-	await owner.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: '', viewerGroups: '', familyGroups: 'arrhouse-family', adminGroups: 'arrhouse-admins' });
+	await owner.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: '', 'groups-viewer': '', 'groups-family': 'arrhouse-family', 'groups-admin': 'arrhouse-admins' });
 	const { html } = await owner.go('/manage/sign-in');
 	const dana = new Visitor(app.url); control.person = PEOPLE.friend;
 	const got = await dana.go('/');
-	await owner.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: '', viewerGroups: 'arrhouse-users', familyGroups: 'arrhouse-family', adminGroups: 'arrhouse-admins' });
+	await owner.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: '', 'groups-viewer': 'arrhouse-users', 'groups-family': 'arrhouse-family', 'groups-admin': 'arrhouse-admins' });
 	expect(got.url).toBe('/auth/problem');
 });
 it('limits in Seerr stay when plex.tv is down after a restart', async () => {

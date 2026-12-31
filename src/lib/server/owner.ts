@@ -70,3 +70,6 @@ export function giveParts(id: string, role: Role, parts: readonly SitePart[], li
 
 /** For the people who can do something about it: who the owner is, or why there is none. */
 export const ownerStatus = () => ({ named: OWNER, known: ownerId() !== '' });
+
+/** Roles and the limits for everyone also change what the person at the wheel gets, so they are for admins. */
+export const mayRoles = (who: { owner: boolean; user: SessionUser | null }) => who.owner || who.user?.role === 'admin';

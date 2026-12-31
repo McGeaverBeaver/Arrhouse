@@ -17,7 +17,7 @@ beforeAll(async () => {
 	site = await new App({}).start({ LOCAL_LOGIN: 'true' });
 	admin = new Visitor(site.url);
 	await admin.post('/auth/local', { code: site.code() });
-	await admin.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, viewerGroups: 'arrhouse-users', familyGroups: 'arrhouse-family', adminGroups: 'arrhouse-admins' });
+	await admin.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, 'groups-viewer': 'arrhouse-users', 'groups-family': 'arrhouse-family', 'groups-admin': 'arrhouse-admins' });
 	const db = new DatabaseSync(join(site.config, 'home.db'), { timeout: 5000 });
 	const add = db.prepare("INSERT INTO tests (user_id, who, at, device, home, level, speed, slowest, idle, busy, missing) VALUES ('x', ?, ?, 'Windows', 1, 3, 90, 80, 12, 30, '')");
 	for (let n = 1; n <= 43; n++) add.run(`Person ${n}`, Date.now() - (43 - n) * 60_000);

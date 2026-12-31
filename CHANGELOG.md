@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.56
+
+- Make your own roles in **Settings > People > Roles**, and rename or remove the ones that are there. Viewer and Admin can be renamed, but they always stay.
+- **Who sees it** on an app now takes any mix: more than one role, sign-in groups, and single people next to them.
+- Your apps keep exactly the people they have now.
+
 ## 1.0.55
 
 - A requested show that was approved now says "Looking for episodes". Movies still say "Looking for a copy".
