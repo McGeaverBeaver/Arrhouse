@@ -352,7 +352,7 @@ export function describe(r: Request, date = ''): Status {
 		return { state: 'downloading', step: 3, text: `Downloading${left((end - Date.now()) / 60_000)}`, percent };
 	}
 	if (notOutYet(date)) return { state: 'approved', step: 2, text: `Approved. It comes out ${longDate(date)}`, percent: null };
-	return { state: 'approved', step: 2, text: 'Approved. Looking for a copy', percent: null };
+	return { state: 'approved', step: 2, text: `Approved. Looking for ${r.type === 'tv' ? 'episodes' : 'a copy'}`, percent: null };
 }
 
 const ORDER = ['stuck', 'downloading', 'approved', 'waiting'];

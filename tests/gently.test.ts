@@ -61,3 +61,8 @@ it('passes over a title that got an error for an hour, so the next ones get thei
 	expect(seerr.isPassedOver('movie', 1)).toBe(false);
 	vi.unstubAllGlobals();
 });
+
+it('says that it looks for episodes of a show, and for a copy of a movie', () => {
+	const words = (type: 'movie' | 'tv', status = 3) => seerr.describe({ id: 1, type, status: 2, seasons: [], media: { tmdbId: 1, status, seasons: [], downloadStatus: [] } } as never).text;
+	expect([words('tv'), words('tv', 4), words('movie')]).toEqual(['Approved. Looking for episodes', 'Approved. Looking for episodes', 'Approved. Looking for a copy']);
+});

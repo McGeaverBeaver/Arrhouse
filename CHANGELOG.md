@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.55
+
+- A requested show that was approved now says "Looking for episodes". Movies still say "Looking for a copy".
+
 ## 1.0.54
 
 - Titles now show the director, the producer and the studio, or the creator and the network of a show.
