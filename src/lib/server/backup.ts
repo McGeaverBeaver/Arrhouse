@@ -22,7 +22,7 @@ import { isBare } from './tester.js';
  */
 
 /** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
-export const FORMAT = 14;
+export const FORMAT = 15;
 const MAGIC = Buffer.from('ARRHOUSE');
 const HEAD = MAGIC.length + 1 + 16 + 12;
 const TAG = 16;
@@ -90,8 +90,8 @@ export const TABLES: Record<string, Record<string, Check>> = {
 	seerr_before: { account: id, permissions: whole },
 	audit: { id, at: whole, who: text(), action: text() }
 };
-/** Left out on purpose: who is signed in where, their devices, how their connections were, and the copy of the library. */
-export const LEFT_OUT = ['sessions', 'pushes', 'items', 'sees', 'settings', 'tests', 'languages'];
+/** Left out on purpose: who is signed in where, their devices, how their connections were, how full the disks were, and the copy of the library. */
+export const LEFT_OUT = ['sessions', 'pushes', 'items', 'sees', 'settings', 'tests', 'languages', 'storage'];
 /** Pictures the site found by itself are found again. */
 const ONLY: Record<string, string> = { icons: 'WHERE uploaded = 1 AND bytes IS NOT NULL' };
 

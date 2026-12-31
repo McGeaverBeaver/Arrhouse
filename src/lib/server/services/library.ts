@@ -121,6 +121,8 @@ export const libraryOn = () => ({ movie: connection('radarr') !== null, tv: conn
 /** For its poster. Only what is really on the list has one. */
 export const keptTitle = async (kind: Kind, id: number) => (await shelf(kind)).list.get(id);
 
+/** What there are files for. */
+export const filled = async (kind: Kind) => [...(await shelf(kind)).list.values()].filter((t) => t.have > 0 && t.size > 0);
 /** What there are files for, and a poster. */
 export const pictured = async (kind: Kind) => [...(await shelf(kind)).list.values()].filter((t) => t.have > 0 && t.picture);
 

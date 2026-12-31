@@ -323,7 +323,7 @@ export const SITE_PARTS = ['people', 'apps', 'connections', 'sign-in', 'appearan
 export type SitePart = (typeof SITE_PARTS)[number];
 
 /** What a role can let people do, apart from the site's own settings. See rights.ts. */
-export const RIGHTS = ['movies', 'shows', 'downloads', 'requests', 'reports', 'tv'] as const;
+export const RIGHTS = ['movies', 'shows', 'downloads', 'requests', 'reports', 'tv', 'analytics'] as const;
 export type Right = (typeof RIGHTS)[number];
 
 /** What a site thinks of a title. `href` is its page there. */
@@ -331,4 +331,26 @@ export interface Rating {
 	name: string;
 	value: string;
 	href: string;
+}
+
+/** What everyone watched lately, for Analytics. */
+export interface Lately {
+	/** Two weeks, the oldest first and today last, as 2030-01-31. */
+	days: { day: string; plays: number }[];
+	/** Plays that began in each hour of the day. */
+	hours: number[];
+	people: { name: string; seconds: number }[];
+	movies: Top[];
+	shows: Top[];
+	/** Only Tautulli keeps this. */
+	load: { most: number; at: number; converted: number; /** Percent of all plays. */ share: number } | null;
+}
+export interface Top { key: string; title: string; plays: number }
+/** When every title was last watched by anyone. */
+export interface LastPlays {
+	/** What was watched before this isn't known. */
+	from: number;
+	keys: Map<string, number>;
+	/** By `titleMark`, for a title that was added again and got another key. */
+	titles: Map<string, number>;
 }

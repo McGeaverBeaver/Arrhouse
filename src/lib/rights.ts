@@ -7,7 +7,8 @@ export const RIGHT_NAMES: { right: Right; name: string; about: string }[] = [
 	{ right: 'downloads', name: 'Downloads', about: 'For the movies or shows above' },
 	{ right: 'requests', name: 'Requests', about: 'Approves and declines them' },
 	{ right: 'reports', name: 'Reported problems', about: 'Sees them, and who sent them' },
-	{ right: 'tv', name: 'TV recordings', about: 'Records and cancels, with OpenDVR' }
+	{ right: 'tv', name: 'TV recordings', about: 'Records and cancels, with OpenDVR' },
+	{ right: 'analytics', name: 'Analytics', about: 'Storage, and who watches what' }
 ];
 export const inWords = (rights: readonly Right[]) => RIGHT_NAMES.filter((r) => rights.includes(r.right)).map((r) => r.name).join(', ');
 

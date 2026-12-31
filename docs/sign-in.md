@@ -44,6 +44,7 @@ Every role starts with nothing. Viewer stays that way, because new people start 
 | Requests | Approving and declining what people ask for, their own requests too, and a notification when one waits. |
 | Reported problems | What people report about a title, and who did, with a notification. |
 | TV recordings | Recording and cancelling with OpenDVR. |
+| Analytics | The Analytics page: free space, what was watched and by whom, and big titles nobody watches. They only see titles from libraries that are shared with them. |
 
 None of these opens the site settings, or shows who is watching. The owner can still make one person a library manager in **Settings > People**. That covers movies and shows, whatever their role is. When you remove a role, its people can only go to a role that lets them do the same or less.
 

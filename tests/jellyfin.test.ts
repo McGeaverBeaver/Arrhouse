@@ -331,6 +331,12 @@ it('says what was watched last, to admins only, and what is popular to everyone'
 	const popular = (await v.go('/')).html.match(/watched:\[(.*?)\],tv:/)![1];
 	expect(popular).toContain('Signal Station');
 	expect(popular).not.toContain('Low Orbit');
+	// Analytics has the same from Jellyfin, without what only Tautulli keeps.
+	const numbers = (await owner.go('/activity/analytics')).html;
+	expect(numbers).toMatch(/people:\[\{name:"(dana|kid)"/);
+	expect(numbers).toMatch(/shows:\[\{title:"Signal Station",[^}]*note:"2 plays"/);
+	expect(numbers).toContain('load:null');
+	expect((await v.go('/activity/analytics')).status).toBe(403);
 });
 
 it('finds someone’s requests in Seerr by their account, and never by a name', async () => {

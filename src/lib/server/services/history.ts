@@ -1,4 +1,4 @@
-import type { SessionUser, Watched } from '#lib/types.ts';
+import type { LastPlays, SessionUser, Watched, Lately } from '#lib/types.ts';
 import { connection, mediaServer } from './connections.js';
 import * as jellyfin from './jellyfin-history.js';
 import { getItem, type Item } from './media.js';
@@ -45,3 +45,9 @@ export const finishedBy = (user: Someone, kind: 'movie' | 'tv', keys: string[], 
 export const lastWatchedBy = (user: Someone): Promise<Watched[] | null> => source().lastWatchedBy(user);
 /** When a title was last watched, in words. Empty when nothing keeps track of that. */
 export const lastWatched = async (item: Pick<Item, 'key' | 'type'> | undefined): Promise<string> => (item && historyReady() ? source().lastWatched(item) : '');
+
+// ---- For whoever may see Analytics.
+
+export const watching = (): Promise<Lately> => source().watching();
+/** When each title was last watched. */
+export const lastPlays = (): Promise<LastPlays> => source().lastPlays();

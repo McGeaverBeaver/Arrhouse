@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	let { data, children } = $props();
-	const tabs = [['/activity', 'Now'], ['/activity/tv', 'TV recordings']];
+	const tabs = $derived([...(data.activity ? [['/activity', 'Now']] : []), ...(data.tv ? [['/activity/tv', 'TV recordings']] : []), ...(data.analytics ? [['/activity/analytics', 'Analytics']] : [])]);
 </script>
 
 <svelte:head><title>Activity – {data.site.name}</title></svelte:head>
@@ -9,7 +9,7 @@
 <main class="pad">
 	<div class="top">
 		<h1>Activity</h1>
-		{#if data.tv && data.activity}
+		{#if tabs.length > 1}
 			<nav aria-label="Activity">
 				{#each tabs as [href, label] (href)}<a {href} aria-current={page.url.pathname === href ? 'page' : undefined}>{label}</a>{/each}
 			</nav>
@@ -46,6 +46,13 @@
 		border-radius: 9px;
 		font-weight: 600;
 		color: var(--soft);
+	}
+	/* Three of them fit on the narrowest phones too. */
+	@media (max-width: 359px) {
+		a {
+			padding: 0 11px;
+			font-size: 15px;
+		}
 	}
 	a:hover,
 	[aria-current] {

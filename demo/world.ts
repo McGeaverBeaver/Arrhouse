@@ -358,8 +358,8 @@ const arr = (kind: 'movie' | 'tv'): Service => (a) => {
 	if (path === '/system/status') return json({ appName: movie ? 'Radarr' : 'Sonarr', version: movie ? '6.0.4' : '4.0.16' });
 	if (path === '/downloadclient') return json([{ implementation: 'Sabnzbd', enable: true, fields: [{ name: 'host', value: '192.168.1.10' }, { name: 'port', value: 8080 }] }]);
 	if (path === '/qualityprofile') return json(PROFILES);
-	if (path === '/rootfolder') return json([{ path: movie ? '/data/movies' : '/data/tv', freeSpace: 6200 * GB }]);
-	if (path === '/diskspace') return json([{ path: '/data', freeSpace: 6200 * GB, totalSpace: 24_000 * GB }]);
+	if (path === '/rootfolder') return json([{ path: movie ? '/data/movies' : '/data/tv', freeSpace: 640 * GB }]);
+	if (path === '/diskspace') return json([{ path: '/data', freeSpace: 640 * GB, totalSpace: 1500 * GB }]);
 	if (path === '/calendar') {
 		const [from, to] = [Date.parse(q.get('start')!), Date.parse(q.get('end')!)];
 		if (movie) return json(ALL.filter((t) => t.soon && t.date > from && t.date < to).map((t) => ({ title: t.title, tmdbId: t.tmdb, overview: t.text, digitalRelease: `${day(t.date)}T00:00:00Z`, images: [{ coverType: 'poster', remoteUrl: `https://image.tmdb.org/t/p/original/${t.art}.jpg` }, { coverType: 'fanart', remoteUrl: `https://image.tmdb.org/t/p/original/${t.art}-wide.jpg` }] })));
@@ -592,6 +592,20 @@ const tautulli: Service = ({ path, q }) => {
 	const say = (data: unknown) => json({ response: { result: 'success', message: null, data } });
 	const cmd = q.get('cmd');
 	if (cmd === 'get_server_info') return say({ pms_identifier: 'demo', pms_name: 'House' });
+	const long = Number(q.get('time_range'));
+	const graph = (categories: string[], movies: (i: number) => number, tv: (i: number) => number) => say({ categories, series: [{ name: 'TV', data: categories.map((_, i) => tv(i)) }, { name: 'Movies', data: categories.map((_, i) => movies(i)) }] });
+	if (cmd === 'get_plays_by_date') return graph(Array.from({ length: long }, (_, i) => day(on(i + 1 - long, 12))), (i) => [2, 1, 3, 2, 5, 7, 6][i % 7] + Number(i > 6), (i) => [6, 8, 7, 9, 8, 12, 14][i % 7] + (i > 6 ? 2 : 0));
+	if (cmd === 'get_plays_by_hourofday') return graph(Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')), (i) => [3, 1, 0, 0, 0, 0, 0, 1, 2, 3, 4, 4, 5, 6, 7, 7, 6, 8, 12, 19, 24, 18, 11, 6][i], (i) => [7, 3, 1, 0, 0, 1, 4, 9, 11, 9, 8, 9, 13, 12, 11, 14, 19, 24, 30, 41, 47, 44, 29, 15][i]);
+	if (cmd === 'get_plays_by_stream_type') return say({ categories: [''], series: [{ name: 'Direct Play', data: [402] }, { name: 'Direct Stream', data: [61] }, { name: 'Transcode', data: [87] }] });
+	if (cmd === 'get_home_stats' && q.get('stat_id') === 'most_concurrent') return say({ stat_id: 'most_concurrent', rows: [{ title: 'Concurrent Streams', count: 6, started: seconds(on(-9, 20, 42)) }, { title: 'Concurrent Transcodes', count: 2, started: seconds(on(-9, 20, 50)) }] });
+	if (cmd === 'get_home_stats' && q.get('stat_id') === 'top_users') return say({ stat_id: 'top_users', rows: PEOPLE.map((p, i) => ({ friendly_name: p.name, user_id: p.plex, total_plays: 90 - i * 14, total_duration: [58, 47, 31, 22, 9][i] * 3600 })) });
+	if (cmd === 'get_home_stats' && q.get('stat_id')!.startsWith('top_')) {
+		const kind = q.get('stat_id') === 'top_tv' ? 'tv' : 'movie';
+		const seen = (t: Known) => plays.filter((p) => p.rating_key === t.key || p.grandparent_rating_key === t.key).length;
+		// Every third title that nobody watched this week was forgotten a while ago.
+		const rows = ALL.filter((t) => t.kind === kind && !t.soon).map((t) => ({ title: t.title, year: year(t), rating_key: t.key, grandparent_rating_key: kind === 'tv' ? t.key : '', total_plays: seen(t) * (kind === 'tv' ? 9 : 3) + (t.n % 4) + 1, last_play: !seen(t) && t.n % 3 === 0 ? Date.parse(unwatched(t)) / 1000 : seconds(start - (t.n % 25) * DAY) }));
+		return say({ stat_id: q.get('stat_id'), rows: rows.filter((r) => r.last_play * 1000 > start - long * DAY).toSorted((a, b) => b.total_plays - a.total_plays).slice(0, Number(q.get('stats_count'))) });
+	}
 	if (cmd === 'get_home_stats') {
 		const shows = q.get('stat_id') === 'popular_tv';
 		const by = new Map<string, Set<unknown>>();
@@ -599,6 +613,7 @@ const tautulli: Service = ({ path, q }) => {
 		return say([{ stat_id: q.get('stat_id'), rows: [...by].map(([key, who]) => ({ rating_key: key, ...(shows ? { grandparent_rating_key: key } : {}), users_watched: who.size, total_plays: who.size * 2 })) }]);
 	}
 	const mine = plays.filter((p) => ['user_id', 'rating_key', 'grandparent_rating_key'].every((f) => !q.get(f) || q.get(f)!.split(',').includes(String(p[f]))) && (!q.get('after') || Number(p.date) * 1000 >= Date.parse(q.get('after')!)));
+	if (q.get('order_dir') === 'asc') return say({ recordsFiltered: 1, data: [{ media_type: 'movie', title: ALL[0].title, date: seconds(start - 900 * DAY) }] });
 	return say({ recordsFiltered: mine.length, data: mine.toSorted((a, b) => Number(b.date) - Number(a.date)).slice(0, Number(q.get('length') ?? 25)) });
 };
 

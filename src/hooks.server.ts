@@ -43,6 +43,7 @@ function mayActivity(page: string, user: SessionUser | null, { rights }: App.Loc
 	const admin = user?.role === 'admin';
 	if (page === '/activity') return inActivity(admin, rights);
 	if (page === '/activity/tv') return rights.includes('tv');
+	if (page === '/activity/analytics') return rights.includes('analytics');
 	if (page === '/activity/pick') return queueOf(admin, rights).length > 0;
 	return admin;
 }

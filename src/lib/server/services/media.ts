@@ -195,6 +195,12 @@ export function getItem(key: string, sections: string[]): Item | undefined {
 	return db.prepare(`SELECT * FROM items WHERE key = ? AND ${sql}`).get(key, ...args) as unknown as Item | undefined;
 }
 
+/** Every title this person may see, with only what is needed to find them in another list. */
+export function known(sections: string[]): Pick<Item, 'key' | 'type' | 'title' | 'year' | 'guids' | 'added_at'>[] {
+	const { sql, args } = within(sections);
+	return db.prepare(`SELECT key, type, title, year, guids, added_at FROM items WHERE ${sql}`).all(...args) as unknown as Item[];
+}
+
 /** Movies and shows are numbered separately, so the same number can be both. */
 export function findByGuid(type: 'movie' | 'show', guid: string, sections: string[]): Item | undefined {
 	const { sql, args } = within(sections);

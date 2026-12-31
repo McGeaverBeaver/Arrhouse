@@ -7,7 +7,7 @@ import { App, Visitor, wordsOf } from './app.ts';
 import { control, KEYS, PEOPLE, resetSeerr, resetShelf, resetWork, shelf, startStandIns, work, type Persona } from './stand-ins.ts';
 
 /** What a role lets people do: each right opens its own part and nothing else, on the server too. */
-const RIGHTS = ['movies', 'shows', 'downloads', 'requests', 'reports', 'tv'];
+const RIGHTS = ['movies', 'shows', 'downloads', 'requests', 'reports', 'tv', 'analytics'];
 const CREW: Persona = { sub: 'u-crew', name: 'Kim Crew', email: 'kim@example.com', groups: ['crew'] };
 const SECOND: Persona = { sub: 'u-second', name: 'Robin Second', email: 'robin@example.com', groups: ['arrhouse-admins'] };
 let services: Awaited<ReturnType<typeof startStandIns>>;
@@ -94,6 +94,8 @@ const DOORS: Record<string, (v: Visitor) => Promise<{ status: number }>> = {
 	'tv: page': (v) => v.go('/activity/tv'),
 	'tv: record': (v) => v.post('/activity/tv?/record', { channel: '', airing: '' }),
 	'tv: cancel': (v) => v.post('/activity/tv?/cancel', { id: '' }),
+	'analytics: page': (v) => v.go('/activity/analytics'),
+	'analytics: numbers': (v) => v.go('/activity/analytics/__data.json'),
 	'nobody: pause all': (v) => v.post('/activity?/all', { do: 'nothing' }),
 	'nobody: keep': (v) => v.post('/activity?/keep', { id: 'gone' }),
 	'nobody: connections': (v) => v.go('/manage'),
@@ -109,7 +111,7 @@ const DOORS: Record<string, (v: Visitor) => Promise<{ status: number }>> = {
 };
 
 it('opens only what each right is for', async () => {
-	const sets = [[], ['movies'], ['shows'], ['movies', 'downloads'], ['shows', 'downloads'], ['requests'], ['reports'], ['tv'], RIGHTS];
+	const sets = [[], ['movies'], ['shows'], ['movies', 'downloads'], ['shows', 'downloads'], ['requests'], ['reports'], ['tv'], ['analytics'], RIGHTS];
 	for (const rights of sets) {
 		expect((await saveRole(rights)).status, rights.join()).toBe(200);
 		for (const [name, knock] of Object.entries(DOORS)) {

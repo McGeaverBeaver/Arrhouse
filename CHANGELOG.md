@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.58
+
+- New: **Analytics**, a tab in Activity. It shows how much space is left and how fast it fills up, this week's plays next to last week's, the busiest hour, who and what is watched most, how hard the server works, and the biggest titles nobody has watched in six months.
+- It uses what you have already connected: Sonarr and Radarr for the storage, Tautulli or Jellyfin for the rest. There is nothing to set up, and it works on any system.
+- Only admins see it. To share it, turn on **Analytics** for a role in **Settings > People > Roles**.
+
 ## 1.0.57
 
 - A role can let people manage more: movies, TV shows, downloads, requests, reported problems and TV recordings, each on its own. For example, a "Media manager" who looks after movies and shows but never gets into the settings of Arrhouse. Choose it in **Settings > People > Roles**.

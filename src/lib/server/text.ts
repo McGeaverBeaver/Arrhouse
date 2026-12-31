@@ -22,6 +22,9 @@ export function runtime(ms: number | null): string {
 	return [h && `${h} h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(' ');
 }
 
+/** 2030-01-31, by the clock of the server. */
+export const dayOf = (at: Date) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+
 /** "about 12 minutes", or nothing when it isn't known. */
 export function about(minutes: number): string {
 	if (!Number.isFinite(minutes) || minutes <= 0) return '';

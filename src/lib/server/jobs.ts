@@ -1,3 +1,4 @@
+import { saveStorage } from './analytics.js';
 import { backUpWhenDue } from './backups.js';
 import { refreshCalendar } from './services/calendar.js';
 import { prepareForYou } from './foryou.js';
@@ -52,6 +53,7 @@ export function startJobs() {
 	every(10, refreshCalendar);
 	every(10, () => checkUpdateWhenDue().catch((error) => console.error('Updates could not be checked:', error instanceof Error ? error.message : error)));
 	every(10, () => refreshSeasons().catch((error) => console.error('The seasons could not be counted:', error instanceof Error ? error.message : error)));
+	every(60, () => saveStorage().catch((error) => console.error('The free space could not be saved:', error instanceof Error ? error.message : error)));
 	every(60, refreshIcons);
 	every(30, refreshKnown);
 	void prepareLibrary().then(() => every(60, () => keepPosters().catch((error) => console.error('The posters could not be kept:', error instanceof Error ? error.message : error))));

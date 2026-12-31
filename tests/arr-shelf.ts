@@ -18,7 +18,7 @@ export async function arrShelf(kind: 'movie' | 'tv', key: string, titles: Title[
 		picture: null as null | ((id: number) => Buffer | null),
 		reads: 0,
 		/** Which names were looked up, how long that takes, and how often it was asked for its folders. */
-		looked: [] as string[], lookup: 0, folders: 0, homeless: false,
+		looked: [] as string[], lookup: 0, folders: 0, homeless: false, disks: [] as { path: string; freeSpace: number; totalSpace: number }[],
 		close: () => void (server.closeAllConnections(), server.close())
 	};
 	const body = async (req: IncomingMessage) => {
@@ -65,8 +65,8 @@ export async function arrShelf(kind: 'movie' | 'tv', key: string, titles: Title[
 			return say(all.filter((t) => (term.includes(':') ? `tmdb:${t.tmdbId} tvdb:${t.tvdbId}`.includes(term) : t.title.toLowerCase().includes(term))));
 		}
 		if (path === '/qualityprofile') return say(PROFILES);
-		if (path === '/rootfolder') return shelf.folders++, say(shelf.homeless ? [] : [{ path: `/data/${kind}`, freeSpace: 4200 * GB }]);
-		if (path === '/diskspace') return say([]);
+		if (path === '/rootfolder') return shelf.folders++, say(shelf.homeless ? [] : [{ path: `/data/${kind}`, freeSpace: shelf.disks.at(-1)?.freeSpace ?? 4200 * GB }]);
+		if (path === '/diskspace') return say(shelf.disks);
 		if (path === '/queue') return say({ records: [] });
 		if (path === '/rename') return say([{ existingPath: 'old name.mkv', newPath: 'New Name (2024).mkv' }]);
 		if (path === `/history/${name}`) return say([{ id: 1, eventType: 'grabbed', date: '2024-02-01T00:00:00Z', sourceTitle: 'New.Name.2024.1080p' }, { id: 2, eventType: 'downloadFolderImported', date: '2024-02-02T00:00:00Z', sourceTitle: 'New.Name.2024.1080p', quality: { quality: { name: 'Bluray-1080p' } } }]);

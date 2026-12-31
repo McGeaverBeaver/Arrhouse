@@ -46,7 +46,7 @@
 	const attention = $derived(Math.max(0, counted - pressed.size));
 	const isOn = (href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(href + '/'));
 	/** Someone who only looks after the recordings goes right there. */
-	const activity = $derived(data.activity ? '/activity' : '/activity/tv');
+	const activity = $derived(data.activity ? '/activity' : data.tv ? '/activity/tv' : data.analytics ? '/activity/analytics' : '');
 	const inSettings = $derived(isOn('/settings') || isOn('/manage') || isOn('/requests'));
 
 	// Pages fade into each other.
@@ -95,7 +95,7 @@
 						<span>{t.label}</span>
 					</a>
 				{/each}
-				{#if data.activity || data.tv}
+				{#if activity}
 					<a class={['tab wide-only', isOn('/activity') && 'on']} href={activity} aria-current={isOn('/activity') ? 'page' : undefined}>Activity{#if attention}<span class="need" aria-label="{attention} need attention">{attention}</span>{/if}</a>
 				{/if}
 				{#if data.menu.length}
@@ -114,7 +114,7 @@
 				</a>
 			</nav>
 			{#if data.streams}<Streams onlook={(n) => (counted = n)} />{/if}
-			{#if data.activity || data.tv}
+			{#if activity}
 				<a class={['pulse glass phone-only', isOn('/activity') && 'on']} href={activity} aria-label="Activity{attention ? `, ${attention} need attention` : ''}" aria-current={isOn('/activity') ? 'page' : undefined}>
 					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={PULSE} /></svg>
 					{#if attention}<span class="need">{attention}</span>{/if}

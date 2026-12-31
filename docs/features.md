@@ -136,6 +136,17 @@ With **Library posters on the sign-in page**, posters from Radarr and Sonarr mov
 - **Keep it** protects a title in PrunerrXT.
 - TV recordings from OpenDVR have their own tab. On Home, their row follows one of your apps: the same people see it.
 
+## Analytics
+
+A tab in **Activity**, for admins and for roles with that right (see [What a role may manage](sign-in.md#what-a-role-may-manage)). It gives an overview; Tautulli, Sonarr and Radarr have the details. A part whose app isn't connected isn't there.
+
+- **Storage** comes from Sonarr and Radarr, so it works on Unraid and anywhere else, and Arrhouse needs no access to your media folders. A disk they share counts once, and disks without movies or shows are left out. **Other** is everything else on that disk.
+- **How fast it fills up** comes from one reading a day that Arrhouse saves itself. It starts after a week, and looks back up to three months.
+- **Plays** come from Tautulli. Music isn't counted there. Jellyfin only keeps the last time for each person and title, so watching a movie twice counts once.
+- **Server load** needs Tautulli. **Converted** is what Plex calls transcoding: the server makes another version while someone watches, which is hard work for it. Streams that are only repackaged don't count.
+- **Not watched in six months** has titles that were added more than six months ago and that nobody has started since. The sizes come from Sonarr and Radarr. Tautulli only knows what happened since it was installed, so this starts once it has six months of history. Nothing is deleted from here; press a title to manage it.
+- Tautulli and Jellyfin are only asked while someone has the page open: every half hour at most, and twice a day for the titles nobody watches.
+
 ## Capacity
 
 **Internet capacity** is a fuel gauge in **Watching now**, in **Activity** and at the end of the streaming test. It's full when nothing at home is using your upload, and it empties as more goes out. It never changes the rating of the streaming test. Press it to check again. That works once in ten seconds, for everybody together.

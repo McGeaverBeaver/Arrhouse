@@ -1,6 +1,6 @@
-import type { SessionUser, Watched } from '#lib/types.ts';
+import type { LastPlays, SessionUser, Top, Watched, Lately } from '#lib/types.ts';
 import { getSetting } from '../db.js';
-import { ago, plural } from '../text.js';
+import { ago, normalise, plural } from '../text.js';
 import { connection } from './connections.js';
 import { getJson, join, ServiceError } from './http.js';
 import { accountNumber, type Item } from './media.js';
@@ -9,10 +9,10 @@ import { accountNumber, type Item } from './media.js';
 
 interface Answer<T> { response?: { result?: string; message?: string | null; data?: T } }
 
-async function ask<T>(url: string, key: string, cmd: string, query: Record<string, string> = {}): Promise<T> {
+async function ask<T>(url: string, key: string, cmd: string, query: Record<string, string> = {}, timeout = 15_000): Promise<T> {
 	let answer: Answer<T>;
 	try {
-		answer = await getJson<Answer<T>>(join(url, '/api/v2', { cmd, ...query }), { 'x-api-key': key }, 15_000);
+		answer = await getJson<Answer<T>>(join(url, '/api/v2', { cmd, ...query }), { 'x-api-key': key }, timeout);
 	} catch (error) {
 		throw error instanceof ServiceError ? explain(error) : error;
 	}
@@ -122,4 +122,60 @@ export async function lastWatched(item: Pick<Item, 'key' | 'type'>): Promise<str
 	const last = got.data?.[0];
 	// It only knows what happened since it was installed, and forgets a title that was added again.
 	return last ? `Last watched ${ago(last.date * 1000)} · ${plural(got.recordsFiltered || 1, 'play')} in all` : 'Tautulli has no record of anyone watching this.';
+}
+
+// ---- For whoever may see Analytics.
+
+interface Graph { categories?: string[]; series?: { name: string; data?: number[] }[] }
+interface Row { title?: string; year?: number | string; rating_key?: number | string; grandparent_rating_key?: number | string; friendly_name?: string; total_plays?: number; total_duration?: number; last_play?: number | string; live?: number; count?: number; started?: number | string | null }
+
+function reader(timeout?: number) {
+	const c = connection('tautulli');
+	if (!c) throw new ServiceError('Tautulli isn’t connected.');
+	return {
+		graph: async (cmd: string, days: number) => (await ask<Graph | null>(c.url, c.key, cmd, { time_range: String(days) })) ?? {},
+		rows: async (stat_id: string, days: number, count: number, more: Record<string, string> = {}): Promise<Row[]> => {
+			const got = await ask<{ rows?: Row[] } | { rows?: Row[] }[] | null>(c.url, c.key, 'get_home_stats', { stat_id, time_range: String(days), stats_count: String(count), ...more }, timeout);
+			return (Array.isArray(got) ? got[0] : got)?.rows ?? [];
+		}
+	};
+}
+/** Every song counts as a play, so an evening of music would hide everything else. */
+const added = (g: Graph) => (g.categories ?? []).map((_, i) => (g.series ?? []).filter((s) => !['Total', 'Music'].includes(s.name)).reduce((sum, s) => sum + (Number(s.data?.[i]) || 0), 0));
+const tops = (rows: Row[]): Top[] => rows.filter((r) => !Number(r.live)).map((r) => ({ key: String(r.grandparent_rating_key || r.rating_key || ''), title: r.title ?? '', plays: Number(r.total_plays) || 0 }));
+
+export async function watching(): Promise<Lately> {
+	const { graph, rows } = reader();
+	const [byDay, byHour, byStream, people, movies, shows, streams] = await Promise.all([
+		graph('get_plays_by_date', 14), graph('get_plays_by_hourofday', DAYS), graph('get_plays_by_stream_type', DAYS),
+		rows('top_users', DAYS, 5, { stats_type: 'duration' }), rows('top_movies', DAYS, 40), rows('top_tv', DAYS, 40), rows('most_concurrent', DAYS, 10)
+	]);
+	const plays = added(byDay);
+	const hours = added(byHour);
+	const how = new Map((byStream.series ?? []).map((s) => [s.name, (s.data ?? []).reduce((sum, n) => sum + (Number(n) || 0), 0)]));
+	const all = ['Direct Play', 'Direct Stream', 'Transcode'].reduce((sum, name) => sum + (how.get(name) ?? 0), 0);
+	const top = streams.find((r) => r.title === 'Concurrent Streams');
+	return {
+		days: (byDay.categories ?? []).map((day, i) => ({ day, plays: plays[i] })),
+		hours: Array.from({ length: 24 }, (_, h) => hours[(byHour.categories ?? []).findIndex((c) => Number(c) === h)] ?? 0),
+		// Without a name of their own, it can be an email address.
+		people: people.map((r) => ({ name: (r.friendly_name || 'Someone').replace(/@.*/, ''), seconds: Number(r.total_duration) || 0 })),
+		movies: tops(movies), shows: tops(shows),
+		load: top?.count ? { most: top.count, at: Number(top.started) * 1000 || 0, converted: streams.find((r) => r.title === 'Concurrent Transcodes')?.count ?? 0, share: all ? Math.round(((how.get('Transcode') ?? 0) / all) * 100) : 0 } : null
+	};
+}
+
+export const titleMark = (kind: 'movie' | 'show', title: string, year?: number | string | null) => `${kind} ${normalise(title)}${kind === 'movie' ? ` ${year || ''}` : ''}`;
+
+/** One question for all movies and one for all shows, instead of one for each title. */
+export async function lastPlays(): Promise<LastPlays> {
+	const { rows } = reader(60_000);
+	const [first, movies, shows] = await Promise.all([history({ order_dir: 'asc', length: '1' }), rows('top_movies', 20 * 365, 100_000), rows('top_tv', 20 * 365, 100_000)]);
+	const [keys, titles] = [new Map<string, number>(), new Map<string, number>()];
+	for (const [kind, list] of [['movie', movies], ['show', shows]] as const)
+		for (const r of list) {
+			const at = (Number(r.last_play) || 0) * 1000;
+			for (const [map, key] of [[keys, String(r.grandparent_rating_key || r.rating_key || '')], [titles, titleMark(kind, r.title ?? '', r.year)]] as const) if (key) map.set(key, Math.max(at, map.get(key) ?? 0));
+		}
+	return { from: first?.data?.[0] ? first.data[0].date * 1000 : Date.now(), keys, titles };
 }

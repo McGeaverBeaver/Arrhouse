@@ -1,5 +1,5 @@
-import type { SessionUser, Watched } from '#lib/types.ts';
-import { ago, plural } from '../text.js';
+import type { LastPlays, SessionUser, Top, Watched, Lately } from '#lib/types.ts';
+import { ago, dayOf, plural } from '../text.js';
 import { ServiceError } from './http.js';
 import { api, everyone, numbersOf, type List, type Meta, type Person } from './jellyfin.js';
 import { accountNumber, type Item } from './media.js';
@@ -88,4 +88,40 @@ export async function lastWatched(item: Pick<Item, 'key' | 'type'>): Promise<str
 	);
 	const times = all.flatMap((m) => (m ? [at(m)] : []));
 	return times.length ? `Last watched ${ago(Math.max(...times))} · by ${plural(times.length, 'person', 'people')} in all` : 'Nobody has watched this yet, as far as Jellyfin knows.';
+}
+
+// ---- For whoever may see Analytics.
+
+/** Only the last time for each person and title, so a movie someone saw twice counts once. */
+export async function watching(): Promise<Lately> {
+	const since = Date.now() - DAYS * 86_400_000;
+	const lists = (await forEveryone(async (p) => ({ name: p.Name, plays: (await lastOf(p.Id, 300)).filter((m) => at(m) >= since && counts(m)) }))).flatMap((l) => l ?? []);
+	const plays = lists.flatMap((l) => l.plays);
+	const today = new Date();
+	const days = Array.from({ length: 14 }, (_, i) => ({ day: dayOf(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 13 + i)), plays: 0 }));
+	const hours = Array.from({ length: 24 }, () => 0);
+	const tops = { Movie: new Map<string, Top>(), Episode: new Map<string, Top>() };
+	for (const m of plays) {
+		const when = new Date(at(m));
+		const day = days.find((d) => d.day === dayOf(when));
+		if (day) day.plays++;
+		hours[when.getHours()]++;
+		const [list, key] = [m.SeriesId ? tops.Episode : tops.Movie, m.SeriesId ?? m.Id];
+		list.set(key, { key, title: (m.SeriesId ? m.SeriesName : m.Name) ?? '', plays: (list.get(key)?.plays ?? 0) + 1 });
+	}
+	const sorted = (list: Map<string, Top>) => [...list.values()].sort((a, b) => b.plays - a.plays).slice(0, 40);
+	return {
+		days, hours,
+		people: lists.map((l) => ({ name: l.name.replace(/@.*/, ''), seconds: l.plays.reduce((sum, m) => sum + (m.RunTimeTicks ?? 0) / 1e7, 0) })).filter((p) => p.seconds > 0).sort((a, b) => b.seconds - a.seconds).slice(0, 5),
+		movies: sorted(tops.Movie), shows: sorted(tops.Episode), load: null
+	};
+}
+
+const MANY = 2000;
+export async function lastPlays(): Promise<LastPlays> {
+	const lists = (await forEveryone((p) => lastOf(p.Id, MANY))).flatMap((l) => (l ? [l] : []));
+	const keys = new Map<string, number>();
+	for (const m of lists.flat()) keys.set(m.SeriesId ?? m.Id, Math.max(at(m), keys.get(m.SeriesId ?? m.Id) ?? 0));
+	// What somebody watched before the end of a full list isn't in it.
+	return { from: Math.max(0, ...lists.filter((l) => l.length >= MANY).map((l) => at(l.at(-1)!))), keys, titles: new Map() };
 }

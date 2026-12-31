@@ -228,6 +228,8 @@ function liveIn(file: string) {
 	db.exec('DELETE FROM audit');
 	for (const [hours, who, what] of HISTORY.toReversed()) db.prepare('INSERT INTO audit (at, who, action) VALUES (?, ?, ?)').run(Date.now() - hours * 60 * MINUTE, who, what);
 	for (const [hours, who, device, home, level, speed, slowest, idle] of TESTS.toReversed()) db.prepare("INSERT INTO tests (user_id, who, at, device, home, level, speed, slowest, idle, busy, missing) VALUES ('', ?, ?, ?, ?, ?, ?, ?, ?, ?, '')").run(who, Date.now() - hours * 60 * MINUTE, device, home, level, speed, slowest, idle, idle * 2);
+	// The disk was a bit emptier three months ago.
+	db.prepare("INSERT INTO storage (day, disk, used) VALUES (?, '/data/movies', ?)").run(new Date(Date.now() - 88 * 24 * 60 * MINUTE).toLocaleDateString('sv-SE'), 745e9);
 	for (const [i, p] of PEOPLE.entries()) if (i) db.prepare('UPDATE users SET last_seen = ?, signed_in = ? WHERE name = ?').run(Date.now() - [0, 0.7, 5, 28, 74][i] * 60 * MINUTE, Date.now() - i * 50 * 60 * MINUTE, p.name);
 	db.close();
 }

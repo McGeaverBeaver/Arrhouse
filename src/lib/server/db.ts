@@ -150,6 +150,9 @@ CREATE TABLE IF NOT EXISTS tests (
 	missing TEXT NOT NULL
 );
 
+-- How full each disk was, once a day, to tell how fast it fills up.
+CREATE TABLE IF NOT EXISTS storage (day TEXT NOT NULL, disk TEXT NOT NULL, used INTEGER NOT NULL, PRIMARY KEY (day, disk)) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS audit (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	at INTEGER NOT NULL,

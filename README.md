@@ -73,7 +73,7 @@ You need Plex or Jellyfin, one of the two. Connect what else you have, and skip 
 | **Jellyfin** 10.10 or later | The same, and also what's popular and better suggestions |
 | **Seerr** or Jellyseerr 2.7 | Finding and requesting new titles |
 | **Sonarr** and **Radarr** | The coming week, downloads, and the Library page |
-| **Tautulli** 2.18 or later | With Plex: what's popular, and better suggestions |
+| **Tautulli** 2.18 or later | With Plex: what's popular, better suggestions, and Analytics |
 | **SABnzbd** or **NZBGet** | Pausing, moving and removing downloads |
 | **authentik**, or another OpenID Connect provider | Signing in with your own accounts and groups |
 | **PrunerrXT** | What leaves the library soon |

@@ -581,7 +581,9 @@ export const plays = {
 		{ user_id: 501, media_type: 'track', title: 'A song', full_title: 'A song', rating_key: 901, days: 2, percent_complete: 100 },
 		{ user_id: 501, media_type: 'movie', title: 'The Lighthouse Keeper', full_title: 'The Lighthouse Keeper', rating_key: '101', days: 3, percent_complete: 97 }
 	],
-	movies: [] as object[], shows: [] as object[]
+	movies: [] as object[], shows: [] as object[],
+	/** For Analytics: what else Tautulli says, by the name of the question, and everything that was asked. */
+	more: {} as Record<string, unknown>, asked: [] as string[], first: 0
 };
 const tautulli: Handler = (req, res, url) => {
 	const answer = (data: unknown, message: string | null = null, status = 200) => json(res, { response: { result: status === 200 ? 'success' : 'error', message, data } }, status);
@@ -591,6 +593,10 @@ const tautulli: Handler = (req, res, url) => {
 	if (plays.old) return void answer({}, 'Parameter apikey is required', 401);
 	if (req.headers['x-api-key'] !== KEYS.tautulli) return void answer({}, 'Invalid apikey', 401);
 	const q = url.searchParams;
+	plays.asked.push(q.get('stat_id') ?? q.get('cmd')!);
+	const more = plays.more[`${q.get('stat_id') ?? q.get('cmd')} ${q.get('time_range')}`];
+	if (more) return void answer(more);
+	if (q.get('order_dir') === 'asc') return void answer({ data: [{ date: plays.first || now(), media_type: 'movie', title: 'First' }] });
 	switch (q.get('cmd')) {
 		case 'get_server_info': return void answer({ pms_identifier: plays.server, pms_name: 'House' });
 		case 'get_home_stats': return void answer([{ stat_id: q.get('stat_id'), rows: q.get('stat_id') === 'popular_tv' ? plays.shows : plays.movies }]);

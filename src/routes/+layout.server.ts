@@ -4,6 +4,7 @@ import { attentionCount } from '#lib/server/attention.ts';
 import { DEMO, EXAMPLE, LOCAL_LOGIN } from '#lib/server/env.ts';
 import { settingUp } from '#lib/server/first.ts';
 import { connection, mediaServer, serverName } from '#lib/server/services/connections.ts';
+import { historyReady } from '#lib/server/services/history.ts';
 import { mediaReady } from '#lib/server/services/media.ts';
 import { libraryOn } from '#lib/server/services/library.ts';
 import { seerrReady } from '#lib/server/services/seerr.ts';
@@ -26,6 +27,7 @@ export const load: LayoutServerLoad = ({ locals }) => {
 		/** Activity, and whether they also have the downloads there. */
 		activity, queue: queueOf(admin, locals.rights).length > 0,
 		tv: locals.rights.includes('tv') && connection('opendvr') !== null,
+		analytics: locals.rights.includes('analytics') && (on.movie || on.tv || historyReady()),
 		attention: activity ? attentionCount(locals) : 0,
 		streams: locals.user !== null && mediaReady(), server: serverName(), localLogin: admin && LOCAL_LOGIN, settingUp: admin && settingUp(),
 		plexApp: mediaServer() === 'plex' && getSetting('plex_app') !== 'off', test: testOn(), demo: DEMO, example: EXAMPLE,
