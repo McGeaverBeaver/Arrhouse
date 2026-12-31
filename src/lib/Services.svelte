@@ -30,6 +30,7 @@
 		{/each}
 	</ul>
 	{#if !words && !all && choices.services.length > FEW}<button type="button" class="btn sec" onclick={() => (all = true)}>Show all {choices.services.length}</button>{/if}
+	<p class="from soft">Streaming data from JustWatch</p>
 {:else}<p class="soft" role="status">Loading…</p>{/if}
 
 <style>
@@ -45,6 +46,9 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
 		gap: 14px 8px;
+	}
+	.from {
+		font-size: 14px;
 	}
 	.none {
 		grid-column: 1 / -1;

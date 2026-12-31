@@ -89,7 +89,7 @@ They come from the [file of people](https://developer.themoviedb.org/docs/daily-
 - **Press the name of a row**, such as New movies or Popular right now, for its full page. There you can find a title, filter and sort, and request what isn't there yet:
   - **Popular right now** and the genres start with the row on Home and go on with everything Seerr can find, for movies and for TV shows. The filters are Seerr's: genre, year, streaming service, release date, age rating (movies), status (shows), length, score, votes, original language, studio (movies) and keywords. Seerr finds a title by name or by filters, not both at once.
   - It shows the languages that person watches, until they choose another one.
-  - **Streaming on** starts with the country set in Seerr. Logos come through your own server.
+  - **Streaming on** starts with the country set in Seerr. Logos come through your own server. Which title is on which service comes from [JustWatch](https://www.justwatch.com), by way of TMDB.
   - Highest rated leaves out titles with fewer than 200 votes, and Newest first leaves out what isn't out yet and what almost nobody voted for. Your own choice of votes or dates goes first.
   - **New movies, New episodes, Popular here and For you** are lists of Arrhouse's own, so they have only a genre, a year and an order. Genres there are the ones your media server names in its list, and Plex may name only the main ones.
 - **Popular here** shows what at least two people watched in the last 30 days, without who or how many.

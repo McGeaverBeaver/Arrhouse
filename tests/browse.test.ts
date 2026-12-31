@@ -164,6 +164,7 @@ it.skipIf(!CHROME)('counts what is chosen in a popup once it closes, and clears 
 		await page.getByRole('button', { name: 'Filters', exact: true }).click();
 		await page.getByRole('button', { name: 'Streaming on' }).click();
 		await popup.getByRole('button', { name: 'Second Stream' }).click();
+		expect(await popup.getByText('JustWatch').count()).toBe(1);
 		await has('');
 		await popup.getByRole('button', { name: 'Show titles' }).click();
 		await has('?kind=movie&service=9');

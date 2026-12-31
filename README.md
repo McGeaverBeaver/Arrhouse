@@ -264,4 +264,4 @@ Some tests need Chrome, and are skipped without it. While you develop, data is k
 
 Arrhouse is free software under the [GPL-3.0 or later](LICENSE).
 
-It's an independent project, not made or endorsed by Plex, Jellyfin or any other app named here. Those names belong to their owners. It comes without any movies or shows. Details and artwork of titles that aren't on your server come from TMDB, through Seerr, and Arrhouse isn't endorsed or certified by TMDB.
+It's an independent project, not made or endorsed by Plex, Jellyfin or any other app named here. Those names belong to their owners. It comes without any movies or shows. Details and artwork of titles that aren't on your server come from TMDB, through Seerr, and Arrhouse isn't endorsed or certified by TMDB. Which streaming service has a title comes from [JustWatch](https://www.justwatch.com), through TMDB.
