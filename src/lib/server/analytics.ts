@@ -147,16 +147,25 @@ async function cleanUp(last: LastPlays, sections: string[]) {
 		const mark = id ? `${item.type} ${id}` : named(item.type, item.title, item.year);
 		there.set(mark, [...(there.get(mark) ?? []), item]);
 	}
+	/** No title comes twice, because the page tells them apart by their address. */
+	const listed = new Set<string>();
 	const found: { key: string; size: number; at: number; added: number }[] = [];
 	for (const kind of ['movie', 'tv'] as const) {
 		const type = kind === 'movie' ? 'movie' : 'show';
-		for (const t of on[kind] ? await filled(kind) : []) {
+		const titles = on[kind] ? await filled(kind) : [];
+		// With two of the same name and year, nobody can tell which of them a copy without a number is.
+		const same = new Map<string, number>();
+		for (const t of titles) same.set(named(type, t.title, t.year), (same.get(named(type, t.title, t.year)) ?? 0) + 1);
+		for (const t of titles) {
+			const mark = named(type, t.title, t.year);
 			// The same title can be in more than one library.
-			const copies = [...((t.ids && there.get(`${type} ${t.ids}`)) || []), ...((t.year && there.get(named(type, t.title, t.year))) || [])];
-			if (!copies.length) continue;
+			const copies = [...((t.ids && there.get(`${type} ${t.ids}`)) || []), ...((t.year && same.get(mark) === 1 && there.get(mark)) || [])];
+			if (!copies.length || listed.has(copies[0].key)) continue;
 			const at = Math.max(...copies.map((c) => Math.max(last.keys.get(c.key) ?? 0, last.titles.get(titleMark(type, c.title, c.year)) ?? 0)));
 			const added = Math.max(...copies.map((c) => c.added_at * 1000));
-			if (at < since && added < since) found.push({ key: copies[0].key, size: t.size, at, added });
+			if (at >= since || added >= since) continue;
+			listed.add(copies[0].key);
+			found.push({ key: copies[0].key, size: t.size, at, added });
 		}
 	}
 	found.sort((a, b) => b.size - a.size);

@@ -39,6 +39,8 @@
 	let popup = $state<HTMLDialogElement>();
 	/** What the sliders say while the popup is open. */
 	let moving = $state<Motion>();
+	/** What the page said already when it was opened. */
+	let before = $state.raw<typeof form>(null);
 	const look = $derived<Look>({
 		name: typed?.name ?? data.site.name, welcome, tagline: !line ? '' : (typed?.tagline ?? data.tagline), hint: !hinted ? '' : (typed?.hint ?? data.hint),
 		logo: logo || data.site.logo, background: background || data.site.background, wall,
@@ -47,6 +49,7 @@
 
 	const SLIDERS = ([['angle', 'Angle'], ['depth', 'Perspective'], ['speed', 'Speed']] as const).map(([name, label]) => ({ name, label, least: RANGE[name][0], most: RANGE[name][1], step: RANGE[name][2] }));
 	function adjust() {
+		before = form;
 		moving = { ...data.site.motion[kind] };
 		popup?.showModal();
 	}
@@ -214,7 +217,7 @@
 				{#each SLIDERS as { name, label, least, most, step } (name)}
 						<label class="slide">{label}<input type="range" {name} min={least} max={most} {step} bind:value={moving[name]} /></label>
 				{/each}
-				{#if form && !form.ok}<p class="warn" role="alert">{form.message}</p>{/if}
+				{#if form && !form.ok && form !== before}<p class="warn" role="alert">{form.message}</p>{/if}
 				<div class="acts">
 					<button class="btn pri" formaction="?/save">Save</button>
 					<button class="btn sec" type="button" onclick={() => popup?.close()}>Cancel</button>
