@@ -3,7 +3,7 @@
 	import { keep } from './keep.ts';
 	let { title, name, label = 'Request', season, kind = 'pri', big = false }: { title: string; name: string; label?: string; season?: number; kind?: 'pri' | 'sec' | 'plus'; big?: boolean } = $props();
 	// What was typed and filtered so far is in the address, and the answer comes on that address.
-	const at = $derived([...page.url.searchParams.keys()].some((k) => k.startsWith('/')) ? '' : page.url.search.slice(1));
+	const at = $derived(String(new URLSearchParams([...page.url.searchParams].filter(([k]) => !k.startsWith('/')))));
 </script>
 
 <form method="POST" action="?/request{at && `&${at}`}" {@attach keep}>

@@ -10,28 +10,49 @@
 	// A press on the line brings the nearest handle there, and it can be dragged on from there.
 	let first = $state<HTMLInputElement>();
 	let last = $state<HTMLInputElement>();
-	let held = $state<'' | 'from' | 'to'>('');
+	let held: '' | 'from' | 'to' = '';
+	/** Where a finger came down, until it's clear that it isn't scrolling. */
+	let finger: { x: number; y: number } | null = null;
+	let before: [number, number] = [0, 0];
+	const lower = (v: number) => Math.max(min, Math.min(v, to - step));
+	const upper = (v: number) => Math.min(max, Math.max(v, from + step));
 	const under = (e: PointerEvent) => {
 		const line = (e.currentTarget as HTMLElement).getBoundingClientRect();
 		const part = Math.min(1, Math.max(0, (e.clientX - line.left - 13) / (line.width - 26)));
 		return min + Math.round((part * (max - min)) / step) * step;
 	};
+	function put(e: PointerEvent) {
+		if (held === 'from') from = lower(under(e));
+		else if (held === 'to') to = upper(under(e));
+	}
 	function move(e: PointerEvent) {
-		if (held === 'from') from = Math.min(under(e), to - step);
-		else if (held === 'to') to = Math.max(under(e), from + step);
+		if (!held) return;
+		if (finger) {
+			const [x, y] = [Math.abs(e.clientX - finger.x), Math.abs(e.clientY - finger.y)];
+			if (x < 8 || x < y * 2) return;
+			finger = null;
+		}
+		put(e);
 	}
 	function press(e: PointerEvent) {
 		if (e.button || e.target instanceof HTMLInputElement) return;
 		const v = under(e);
 		held = Math.abs(v - from) < Math.abs(v - to) || v < from ? 'from' : 'to';
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		before = [from, to];
 		// With a finger this can still become scrolling, so it waits until it moves sideways or lets go.
-		if (e.pointerType !== 'touch') move(e);
+		finger = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY } : null;
+		if (!finger) put(e);
 	}
 	function release(e: PointerEvent) {
 		if (!held) return;
-		move(e);
+		put(e);
 		(held === 'from' ? first : last)?.focus({ preventScroll: true });
+		held = '';
+	}
+	/** It became scrolling after all. */
+	function cancel() {
+		if (held) [from, to] = before;
 		held = '';
 	}
 </script>
@@ -40,9 +61,9 @@
 	<p><strong>{label}</strong><span class="soft">{set ? say(from, to) : 'Any'}</span></p>
 	<!-- The handles work with the keyboard. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="line" onpointerdown={press} onpointermove={move} onpointerup={release} onpointercancel={() => (held = '')} style:--from={at(from)} style:--to={at(to)}>
-		<input bind:this={first} type="range" aria-label="{label}, from" {min} {max} {step} value={from} oninput={(e) => (e.currentTarget.value = String((from = Math.min(Number(e.currentTarget.value), to - step))))} />
-		<input bind:this={last} type="range" aria-label="{label}, to" {min} {max} {step} value={to} oninput={(e) => (e.currentTarget.value = String((to = Math.max(Number(e.currentTarget.value), from + step))))} />
+	<div class="line" onpointerdown={press} onpointermove={move} onpointerup={release} onpointercancel={cancel} style:--from={at(from)} style:--to={at(to)}>
+		<input bind:this={first} type="range" aria-label="{label}, from" {min} {max} {step} value={from} oninput={(e) => (e.currentTarget.value = String((from = lower(Number(e.currentTarget.value)))))} />
+		<input bind:this={last} type="range" aria-label="{label}, to" {min} {max} {step} value={to} oninput={(e) => (e.currentTarget.value = String((to = upper(Number(e.currentTarget.value)))))} />
 	</div>
 	{#if set}<input type="hidden" {name} value="{from}-{to}" />{/if}
 </div>
