@@ -30,7 +30,7 @@ Admins can add, rename and remove roles in **Settings > People > Roles**.
 - **Viewer and Admin always stay.** New people start as viewers, and somebody has to be an admin. You can rename both.
 - **With authentik,** enter the groups for a role in **Settings > Sign-in > authentik settings**. Someone in the groups of more than one role gets the one furthest down that list, where Admin is last. To share an app with someone for more than one reason, tick the groups or the person on the app itself.
 - **Removing a role** gives its people the role you pick, with the apps that role sees. Apps that were shared with the removed role aren't shared with the other one, so whoever had that role before gets nothing new. If only that role saw an app, nobody sees it until you share it again.
-- **Only the owner makes admins.** Admins who manage People can give the other roles. Someone else who manages People can give Viewer and the role they have themselves. Nobody but the owner can give a role that lets people do more than they may do themselves.
+- **Only the owner makes admins.** Admins who manage People can give the other roles. Someone else who manages People can give Viewer and the role they have themselves. Nobody but the owner can give a role that lets people do more than they may do themselves. For the same reason, only the owner can take authentik groups away from a role when an earlier role in the list may do more.
 
 #### What a role may manage
 

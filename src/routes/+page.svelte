@@ -91,7 +91,7 @@
 		{:else if id === 'tv' && data.tv.length}
 			<section>
 				<Row title="Recorded from TV" cards={data.tv} wide />
-				{#if data.tv}<div class="pad"><a class="txt" href="/activity/tv">Record or cancel</a></div>{/if}
+				{#if data.rights.includes('tv')}<div class="pad"><a class="txt" href="/activity/tv">Record or cancel</a></div>{/if}
 			</section>
 		{:else if id === 'week' && (data.week.length || data.weekProblem)}
 			<section class="pad">

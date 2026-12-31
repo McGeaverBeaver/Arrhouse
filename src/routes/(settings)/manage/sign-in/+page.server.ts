@@ -56,6 +56,7 @@ export const actions: Actions = {
 		const data = await request.formData();
 		const user = locals.user!;
 		const old = oidcSettings();
+		const before = groupRoles();
 		const list = withGroups(Object.fromEntries(groupRoles().filter((r) => data.has(`groups-${r.id}`) && theirs(locals, r)).map((r) => [r.id, text(data, `groups-${r.id}`, 500)])));
 		if (!locals.owner) {
 			// Someone who came in another way has no groups here, so nobody could tell whether this changes their own role.
@@ -63,6 +64,10 @@ export const actions: Actions = {
 			// Whoever decides where sign-ins come from, or who is an admin, could make themselves anyone.
 			const next = roleFor(user.groups, list);
 			if (next && next !== 'viewer' && next !== user.role) return fail(400, { id: 'authentik', ok: false, message: 'That would change your own role. Ask the owner to change it.' });
+			// Someone who loses a role falls back to an earlier one, and that may be one that only the owner can give.
+			const above = before.findIndex((r) => !theirs(locals, r));
+			const less = before.find((r, i) => i > above && above >= 0 && split(r.groups).some((g) => !split(list[i].groups).includes(g)));
+			if (less) return fail(400, { id: 'authentik', ok: false, message: `Only the owner can take groups away from ${roleName(less.to ?? less.id)}, because people could then get a role that may do more.` });
 			saveGroups(list);
 			audit(user.name, 'Changed which authentik groups may sign in');
 			return { id: 'authentik', ok: true, message: 'Saved.' };

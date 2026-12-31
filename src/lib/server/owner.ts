@@ -57,7 +57,9 @@ export function hasLibrary(role: Role, parts: string): boolean {
 /** What someone may do apart from the site's settings: by their role, and by what the owner said about them. */
 export function rightsFor(role: Role, parts: string): Right[] {
 	const [library, byRole] = [hasLibrary(role, parts), rightsIn(role)];
-	return RIGHTS.filter((r) => (r === 'movies' || r === 'shows' ? library || (role !== 'admin' && byRole.includes(r)) : byRole.includes(r)));
+	// Taken away from an admin, it stays away when they come in another way and have another role there.
+	const taken = role === 'admin' || (ownerId() !== '' && (JSON.parse(parts || '[]') as string[]).includes(NO_LIBRARY));
+	return RIGHTS.filter((r) => (r === 'movies' || r === 'shows' ? library || (!taken && byRole.includes(r)) : byRole.includes(r)));
 }
 
 const partsOf = (json: string) => SITE_PARTS.filter((p) => (JSON.parse(json || '[]') as string[]).includes(p));
