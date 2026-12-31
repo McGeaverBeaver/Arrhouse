@@ -119,8 +119,8 @@ async function call<T>(path: string, query: Record<string, string> = {}, options
 	return (text ? JSON.parse(text) : undefined) as T;
 }
 
-/** Remembers answers for a while and lets simultaneous askers share one call. */
-function remembered<T>(minutes: number, limit = 500) {
+/** Remembers answers for a while and lets simultaneous askers share one call. A failure is asked again right away, or after `pause` minutes. */
+function remembered<T>(minutes: number, limit = 500, pause = 0) {
 	const kept = new Map<string, { at: number; value: Promise<T> }>();
 	return {
 		get(key: string, load: () => Promise<T>): Promise<T> {
@@ -129,7 +129,11 @@ function remembered<T>(minutes: number, limit = 500) {
 			const value = load();
 			kept.delete(key);
 			kept.set(key, { at: Date.now(), value });
-			value.catch(() => kept.get(key)?.value === value && kept.delete(key));
+			value.catch(() => {
+				if (kept.get(key)?.value !== value) return;
+				if (pause) kept.set(key, { at: Date.now() - (minutes - pause) * 60_000, value });
+				else kept.delete(key);
+			});
 			if (kept.size > limit) kept.delete(kept.keys().next().value!);
 			return value;
 		},
@@ -141,10 +145,12 @@ const accountsKept = remembered<Account[]>(5);
 const detailsKept = remembered<Details>(10);
 const searchesKept = remembered<Title[]>(5);
 const qualitiesKept = remembered<Qualities>(5);
-const trendingKept = remembered<Title[]>(60);
-const popularKept = remembered<Title[]>(6 * 60, 40);
+/** Home asks for these on every look, so while TMDB or Seerr is down they wait. */
+const PAUSE = 5;
+const trendingKept = remembered<Title[]>(60, 1, PAUSE);
+const popularKept = remembered<Title[]>(6 * 60, 40, PAUSE);
 const knownKept = remembered<Title[]>(24 * 60);
-const alikeKept = remembered<Title[]>(24 * 60, 2000);
+const alikeKept = remembered<Title[]>(24 * 60, 2000, PAUSE);
 const rottenKept = remembered<Rating[]>(24 * 60, 2000);
 
 export const seerrReady = () => connection('seerr') !== null;
@@ -155,6 +161,33 @@ export function forgetSeerr() {
 	latest = { at: -Infinity, open: '', list: [] };
 	lastAccounts = null;
 	slow.at = silent = -Infinity;
+	rests.clear();
+}
+
+// ---- When TMDB or Seerr is down.
+
+/** After a few failures in a row nothing of that sort is asked for a while, for anyone, and longer each time. */
+type Sort = 'languages' | 'lists' | 'alike';
+const rests = new Map<Sort, { until: number; minutes: number; failures: number }>();
+export const FAILURES = 3;
+export const resting = (sort: Sort) => (rests.get(sort)?.until ?? 0) > Date.now();
+
+/** For what nobody is waiting for. A page that somebody opened asks without this. */
+export async function gently<T>(sort: Sort, ask: () => Promise<T>): Promise<T> {
+	if (resting(sort)) throw new Error('Waiting before asking for suggestions again.');
+	try {
+		const answer = await ask();
+		rests.delete(sort);
+		return answer;
+	} catch (error) {
+		// The ones that were on their way when the others failed don't make it longer.
+		if (!resting(sort)) {
+			const { minutes, failures } = rests.get(sort) ?? { minutes: 0, failures: 0 };
+			const next = Math.min(60, minutes * 2 || PAUSE);
+			rests.set(sort, failures + 1 < FAILURES ? { until: 0, minutes, failures: failures + 1 } : { until: Date.now() + next * 60_000, minutes: next, failures });
+		}
+		throw error;
+	}
 }
 
 // ---- Who is who.
@@ -368,19 +401,23 @@ const oneOfEach = (list: Title[]) => [...new Map(list.map((t) => [`${t.kind}-${t
 /** About a hundred, asked once an hour for everyone, so there is something to go through without asking again. */
 export const trending = () => trendingKept.get('all', async () => {
 	const page = async (n: number) => toTitles((await call<{ results: Result[] }>('/discover/trending', { page: String(n) })).results);
-	const pages = await Promise.all([page(1), ...[2, 3, 4, 5].map((n) => page(n).catch(() => []))]);
-	return oneOfEach(pages.flat());
+	const first = await gently('lists', () => page(1));
+	const more = await Promise.all([2, 3, 4, 5].map((n) => page(n).catch(() => [])));
+	return oneOfEach([...first, ...more.flat()]);
 });
 
 /** What is popular of what was made in one language, movies and shows in turn. */
 export const popularIn = (language: string) => popularKept.get(language, async () => {
-	const of = (kind: Kind) => Promise.all([1, 2].map(async (n) => (await call<{ results: Result[] }>(`/discover/${kind === 'tv' ? 'tv' : 'movies'}/language/${encodeURIComponent(language)}`, { page: String(n) })).results.map((r) => ({ ...r, mediaType: kind }))));
-	const [movies, shows] = (await Promise.all([of('movie'), of('tv')])).map((pages) => toTitles(pages.flat()));
+	const page = async (kind: Kind, n: number) => toTitles((await call<{ results: Result[] }>(`/discover/${kind === 'tv' ? 'tv' : 'movies'}/language/${encodeURIComponent(language)}`, { page: String(n) })).results.map((r) => ({ ...r, mediaType: kind })));
+	const movies = await gently('lists', () => page('movie', 1));
+	const [shows, ...second] = await Promise.all([page('tv', 1), ...(['movie', 'tv'] as const).map((kind) => page(kind, 2).catch(() => []))]);
+	movies.push(...second[0]);
+	shows.push(...second[1]);
 	return oneOfEach(Array.from({ length: Math.max(movies.length, shows.length) }, (_, i) => [movies[i], shows[i]].filter(Boolean)).flat());
 });
 
 /** What TMDB suggests to people who like a title, best first. */
-export const titlesLike = (kind: Kind, id: number) => alikeKept.get(`${kind}-${id}`, async () => toTitles((await call<{ results: Result[] }>(`/${kind}/${id}/recommendations`, { page: '1' })).results.map((r) => ({ ...r, mediaType: kind }))));
+export const titlesLike = (kind: Kind, id: number) => alikeKept.get(`${kind}-${id}`, async () => toTitles((await gently('alike', () => call<{ results: Result[] }>(`/${kind}/${id}/recommendations`, { page: '1' }))).results.map((r) => ({ ...r, mediaType: kind }))));
 
 const PAGES = 5;
 /** The titles most people look for, so a typing mistake in one of them can be recognized. TMDB only finds what is spelled right. */

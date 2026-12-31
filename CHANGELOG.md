@@ -4,6 +4,7 @@
 
 - A small button beside **For you** and **Popular right now** shows other suggestions. It only changes your own row.
 - Both rows now keep to the languages each person really watches, whatever others on the server watch. Without a history, that's the main language of the library.
+- While TMDB or Seerr is down, Arrhouse waits longer and longer before it asks for suggestions again.
 
 ## 1.0.51
 

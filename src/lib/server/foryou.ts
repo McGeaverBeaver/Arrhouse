@@ -1,9 +1,9 @@
 import type { SessionUser } from '#lib/types.ts';
 import { db } from './db.js';
-import { knownAs, mainLanguage, tasteOf, type Known, type Taste } from './languages.js';
+import { forgetFailures, knownAs, mainLanguage, tasteOf, type Known, type Taste } from './languages.js';
 import { askerFor, own, type Asker } from './requests.js';
 import { getItem, mediaReady, newest, sectionsFor } from './services/media.js';
-import { isHere, isUnclaimed, popularIn, seerrReady, titlesLike, trending, type Title } from './services/seerr.js';
+import { isHere, isUnclaimed, popularIn, resting, seerrReady, titlesLike, trending, type Title } from './services/seerr.js';
 import { normalise } from './text.js';
 
 /**
@@ -56,16 +56,16 @@ function behindTheScenes<T>(work: (user: SessionUser, asker: Asker) => Promise<T
 	};
 }
 
-const tastes = behindTheScenes<Taste>(tasteOf, (t) => (!t.sure ? SOON : t.watched.length ? 6 : 1), 'What somebody watches could not be updated:');
-const lists = behindTheScenes(workOut, (list) => (list.length ? 6 : SOON), 'Suggestions could not be updated:');
+const tastes = behindTheScenes<Taste>(tasteOf, (t) => (!t.sure ? SOON : t.watched.length && t.whole ? 6 : 1), 'What somebody watches could not be updated:');
+const lists = behindTheScenes(workOut, (list) => (!list.titles.length ? SOON : list.sure ? 6 : 1 / 12), 'Suggestions could not be updated:');
 
 /** Without the history there is still the language of the library. */
 const taste = (user: SessionUser, asker: Asker): Promise<Taste> =>
-	tastes.get(user, asker).catch(async () => ({ watched: [], languages: new Map([[(await mainLanguage((await sectionsFor(user)).sections).catch(() => '')) || 'en', 1]]), sure: false }));
+	tastes.get(user, asker).catch(async () => ({ watched: [], languages: new Map([[(await mainLanguage((await sectionsFor(user)).sections).catch(() => '')) || 'en', 1]]), sure: false, whole: false }));
 
-async function workOut(user: SessionUser, asker: Asker): Promise<Title[]> {
+async function workOut(user: SessionUser, asker: Asker): Promise<{ titles: Title[]; /** False when it had to do without knowing what they watch. */ sure: boolean }> {
 	const { sections } = await sectionsFor(user);
-	const { watched, languages } = await taste(user, asker);
+	const { watched, languages, sure } = await taste(user, asker);
 	const seeds: Known[] = [
 		...watched.flatMap((w) => knownAs(getItem(w.key, sections))),
 		// What they asked for says something too, and is all there is without a history.
@@ -73,8 +73,11 @@ async function workOut(user: SessionUser, asker: Asker): Promise<Title[]> {
 	];
 	if (seeds.length < ENOUGH) seeds.push(...[...newest('movie', sections, 5), ...newest('show', sections, 5)].flatMap(knownAs));
 	const chosen = [...new Map(seeds.map((s) => [`${s.kind}-${s.id}`, s])).values()].slice(0, SEEDS);
-	const alike = await Promise.allSettled(chosen.map((s) => titlesLike(s.kind, s.id)));
+	const like = (some: Known[]) => Promise.allSettled(some.map((s) => titlesLike(s.kind, s.id)));
+	const alike = await like(chosen.slice(0, 3));
+	// Then the others would most likely fail too.
 	if (alike.length && alike.every((l) => l.status === 'rejected')) throw alike[0].reason;
+	alike.push(...(await like(chosen.slice(3))));
 
 	// They may have watched it before it was taken off the server.
 	const seen = new Set(watched.map((w) => normalise(w.title)));
@@ -92,7 +95,7 @@ async function workOut(user: SessionUser, asker: Asker): Promise<Title[]> {
 	const now = new Date().getFullYear();
 	/** Something of this year counts double against something six years old. */
 	const modern = (t: Title) => 1 / (1 + Math.max(0, now - Number(t.year)) / 6);
-	return [...scores.values()].sort((a, b) => b.score * modern(b.t) - a.score * modern(a.t)).slice(0, KEEP).map((s) => s.t);
+	return { titles: [...scores.values()].sort((a, b) => b.score * modern(b.t) - a.score * modern(a.t)).slice(0, KEEP).map((s) => s.t), sure };
 }
 
 const fits = (t: Title, languages: Map<string, number>) => t.language === '' || languages.has(t.language);
@@ -122,7 +125,7 @@ function choose(user: SessionUser, row: RowId, rows: Title[][]): Shown {
 export async function forYou(user: SessionUser, asker: Asker, most: number): Promise<Shown> {
 	if (!seerrReady() || !(asker.may.movie || asker.may.tv)) return NONE;
 	const rows: Title[][] = [];
-	let rest = (await lists.get(user, asker).catch(() => [])).filter((t) => asker.may[t.kind] && isUnclaimed(t));
+	let rest = (await lists.get(user, asker).then((l) => l.titles, () => [])).filter((t) => asker.may[t.kind] && isUnclaimed(t));
 	const size = evenly(rest.length, most);
 	while (rest.length) {
 		const row = rest.slice(0, size * BEST).sort((a, b) => b.date.localeCompare(a.date)).slice(0, size);
@@ -157,6 +160,7 @@ export async function popularNow(user: SessionUser, asker: Asker, most: number):
 
 /** Something changed about what there is to go by. */
 export function forgetForYou() {
+	forgetFailures();
 	tastes.clear();
 	lists.clear();
 }
@@ -166,6 +170,8 @@ export async function prepareForYou() {
 	if (!seerrReady() || !mediaReady()) return;
 	const people = db.prepare('SELECT id, name, email, role FROM users WHERE last_seen > ?').all(Date.now() - 14 * 24 * HOUR) as unknown as SessionUser[];
 	for (const user of people) {
+		// The rest has its turn next time.
+		if (resting('alike')) return;
 		if (lists.isCurrent(user)) continue;
 		const asker = await askerFor(user);
 		if (asker.may.movie || asker.may.tv) await lists.get(user, asker).catch(() => {});

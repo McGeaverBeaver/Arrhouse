@@ -745,7 +745,9 @@ const seerr: Handler = (req, res, url, body) => {
 	if (one) {
 		const t = OUTSIDE.find((x) => x.mediaType === one[1] && x.id === Number(one[2]));
 		const made = world.library[path];
-		if (made) return void json(res, { ...title(Number(one[2]), one[1] as 'movie', 'In the library', 'x'), originalLanguage: made });
+		// Two of the library are gone from TMDB, the others that a test doesn't name have no language.
+		const gone = ['/movie/9106', '/tv/9202'].includes(path);
+		if (made || (world.titles.length && !t && !gone)) return void json(res, { ...title(Number(one[2]), one[1] as 'movie', 'In the library', 'x'), originalLanguage: made });
 		if (!t) return void no(500, 'Unable to retrieve');
 		return void json(res, {
 			...withInfo(t), runtime: 104, genres: [{ name: 'Drama' }], credits: { cast: [{ id: 71, name: 'Ruth Hallam', character: 'Ada', profilePath: '/ruth.jpg' }, { id: 72, name: 'Mara Ellison', character: 'Captain', profilePath: '/mara.jpg' }, { id: 73, name: 'Priya Nair', profilePath: null }] }, ...(t.mediaType === 'tv' ? { externalIds: { imdbId: `tt${t.id}` } } : { imdbId: `tt${t.id}` }), relatedVideos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }],
