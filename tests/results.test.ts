@@ -83,6 +83,42 @@ it('turns pages without loading the page again', async () => {
 	await context.close();
 }, 30_000);
 
+it('shows people their own earlier results, and nobody else’s', async () => {
+	control.person = PEOPLE.friend;
+	const friend = new Visitor(site.url);
+	await friend.go('/auth/login?with=authentik');
+	expect(wordsOf((await friend.go('/settings/test')).html)).not.toContain('Your results');
+	const db = new DatabaseSync(join(site.config, 'home.db'), { timeout: 5000 });
+	const { id } = db.prepare("SELECT id FROM users WHERE role != 'admin' ORDER BY last_seen DESC").get() as { id: string };
+	const add = db.prepare("INSERT INTO tests (user_id, who, at, device, home, level, speed, slowest, idle, busy, missing) VALUES (?, 'Somebody', ?, 'iPhone', 0, 4, ?, 80, 12, 30, '')");
+	for (let n = 1; n <= 7; n++) add.run(id, Date.now() - (8 - n) * 3_600_000, 100 + n);
+	db.close();
+	const words = wordsOf((await friend.go('/settings/test')).html);
+	expect(words).toContain('Your results');
+	expect(words).toContain('1 hour ago');
+	expect(words).not.toContain('Person 4');
+	const mine = async (query: string) => JSON.parse((await friend.go(`/settings/test/results${query}`)).html) as Page & { list: { speed: number }[] };
+	expect(await mine('?show=5&page=2')).toMatchObject({ total: 7, page: 2, list: [{ speed: 102 }, { speed: 101 }] });
+	expect((await mine('?show=100')).list.every((r) => r.who === 'Somebody')).toBe(true);
+	expect((await page('?show=100')).total).toBe(50);
+	expect((await fetch(`${site.url}/settings/test/results`, { redirect: 'manual' })).status).toBe(303);
+
+	const context = await browser.newContext({ viewport: { width: 412, height: 900 }, serviceWorkers: 'block' });
+	await context.addCookies([...friend.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: site.url })));
+	const p = await context.newPage();
+	await p.goto(`${site.url}/settings/test`);
+	await p.waitForTimeout(400);
+	await p.getByRole('button', { name: 'Older results' }).click();
+	await expect.poll(() => p.locator('.pages [role=status]').textContent()).toBe('6 to 7 of 7');
+	if (process.env.SHOTS) for (const w of [412, 1440]) {
+		await p.setViewportSize({ width: w, height: 900 });
+		await p.goto(`${site.url}/settings/test`);
+		await p.waitForTimeout(500);
+		await p.screenshot({ path: `${process.env.SHOTS}/mine-${w}.png`, fullPage: true });
+	}
+	await context.close();
+}, 30_000);
+
 it('says whether local login is on, and how to change that', async () => {
 	const words = async () => wordsOf((await admin.go('/manage/sign-in')).html);
 	expect(await words()).toMatch(/Local login\s*To turn it off, set LOCAL_LOGIN to false and restart the container\.\s*On/);

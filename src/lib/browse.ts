@@ -22,6 +22,29 @@ export interface Option { value: string; label: string }
 /** What the filters behind the button offer, asked for once somebody opens them. */
 export interface Choices { country: string; countries: Option[]; services: { id: number; name: string; logo: string }[]; languages: Option[] }
 
+/** Filters somebody saved for themselves, for one of the pages. `query` is what `written` made of them. */
+export interface Favorite { id: number; name: string; query: string }
+export const MAX_FAVORITE = 40;
+
+/** The filters as in the address, always in the same order, so two sets can be compared. What is searched for and the page don't belong to them. */
+export function written(f: BrowseFilters): string {
+	const q = new URLSearchParams({ kind: f.kind });
+	const add = (name: string, values: (string | number)[]) => values.map(String).sort().forEach((v) => v && q.append(name, v));
+	const names = (list: Named[]) => list.map((n) => `${n.id}-${n.name}`);
+	add('genre', f.genre);
+	add('year', f.year);
+	add('service', f.service);
+	if (f.service.length) add('country', [f.country]);
+	for (const name of ['from', 'to', 'language', 'sort'] as const) add(name, [f[name]]);
+	add('studio', names(f.studio ? [f.studio] : []));
+	add('with', names(f.with));
+	add('without', names(f.without));
+	add('age', f.age);
+	add('state', f.state);
+	for (const l of Object.keys(LIMITS) as Limit[]) if (f[l][0] !== LIMITS[l][0] || f[l][1] !== LIMITS[l][1]) q.append(l, f[l].join('-'));
+	return String(q);
+}
+
 /** How many of the filters behind the button are set. */
 export const setBehind = (f: BrowseFilters): number =>
 	[f.from || f.to, f.studio, f.with.length, f.without.length, f.language, f.age.length, f.state.length, ...(Object.keys(LIMITS) as Limit[]).map((l) => f[l][0] !== LIMITS[l][0] || f[l][1] !== LIMITS[l][1])].filter(Boolean).length;

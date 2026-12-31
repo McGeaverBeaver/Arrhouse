@@ -206,7 +206,7 @@ export function dataFor(ticket: string, part: Part): ReadableStream<Uint8Array> 
 const KEPT = 200;
 const between = (v: unknown, most: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= most;
 
-/** What the browser says. It only ever shows up in the list for admins, but still has to make sense. */
+/** What the browser says. It only ever shows up for admins and for that person, but still has to make sense. */
 export function goodOutcome(v: unknown): Outcome | null {
 	const o = v as Outcome;
 	if (!o || typeof o !== 'object' || !Number.isInteger(o.level) || !RATINGS[o.level]) return null;
@@ -234,13 +234,13 @@ export function deviceOf(agent: string): string {
 }
 
 interface Row { id: number; who: string; at: number; device: string; home: number; level: number; speed: number; slowest: number; idle: number; busy: number; missing: string; relay: number; plex: number; facts: string }
-/** One page of the list, newest first. A page that isn't there anymore gives the last one. */
-export function results(show: number = SHOW[0], page = 1) {
+/** One page of the list, newest first: everybody's, or that of one person. A page that isn't there anymore gives the last one. */
+export function results(show: number = SHOW[0], page = 1, user: string | null = null) {
 	const per = SHOW.find((n) => n === show) ?? SHOW[0];
-	const { total } = db.prepare('SELECT COUNT(*) AS total FROM tests').get() as { total: number };
+	const { total } = db.prepare('SELECT COUNT(*) AS total FROM tests WHERE ? IS NULL OR user_id = ?').get(user, user) as { total: number };
 	const at = Math.min(Math.max(1, Math.trunc(page) || 1), Math.max(1, Math.ceil(total / per)));
-	const list = (db.prepare('SELECT * FROM tests ORDER BY id DESC LIMIT ? OFFSET ?').all(per, (at - 1) * per) as unknown as Row[]).map((r) => ({
-		id: r.id, who: r.who, where: `${r.device}, ${r.home ? 'at home' : 'away'}, ${ago(r.at)}`, level: r.level, speed: r.speed, idle: r.idle, missing: r.missing, relay: r.relay === 1, plex: r.plex === 1, facts: goodFacts(JSON.parse(r.facts))
+	const list = (db.prepare('SELECT * FROM tests WHERE ? IS NULL OR user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?').all(user, user, per, (at - 1) * per) as unknown as Row[]).map((r) => ({
+		id: r.id, who: r.who, place: `${r.device}, ${r.home ? 'at home' : 'away'}`, when: ago(r.at), level: r.level, speed: r.speed, idle: r.idle, missing: r.missing, relay: r.relay === 1, plex: r.plex === 1, facts: goodFacts(JSON.parse(r.facts))
 	}));
 	return { list, total, show: per, page: at };
 }

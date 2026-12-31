@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.62
+
+- New: save filters as a favorite on the full pages behind the rows of Home. Choose some filters, press **Save favorite** and give them a name. After that they're one press away under **Favorites**, where the pencil changes the name or removes one. They're yours alone.
+- In the menus for genre, year, order and so on, you can press anywhere on a choice. With a mouse only the small circle or box worked, in the Library too.
+- Press anywhere on the line of Length, Score or Votes, and the nearest handle goes there.
+- New: the **Streaming test** page shows your own earlier results. Nobody but you and the admins sees them.
+- Requesting a title keeps the filters you had on.
+- The number of titles in **Popular right now** is closer to what there is, and its last pages are no longer empty.
+
 ## 1.0.61
 
 - New: press the name of a row on Home, such as **New movies**, **New episodes**, **For you**, **Popular here** or **Popular right now**, to open its full page. There you can find a title, filter, sort, and request what isn't there yet.

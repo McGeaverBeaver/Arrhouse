@@ -2,11 +2,11 @@
 	import { page } from '$app/state';
 	import { keep } from './keep.ts';
 	let { title, name, label = 'Request', season, kind = 'pri', big = false }: { title: string; name: string; label?: string; season?: number; kind?: 'pri' | 'sec' | 'plus'; big?: boolean } = $props();
-	// On Search the words typed so far are kept, for browsers without scripts.
-	const q = $derived(page.url.searchParams.get('q'));
+	// What was typed and filtered so far is in the address, and the answer comes on that address.
+	const at = $derived([...page.url.searchParams.keys()].some((k) => k.startsWith('/')) ? '' : page.url.search.slice(1));
 </script>
 
-<form method="POST" action="?/request{q ? `&q=${encodeURIComponent(q)}` : ''}" {@attach keep}>
+<form method="POST" action="?/request{at && `&${at}`}" {@attach keep}>
 	<input type="hidden" name="title" value={title} />
 	{#if season !== undefined}<input type="hidden" name="season" value={season} />{/if}
 	<button class={kind === 'plus' ? 'plus' : ['btn', kind, big && 'big']} aria-label="{label} {name}">

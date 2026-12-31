@@ -100,6 +100,15 @@ CREATE TABLE IF NOT EXISTS put_away (
 	PRIMARY KEY (user_id, tile_id)
 );
 
+-- Filters someone saved for themselves on a page behind a row of Home.
+CREATE TABLE IF NOT EXISTS favorites (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id TEXT NOT NULL,
+	page TEXT NOT NULL,
+	name TEXT NOT NULL,
+	query TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS ready (request_id INTEGER PRIMARY KEY);
 -- What was noticed about each request: that it waits, was approved, or was declined.
 CREATE TABLE IF NOT EXISTS news (request_id INTEGER NOT NULL, what TEXT NOT NULL, PRIMARY KEY (request_id, what));

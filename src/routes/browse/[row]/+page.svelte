@@ -3,14 +3,16 @@
 	import { goto } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import Back from '#lib/Back.svelte';
-	import { KINDS, setBehind, type Choices } from '#lib/browse.ts';
+	import { KINDS, setBehind, written, type Choices, type Favorite } from '#lib/browse.ts';
 	import Choose from '#lib/Choose.svelte';
+	import Favorites from '#lib/Favorites.svelte';
 	import FilterSheet from '#lib/FilterSheet.svelte';
 	import { fromFound } from '#lib/found.ts';
 	import { arrived } from '#lib/live.svelte.ts';
 	import MoreFilters from '#lib/MoreFilters.svelte';
 	import Poster from '#lib/Poster.svelte';
 	import Preview from '#lib/Preview.svelte';
+	import SaveFavorite from '#lib/SaveFavorite.svelte';
 	import Services from '#lib/Services.svelte';
 	import Stand from '#lib/Stand.svelte';
 	import Toast from '#lib/Toast.svelte';
@@ -26,6 +28,14 @@
 	const set = $derived(behind + [f.genre, f.year, f.service].filter((x) => x.length).length);
 	const word = $derived(f.kind === 'all' || (popular && f.q) ? 'title' : f.kind === 'tv' ? 'show' : 'movie');
 	const others = arrived(() => data.others ?? Promise.resolve<Found[]>([]), () => `${page.url.pathname} ${f.q}`);
+
+	/** What is on, and the saved filters that are the same, or that it began with. */
+	const query = $derived(written(f));
+	const began = $derived(data.favorites.find((x) => String(x.id) === page.url.searchParams.get('fav')));
+	const bare = $derived(query === `kind=${f.kind}`);
+	const active = $derived(bare ? undefined : began?.query === query ? began : (data.favorites.find((x) => x.query === query) ?? began));
+	const unsaved = $derived(!bare && active?.query !== query);
+	let saving = $state.raw<{ edit?: Favorite } | null>(null);
 
 	let form = $state<HTMLFormElement>();
 	let text = $state(untrack(() => f.q));
@@ -46,8 +56,13 @@
 		const chosen = clean(new URLSearchParams([...new FormData(form)] as [string, string][]));
 		const now = clean(new URLSearchParams(page.url.search));
 		now.delete('page');
+		now.delete('fav');
+		const fav = chosen.get('fav');
+		chosen.delete('fav');
 		const sorted = (q: URLSearchParams) => [...q].map(String).sort().join();
-		if (sorted(chosen) !== sorted(now)) void goto(`${page.url.pathname}?${chosen}`, { replace: true, reset: false });
+		if (sorted(chosen) === sorted(now)) return;
+		if (fav) chosen.set('fav', fav);
+		void goto(`${page.url.pathname}?${chosen}`, { replace: true, reset: false });
 	}
 	const typed = () => {
 		clearTimeout(timer);
@@ -137,6 +152,7 @@
 
 	<form bind:this={form} role="search" onsubmit={(e) => { e.preventDefault(); send(); }}>
 		{#if data.kinds.length}<input type="hidden" name="kind" value={f.kind} />{/if}
+		{#if active}<input type="hidden" name="fav" value={active.id} />{/if}
 		<div class="find">
 			<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6.500" /><path d="m15.500 15.500 5 5" /></svg>
 			<input name="q" type="search" bind:value={text} oninput={typed} placeholder={data.asks ? 'Find or request' : 'Find'} aria-label="{data.asks ? 'Find or request' : 'Find'} a title" autocomplete="off" enterkeyhint="search" />
@@ -151,6 +167,8 @@
 					{#if popular}<button type="button" class={['says', f.service.length && 'set']} aria-haspopup="dialog" onclick={() => open('services')}>{f.service.length ? `${f.service.length} ${f.service.length === 1 ? 'service' : 'services'}` : 'Streaming on'}</button>{/if}
 					<Choose name="sort" label="Order" any={data.sorts[0].label} options={data.sorts} picked={[f.sort]} single />
 					{#if popular}<button type="button" class={['says', behind && 'set']} aria-haspopup="dialog" onclick={() => open('more')}>More filters{behind ? ` (${behind})` : ''}</button>{/if}
+					{#if data.favorites.length}<Favorites list={data.favorites} {active} edit={(edit) => (saving = { edit })} />{/if}
+					{#if unsaved}<button type="button" class="btn sec save" aria-haspopup="dialog" onclick={() => (saving = {})}>Save favorite</button>{/if}
 				</div>
 				{#if popular}
 					{#each services as id (id)}<input type="hidden" name="service" value={id} />{/each}
@@ -192,6 +210,7 @@
 </main>
 
 <Preview bind:peek={() => (picked ? fromFound(picked) : null), () => (pickedKey = '')} />
+{#if saving}<SaveFavorite edit={saving.edit} from={active} {query} onclose={() => (saving = null)} />{/if}
 <Toast form={answer} />
 
 <style>
@@ -280,7 +299,11 @@
 		text-align: left;
 		white-space: nowrap;
 	}
-	.says:last-child {
+	.save {
+		min-height: 48px;
+	}
+	/* The last one alone in its line takes all of it. */
+	.menus > :global(:last-child:nth-child(odd)) {
 		grid-column: 1 / -1;
 	}
 	.set {

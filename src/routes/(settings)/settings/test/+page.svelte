@@ -1,5 +1,7 @@
 <script lang="ts">
 	import Fuel from '#lib/Fuel.svelte';
+	import Results from '#lib/Results.svelte';
+	import type { Results as Page } from '#lib/server/tester.ts';
 	import type { Piece } from '#lib/fromplex.ts';
 	import type { Capacity } from '#lib/types.ts';
 	import { afterNavigate } from '$app/navigation';
@@ -11,6 +13,9 @@
 
 	// Which services this page may ask is settled when the browser loads it. Coming from another page of the site doesn't do that.
 	afterNavigate(({ type }) => type !== 'enter' && location.reload());
+
+	/** This person's own, with the one that just ended. */
+	let earlier = $derived(data.mine);
 
 	let phase = $state<'start' | 'queue' | 'run' | 'done'>('start');
 	let stage = $state('');
@@ -88,6 +93,8 @@
 			phase = 'done';
 			const last = await post('/test/done', { ticket, outcome, missing: missing.map((f) => f.name), relay: relayed, plex, why: ran.why, facts }).then((r) => (r.ok ? r.json() : null), () => null).catch(() => null);
 			if (!mine.signal.aborted) [health, capacity] = [last?.health ?? null, last?.capacity ?? null];
+			const now = await fetch('/settings/test/results').then((r) => (r.ok ? (r.json() as Promise<Page>) : null)).catch(() => null);
+			if (now) earlier = now;
 		} catch (error) {
 			if (mine.signal.aborted) return;
 			problem = error instanceof TestError ? error.message : 'Something went wrong. Try again.';
@@ -190,6 +197,13 @@
 		</details>
 		<div class="acts wide"><button class="btn sec" onclick={start}>Test again</button></div>
 	</div>
+{/if}
+
+{#if earlier.total && (phase === 'start' || phase === 'done')}
+	<section class="mine">
+		<h3>Your results</h3>
+		<Results first={earlier} from="/settings/test/results" mine />
+	</section>
 {/if}
 
 <style>
@@ -423,6 +437,10 @@
 	details p {
 		padding: 10px 0 18px;
 		font-size: 14px;
+	}
+	.mine {
+		max-width: 700px;
+		margin-top: 40px;
 	}
 	.acts {
 		align-items: center;

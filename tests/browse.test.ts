@@ -225,3 +225,114 @@ it('says so when Seerr is down', async () => {
 	control.down.seerr = false;
 	expect(titles((await friend.go('/browse/popular?genre=18&year=2001')).html).length).toBeGreaterThan(0);
 });
+
+it('keeps saved filters for the person who saved them', async () => {
+	const save = (who: Visitor, fields: Record<string, string>, what = 'save') => who.post(`/browse/popular?/${what}`, fields);
+	const own = async (who: Visitor, at = 'popular') => [...visible((await who.go(`/browse/${at}`)).html).matchAll(/href="\?([^"]*)&amp;fav=(\d+)"[^>]*>([^<]*)</g)].map((m) => [m[3], m[1].replaceAll('&amp;', '&'), m[2]]);
+	expect((await friend.go('/browse/popular')).html).not.toContain('Save favorite');
+	expect((await friend.go('/browse/popular?genre=28')).html).toContain('Save favorite');
+	expect((await save(friend, { name: 'Nothing', query: 'kind=movie&page=3&q=x' })).status).toBe(400);
+	expect((await save(friend, { name: ' ', query: 'genre=28' })).status).toBe(400);
+	expect((await save(friend, { name: 'Friday', query: 'genre=28&sort=new&genre=18&page=4&length=0-120&junk=1' })).status).toBe(200);
+	const [[name, query, id]] = await own(friend);
+	expect([name, query]).toEqual(['Friday', 'kind=movie&genre=18&genre=28&sort=new&length=0-120']);
+	// The same filters in another order are the same, and are already saved.
+	expect((await friend.go('/browse/popular?sort=new&genre=28&genre=18&length=0-120')).html).not.toContain('Save favorite');
+	expect((await friend.go(`/browse/popular?genre=28&fav=${id}`)).html).toContain('Save favorite');
+	expect((await save(friend, { name: 'friday', query: 'genre=28' })).status).toBe(400);
+	// Nobody else sees it, changes it or removes it, and the other pages have their own.
+	expect(await own(boss)).toEqual([]);
+	expect((await save(boss, { name: 'Mine now', query: 'genre=28', over: id })).status).toBe(400);
+	expect((await save(boss, { name: 'Mine now', id }, 'rename')).status).toBe(400);
+	await save(boss, { id }, 'remove');
+	expect(await own(friend, 'new-movies')).toEqual([]);
+	expect(await own(friend)).toEqual([[name, query, id]]);
+	expect((await save(friend, { name: 'Saturday', query: 'kind=tv&state=0', over: id })).status).toBe(200);
+	expect(await own(friend)).toEqual([['Saturday', 'kind=tv&state=0', id]]);
+	expect((await save(friend, { name: 'Sunday', id }, 'rename')).status).toBe(200);
+	expect((await save(friend, { id }, 'remove')).status).toBe(200);
+	expect(await own(friend)).toEqual([]);
+});
+
+it.skipIf(!CHROME)('reacts to a press on the words of a choice and on the line of a slider, and saves favorites', async () => {
+	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--no-proxy-server'] });
+	try {
+		const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, serviceWorkers: 'block' });
+		await context.addCookies([...friend.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
+		const page = await context.newPage();
+		const popup = page.locator('dialog[open]');
+		const has = (search: string) => expect.poll(() => decodeURIComponent(new URL(page.url()).search).replace(/&fav=\d+/, ''), { timeout: 5000 }).toBe(search);
+		await page.goto(`${app.url}/browse/popular`);
+		await page.waitForTimeout(500);
+		/** A slow press, as people do it: the menu may not close before the button comes up. */
+		const press = async (x: number, y: number) => {
+			await page.mouse.move(x, y);
+			await page.mouse.down();
+			await page.waitForTimeout(120);
+			await page.mouse.up();
+		};
+		const words = async (menu: string, choice: string) => {
+			await page.getByRole('button', { name: menu }).click();
+			await page.waitForTimeout(100);
+			const row = (await page.locator('.menu label').filter({ hasText: choice }).boundingBox())!;
+			await press(row.x + row.width - 8, row.y + row.height / 2);
+		};
+		await words('Order:', 'Newest first');
+		await has('?kind=movie&sort=new');
+		await words('Genre:', 'Action');
+		await has('?kind=movie&genre=28&sort=new');
+		await page.keyboard.press('Escape');
+
+		await page.getByRole('button', { name: 'More filters' }).click();
+		await popup.getByLabel('Score, from').scrollIntoViewIfNeeded();
+		const line = (await popup.getByRole('group', { name: 'Score' }).locator('.line').boundingBox())!;
+		const at = (part: number) => line.x + 13 + (line.width - 26) * part;
+		await press(at(0.2), line.y + 22);
+		await press(at(0.7), line.y + 22);
+		expect(await popup.getByLabel('Score, from').inputValue()).toBe('2');
+		expect(await popup.getByLabel('Score, to').inputValue()).toBe('7');
+		// It can be dragged on from where it was pressed.
+		await page.mouse.move(at(0.3), line.y + 22);
+		await page.mouse.down();
+		await page.mouse.move(at(0.4), line.y + 22, { steps: 4 });
+		await page.mouse.up();
+		await popup.getByRole('button', { name: 'Show titles' }).click();
+		await has('?kind=movie&genre=28&sort=new&score=4-7');
+
+		await page.getByRole('button', { name: 'Save favorite' }).click();
+		await popup.getByLabel('Name').fill('Friday');
+		await popup.getByRole('button', { name: 'Save', exact: true }).click();
+		await page.getByRole('button', { name: 'Favorites: Friday' }).waitFor();
+		expect(await page.getByRole('button', { name: 'Save favorite' }).count()).toBe(0);
+		await has('?kind=movie&genre=28&sort=new&score=4-7');
+		// Neither does a request take the filters away.
+		await page.locator('.grid').getByRole('button', { name: /^Request/ }).first().click();
+		await page.getByText('Waiting for approval').first().waitFor();
+		await has('?kind=movie&genre=28&sort=new&score=4-7');
+		await words('Order:', 'Oldest first');
+		await has('?kind=movie&genre=28&sort=old&score=4-7');
+		await page.getByRole('button', { name: 'Save favorite' }).click();
+		await popup.getByRole('button', { name: 'Save as new' }).click();
+		await popup.getByText('You already have one with that name.').waitFor();
+		await popup.getByLabel('Name').fill('Old ones');
+		await popup.getByRole('button', { name: 'Save as new' }).click();
+		await page.getByRole('button', { name: 'Favorites: Old ones' }).click();
+		await page.getByRole('link', { name: 'Friday' }).click();
+		await has('?kind=movie&genre=28&sort=new&score=4-7');
+		await words('Order:', 'By title');
+		await page.getByRole('button', { name: 'Save favorite' }).click();
+		await popup.getByRole('button', { name: 'Save changes' }).click();
+		await page.getByRole('button', { name: 'Save favorite' }).waitFor({ state: 'detached' });
+		await page.getByRole('button', { name: 'Favorites: Friday' }).click();
+		await page.getByRole('button', { name: 'Edit Old ones' }).click();
+		await popup.getByText('Remove', { exact: true }).click();
+		await popup.getByRole('button', { name: 'Yes, remove it' }).click();
+		await popup.waitFor({ state: 'detached' });
+		await page.getByRole('button', { name: 'Favorites: Friday' }).click();
+		expect(await page.getByRole('link', { name: 'Old ones' }).count()).toBe(0);
+		await page.getByRole('link', { name: 'Friday' }).click();
+		await has('?kind=movie&genre=28&sort=title&score=4-7');
+	} finally {
+		await browser.close();
+	}
+}, 45_000);

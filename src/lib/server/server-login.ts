@@ -122,7 +122,7 @@ export function join(userId: string, account: string): 'joined' | 'taken' {
 			db.prepare('DELETE FROM choices WHERE user_id = ?').run(other.id);
 			db.prepare('UPDATE OR IGNORE put_away SET user_id = ? WHERE user_id = ?').run(userId, other.id);
 			db.prepare('DELETE FROM put_away WHERE user_id = ?').run(other.id);
-			for (const table of ['pushes', 'reports', 'approvals']) db.prepare(`UPDATE ${table} SET user_id = ? WHERE user_id = ?`).run(userId, other.id);
+			for (const table of ['pushes', 'reports', 'approvals', 'favorites', 'tests']) db.prepare(`UPDATE ${table} SET user_id = ? WHERE user_id = ?`).run(userId, other.id);
 			for (const column of ['only_people', 'seen_by']) db.prepare(`UPDATE tiles SET ${column} = replace(${column}, ?, ?)`).run(JSON.stringify(`id:${other.id}`), JSON.stringify(`id:${userId}`));
 			db.prepare('DELETE FROM sessions WHERE user_id = ?').run(other.id);
 			// Limits and links an admin gave them stay, unless this account has its own.

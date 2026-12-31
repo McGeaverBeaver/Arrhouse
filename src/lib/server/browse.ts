@@ -125,7 +125,9 @@ async function popular(user: SessionUser, asker: Asker, f: BrowseFilters): Promi
 	const pages = first.length ? Math.min(HEAD, Math.ceil(most / THEIRS)) : 0;
 	const next = await Promise.all(Array.from({ length: pages }, (_, i) => (i ? get(i + 1) : one)));
 	const lead = [...new Map([...first, ...next.flatMap((n) => n.titles)].map((t) => [t.id, t])).values()];
-	const rest = Math.max(0, most - pages * THEIRS);
+	// What the row has and those pages don't is probably further on, and isn't shown twice.
+	const later = lead.length - new Set(next.flatMap((n) => n.titles.map((t) => t.id))).size;
+	const rest = Math.max(0, most - pages * THEIRS - later);
 	const total = lead.length + rest;
 	const page = Math.min(f.page, Math.max(1, Math.ceil(total / PAGE)));
 	const start = (page - 1) * PAGE;

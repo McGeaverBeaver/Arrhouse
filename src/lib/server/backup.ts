@@ -1,6 +1,8 @@
 import { createCipheriv, createDecipheriv, randomBytes, scrypt, type ScryptOptions } from 'node:crypto';
 import { promisify } from 'node:util';
 import { gunzip, gzip } from 'node:zlib';
+import { MAX_FAVORITE } from '#lib/browse.ts';
+import { PAGES } from '#lib/home.ts';
 import { motionOf } from '#lib/motion.ts';
 import { isDay } from '#lib/schedule.ts';
 import { areRights } from '#lib/rights.ts';
@@ -23,7 +25,7 @@ import { isBare } from './tester.js';
  */
 
 /** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
-export const FORMAT = 16;
+export const FORMAT = 17;
 const MAGIC = Buffer.from('ARRHOUSE');
 const HEAD = MAGIC.length + 1 + 16 + 12;
 const TAG = 16;
@@ -84,6 +86,7 @@ export const TABLES: Record<string, Record<string, Check>> = {
 	icons: { tile_id: id, uploaded: oneOf([1]), asked: text(), bytes: picture(iconType, MAX_ICON), at: whole },
 	choices: { user_id: text(500), tile_id: id, choice: text(20), at: whole },
 	put_away: { user_id: text(500), tile_id: id },
+	favorites: { id, user_id: text(500), page: oneOf(Object.keys(PAGES)), name: text(MAX_FAVORITE), query: text() },
 	ready: { request_id: whole },
 	news: { request_id: whole, what: oneOf(['waiting', 'approved', 'declined']) },
 	reports: { id, user_id: text(500), who: text(), key: text(), title: text(), what: oneOf(Object.keys(TROUBLES)), note: text(), season: orNull(whole), episode: orNull(whole), at: whole, done: flag },
