@@ -18,7 +18,7 @@ const ARRS = ['radarr', 'sonarr'] as const satisfies readonly Arr[];
 
 // ---- Storage.
 
-interface Disk { paths: string[]; of: Arr[]; free: number; total: number }
+interface Disk { paths: string[]; /** Each folder with the app it is in. Two apps can each have another disk under the same path. */ keys: string[]; of: Arr[]; free: number; total: number }
 
 /** Sonarr and Radarr often look at the same disk. They read it at different moments, so a very small difference doesn't count. */
 async function read(): Promise<{ list: Disk[]; error: string }> {
@@ -29,9 +29,10 @@ async function read(): Promise<{ list: Disk[]; error: string }> {
 		if (got.error) error = got.error;
 		for (const d of got.value ?? []) {
 			const same = list.find((l) => l.total === d.totalSpace && Math.abs(l.free - d.freeSpace) <= (l.total || l.free) / 1000);
-			if (!same) list.push({ paths: [d.path], of: [id], free: d.freeSpace, total: d.totalSpace });
+			if (!same) list.push({ paths: [d.path], keys: [`${id} ${d.path}`], of: [id], free: d.freeSpace, total: d.totalSpace });
 			else {
 				same.paths = [...new Set([...same.paths, d.path])];
+				same.keys.push(`${id} ${d.path}`);
 				same.of = [...new Set([...same.of, id])];
 			}
 		}
@@ -40,12 +41,14 @@ async function read(): Promise<{ list: Disk[]; error: string }> {
 }
 
 let saved = '';
-/** Once a day. It is kept for each folder, so it is still found when one of the apps doesn't answer. */
+/** Once a day. It is kept for each folder in each app, so it is still found when one of the apps doesn't answer. */
 export async function saveStorage() {
 	const today = dayOf(new Date());
 	if (saved === today) return;
 	const { list, error } = await read();
-	for (const d of list) if (d.total) for (const path of d.paths) db.prepare('INSERT OR IGNORE INTO storage (day, disk, used) VALUES (?, ?, ?)').run(today, path, d.total - d.free);
+	for (const d of list) if (d.total) for (const key of d.keys) db.prepare('INSERT OR IGNORE INTO storage (day, disk, used) VALUES (?, ?, ?)').run(today, key, d.total - d.free);
+	// 1.0.58 left the app out.
+	db.exec("DELETE FROM storage WHERE disk NOT LIKE 'radarr %' AND disk NOT LIKE 'sonarr %'");
 	db.prepare('DELETE FROM storage WHERE day < ?').run(dayOf(new Date(Date.now() - 400 * DAY)));
 	if (!error && list.length) saved = today;
 }
@@ -54,7 +57,7 @@ const [WEEK, LONGEST] = [7, 90];
 /** How fast it fills up, from what was saved. */
 function filling(d: Disk): { text: string; soon: boolean } {
 	if (!d.total) return { text: '', soon: false };
-	const first = db.prepare(`SELECT day, used FROM storage WHERE disk IN (${d.paths.map(() => '?').join(', ')}) AND day >= ? ORDER BY day LIMIT 1`).get(...d.paths, dayOf(new Date(Date.now() - LONGEST * DAY))) as { day: string; used: number } | undefined;
+	const first = db.prepare(`SELECT day, used FROM storage WHERE disk IN (${d.keys.map(() => '?').join(', ')}) AND day >= ? ORDER BY day LIMIT 1`).get(...d.keys, dayOf(new Date(Date.now() - LONGEST * DAY))) as { day: string; used: number } | undefined;
 	const days = first ? Math.round((Date.parse(dayOf(new Date())) - Date.parse(first.day)) / DAY) : 0;
 	if (!first || days < WEEK) return { text: 'How fast it fills up shows here after a week.', soon: false };
 	const month = ((d.total - d.free - first.used) / days) * 30;

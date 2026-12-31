@@ -102,7 +102,7 @@ it('counts a disk once that Sonarr and Radarr share, and leaves out the others',
 });
 
 it('says how fast it fills up, from what was saved', async () => {
-	db((d) => d.prepare('INSERT INTO storage (day, disk, used) VALUES (?, ?, ?)').run(day(60), '/data/tv', 13_800 * GB));
+	db((d) => d.prepare('INSERT INTO storage (day, disk, used) VALUES (?, ?, ?)').run(day(60), 'sonarr /data/tv', 13_800 * GB));
 	expect(await page(owner)).toContain('About 1.0 TB more each month. Full in about 4 months.');
 	db((d) => d.prepare('UPDATE storage SET used = ? WHERE day = ?').run(15_799 * GB, day(60)));
 	expect(await page(owner)).toContain('Hardly changing.');
@@ -159,9 +159,22 @@ it('shows two disks of the same size as two, and a full one as full', async () =
 	await app.stop();
 	await app.start();
 	const html = await page(owner);
-	[movies.disks, shows.disks] = [m, t];
 	expect(html).toContain('free:"70 GB"');
 	expect(html).toContain('free:"0 GB"');
+	// Each app can have its own disk under the same path, and each goes by its own readings.
+	movies.folder = shows.folder = '/data';
+	db((d) => d.exec("DELETE FROM storage; INSERT INTO storage VALUES ('" + day(1) + "', '/data', 5)"));
+	await app.stop();
+	await app.start();
+	const rows = () => db((d) => d.prepare('SELECT disk, used FROM storage ORDER BY disk').all().map((r) => ({ ...r })));
+	for (let i = 0; i < 50 && rows().length !== 2; i++) await new Promise((r) => setTimeout(r, 100));
+	expect(rows()).toEqual([{ disk: 'radarr /data', used: 7930 * GB }, { disk: 'sonarr /data', used: 8000 * GB }]);
+	db((d) => d.prepare('INSERT INTO storage SELECT ?, disk, used FROM storage').run(day(10)));
+	const later = await page(owner);
+	expect(later.match(/Hardly changing\./g)).toHaveLength(2);
+	expect(later).not.toContain('Full within a month');
+	[movies.disks, shows.disks] = [m, t];
+	movies.folder = shows.folder = '';
 });
 
 it('keeps the rest of the page when Tautulli is away, and says why to admins only', async () => {
