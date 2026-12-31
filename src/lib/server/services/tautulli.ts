@@ -68,16 +68,16 @@ const history = (query: Record<string, string>): Promise<History> | null => {
 };
 
 /** What someone watched, latest first, each title once. Only for choosing what to suggest to that same person. */
-export async function watchedBy(user: Pick<SessionUser, 'id' | 'email'>): Promise<{ key: string; title: string }[]> {
+export async function watchedBy(user: Pick<SessionUser, 'id' | 'email'>): Promise<{ key: string; title: string; at: number }[]> {
 	const id = await accountNumber(user);
 	const got = id ? await history({ user_id: id, length: '300' }) : null;
-	const seen = new Map<string, { key: string; title: string }>();
+	const seen = new Map<string, { key: string; title: string; at: number }>();
 	for (const p of got?.data ?? []) {
 		const show = p.media_type === 'episode';
 		// What was turned off soon says nothing about what they like.
 		if (!show && (p.media_type !== 'movie' || Number(p.percent_complete) < 40)) continue;
 		const key = String((show ? p.grandparent_rating_key : p.rating_key) || '');
-		if (key && !seen.has(key)) seen.set(key, { key, title: (show ? p.grandparent_title : p.full_title || p.title) || '' });
+		if (key && !seen.has(key)) seen.set(key, { key, title: (show ? p.grandparent_title : p.full_title || p.title) || '', at: p.date * 1000 });
 	}
 	return [...seen.values()];
 }

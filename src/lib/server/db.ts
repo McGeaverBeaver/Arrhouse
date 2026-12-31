@@ -60,6 +60,8 @@ CREATE TABLE IF NOT EXISTS items (
 );
 -- What each account on Jellyfin may see. Plex shares whole libraries, so it needs no such list.
 CREATE TABLE IF NOT EXISTS sees (who TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (who, key)) WITHOUT ROWID;
+-- The language a title was made in, by TMDB. It never changes, so each one is only asked for once.
+CREATE TABLE IF NOT EXISTS languages (title TEXT PRIMARY KEY, language TEXT NOT NULL) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS items_recent ON items (type, added_at DESC);
 
 CREATE TABLE IF NOT EXISTS tiles (

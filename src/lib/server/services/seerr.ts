@@ -44,6 +44,8 @@ export interface Account { id: number; email: string; plexId?: number | null; pl
 interface Result {
 	id: number;
 	mediaType: string;
+	/** Two letters, for the language it was made in. */
+	originalLanguage?: string;
 	title?: string;
 	name?: string;
 	overview?: string;
@@ -79,6 +81,8 @@ export interface Title {
 	/** What people at TMDB think, out of ten, and how many of them. */
 	rating: number;
 	votes: number;
+	/** The language it was made in, as two letters. Empty when that isn't known. */
+	language: string;
 }
 
 /** When Seerr last didn't answer at all. For a while after that nobody waits long for it. */
@@ -138,6 +142,7 @@ const detailsKept = remembered<Details>(10);
 const searchesKept = remembered<Title[]>(5);
 const qualitiesKept = remembered<Qualities>(5);
 const trendingKept = remembered<Title[]>(60);
+const popularKept = remembered<Title[]>(6 * 60, 40);
 const knownKept = remembered<Title[]>(24 * 60);
 const alikeKept = remembered<Title[]>(24 * 60, 2000);
 const rottenKept = remembered<Rating[]>(24 * 60, 2000);
@@ -145,7 +150,7 @@ const rottenKept = remembered<Rating[]>(24 * 60, 2000);
 export const seerrReady = () => connection('seerr') !== null;
 
 export function forgetSeerr() {
-	for (const kept of [accountsKept, detailsKept, searchesKept, trendingKept, knownKept, alikeKept, rottenKept, qualitiesKept]) kept.clear();
+	for (const kept of [accountsKept, detailsKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, qualitiesKept]) kept.clear();
 	snapshot = { at: 0, from: '', list: [], error: '' };
 	latest = { at: -Infinity, open: '', list: [] };
 	lastAccounts = null;
@@ -336,6 +341,9 @@ export const picture = (kind: 'poster' | 'backdrop' | 'face', path?: string | nu
 /** The same picture through this server, from its address at TMDB. */
 export const fromTmdb = (kind: 'poster' | 'backdrop', url = '') => (/^https:\/\/image\.tmdb\.org\//.test(url) ? picture(kind, url.slice(url.lastIndexOf('/'))) : '');
 
+/** TMDB keeps Cantonese apart from Chinese, under a code of its own. */
+export const languageOf = (r: Pick<Result, 'originalLanguage'>) => (r.originalLanguage === 'cn' ? 'zh' : (r.originalLanguage ?? ''));
+
 export function toTitle(r: Result, kind: Kind): Title {
 	const date = (kind === 'movie' ? r.releaseDate : r.firstAirDate) ?? '';
 	return {
@@ -346,7 +354,8 @@ export function toTitle(r: Result, kind: Kind): Title {
 		backdrop: picture('backdrop', r.backdropPath),
 		media: r.mediaInfo,
 		rating: r.voteAverage ?? 0,
-		votes: r.voteCount ?? 0
+		votes: r.voteCount ?? 0,
+		language: languageOf(r)
 	};
 }
 const toTitles = (list: Result[]) => list.filter((r) => (r.mediaType === 'movie' || r.mediaType === 'tv') && !r.adult).map((r) => toTitle(r, r.mediaType as Kind));
@@ -354,7 +363,21 @@ const toTitles = (list: Result[]) => list.filter((r) => (r.mediaType === 'movie'
 export const searchTitles = (q: string) =>
 	searchesKept.get(q.toLowerCase(), async () => toTitles((await call<{ results: Result[] }>('/search', { query: q, page: '1' })).results));
 
-export const trending = () => trendingKept.get('all', async () => toTitles((await call<{ results: Result[] }>('/discover/trending', { page: '1' })).results));
+const oneOfEach = (list: Title[]) => [...new Map(list.map((t) => [`${t.kind}-${t.id}`, t])).values()];
+
+/** About a hundred, asked once an hour for everyone, so there is something to go through without asking again. */
+export const trending = () => trendingKept.get('all', async () => {
+	const page = async (n: number) => toTitles((await call<{ results: Result[] }>('/discover/trending', { page: String(n) })).results);
+	const pages = await Promise.all([page(1), ...[2, 3, 4, 5].map((n) => page(n).catch(() => []))]);
+	return oneOfEach(pages.flat());
+});
+
+/** What is popular of what was made in one language, movies and shows in turn. */
+export const popularIn = (language: string) => popularKept.get(language, async () => {
+	const of = (kind: Kind) => Promise.all([1, 2].map(async (n) => (await call<{ results: Result[] }>(`/discover/${kind === 'tv' ? 'tv' : 'movies'}/language/${encodeURIComponent(language)}`, { page: String(n) })).results.map((r) => ({ ...r, mediaType: kind }))));
+	const [movies, shows] = (await Promise.all([of('movie'), of('tv')])).map((pages) => toTitles(pages.flat()));
+	return oneOfEach(Array.from({ length: Math.max(movies.length, shows.length) }, (_, i) => [movies[i], shows[i]].filter(Boolean)).flat());
+});
 
 /** What TMDB suggests to people who like a title, best first. */
 export const titlesLike = (kind: Kind, id: number) => alikeKept.get(`${kind}-${id}`, async () => toTitles((await call<{ results: Result[] }>(`/${kind}/${id}/recommendations`, { page: '1' })).results.map((r) => ({ ...r, mediaType: kind }))));

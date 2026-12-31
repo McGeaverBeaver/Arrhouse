@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.52
+
+- A small button beside **For you** and **Popular right now** shows other suggestions. It only changes your own row.
+- Both rows now keep to the languages each person really watches, whatever others on the server watch. Without a history, that's the main language of the library.
+
 ## 1.0.51
 
 - Internet capacity now shows everyone the real Mbps used and available. It was rounded to steps of 10% for people who aren't admins.

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Coming, Found, Peek } from '#lib/types.ts';
 	import Ask from '#lib/Ask.svelte';
+	import { SECTIONS } from '#lib/home.ts';
 	import { arrived, live } from '#lib/live.svelte.ts';
 	import NoLibrary from '#lib/NoLibrary.svelte';
 	import Play from '#lib/Play.svelte';
@@ -25,7 +26,7 @@
 	let coming = $state.raw<Coming | null>(null);
 	/** Only the key is kept, so the preview follows along when a request goes in. */
 	let pickedKey = $state('');
-	const found = $derived([...(forYou.value ?? []), ...(popular.value ?? [])].find((c) => c.key === pickedKey));
+	const found = $derived([...(forYou.value?.cards ?? []), ...(popular.value?.cards ?? [])].find((c) => c.key === pickedKey));
 	const more = (kind: string) => (kind === 'show' ? 'Go to the show' : 'Go to the movie');
 
 	/** A phone shows one day of the week at a time: the one picked, or else the first with something on it. */
@@ -45,9 +46,9 @@
 	{#if data.alert}<div class="pad alert"><Reported {...data.alert} /></div>{/if}
 {/snippet}
 
-{#snippet toAsk(title: string, cards: Found[] | null)}
+{#snippet toAsk(id: 'forYou' | 'popular', row: { cards: Found[]; more: boolean } | null)}
 	<section>
-		<Row {title} {cards} pick={(c) => (pickedKey = c.key)}>
+		<Row title={SECTIONS[id]} cards={row?.cards ?? null} others={row?.more ? id : ''} pick={(c) => (pickedKey = c.key)}>
 			{#snippet under(c)}
 				{#if c.request}<Ask title={c.request} name={c.title} kind="plus" />
 				{:else if SHORT[c.status.state]}<span class={['state', c.status.state]}>{SHORT[c.status.state]}</span>
@@ -141,10 +142,10 @@
 					{/each}
 				</div>{/if}
 			</section>
-		{:else if id === 'forYou' && forYou.value?.length}
-			{@render toAsk('For you', forYou.value)}
-		{:else if id === 'popular' && data.requests && (!popular.value || popular.value.length)}
-			{@render toAsk('Popular right now', popular.value)}
+		{:else if id === 'forYou' && forYou.value?.cards.length}
+			{@render toAsk('forYou', forYou.value)}
+		{:else if id === 'popular' && data.requests && (!popular.value || popular.value.cards.length)}
+			{@render toAsk('popular', popular.value)}
 		{/if}
 	{/each}
 </main>

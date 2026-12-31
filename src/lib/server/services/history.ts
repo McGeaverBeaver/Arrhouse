@@ -34,8 +34,8 @@ export function popularHere(sections: string[], limit: number): Item[] {
 	return found;
 }
 
-/** What someone watched, latest first, each title once. Only for choosing what to suggest to that same person. */
-export const watchedBy = (user: Someone): Promise<{ key: string; title: string }[]> => source().watchedBy(user);
+/** What someone watched, latest first, each title once, with when. Only for choosing what to suggest to that same person. */
+export const watchedBy = (user: Someone): Promise<{ key: string; title: string; at: number }[]> => source().watchedBy(user);
 /** What someone watched to the end since then: "2x4" for an episode, "movie" for a movie. Only for that same person's Home. */
 export const finishedBy = (user: Someone, kind: 'movie' | 'tv', keys: string[], since: number): Promise<Set<string>> => source().finishedBy(user, kind, keys, since);
 

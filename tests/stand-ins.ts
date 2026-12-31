@@ -668,6 +668,9 @@ export const OUTSIDE = [
 ];
 /** What TMDB suggests to people who like a title. 605 is on the server under its name only. */
 export const ALIKE: Record<string, number[]> = { 'movie-9101': [602, 9102, 601, 604, 504, 605, 501, 603], 'tv-9201': [611, 9201, 610] };
+/** Titles for tests about languages: those out in the world, and what the library's own were made in. */
+export const world = { titles: [] as (typeof OUTSIDE)[number][], library: {} as Record<string, string>, asked: [] as string[] };
+export const worldTitle = (id: number, mediaType: 'movie' | 'tv', originalLanguage: string) => title(id, mediaType, `Title ${id}`, 'x', { originalLanguage });
 export const seerrState = { /** By Rotten Tomatoes, and which ones were asked for. */ scores: {} as Record<string, object>, scored: [] as string[], /** A fifth season of every show that hasn't begun. */ announced: false, jellyfin: null as null | { serverId: string }, sonarr: [] as object[], radarr: [] as object[], session: '', users: [] as SeerrUser[], media: [] as Media[], requests: [] as Ask[], next: 1, alike: [] as string[], searches: [] as string[] };
 export function resetSeerr() {
 	seerrState.users = [
@@ -717,10 +720,17 @@ const seerr: Handler = (req, res, url, body) => {
 		const q = url.searchParams.get('query')!.toLowerCase();
 		return void json(res, { results: [...OUTSIDE.filter((t) => ((t as { title?: string }).title ?? (t as { name?: string }).name)!.toLowerCase().includes(q)).map(withInfo), { id: 7, mediaType: 'person', name: 'Harry Person' }] });
 	}
+	if (/^\/(discover|movie|tv)\//.test(path)) world.asked.push(path);
+	const spoken = path.match(/^\/discover\/(movies|tv)\/language\/(\w+)$/);
+	const paged = (list: typeof world.titles) => json(res, { results: list.slice((Number(url.searchParams.get('page')) - 1) * 20).slice(0, 20).map(withInfo) });
+	if (spoken) return void paged(world.titles.filter((t) => t.mediaType === (spoken[1] === 'tv' ? 'tv' : 'movie') && (t as { originalLanguage?: string }).originalLanguage === spoken[2]));
+	if (path === '/discover/trending' && world.titles.length) return void paged(world.titles);
 	if (path === '/discover/trending') return void json(res, { results: [OUTSIDE[1], OUTSIDE[0], OUTSIDE[7], OUTSIDE[2]].map(withInfo) });
 	const by = path.match(/^\/(movie|tv)\/(\d+)\/recommendations$/);
 	if (by) {
 		s.alike.push(`${by[1]}-${by[2]}`);
+		const like = (t: object) => Number((t as { originalLanguage?: string }).originalLanguage === world.library[`/${by[1]}/${by[2]}`]);
+		if (world.titles.length) return void json(res, { results: world.titles.filter((_, i) => i % 4 === Number(by[2]) % 4).sort((a, b) => like(b) - like(a)).map(withInfo) });
 		return void json(res, { results: (ALIKE[`${by[1]}-${by[2]}`] ?? []).flatMap((id) => OUTSIDE.find((t) => t.id === id) ?? []).map(withInfo) });
 	}
 	if (path === '/discover/movies' || path === '/discover/tv') return void json(res, { results: url.searchParams.get('page') === '1' ? OUTSIDE.filter((t) => t.mediaType === (path.endsWith('tv') ? 'tv' : 'movie') && t.id !== 602).map(withInfo) : [] });
@@ -734,6 +744,8 @@ const seerr: Handler = (req, res, url, body) => {
 	const one = path.match(/^\/(movie|tv)\/(\d+)$/);
 	if (one) {
 		const t = OUTSIDE.find((x) => x.mediaType === one[1] && x.id === Number(one[2]));
+		const made = world.library[path];
+		if (made) return void json(res, { ...title(Number(one[2]), one[1] as 'movie', 'In the library', 'x'), originalLanguage: made });
 		if (!t) return void no(500, 'Unable to retrieve');
 		return void json(res, {
 			...withInfo(t), runtime: 104, genres: [{ name: 'Drama' }], credits: { cast: [{ id: 71, name: 'Ruth Hallam', character: 'Ada', profilePath: '/ruth.jpg' }, { id: 72, name: 'Mara Ellison', character: 'Captain', profilePath: '/mara.jpg' }, { id: 73, name: 'Priya Nair', profilePath: null }] }, ...(t.mediaType === 'tv' ? { externalIds: { imdbId: `tt${t.id}` } } : { imdbId: `tt${t.id}` }), relatedVideos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }],

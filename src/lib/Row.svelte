@@ -1,9 +1,20 @@
 <script lang="ts" generics="T extends Card & { href?: string; badge?: string }">
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import type { Snippet } from 'svelte';
+	import { fromAction } from 'svelte/attachments';
 	import type { Card } from './types.js';
 	import { glide, step } from './glide.ts';
 	import Poster from './Poster.svelte';
-	let { title, cards, under, pick, wide = false }: { title: string; cards: T[] | null; under?: Snippet<[T]>; pick?: (card: T) => void; wide?: boolean } = $props();
+	let { title, cards, under, pick, wide = false, others = '' }: { title: string; cards: T[] | null; under?: Snippet<[T]>; pick?: (card: T) => void; wide?: boolean; /** Which row to show others in, when there are any. */ others?: string } = $props();
+	let busy = $state(false);
+	const again = () => {
+		busy = true;
+		return async ({ update }: Parameters<Exclude<Awaited<ReturnType<SubmitFunction>>, void>>[0]) => {
+			await update();
+			busy = false;
+			list?.scrollTo({ left: 0 });
+		};
+	};
 
 	let list = $state<HTMLUListElement>();
 	let ends = $state({ start: true, end: true });
@@ -26,7 +37,19 @@
 <svelte:window onresize={measure} />
 
 <div class="pad head">
-	<h2>{title}</h2>
+	<div class="name">
+		<h2>{title}</h2>
+		{#if others}
+			<form
+				method="POST"
+				action="?/others"
+				{@attach fromAction(enhance, () => again)}
+			>
+				<input type="hidden" name="row" value={others} />
+				<button class={{ busy }} disabled={busy} aria-label="Show others in {title}" title="Show others"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.7M20 5v6h-6" /></svg></button>
+			</form>
+		{/if}
+	</div>
 	{#if !ends.start || !ends.end}
 		<div class="arrows">
 			<button aria-label="Back in {title}" disabled={ends.start} onclick={() => list && step(list, -1)}><svg width="20" height="20" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" /></svg></button>
@@ -65,6 +88,27 @@
 		align-items: center;
 		justify-content: space-between;
 		min-height: 44px;
+	}
+	.name {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		min-width: 0;
+	}
+	.name button {
+		width: 44px;
+		height: 44px;
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+		color: var(--soft);
+	}
+	path {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 	ul {
 		list-style: none;
@@ -202,12 +246,21 @@
 			opacity: 0.25;
 			cursor: default;
 		}
-		.arrows path {
-			fill: none;
-			stroke: currentColor;
-			stroke-width: 2;
-			stroke-linecap: round;
-			stroke-linejoin: round;
+	}
+	@media (hover: hover) {
+		.name button:hover {
+			background: var(--card2);
+			color: var(--ink);
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.busy svg {
+			animation: round 0.7s linear infinite;
+		}
+		@keyframes round {
+			to {
+				transform: rotate(1turn);
+			}
 		}
 	}
 	@media (hover: hover) and (prefers-reduced-motion: no-preference) {

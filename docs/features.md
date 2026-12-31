@@ -70,8 +70,10 @@ They come from the [file of people](https://developer.themoviedb.org/docs/daily-
 ## Suggestions and what's popular
 
 - **For you** suggests titles your server doesn't have, newest first, from what that person watched and asked for. It's kept in memory only, and never shown to anyone else.
+- **The arrow beside For you and Popular right now** shows others, for you only. It goes through what Arrhouse has already fetched, so it asks no other app and has no limit. After half a day without a press, the row starts at the top again.
+- **Languages:** both rows only have titles made in a language that person watches, going by their last half year in Tautulli or Jellyfin. A language counts after two titles, when it's at least a tenth of what they watched. What others on the server watch doesn't matter. Someone with little or no history gets the main language of your library. It goes by the language a title was made in, so a German movie dubbed in English counts as German.
 - **Popular here** shows what at least two people watched in the last 30 days, without who or how many.
-- With Plex, both need Tautulli to know what was watched. Jellyfin keeps that itself.
+- With Plex, these need Tautulli to know what was watched. Jellyfin keeps that itself.
 - **Coming this week** comes from Sonarr and Radarr. **Ready to watch** means that Plex or Jellyfin has it already. It can take a few minutes to show up.
 
 ## Apps and the menu

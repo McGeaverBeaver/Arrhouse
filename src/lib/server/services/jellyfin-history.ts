@@ -51,10 +51,10 @@ export async function popular(): Promise<string[]> {
 	return [...titles].filter(([, t]) => t.people >= FEWEST).sort(([, a], [, b]) => b.people - a.people || b.plays - a.plays).map(([key]) => key).slice(0, 80);
 }
 
-export async function watchedBy(user: Someone): Promise<{ key: string; title: string }[]> {
+export async function watchedBy(user: Someone): Promise<{ key: string; title: string; at: number }[]> {
 	const id = await accountNumber(user);
 	const list = id ? (await lastOf(id, 300)).filter((m) => m.SeriesId || counts(m)) : [];
-	return [...new Map(list.toReversed().map((m) => [m.SeriesId ?? m.Id, { key: m.SeriesId ?? m.Id, title: (m.SeriesId ? m.SeriesName : m.Name) ?? '' }])).values()].toReversed();
+	return [...new Map(list.toReversed().map((m) => [m.SeriesId ?? m.Id, { key: m.SeriesId ?? m.Id, title: (m.SeriesId ? m.SeriesName : m.Name) ?? '', at: at(m) }])).values()].toReversed();
 }
 
 export async function finishedBy(user: Someone, kind: 'movie' | 'tv', keys: string[], since: number): Promise<Set<string>> {

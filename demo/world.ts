@@ -506,7 +506,7 @@ const sabnzbd: Service = ({ q }) => {
 // ---- Seerr.
 
 const trending = ['moon', 'cafe', 'deep', 'nightbus', 'octopus', 'harbour', 'glass', 'whale', 'campfire', 'heist', 'parcel', 'submarine', 'honey', 'kitchen', 'candle', 'pizza', 'maze', 'cat', 'longtide', 'book'].map(called);
-const alike = (t: Known) => ALL.filter((o) => o !== t).map((o) => ({ o, score: o.genres.filter((g) => t.genres.includes(g)).length * 10 + o.rating })).filter((x) => x.score > 10).sort((a, b) => b.score - a.score).slice(0, 20).map((x) => x.o);
+const alike = (t: Known) => ALL.filter((o) => o !== t).map((o) => ({ o, score: o.genres.filter((g) => t.genres.includes(g)).length * 10 + o.rating })).filter((x) => x.score > 10).sort((a, b) => b.score - a.score).slice(0, 40).map((x) => x.o);
 const seerr: Service = (a) => {
 	const { method, q, headers } = a;
 	const path = a.path.replace('/api/v1', '');
@@ -516,8 +516,9 @@ const seerr: Service = (a) => {
 	if (path === '/auth/me') return json(account(me));
 	if (path === '/user') return json({ results: PEOPLE.map((_, i) => account(i + 1)) });
 	if (path === '/search') return list(ALL.filter((t) => has(t.title, q.get('query') ?? '')).slice(0, 20));
-	if (path === '/discover/trending') return list(trending);
-	if (path === '/discover/movies' || path === '/discover/tv') { const from = (Number(q.get('page') ?? 1) - 1) * 20; return list(ALL.filter((t) => t.kind === (path.endsWith('tv') ? 'tv' : 'movie')).slice(from, from + 20)); }
+	const page = (some: Known[]) => { const from = (Number(q.get('page') ?? 1) - 1) * 20; return list(some.slice(from, from + 20)); };
+	if (path === '/discover/trending') return page([...trending, ...ALL.filter((t) => !trending.includes(t))]);
+	if (/^\/discover\/(movies|tv)(\/language\/en)?$/.test(path)) return page(ALL.filter((t) => t.kind === (path.startsWith('/discover/tv') ? 'tv' : 'movie')));
 	const [, kind, id, more] = path.match(/^\/(movie|tv)\/(\d+)(\/recommendations|\/ratings)?$/) ?? [];
 	const t = kind && ALL.find((t) => t.kind === kind && t.tmdb === Number(id));
 	if (t && more === '/ratings') return json({ title: t.title, criticsScore: Math.round(t.rating * 10 + (t.n % 11)), audienceScore: Math.round(t.rating * 10 - (t.n % 7)) });
