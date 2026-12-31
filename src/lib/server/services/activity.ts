@@ -359,14 +359,15 @@ export async function activityOf(arr: Arr, work: number, sections: string[]): Pr
 /** Also those that somebody just did something about, because they may come back. */
 let stuck: Job[] = [];
 let looked = 0;
-/** How many problems there were at the last look. It never waits for a service, so every page can ask. */
-export function problemCount(): number {
+/** How many problems with movies (Radarr) or shows (Sonarr) there were at the last look. It never waits for a service, so every page can ask. */
+export function problemCount(whose: Arr[]): number {
+	if (!whose.length) return 0;
 	if (Date.now() - looked > 60_000) {
 		looked = Date.now();
 		void everything().then((all) => (stuck = problems(all, all.whole)));
 	}
 	// What somebody just did something about doesn't count anymore, without a new look.
-	return stuck.filter((j) => !isHandled(keyOf(j))).length;
+	return stuck.filter((j) => whose.includes(j.arr) && !isHandled(keyOf(j))).length;
 }
 
 export interface Activity {
@@ -382,6 +383,25 @@ export interface Activity {
 	capacity: Capacity | null;
 	leaving: LeavingSoon[];
 	moreLeaving: number;
+}
+
+const NOTHING: Activity = {
+	connected: { downloads: false, control: false, watching: false, cleanup: false }, errors: { downloads: [], watching: [], cleanup: [] },
+	space: null, problems: [], speed: '', paused: false, downloads: [], watching: [], capacity: null, leaving: [], moreLeaving: 0
+};
+const mineIn = (whose: Arr[]) => (job: Job | null) => job !== null && whose.includes(job.arr);
+
+/** For someone who isn't an admin: only the downloads of their kind of titles. */
+export async function queueFor(user: Pick<SessionUser, 'id' | 'email' | 'role'>, whose: Arr[]): Promise<Activity> {
+	if (!whose.length) return NOTHING;
+	const [all, { sections }] = await Promise.all([everything(), sectionsFor(user)]);
+	const mine = mineIn(whose);
+	const [troubles, downloads] = await Promise.all([asProblems(problems(all).filter(mine), sections), asDownloads(all, sections, mine)]);
+	return {
+		...NOTHING, problems: troubles, downloads,
+		connected: { ...NOTHING.connected, downloads: whose.some((arr) => connection(arr)) },
+		errors: { ...NOTHING.errors, downloads: whose.flatMap((arr) => (all[arr].error ? [`${SERVICES[arr].name} can’t be read. ${all[arr].error}`] : [])) }
+	};
 }
 
 export async function activity(user: Pick<SessionUser, 'id' | 'email' | 'role'>): Promise<Activity> {
@@ -413,7 +433,7 @@ export async function activity(user: Pick<SessionUser, 'id' | 'email' | 'role'>)
 	};
 }
 
-// ---- What an admin can do. Every action looks the download up again first, so a page that was left open can't hit the wrong one.
+// ---- What can be done. `whose` is what someone may touch, and an admin may touch everything. Every action looks the download up again first, so a page that was left open can't hit the wrong one.
 
 export type Done = { message: string; log: string };
 const GONE = 'That one isn’t on the list anymore.';
@@ -423,9 +443,9 @@ async function fresh() {
 	return everything();
 }
 
-export async function findJob(id: string): Promise<Job> {
+export async function findJob(id: string, whose: Arr[]): Promise<Job> {
 	const arr = id.split('-')[0];
-	if (!isArr(arr)) throw new ServiceError(GONE);
+	if (!isArr(arr) || !whose.includes(arr)) throw new ServiceError(GONE);
 	queues[arr].forget();
 	const answer = await queues[arr].get();
 	if (answer.error) throw new ServiceError(answer.error);
@@ -450,9 +470,10 @@ export async function setPaused(paused: boolean): Promise<Done> {
 	return paused ? { message: 'All downloads are paused.', log: 'Paused all downloads' } : { message: 'Downloads are running again.', log: 'Resumed all downloads' };
 }
 
-export async function changeDownload(id: string, what: Step): Promise<Done> {
+/** `whose` is null for an admin, who may also touch a download that belongs to no title. */
+export async function changeDownload(id: string, what: Step, whose: Arr[] | null): Promise<Done> {
 	const all = await fresh();
-	const hit = inOrder(all).find(({ row, job }) => (row?.id ?? job!.id) === id);
+	const hit = inOrder(all).find(({ row, job }) => (row?.id ?? job!.id) === id && (!whose || mineIn(whose)(job)));
 	if (!hit) throw new ServiceError(all.apps.find((a) => id.startsWith(`${a.id}-`))?.error || GONE);
 	const { row, job } = hit;
 	const name = job ? nameOf(job) : row!.slot.name;
@@ -496,8 +517,8 @@ async function anotherCopy(job: Job): Promise<Done> {
 	return { message: `Looking for another copy of ${name}.`, log: `Asked for another copy of ${name}` };
 }
 
-export async function fixProblem(id: string, what: 'again' | 'remove'): Promise<Done> {
-	const job = await findJob(id);
+export async function fixProblem(id: string, what: 'again' | 'remove', whose: Arr[]): Promise<Done> {
+	const job = await findJob(id, whose);
 	if (what === 'again') return anotherCopy(job);
 	const name = nameOf(job);
 	await takeAway(job);
@@ -505,8 +526,8 @@ export async function fixProblem(id: string, what: 'again' | 'remove'): Promise<
 }
 
 /** Clears every failed download at once. What is downloaded and only waits to be added stays, because that is still good. */
-export async function clearStuck(): Promise<Done> {
-	const stuck = problems(await fresh()).filter((j) => troubleWith(j) === 'failed');
+export async function clearStuck(whose: Arr[]): Promise<Done> {
+	const stuck = problems(await fresh()).filter((j) => mineIn(whose)(j) && troubleWith(j) === 'failed');
 	if (!stuck.length) throw new ServiceError('Nothing is stuck anymore.');
 	let [cleared, again] = [0, 0];
 	let last: unknown;
@@ -544,8 +565,8 @@ export async function filesIn(job: Job): Promise<Choice[]> {
 	return (job.arr === 'radarr' ? files.slice(0, 1) : files).map(guess);
 }
 
-export async function importNow(id: string): Promise<Done> {
-	const job = await findJob(id);
+export async function importNow(id: string, whose: Arr[]): Promise<Done> {
+	const job = await findJob(id, whose);
 	// Finding the files can take a while, and the alert is gone from the start.
 	return imported(job, async () => {
 		const clear = (await filesIn(job)).filter((c) => c.work && (job.arr === 'radarr' || c.episodes.length));

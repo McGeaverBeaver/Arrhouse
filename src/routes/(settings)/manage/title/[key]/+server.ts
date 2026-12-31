@@ -1,10 +1,12 @@
 import { json, type RequestEvent } from '@sveltejs/kit';
+import { kindsOf, queueOf } from '#lib/rights.ts';
 import { audit } from '#lib/server/db.ts';
 import { ServiceError } from '#lib/server/services/http.ts';
-import { change, cleanupOf, episodes, managed, past, releases, renames, watchedOf } from '#lib/server/services/manage.ts';
+import { change, cleanupOf, episodes, managed, past, releases, renames, watchedOf, type Manager } from '#lib/server/services/manage.ts';
 import { WAITS, type Change, type Part, type Step } from '#lib/types.ts';
 
-/** For the Manage panel of a title. Like everything under /manage, hooks.server.ts lets only library managers through. */
+/** For the Manage panel of a title. Like everything under /manage, hooks.server.ts lets only library managers through. Whether it's their kind of title is checked in manage.ts. */
+const managerOf = ({ user, rights }: App.Locals): Manager => ({ ...user!, kinds: kindsOf(rights), queue: queueOf(user!.role === 'admin', rights) });
 
 const STEPS: Step[] = ['pause', 'resume', 'up', 'again', 'remove', 'import'];
 const whole = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 1e9;
@@ -53,13 +55,13 @@ export const GET = ({ params, url, locals }: RequestEvent<{ key: string }>) => {
 	if (!p) return no('That didn’t work. Reload the page and try again.');
 	const what = url.searchParams.get('get');
 	return answer(async () =>
-		what === 'releases' ? releases(params.key, p, locals.user!)
-		: what === 'episodes' && p.season !== undefined ? { episodes: await episodes(params.key, p.season, locals.user!) }
-		: what === 'watched' ? { watched: await watchedOf(params.key, locals.user!) }
-		: what === 'renames' ? { renames: await renames(params.key, locals.user!) }
-		: what === 'past' ? { past: await past(params.key, locals.user!) }
-		: what === 'cleanup' ? { cleanup: await cleanupOf(params.key, locals.user!) }
-		: managed(params.key, locals.user!)
+		what === 'releases' ? releases(params.key, p, managerOf(locals))
+		: what === 'episodes' && p.season !== undefined ? { episodes: await episodes(params.key, p.season, managerOf(locals)) }
+		: what === 'watched' ? { watched: await watchedOf(params.key, managerOf(locals)) }
+		: what === 'renames' ? { renames: await renames(params.key, managerOf(locals)) }
+		: what === 'past' ? { past: await past(params.key, managerOf(locals)) }
+		: what === 'cleanup' ? { cleanup: await cleanupOf(params.key, managerOf(locals)) }
+		: managed(params.key, managerOf(locals))
 	);
 };
 
@@ -70,7 +72,7 @@ export const POST = async ({ params, request, locals }: RequestEvent<{ key: stri
 	const c = body && typeof body === 'object' ? read(body) : null;
 	if (!c) return no('That didn’t work. Reload the page and try again.');
 	return answer(async () => {
-		const done = await change(params.key, c, locals.user!);
+		const done = await change(params.key, c, managerOf(locals));
 		audit(locals.user!.name, done.log);
 		return { message: done.message };
 	});

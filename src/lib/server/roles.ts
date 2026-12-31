@@ -1,4 +1,4 @@
-import type { Role } from '#lib/types.ts';
+import { RIGHTS, type Right, type Role } from '#lib/types.ts';
 import { atomically, db, getSetting, setSetting } from './db.js';
 import { oidcSettings, saveOidcSettings } from './settings.js';
 
@@ -6,13 +6,15 @@ export const split = (list: string) => list.split(',').map((g) => g.trim()).filt
 
 /**
  * What people can be. Everyone has one role. Admin can do everything, and new people start as a viewer, so those two
- * always stay. Other roles only decide which apps someone sees. An id never changes and is never used again.
+ * always stay. Other roles decide which apps someone sees, and may let them do more. An id never changes and is never used again.
  */
 export interface RoleInfo {
 	id: Role;
 	name: string;
 	/** The groups of the sign-in provider that give this role, with commas between. */
 	groups: string;
+	/** What it lets people do. Nothing, until an admin says so. */
+	rights?: Right[];
 	/** It was removed, and its groups give this role now. */
 	to?: Role;
 }
@@ -34,6 +36,11 @@ export const roles = () => all().filter((r) => !r.to);
 /** The ones that groups can give. */
 export const groupRoles = all;
 export const isRole = (id: string) => roles().some((r) => r.id === id);
+/** What a role lets people do. Never anything for viewers, because that is what everybody starts as. Admins aren't limited by this. */
+export const rightsIn = (id: Role): Right[] => {
+	const said = (id === 'viewer' && []) || roles().find((r) => r.id === id)?.rights || [];
+	return id === 'admin' ? [...RIGHTS] : RIGHTS.filter((r) => said.includes(r));
+};
 export const roleName = (id: Role) => roles().find((r) => r.id === id)?.name ?? 'No role';
 
 function save(list: RoleInfo[]) {
@@ -41,7 +48,7 @@ function save(list: RoleInfo[]) {
 	for (const [id, field] of Object.entries(OLD_GROUPS)) settings[field] = list.find((r) => r.id === id)?.groups ?? '';
 	saveOidcSettings(settings);
 	// A removed role without groups has nothing left to say.
-	setSetting('roles', JSON.stringify(list.filter((r) => !r.to || split(r.groups).length).map(({ id, name, groups, to }) => ({ id, name, ...(id in OLD_GROUPS ? {} : { groups }), ...(to ? { to } : {}) }))));
+	setSetting('roles', JSON.stringify(list.filter((r) => !r.to || split(r.groups).length).map(({ id, name, groups, rights, to }) => ({ id, name, ...(id in OLD_GROUPS ? {} : { groups }), ...(rights?.length && !to ? { rights } : {}), ...(to ? { to } : {}) }))));
 }
 
 /** The role that someone's groups give them, or null for no access. With more than one, the last in the list counts. */
@@ -59,11 +66,11 @@ function wrongName(name: string, but = ''): string {
 	if (!name) return 'Enter a name.';
 	return roles().some((r) => r.id !== but && r.name.toLowerCase() === name.toLowerCase()) ? `There already is a role called ${name}.` : '';
 }
-export function addRole(name: string): string {
+export function addRole(name: string, rights: Right[] = []): string {
 	const wrong = wrongName(name) || (roles().length >= MOST ? 'That’s the most roles there can be.' : '');
 	if (wrong) return wrong;
 	const list = all();
-	save([...list.slice(0, -1), { id: `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name, groups: '' }, list.at(-1)!]);
+	save([...list.slice(0, -1), { id: `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name, groups: '', rights }, list.at(-1)!]);
 	return '';
 }
 export function renameRole(id: Role, name: string): string {
@@ -71,6 +78,13 @@ export function renameRole(id: Role, name: string): string {
 	if (!wrong) save(all().map((r) => (r.id === id ? { ...r, name } : r)));
 	return wrong;
 }
+export const mayHaveRights = (id: Role) => id !== 'viewer' && id !== 'admin';
+export const setRights = (id: Role, rights: Right[]) => save(all().map((r) => (r.id === id && mayHaveRights(id) ? { ...r, rights } : r)));
+/** The roles its people can get when it's removed: never one that lets them do more. */
+export const mayBecome = (id: Role) => {
+	const had = rightsIn(id);
+	return roles().filter((r) => r.id !== id && r.id !== 'admin' && rightsIn(r.id).every((x) => had.includes(x)));
+};
 export const mayRemove = (id: Role) => id !== 'viewer' && id !== 'admin';
 
 /** How many people have it, however they sign in. */
@@ -82,7 +96,7 @@ export const countOf = (id: Role) => (db.prepare('SELECT COUNT(*) AS n FROM user
  */
 export function removeRole(id: Role, to: Role, forgetIn: (id: Role) => void): string {
 	if (!isRole(id) || !mayRemove(id)) return 'This role can’t be removed.';
-	if (!isRole(to) || to === id || to === 'admin') return 'Pick another role for its people.';
+	if (!mayBecome(id).some((r) => r.id === to)) return 'Pick another role for its people.';
 	atomically(() => {
 		for (const [table, column] of [['users', 'role'], ['users', 'plex_role'], ['sessions', 'role']]) db.prepare(`UPDATE ${table} SET ${column} = ? WHERE ${column} = ?`).run(to, id);
 		forgetIn(id);

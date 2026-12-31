@@ -196,14 +196,14 @@ function part(n: number[]): string {
 	return n.length === 1 ? `Season ${n[0]}` : n.length < 4 ? `Seasons ${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : `${n.length} seasons`;
 }
 
-export async function cards(list: Request[], asker: Asker, sections: string[], admin: boolean): Promise<RequestCard[]> {
+export async function cards(list: Request[], asker: Asker, sections: string[], decides: boolean): Promise<RequestCard[]> {
 	const made = await Promise.all(
 		list.map(async (r) => {
 			const d = await titleDetails(r.type, r.media.tmdbId).catch(() => null);
 			if (!d) return null;
 			const t = toTitle(d, r.type);
 			const item = inLibrary(r.type, t.id, sections);
-			const deciding = admin && isPending(r);
+			const deciding = decides && isPending(r);
 			const q = deciding ? await qualitiesFor(r).catch(() => null) : null;
 			return {
 				id: r.id, href: `/title/${item?.key ?? `${r.type}-${t.id}`}`, title: t.title, poster: t.poster, part: part(seasonsOf([r])),
@@ -212,7 +212,7 @@ export async function cards(list: Request[], asker: Asker, sections: string[], a
 				status: isReady(r) && !item && r.requestedBy.id !== asker.account?.id ? { ...describe(r), text: 'In the library' } : describe(r, t.date),
 				canCancel: isPending(r) && r.requestedBy.id === asker.account?.id,
 				canDecide: deciding, qualities: q?.list ?? [], usual: q?.list.find((x) => x.id === (r.profileId || q.usual))?.name ?? '',
-				canRetry: admin && r.status === 4
+				canRetry: decides && r.status === 4
 			};
 		})
 	);
@@ -290,7 +290,7 @@ export const requestActions = {
 		return result.ok ? { slug: String(id), ...result } : fail(400, { slug: String(id), ...result });
 	},
 	decide: async ({ request, locals }: RequestEvent) => {
-		if (locals.user?.role !== 'admin') error(403, 'This is for admins.');
+		if (!locals.user || !locals.rights.includes('requests')) error(403, 'This is for admins.');
 		const data = await request.formData();
 		const id = Number(text(data, 'id'));
 		const choice = text(data, 'choice');

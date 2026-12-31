@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { keep } from './keep.ts';
+	import { mayManage } from './rights.ts';
 	import type { Report } from './types.js';
 	import { page } from '$app/state';
 	import Manage from './Manage.svelte';
-	/** For admins, at the top of Home: what people reported since it was last put aside. Newest first. */
+	/** For whoever looks after them, at the top of Home: what people reported since it was last put aside. Newest first. */
 	let { reports, total }: { reports: Report[]; /** Every open one, also those that were put aside. */ total: number } = $props();
 	/** A phone has room for one. */
 	const FEW = 2;
@@ -28,7 +29,7 @@
 			</div>
 			<form method="POST" action="?/fixed" {@attach keep}>
 				<input type="hidden" name="id" value={r.id} />
-				{#if r.key && page.data.library}<Manage at={r.key} title={r.title} label="Fix it" start={{ season: r.season, episode: r.episode }} />{/if}
+				{#if r.key && mayManage(page.data.rights, r.kind)}<Manage at={r.key} title={r.title} label="Fix it" start={{ season: r.season, episode: r.episode }} />{/if}
 				<button class="btn sec" aria-label="{r.title} is fixed">It’s fixed</button>
 			</form>
 		</article>

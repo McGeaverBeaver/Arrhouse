@@ -318,7 +318,7 @@
 				<div class="going">
 					<div><strong>{p.title}</strong>{#if p.back}<p class="warn">{p.back}</p>{/if}<p class={p.likely ? 'good' : 'warn'}>{p.reason}</p><Why problem={p} /></div>
 					<div class="acts">
-						{#if p.waiting && page.data.admin}<button class={['btn', p.likely ? 'pri' : 'sec']} disabled={busy !== ''} onclick={() => step(p.id, 'import')}>Complete import</button><a class="btn sec" href="/activity/pick?id={p.id}">Pick the right {p.id.startsWith('sonarr') ? 'show' : 'movie'}</a>{/if}
+						{#if p.waiting && page.data.queue}<button class={['btn', p.likely ? 'pri' : 'sec']} disabled={busy !== ''} onclick={() => step(p.id, 'import')}>Complete import</button><a class="btn sec" href="/activity/pick?id={p.id}">Pick the right {p.id.startsWith('sonarr') ? 'show' : 'movie'}</a>{/if}
 						{#if p.canRetry && p.waiting}<Remove title={p.title} what="Get another release" ask="Delete it and get another" words press={() => step(p.id, 'again')} />
 						{:else if p.canRetry}<button class="btn sec" disabled={busy !== ''} onclick={() => step(p.id, 'again')}>Get another release</button>{/if}
 						<Remove title={p.title} what={p.waiting ? 'Delete download' : 'Remove'} words press={() => step(p.id, 'remove')} />
@@ -336,7 +336,7 @@
 					</div>
 				</div>
 			{/each}
-			{#if t.downloads.length > 3}{#if page.data.admin}<a class="txt" href="/activity">See all {t.downloads.length} in Activity</a>{:else}<p class="soft">And {t.downloads.length - 3} more downloads.</p>{/if}{/if}
+			{#if t.downloads.length > 3}{#if page.data.queue}<a class="txt" href="/activity">See all {t.downloads.length} in Activity</a>{:else}<p class="soft">And {t.downloads.length - 3} more downloads.</p>{/if}{/if}
 
 			<section>
 				<label class="field">Quality

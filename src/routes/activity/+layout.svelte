@@ -9,7 +9,7 @@
 <main class="pad">
 	<div class="top">
 		<h1>Activity</h1>
-		{#if data.tv}
+		{#if data.tv && data.activity}
 			<nav aria-label="Activity">
 				{#each tabs as [href, label] (href)}<a {href} aria-current={page.url.pathname === href ? 'page' : undefined}>{label}</a>{/each}
 			</nav>

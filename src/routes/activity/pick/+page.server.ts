@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { queueOf } from '#lib/rights.ts';
 import { audit } from '#lib/server/db.ts';
 import { text } from '#lib/server/form.ts';
 import { add, filesIn, findJob, forgetActivity, nameOf, reasonOf } from '#lib/server/services/activity.ts';
@@ -9,10 +10,12 @@ import type { Actions, PageServerLoad } from './$types';
 
 const whole = (v: string | null) => (v && /^\d{1,9}$/.test(v) ? Number(v) : 0);
 
-export const load: PageServerLoad = async ({ url }) => {
+const whose = ({ user, rights }: App.Locals) => queueOf(user!.role === 'admin', rights);
+
+export const load: PageServerLoad = async ({ url, locals }) => {
 	const id = url.searchParams.get('id') ?? '';
 	try {
-		const job = await findJob(id);
+		const job = await findJob(id, whose(locals));
 		const show = job.arr === 'sonarr';
 		const [choices, all] = await Promise.all([filesIn(job), works(job.arr)]);
 		const guess = choices[0].work;
@@ -40,7 +43,7 @@ export const actions: Actions = {
 		const no = (message: string) => fail(400, { ok: false, message });
 		const work = whole(text(data, 'work'));
 		try {
-			const job = await findJob(text(data, 'id'));
+			const job = await findJob(text(data, 'id'), whose(locals));
 			const files = await filesIn(job);
 			if (!work) return no(`Pick a ${job.arr === 'sonarr' ? 'show' : 'movie'} first.`);
 			// Only files that belong to this download, and only episodes of the chosen show.

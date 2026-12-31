@@ -1,4 +1,5 @@
 import { iconVersion } from '#lib/server/app-icons.ts';
+import { inActivity, mayManage, queueOf } from '#lib/rights.ts';
 import { attentionCount } from '#lib/server/attention.ts';
 import { DEMO, EXAMPLE, LOCAL_LOGIN } from '#lib/server/env.ts';
 import { settingUp } from '#lib/server/first.ts';
@@ -18,11 +19,14 @@ export const load: LayoutServerLoad = ({ locals }) => {
 	// Also for whoever hid all of them, because the page is where they bring them back.
 	const apps = locals.user !== null && tilesFor(locals.user).length > 0;
 	const on = libraryOn();
-	const shelves = locals.library && (on.movie || on.tv);
+	const shelves = (on.movie && mayManage(locals.rights, 'movie')) || (on.tv && mayManage(locals.rights, 'tv'));
+	const activity = inActivity(admin, locals.rights);
 	return {
-		site: appearance(), iconVersion: iconVersion(), user: locals.user && { name: locals.user.name, email: locals.user.email }, admin, manages: locals.manages, library: locals.library, shelves, requests, apps,
-		tv: admin && connection('opendvr') !== null,
-		attention: admin ? attentionCount() : 0,
+		site: appearance(), iconVersion: iconVersion(), user: locals.user && { name: locals.user.name, email: locals.user.email }, admin, manages: locals.manages, rights: locals.rights, shelves, requests, apps,
+		/** Activity, and whether they also have the downloads there. */
+		activity, queue: queueOf(admin, locals.rights).length > 0,
+		tv: locals.rights.includes('tv') && connection('opendvr') !== null,
+		attention: activity ? attentionCount(locals) : 0,
 		streams: locals.user !== null && mediaReady(), server: serverName(), localLogin: admin && LOCAL_LOGIN, settingUp: admin && settingUp(),
 		plexApp: mediaServer() === 'plex' && getSetting('plex_app') !== 'off', test: testOn(), demo: DEMO, example: EXAMPLE,
 		menu: locals.user ? menuFor(locals.user) : [],

@@ -1,6 +1,7 @@
-import { SITE_PARTS, type SitePart, type Role, type SessionUser } from '#lib/types.ts';
+import { RIGHTS, SITE_PARTS, type Right, type SitePart, type Role, type SessionUser } from '#lib/types.ts';
 import { audit, db, getSetting, setSetting } from './db.js';
 import { OWNER } from './env.js';
+import { rightsIn } from './roles.js';
 
 /**
  * One person can own the site: the admin whose email address is in OWNER. They alone manage its settings, and
@@ -42,24 +43,31 @@ export function meetOwner(person: { id: string; name: string; email: string }, r
 
 /**
  * The Library isn't about the site's settings, so it isn't one of their parts. Admins have it unless the owner took it
- * away, and others only when the owner gave it to them. Kept with the parts.
+ * away, and others when the owner gave it to them, or when their role lets them. Kept with the parts.
  */
 const LIBRARY = 'library';
 const NO_LIBRARY = '-library';
 export function hasLibrary(role: Role, parts: string): boolean {
+	// Without an owner nobody gave or took anything.
+	if (!ownerId()) return role === 'admin';
 	const said = JSON.parse(parts || '[]') as string[];
-	return role === 'admin' ? !ownerId() || !said.includes(NO_LIBRARY) : ownerId() !== '' && said.includes(LIBRARY);
+	return role === 'admin' ? !said.includes(NO_LIBRARY) : said.includes(LIBRARY);
+}
+
+/** What someone may do apart from the site's settings: by their role, and by what the owner said about them. */
+export function rightsFor(role: Role, parts: string): Right[] {
+	const [library, byRole] = [hasLibrary(role, parts), rightsIn(role)];
+	return RIGHTS.filter((r) => (r === 'movies' || r === 'shows' ? library || (role !== 'admin' && byRole.includes(r)) : byRole.includes(r)));
 }
 
 const partsOf = (json: string) => SITE_PARTS.filter((p) => (JSON.parse(json || '[]') as string[]).includes(p));
 
 /** What someone may manage, and whether they have the last word. Someone with the container's log always has. */
-export function accessOf(user: SessionUser | null): { owner: boolean; manages: readonly SitePart[]; library: boolean } {
-	if (!user) return { owner: false, manages: [], library: false };
-	if (user.kind === 'local' || isOwner(user.id) || (!ownerId() && user.role === 'admin')) return { owner: true, manages: SITE_PARTS, library: true };
-	if (!ownerId()) return { owner: false, manages: [], library: false };
+export function accessOf(user: SessionUser | null): { owner: boolean; manages: readonly SitePart[]; rights: readonly Right[] } {
+	if (!user) return { owner: false, manages: [], rights: [] };
+	if (user.kind === 'local' || isOwner(user.id) || (!ownerId() && user.role === 'admin')) return { owner: true, manages: SITE_PARTS, rights: RIGHTS };
 	const row = db.prepare('SELECT parts FROM users WHERE id = ?').get(user.id) as { parts: string } | undefined;
-	return { owner: false, manages: partsOf(row?.parts ?? ''), library: hasLibrary(user.role, row?.parts ?? '') };
+	return { owner: false, manages: givenTo(row?.parts ?? ''), rights: rightsFor(user.role, row?.parts ?? '') };
 }
 
 export const givenTo = (parts: string) => (ownerId() ? partsOf(parts) : []);
@@ -73,3 +81,5 @@ export const ownerStatus = () => ({ named: OWNER, known: ownerId() !== '' });
 
 /** Roles and the limits for everyone also change what the person at the wheel gets, so they are for admins. */
 export const mayRoles = (who: { owner: boolean; user: SessionUser | null }) => who.owner || who.user?.role === 'admin';
+/** Nobody gives a role that lets people do more than they may do themselves. */
+export const mayGive = (who: { owner: boolean; rights: readonly Right[] }, role: Role) => who.owner || rightsIn(role).every((r) => who.rights.includes(r));

@@ -1,14 +1,17 @@
 import { fail } from '@sveltejs/kit';
+import { kindsOf } from '#lib/rights.ts';
 import { audit } from '#lib/server/db.ts';
 import { text } from '#lib/server/form.ts';
 import { ServiceError } from '#lib/server/services/http.ts';
-import { add, APP, EPISODES, libraryOn, look, readFilters } from '#lib/server/services/library.ts';
+import { add, APP, EPISODES, libraryOn, look, readFilters, refuseKind } from '#lib/server/services/library.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-/** hooks.server.ts lets only library managers through. */
-export const load: PageServerLoad = async ({ url }) => {
-	const on = libraryOn();
-	const filters = readFilters(url);
+/** hooks.server.ts lets only library managers through. Which kind of titles they manage is checked here. */
+export const load: PageServerLoad = async ({ url, locals }) => {
+	const may = kindsOf(locals.rights);
+	const there = libraryOn();
+	const on = { movie: there.movie && may.includes('movie'), tv: there.tv && may.includes('tv') };
+	const filters = readFilters(url, may);
 	const episodes = Object.entries(EPISODES).map(([id, name]) => ({ id, name }));
 	try {
 		return { on, filters, episodes, app: APP[filters.kind], problem: '', shown: on[filters.kind] ? await look(filters) : null };
@@ -23,6 +26,7 @@ export const actions: Actions = {
 		const data = await request.formData();
 		const [kind, id, episodes] = [text(data, 'kind'), text(data, 'id'), text(data, 'episodes') || 'all'];
 		if ((kind !== 'movie' && kind !== 'tv') || !/^[1-9]\d{0,8}$/.test(id) || !Object.hasOwn(EPISODES, episodes)) return fail(400, { ok: false, message: 'That didn’t work. Reload the page and try again.' });
+		refuseKind(kindsOf(locals.rights), kind);
 		try {
 			const done = await add(kind, Number(id), { profile: Number(text(data, 'profile')), folder: text(data, 'folder'), episodes: episodes as keyof typeof EPISODES, search: data.has('search') });
 			audit(locals.user!.name, done.log);

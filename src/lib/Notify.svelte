@@ -6,6 +6,7 @@
 	let { key, title = '' }: { key: string; title?: string } = $props();
 	let phase = $state<'unknown' | 'off' | 'on' | 'blocked' | 'install'>('unknown');
 	let problem = $state('');
+	const also = $derived([...(page.data.rights.includes('requests') ? ['when a request waits for your approval'] : []), ...(page.data.rights.includes('reports') ? ['when someone reports a problem'] : [])]);
 
 	onMount(async () => {
 		if (!('serviceWorker' in navigator)) return;
@@ -50,10 +51,10 @@
 		{#if title}<header><h2>{title}</h2></header>{/if}
 		<div class="stack">
 		{#if phase === 'on'}
-			<p>This device will tell you when something you asked for is approved, declined or ready{page.data.admin ? ', when a request waits for your approval, and when someone reports a problem' : ''}.</p>
+			<p>This device will tell you when something you asked for is approved, declined or ready{also.length ? `, ${also.join(', ')}` : ''}.</p>
 			<div><button class="txt" onclick={turnOff}>Turn off notifications</button></div>
 		{:else if phase === 'off'}
-			<p>Want to know when something you asked for is approved or ready{page.data.admin ? ', when a request waits for your approval, or when someone reports a problem' : ''}?</p>
+			<p>Want to know when something you asked for is approved or ready{also.length ? `, ${also.join(', ')}` : ''}?</p>
 			<div><button class="btn sec" onclick={turnOn}>Notify me on this device</button></div>
 		{:else if phase === 'install'}
 			<p>On an iPhone or iPad, notifications work once this site is on your Home Screen.</p>

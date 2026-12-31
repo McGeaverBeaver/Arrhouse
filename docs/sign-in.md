@@ -26,11 +26,26 @@ The groups are for authentik. Use these names, or enter your own in **Settings >
 
 Admins can add, rename and remove roles in **Settings > People > Roles**.
 
-- **Everyone has one role.** A role decides which apps someone sees. Only admins get into Activity and the site settings.
+- **Everyone has one role.** A role decides which apps someone sees, and what they may manage. Only admins, and people the owner picks, get into the site settings.
 - **Viewer and Admin always stay.** New people start as viewers, and somebody has to be an admin. You can rename both.
 - **With authentik,** enter the groups for a role in **Settings > Sign-in > authentik settings**. Someone in the groups of more than one role gets the one furthest down that list, where Admin is last. To share an app with someone for more than one reason, tick the groups or the person on the app itself.
-- **Removing a role** gives its people the role you pick. Apps that were shared with the removed role aren't shared with the other one, so nobody gets an app because of it. If only that role saw an app, nobody sees it until you share it again.
-- **Only the owner makes admins.** Admins who manage People can give the other roles. Someone else who manages People can give Viewer and the role they have themselves.
+- **Removing a role** gives its people the role you pick, with the apps that role sees. Apps that were shared with the removed role aren't shared with the other one, so whoever had that role before gets nothing new. If only that role saw an app, nobody sees it until you share it again.
+- **Only the owner makes admins.** Admins who manage People can give the other roles. Someone else who manages People can give Viewer and the role they have themselves. Nobody but the owner can give a role that lets people do more than they may do themselves.
+
+#### What a role may manage
+
+Every role starts with nothing. Viewer stays that way, because new people start there, and Admin always has everything.
+
+| Right | What it gives |
+| --- | --- |
+| Movies | The Library and the Manage button for movies: add, search, pick a download, change the quality, delete. This is what Arrhouse does with Radarr. |
+| TV shows | The same for shows, with Sonarr. |
+| Downloads | The downloads and stuck downloads in Activity, only for movies or shows the role also manages. Pausing everything at once stays with admins. |
+| Requests | Approving and declining what people ask for, their own requests too, and a notification when one waits. |
+| Reported problems | What people report about a title, and who did, with a notification. |
+| TV recordings | Recording and cancelling with OpenDVR. |
+
+None of these opens the site settings, or shows who is watching. The owner can still make one person a library manager in **Settings > People**. That covers movies and shows, whatever their role is. When you remove a role, its people can only go to a role that lets them do the same or less.
 
 ## Plex
 

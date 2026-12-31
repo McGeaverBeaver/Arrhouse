@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { keep } from '#lib/keep.ts';
 	import { arrived, live } from '#lib/live.svelte.ts';
+	import { mayManage } from '#lib/rights.ts';
 	import Manage from '#lib/Manage.svelte';
 	import Play from '#lib/Play.svelte';
 	import StatusLine from '#lib/StatusLine.svelte';
@@ -49,7 +50,7 @@
 			{#if data.request}<Ask title={data.request} name={t.title} label={(more?.seasons.length ?? 0) > 1 ? (more?.seasons.every((s) => s.canRequest) ? 'Request all seasons' : 'Request the rest') : 'Request'} big />
 			{:else if more?.request}<Ask title={more.request} name={t.title} label="Request the rest" kind="sec" big />{/if}
 			<a class="btn sec big" href={more?.trailer || data.trailer} target="_blank" rel="noreferrer">{more?.trailer ? 'Watch the trailer' : 'Find a trailer'}</a>
-			{#if data.library && !data.request}{#key page.params.key}<Manage at={page.params.key!} title={t.title} big />{/key}{/if}
+			{#if mayManage(data.rights, data.show ? 'tv' : 'movie') && !data.request}{#key page.params.key}<Manage at={page.params.key!} title={t.title} big />{/key}{/if}
 			{#if data.canReport}{#key page.params.key}<Tell title={t.title} show={data.show} seasons={more?.seasons.filter((s) => s.url) ?? []} {form} />{/key}{/if}
 		</div>
 		{#if data.reported}<p class="soft">You reported a problem. It’s being looked at.</p>{/if}

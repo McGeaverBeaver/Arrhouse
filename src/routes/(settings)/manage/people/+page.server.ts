@@ -1,11 +1,12 @@
 import { fail } from '@sveltejs/kit';
 import { SITE_PARTS, type Role } from '#lib/types.ts';
+import { inWords } from '#lib/rights.ts';
 import { PART_NAMES } from '#lib/menus.ts';
 import { audit, db } from '#lib/server/db.ts';
 import { text } from '#lib/server/form.ts';
-import { giveParts, givenTo, hasLibrary, isOwner, mayRoles, ownerStatus } from '#lib/server/owner.ts';
-import { everyonesRules, briefly, inWords, ownRules, readRules, agreeWithSeerr, saveEveryones, saveOwn, strangers, used } from '#lib/server/rules.ts';
-import { isServerOnly, roleName, roles } from '#lib/server/roles.ts';
+import { giveParts, givenTo, hasLibrary, isOwner, mayGive, mayRoles, ownerStatus } from '#lib/server/owner.ts';
+import { everyonesRules, briefly, inWords as rulesInWords, ownRules, readRules, agreeWithSeerr, saveEveryones, saveOwn, strangers, used } from '#lib/server/rules.ts';
+import { isServerOnly, rightsIn, roleName, roles } from '#lib/server/roles.ts';
 import { setServerRole } from '#lib/server/server-login.ts';
 import { isAboveRules } from '#lib/server/services/permissions.ts';
 import { ago, plural } from '#lib/server/text.ts';
@@ -30,7 +31,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const seerr = seerrReady() ? await accounts().catch(() => null) : null;
 	return {
 		seerr: seerr?.map((a) => ({ id: a.id, name: accountName(a) === a.email ? a.email : `${accountName(a)} (${a.email})` })) ?? null,
-		serverRoles: serverRoles(locals), roles: roles().map(({ id, name }) => ({ id, name })),
+		serverRoles: serverRoles(locals), roles: roles().map(({ id, name }) => ({ id, name, does: id === 'admin' ? '' : inWords(rightsIn(id)) })),
 		mayRoles: mayRoles(locals),
 		// Someone who isn't an admin has these limits themselves.
 		history: locals.user!.role === 'admin' && historyReady(),
@@ -38,7 +39,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		mayEveryone: mayRoles(locals),
 		// Until the owner is known every admin manages everything, so there is nothing to give.
 		giving: locals.owner && ownerStatus().known ? PART_NAMES : null,
-		everyone, everyoneWords: inWords(everyone),
+		everyone, everyoneWords: rulesInWords(everyone),
 		strangers: seerr ? (await strangers().catch(() => [])).map(accountName).sort((a, b) => a.localeCompare(b)) : [],
 		accounts: await accountsThere(), byEmail: mediaServer() === 'plex',
 		people: await Promise.all(
@@ -70,7 +71,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 const locked = (locals: App.Locals, id: string) => !locals.owner && (id === locals.user!.id || isOwner(id));
 
 /** What someone may be when they sign in with an account on the server. Only the owner makes admins, admins give the other roles, and nobody gives more than they have. */
-const serverRoles = (locals: App.Locals): Role[] => roles().map((r) => r.id).filter((id) => locals.owner || (id !== 'admin' && (locals.user!.role === 'admin' || id === 'viewer' || id === locals.user!.role)));
+const serverRoles = (locals: App.Locals): Role[] => roles().map((r) => r.id).filter((id) => locals.owner || (id !== 'admin' && mayGive(locals, id) && (locals.user!.role === 'admin' || id === 'viewer' || id === locals.user!.role)));
 
 /** For admins only, also when somebody else may manage people. A password is in this answer and nowhere else. */
 async function sendInvite(data: FormData, by: string) {
@@ -111,7 +112,7 @@ export const actions: Actions = {
 			const rules = readRules(data);
 			if (!rules) return fail(400, { id, ok: false, message: WRONG });
 			saveEveryones(rules);
-			audit(locals.user!.name, `Changed what everyone may do. ${inWords(rules)}`);
+			audit(locals.user!.name, `Changed what everyone may do. ${rulesInWords(rules)}`);
 			return { id, ok: true, message: await tellSeerr() };
 		}
 		if (locked(locals, id)) return fail(403, { id, ok: false, message: isOwner(id) ? 'Only the owner can change this.' : 'You can’t change your own account. Ask the owner.' });
@@ -154,7 +155,7 @@ export const actions: Actions = {
 		if (ruled) {
 			const was = (db.prepare('SELECT rules FROM users WHERE id = ?').get(id) as { rules: string }).rules;
 			saveOwn(id, own);
-			if (was !== (own ? JSON.stringify(own) : '')) audit(locals.user!.name, own ? `Changed what ${user.name} may do. ${inWords(own)}` : `${user.name} may do the same as everyone`);
+			if (was !== (own ? JSON.stringify(own) : '')) audit(locals.user!.name, own ? `Changed what ${user.name} may do. ${rulesInWords(own)}` : `${user.name} may do the same as everyone`);
 		}
 		return { id, ok: true, message: ruled || seerrNow !== before.seerr_user ? await tellSeerr() : 'Saved.' };
 	}

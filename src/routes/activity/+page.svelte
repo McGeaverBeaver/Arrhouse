@@ -6,6 +6,7 @@
 	import { keep } from '#lib/keep.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { pressed } from '#lib/pressed.svelte.ts';
+	import { mayManage } from '#lib/rights.ts';
 	import Manage from '#lib/Manage.svelte';
 	import Remove from '#lib/Remove.svelte';
 	import Fuel from '#lib/Fuel.svelte';
@@ -36,7 +37,7 @@
 	const FIRST = 6;
 	const added = { ok: true, message: 'It is being imported into the library.' };
 	const stuck = $derived(problems.filter((p) => !p.waiting).length);
-	const nothing = $derived(!a.connected.downloads && !a.connected.watching && !a.connected.cleanup);
+	const nothing = $derived(data.admin && !a.connected.downloads && !a.connected.watching && !a.connected.cleanup);
 </script>
 
 {#snippet troubles(list: string[])}
@@ -57,6 +58,8 @@
 		{#if data.manages.includes('connections')}<div><a class="btn pri" href="/manage">Connect them</a></div>{/if}
 	</section>
 {/if}
+
+{#if !data.admin && !a.connected.downloads && !data.waiting && !data.reports.length}<p class="soft none">Nothing needs you right now.</p>{/if}
 
 {#if data.waiting}
 	<section>
@@ -80,7 +83,7 @@
 				<ActivityRow line={{ ...r, id: String(r.id) }} note={r.note} warn={r.reason}>
 					<form method="POST" action="?/report" {@attach keep}>
 						<input type="hidden" name="id" value={r.id} />
-						{#if r.key && data.library}<Manage at={r.key} title={r.title} label="Fix it" start={{ season: r.season, episode: r.episode }} />{/if}
+						{#if r.key && mayManage(data.rights, r.kind)}<Manage at={r.key} title={r.title} label="Fix it" start={{ season: r.season, episode: r.episode }} />{/if}
 						<button class="btn sec" name="do" value="fixed" aria-label="{r.title} is fixed">It’s fixed</button>
 						<Remove title="the report about {r.title}" />
 					</form>

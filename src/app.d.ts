@@ -1,5 +1,5 @@
 import type { IncomingMessage } from 'node:http';
-import type { SitePart, SessionUser } from '#lib/types.ts';
+import type { Right, SitePart, SessionUser } from '#lib/types.ts';
 
 declare global {
 	/** Chrome's own event, which TypeScript doesn't know. Caught in app.html. */
@@ -24,8 +24,8 @@ declare global {
 			manages: readonly SitePart[];
 			/** Has the last word: the owner, or any admin while there is none. */
 			owner: boolean;
-			/** May use the Library, and manage titles. */
-			library: boolean;
+			/** What else they may do, such as managing movies. */
+			rights: readonly Right[];
 		}
 	}
 }

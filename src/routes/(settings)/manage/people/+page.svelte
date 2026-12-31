@@ -27,7 +27,8 @@
 		appearance: 'Name, logo and colour'
 	};
 	const roleName = (id: string) => data.roles.find((r) => r.id === id)?.name ?? 'No role';
-	const manages = (p: Person) => (p.owns ? '' : [...(p.library && p.role !== 'admin' ? ['Library'] : []), ...PART_NAMES.filter((x) => p.parts.includes(x.part)).map((x) => x.name)].join(', '));
+	const does = (id: string) => data.roles.find((r) => r.id === id)?.does ?? '';
+	const manages = (p: Person) => (p.owns ? '' : [...(p.library && p.role !== 'admin' ? ['Library'] : []), ...(does(p.role) ? [does(p.role)] : []), ...PART_NAMES.filter((x) => p.parts.includes(x.part)).map((x) => x.name)].join(', '));
 	const troubles = (p: Person) => [
 		...(p.role !== 'admin' && !p.matched ? [`No ${data.server} match`] : []),
 		...(p.asks ? [] : ['No Seerr match']),
@@ -196,6 +197,7 @@
 				{#if data.giving && !p.owns}
 					<fieldset class="part">
 						<legend>May manage</legend>
+						{#if does(p.role)}<p class="soft">By their role: {does(p.role)}</p>{/if}
 						<input type="hidden" name="giving" value="1" />
 						<input type="hidden" name="givingLibrary" value="1" />
 						<label class="switch"><span>Library<small>Library manager: adds, changes and deletes movies and shows{p.role === 'admin' ? '. Admins can unless you turn this off' : ''}</small></span><input type="checkbox" name="library" checked={p.library} /></label>

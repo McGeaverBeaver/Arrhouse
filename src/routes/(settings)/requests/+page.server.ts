@@ -8,16 +8,16 @@ const MOST = 40;
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const user = locals.user!;
-	const admin = user.role === 'admin';
+	const decides = locals.rights.includes('requests');
 	const show = url.searchParams.get('show') !== 'mine' ? 'all' : 'mine';
 	const [asker, { sections }] = await Promise.all([askerFor(user), sectionsFor(user)]);
 	const mine = own(asker);
-	const make = (list: typeof mine) => cards(list.slice(0, MOST), asker, sections, admin);
+	const make = (list: typeof mine) => cards(list.slice(0, MOST), asker, sections, decides);
 	const all = show === 'all';
 	const [waiting, active, done, yours] = await Promise.all([
-		admin && all ? make(allRequests().filter(isPending)) : [],
-		all ? activeCards(asker, sections, admin, url.searchParams.has('every') ? Infinity : MOST) : { list: [], total: 0 },
-		all ? cards(allRequests().filter((r) => (admin ? !isActive(r) : isReady(r))).slice(0, 12), asker, sections, admin) : [],
+		decides && all ? make(allRequests().filter(isPending)) : [],
+		all ? activeCards(asker, sections, decides, url.searchParams.has('every') ? Infinity : MOST) : { list: [], total: 0 },
+		all ? cards(allRequests().filter((r) => (decides ? !isActive(r) : isReady(r))).slice(0, 12), asker, sections, decides) : [],
 		all ? [] : make(mine)
 	]);
 	const { error, at } = requestsStatus();

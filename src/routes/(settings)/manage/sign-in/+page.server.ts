@@ -4,15 +4,19 @@ import { text } from '#lib/server/form.ts';
 import { oidcOn, accountIdOf, serverMoved, serverOn, switchOidc, switchServer } from '#lib/server/server-login.ts';
 import { cleanUrl, mediaServer, serverName } from '#lib/server/services/connections.ts';
 import { mediaReady } from '#lib/server/services/media.ts';
-import { groupRoles, roleFor, roleName, saveGroups, split, withGroups } from '#lib/server/roles.ts';
+import { mayGive } from '#lib/server/owner.ts';
+import { groupRoles, roleFor, roleName, saveGroups, split, withGroups, type RoleInfo } from '#lib/server/roles.ts';
 import { issuerAt, oidcReady } from '#lib/server/oidc.ts';
 import { oidcSettings, saveOidcSettings } from '#lib/server/settings.ts';
 import type { Actions, PageServerLoad } from './$types';
 
+/** Who is an admin is for the owner, and so is a role that lets people do more than whoever is looking may do. */
+const theirs = (locals: App.Locals, r: RoleInfo) => locals.owner || (r.id !== 'admin' && mayGive(locals, r.to ?? r.id));
+
 export const load: PageServerLoad = async ({ url, locals }) => ({
 	oidc: { issuer: oidcSettings().issuer, clientId: oidcSettings().clientId },
-	/** What gives which role. Who is an admin is for the owner. */
-	roles: groupRoles().filter((r) => locals.owner || r.id !== 'admin').map((r) => ({ id: r.id, groups: r.groups, name: roleName(r.to ?? r.id), was: r.to ? r.name : '' })),
+	/** What gives which role. */
+	roles: groupRoles().filter((r) => theirs(locals, r)).map((r) => ({ id: r.id, groups: r.groups, name: roleName(r.to ?? r.id), was: r.to ? r.name : '' })),
 	hasSecret: hasSecret('oidc'),
 	ready: oidcReady(),
 	ways: { authentik: oidcOn(), server: serverOn() },
@@ -52,8 +56,10 @@ export const actions: Actions = {
 		const data = await request.formData();
 		const user = locals.user!;
 		const old = oidcSettings();
-		const list = withGroups(Object.fromEntries(groupRoles().filter((r) => data.has(`groups-${r.id}`) && (locals.owner || r.id !== 'admin')).map((r) => [r.id, text(data, `groups-${r.id}`, 500)])));
+		const list = withGroups(Object.fromEntries(groupRoles().filter((r) => data.has(`groups-${r.id}`) && theirs(locals, r)).map((r) => [r.id, text(data, `groups-${r.id}`, 500)])));
 		if (!locals.owner) {
+			// Someone who came in another way has no groups here, so nobody could tell whether this changes their own role.
+			if (user.kind !== 'oidc') return fail(400, { id: 'authentik', ok: false, message: 'Sign in with authentik first. Then you can change the groups.' });
 			// Whoever decides where sign-ins come from, or who is an admin, could make themselves anyone.
 			const next = roleFor(user.groups, list);
 			if (next && next !== 'viewer' && next !== user.role) return fail(400, { id: 'authentik', ok: false, message: 'That would change your own role. Ask the owner to change it.' });

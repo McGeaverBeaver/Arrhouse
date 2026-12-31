@@ -1,7 +1,8 @@
 import { json } from '@sveltejs/kit';
+import { kindsOf } from '#lib/rights.ts';
 import { audit } from '#lib/server/db.ts';
 import { ServiceError } from '#lib/server/services/http.ts';
-import { changeSeveral } from '#lib/server/services/library.ts';
+import { changeSeveral, refuseKind } from '#lib/server/services/library.ts';
 import type { Bulk } from '#lib/types.ts';
 import type { RequestHandler } from './$types';
 
@@ -26,6 +27,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!change || (body.kind !== 'movie' && body.kind !== 'tv') || !Array.isArray(ids) || !ids.every(whole) || new Set(ids).size !== ids.length
 		|| !Array.isArray(titles) || titles.length !== ids.length || !titles.every((t) => typeof t === 'string'))
 		return json({ message: 'That didn’t work. Reload the page and try again.' }, { status: 400 });
+	refuseKind(kindsOf(locals.rights), body.kind);
 	try {
 		const { done, log } = await changeSeveral(body.kind, ids, titles, change);
 		audit(locals.user!.name, log);

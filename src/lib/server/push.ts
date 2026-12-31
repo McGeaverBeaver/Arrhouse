@@ -1,5 +1,7 @@
 import * as webpush from 'web-push';
 import { db, getSecret, getSetting, setSecret, setSetting } from './db.js';
+import type { Right, Role } from '#lib/types.ts';
+import { accessOf, rightsFor } from './owner.js';
 import { stillSignedIn } from './sessions.js';
 
 /** Only the browsers' own push services, so a made-up subscription can't make the server call elsewhere. */
@@ -45,14 +47,21 @@ async function send(row: { endpoint: string; keys: string }, message: object) {
 
 type Message = { title: string; body: string; url: string };
 /** Only to devices where they are still signed in, and still may be. An account can be switched off without them ever coming back. */
-export async function tell(userId: string, message: Message, adminsOnly = false) {
+export async function tell(userId: string, message: Message, only?: 'admins' | Right) {
 	const rows = db.prepare('SELECT endpoint, keys, session FROM pushes WHERE user_id = ?').all(userId) as { endpoint: string; keys: string; session: string }[];
 	await Promise.all(rows.map(async (row) => {
 		const user = await stillSignedIn(row.session);
-		if (user?.id === userId && (!adminsOnly || user.role === 'admin')) await send(row, message);
+		if (user?.id === userId && (!only || (only === 'admins' ? user.role === 'admin' : accessOf(user).rights.includes(only)))) await send(row, message);
 	}));
 }
 export async function tellAdmins(message: Message, except: string) {
 	const admins = db.prepare("SELECT id FROM users WHERE role = 'admin' AND id != ?").all(except) as { id: string }[];
-	await Promise.all(admins.map((a) => tell(a.id, message, true)));
+	await Promise.all(admins.map((a) => tell(a.id, message, 'admins')));
+}
+/** Someone can have one role with authentik and another on the media server. Which one counts is looked up for each device. */
+export const couldHave = (person: { role: Role; plex_role: Role; parts: string }, right: Right) => [person.role, person.plex_role].some((r) => rightsFor(r, person.parts).includes(right));
+/** Everyone who has this right. */
+export async function tellThose(right: Right, message: Message, except: string) {
+	const people = db.prepare('SELECT DISTINCT u.id, u.role, u.plex_role, u.parts FROM users u JOIN pushes p ON p.user_id = u.id WHERE u.id != ?').all(except) as { id: string; role: Role; plex_role: Role; parts: string }[];
+	await Promise.all(people.filter((p) => couldHave(p, right)).map((p) => tell(p.id, message, right)));
 }

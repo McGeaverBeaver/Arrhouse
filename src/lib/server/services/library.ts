@@ -1,3 +1,4 @@
+import { error } from '@sveltejs/kit';
 import { chunkFor, MOST_SEARCHES, type Added, type Bulk, type Folders, type LibraryItem, type NewTitle, type NewTitles, type Picked } from '#lib/types.ts';
 import { gigabytes, normalise, plural } from '../text.js';
 import { distance } from '../typos.js';
@@ -114,6 +115,7 @@ export function readAgain(kind: Kind) {
 /** After a start, so the first one to open the Library doesn't wait for a long list. */
 export const prepareLibrary = async () => void (await Promise.allSettled((['movie', 'tv'] as const).filter((k) => connection(ARR[k])).map(load)));
 
+export const refuseKind = (may: readonly Kind[], kind: Kind) => void (may.includes(kind) || error(403, `You can’t manage ${kind === 'movie' ? 'movies' : 'shows'}.`));
 export const libraryOn = () => ({ movie: connection('radarr') !== null, tv: connection('sonarr') !== null });
 
 /** For its poster. Only what is really on the list has one. */
@@ -130,13 +132,16 @@ const PAGE = 60;
 
 /** Any of the qualities, genres and years, but all of the kinds of filters together. Empty means that it doesn't matter. */
 export interface Filters { kind: Kind; q: string; show: (keyof typeof SHOW)[]; quality: number[]; genre: string[]; year: number[]; sort: keyof typeof SORT; page: number }
-export function readFilters(url: URL): Filters {
+/** `may` is what someone manages. Another kind is refused, and without one in the address it's the first of theirs that is there. */
+export function readFilters(url: URL, may: readonly Kind[]): Filters {
 	const on = libraryOn();
 	const get = (name: string) => (url.searchParams.get(name) ?? '').trim().slice(0, 100);
 	const several = (name: string) => [...new Set(url.searchParams.getAll(name).map((v) => v.trim().slice(0, 100)))].filter(Boolean).slice(0, 200);
 	const numbers = (name: string) => several(name).filter((v) => /^\d{1,9}$/.test(v)).map(Number);
 	const one = <T extends object>(all: T, name: string, usual: keyof T) => (Object.hasOwn(all, get(name)) ? (get(name) as keyof T) : usual);
-	const kind = get('kind') === 'tv' || (!on.movie && on.tv && get('kind') !== 'movie') ? 'tv' : 'movie';
+	const said = (['movie', 'tv'] as const).find((k) => k === get('kind'));
+	const kind = said ?? may.find((k) => on[k]) ?? may[0];
+	refuseKind(may, kind);
 	return { kind, q: get('q'), show: several('show').filter((v): v is keyof typeof SHOW => Object.hasOwn(SHOW, v)), quality: numbers('quality'), genre: several('genre'), year: numbers('year'), sort: one(SORT, 'sort', 'title'), page: Math.max(1, numbers('page')[0] ?? 1) };
 }
 

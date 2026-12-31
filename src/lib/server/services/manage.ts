@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { error } from '@sveltejs/kit';
 import type { Change, Cleanup, Managed, ManagedEpisode, Part, Past, Release, Rename, SessionUser, Step } from '#lib/types.ts';
 import { ago, gigabytes, plural } from '../text.js';
 import { activityOf, changeDownload, fixProblem, importNow, type Done } from './activity.js';
@@ -45,16 +46,22 @@ interface Found {
 	rejections?: (string | { reason?: string })[];
 	downloadAllowed?: boolean;
 }
+/** Someone who manages titles: which kinds, and whose downloads they also have in Activity. */
+export interface Manager extends SessionUser { kinds: ('movie' | 'tv')[]; queue: Arr[] }
+/** Throws unless it is one of theirs. */
+const refuse = (user: Manager, movie: boolean) => void (user.kinds.includes(movie ? 'movie' : 'tv') || error(403, `You can’t manage ${movie ? 'movies' : 'shows'}.`));
+
 interface Target { arr: Arr; app: 'Radarr' | 'Sonarr'; work: Full }
 
 const APPS = { radarr: 'Radarr', sonarr: 'Sonarr' } as const;
 const qualityOf = (c?: Copy) => c?.quality?.quality?.name ?? '';
 const seasonName = (n: number) => (n ? `Season ${n}` : 'Specials');
 
-async function find(key: string, user: Pick<SessionUser, 'id' | 'email' | 'role'>): Promise<Target> {
+async function find(key: string, user: Manager): Promise<Target> {
 	const known = key.match(/^(radarr|sonarr)-(\d{1,9})$/);
 	if (known) {
 		const arr = known[1] as Arr;
+		refuse(user, arr === 'radarr');
 		if (!connection(arr)) throw new ServiceError(`${APPS[arr]} isn’t connected. Add it in Settings > Connections.`);
 		const work = await told(read<Full>(arr, `/${arr === 'radarr' ? 'movie' : 'series'}/${known[2]}`)).catch((error) => {
 			throw error instanceof ServiceError && error.status === 404 ? new ServiceError(`This title isn’t in ${APPS[arr]} anymore.`) : error;
@@ -65,6 +72,7 @@ async function find(key: string, user: Pick<SessionUser, 'id' | 'email' | 'role'
 	const item = outside ? undefined : getItem(key, (await sectionsFor(user)).sections);
 	if (!outside && !item) throw new ServiceError('That title isn’t in the library anymore.');
 	const movie = outside ? outside[1] === 'movie' : item!.type === 'movie';
+	refuse(user, movie);
 	const arr = movie ? 'radarr' : 'sonarr';
 	const app = APPS[arr];
 	if (!connection(arr)) throw new ServiceError(`${app} isn’t connected. Add it in Settings > Connections.`);
@@ -99,7 +107,7 @@ async function partOf({ arr, work }: Target, part: Part): Promise<{ name: string
 
 // ---- What the panel shows.
 
-export async function managed(key: string, user: Pick<SessionUser, 'id' | 'email' | 'role'>): Promise<Managed> {
+export async function managed(key: string, user: Manager): Promise<Managed> {
 	const { arr, app, work } = await find(key, user);
 	const { sections } = await sectionsFor(user);
 	const [profiles, going] = await Promise.all([told(read<{ id: number; name: string }[]>(arr, '/qualityprofile')), activityOf(arr, work.id, sections)]);
@@ -126,13 +134,13 @@ export async function managed(key: string, user: Pick<SessionUser, 'id' | 'email
 }
 
 /** Comes by itself, so a slow answer doesn't hold up the panel. */
-export async function watchedOf(key: string, user: Pick<SessionUser, 'id' | 'email' | 'role'>): Promise<string> {
+export async function watchedOf(key: string, user: Manager): Promise<string> {
 	// Who watched what is for admins only.
 	if (user.role !== 'admin') return '';
 	return lastWatched(getItem(key, (await sectionsFor(user)).sections));
 }
 
-export async function episodes(key: string, season: number, user: Pick<SessionUser, 'id' | 'email' | 'role'>): Promise<ManagedEpisode[]> {
+export async function episodes(key: string, season: number, user: Manager): Promise<ManagedEpisode[]> {
 	const target = await find(key, user);
 	await partOf(target, { season });
 	return (await episodesIn(target.work.id, season)).map((e) => ({
@@ -143,7 +151,7 @@ export async function episodes(key: string, season: number, user: Pick<SessionUs
 }
 
 /** What renaming would do, before anything is renamed. */
-export async function renames(key: string, user: Pick<SessionUser, 'id' | 'email' | 'role'>): Promise<Rename[]> {
+export async function renames(key: string, user: Manager): Promise<Rename[]> {
 	const { arr, work } = await find(key, user);
 	const list = await told(read<{ existingPath?: string; newPath?: string }[]>(arr, '/rename', { [arr === 'radarr' ? 'movieId' : 'seriesId']: String(work.id) }, 30_000));
 	return list.map((r) => ({ from: r.existingPath ?? '', to: r.newPath ?? '' }));
@@ -154,7 +162,7 @@ const EVENTS: Record<string, string> = {
 	movieFileDeleted: 'File deleted', episodeFileDeleted: 'File deleted', movieFileRenamed: 'File renamed', episodeFileRenamed: 'File renamed', downloadIgnored: 'Download skipped'
 };
 /** What happened to a title so far, the latest first. */
-export async function past(key: string, user: Pick<SessionUser, 'id' | 'email' | 'role'>): Promise<Past[]> {
+export async function past(key: string, user: Manager): Promise<Past[]> {
 	const { arr, work } = await find(key, user);
 	const list = await told(read<(Event & { sourceTitle?: string; quality?: Copy['quality']; episode?: Episode })[]>(arr, arr === 'radarr' ? '/history/movie' : '/history/series', arr === 'radarr' ? { movieId: String(work.id) } : { seriesId: String(work.id), includeEpisode: 'true' }, 30_000));
 	return list.sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, 100).map((e) => ({
@@ -170,7 +178,7 @@ const lists = new Map<string, { until: number; key: string; name: string; found:
 
 const age = (hours = 0) => (hours < 48 ? plural(Math.max(1, Math.round(hours)), 'hour') : hours < 24 * 730 ? plural(Math.round(hours / 24), 'day') : plural(Math.round(hours / 8760), 'year'));
 
-export async function releases(key: string, part: Part, user: Pick<SessionUser, 'id' | 'email' | 'role'>): Promise<{ list: string; name: string; total: number; releases: Release[] }> {
+export async function releases(key: string, part: Part, user: Manager): Promise<{ list: string; name: string; total: number; releases: Release[] }> {
 	const target = await find(key, user);
 	const { arr, work } = target;
 	const { name, episode, season } = await partOf(target, part);
@@ -275,7 +283,7 @@ async function search(target: Target, part: Part): Promise<Done> {
 const entry = ({ arr, work }: Target, key: string) =>
 	entryOf({ title: work.title, movie: arr === 'radarr', tmdb: work.tmdbId, tvdb: work.tvdbId, ...(/^\d+$/.test(key) && { key }) });
 
-export async function cleanupOf(key: string, user: Pick<SessionUser, 'id' | 'email' | 'role'>): Promise<Cleanup | null> {
+export async function cleanupOf(key: string, user: Manager): Promise<Cleanup | null> {
 	if (!connection('prunerrxt')) return null;
 	const known = await told(entry(await find(key, user), key));
 	// It has not come across this title yet, so there is nothing to decide.
@@ -320,20 +328,20 @@ async function tidy({ arr, app, work }: Target, what: 'rename' | 'rescan'): Prom
 		: { message: `${app} is looking at the disk again. That can take a minute.`, log: `Looked at the disk again for ${work.title}` };
 }
 
-async function download({ arr, work }: Target, id: string, what: Step, user: Pick<SessionUser, 'id' | 'email' | 'role'>): Promise<Done> {
+async function download({ arr, work }: Target, id: string, what: Step, user: Manager): Promise<Done> {
 	// Someone who isn't an admin may only touch what belongs to this title.
 	if (user.role !== 'admin') {
 		const { downloads, problems } = await activityOf(arr, work.id, (await sectionsFor(user)).sections);
 		if (![...downloads, ...problems].some((d) => d.id === id)) throw new ServiceError('That download isn’t there anymore.');
 	}
 	if (what === 'import') {
-		if (user.role !== 'admin') throw new ServiceError('Only an admin can import it by hand.');
-		return importNow(id);
+		if (!user.queue.includes(arr)) throw new ServiceError('Only an admin can import it by hand.');
+		return importNow(id, [arr]);
 	}
-	return isDownloader(id.split('-')[0]) || (what !== 'again' && what !== 'remove') ? changeDownload(id, what) : fixProblem(id, what);
+	return isDownloader(id.split('-')[0]) || (what !== 'again' && what !== 'remove') ? changeDownload(id, what, user.role === 'admin' ? null : [arr]) : fixProblem(id, what, [arr]);
 }
 
-export async function change(key: string, c: Change, user: Pick<SessionUser, 'id' | 'email' | 'role' | 'name'>): Promise<Done> {
+export async function change(key: string, c: Change, user: Manager): Promise<Done> {
 	const target = await find(key, user);
 	const { arr, app, work } = target;
 	try {

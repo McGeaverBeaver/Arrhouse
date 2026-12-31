@@ -58,7 +58,7 @@ export interface Coming {
 }
 
 /** What the preview shows before someone goes to the whole page. */
-export interface Peek extends Omit<Coming, 'kind' | 'time' | 'channel' | 'number'> {
+export interface Peek extends Omit<Coming, 'time' | 'channel' | 'number'> {
 	more: string;
 	status?: Status;
 	request?: string;
@@ -300,7 +300,7 @@ export const TROUBLES = {
 	play: 'It won’t play, or it stops', sound: 'Wrong language or bad sound', subtitles: 'Subtitles are missing or wrong',
 	picture: 'The picture looks bad', wrong: 'It’s the wrong movie or episode', other: 'Something else'
 } as const;
-export interface Report extends Omit<Line, 'id'> { id: number; key: string; reason: string; note: string; season?: number; episode?: number }
+export interface Report extends Omit<Line, 'id'> { id: number; key: string; kind: 'movie' | 'tv'; reason: string; note: string; season?: number; episode?: number }
 
 // ---- What people may do.
 
@@ -321,6 +321,10 @@ export interface Rules {
 /** The parts of the site's settings that an owner can let others manage. */
 export const SITE_PARTS = ['people', 'apps', 'connections', 'sign-in', 'appearance'] as const;
 export type SitePart = (typeof SITE_PARTS)[number];
+
+/** What a role can let people do, apart from the site's own settings. See rights.ts. */
+export const RIGHTS = ['movies', 'shows', 'downloads', 'requests', 'reports', 'tv'] as const;
+export type Right = (typeof RIGHTS)[number];
 
 /** What a site thinks of a title. `href` is its page there. */
 export interface Rating {

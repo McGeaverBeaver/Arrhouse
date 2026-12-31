@@ -27,7 +27,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	// The big picture at the top needs a wide one from the library.
 	const top = movies.find((m) => m.art);
 	return {
-		matched, order: order.filter((id) => !off.includes(id)), alert: alertFor(locals.user!, sections),
+		matched, order: order.filter((id) => !off.includes(id)), alert: alertFor(locals.user!, locals.rights, sections),
 		asked: await cards(own(asker).filter(isCurrent).slice(0, 3), asker, sections, false),
 		popular: toAsk('popular', popularNow),
 		forYou: toAsk('forYou', forYou),
@@ -42,9 +42,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 	};
 };
 
-/** The number of a report, for admins only. This page is for everyone, so hooks.server.ts doesn't check it. */
+/** The number of a report, for whoever looks after them. This page is for everyone, so hooks.server.ts doesn't check it. */
 async function reportId({ request, locals }: RequestEvent): Promise<number> {
-	if (locals.user!.role !== 'admin') error(403, 'This is for admins.');
+	if (!locals.rights.includes('reports')) error(403, 'This is for admins.');
 	return Number(text(await request.formData(), 'id'));
 }
 

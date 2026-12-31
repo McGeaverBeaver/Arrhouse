@@ -4,12 +4,13 @@ import { building } from '$app/env';
 import { localOn, settingUp, settleSetup, takeReady } from '#lib/server/first.ts';
 import { accessOf, settleOwner } from '#lib/server/owner.ts';
 import { startJobs, someoneIsHere } from '#lib/server/jobs.ts';
+import { inActivity, kindsOf, queueOf } from '#lib/rights.ts';
 import { DEMO } from '#lib/server/env.ts';
 import { oidcOrigins } from '#lib/server/oidc.ts';
 import { announceLocalLogin } from '#lib/server/local-login.ts';
 import { oidcOn, serverOn } from '#lib/server/server-login.ts';
 import { reaches } from '#lib/server/tester.ts';
-import type { SitePart } from '#lib/types.ts';
+import type { SessionUser, SitePart } from '#lib/types.ts';
 import { endLocalSessions, readSession } from '#lib/server/sessions.ts';
 
 export const init: ServerInit = () => {
@@ -34,8 +35,17 @@ const PART_AT: Record<string, SitePart> = { '/manage': 'connections', '/manage/p
 const BIGGEST = 3_000_000;
 const TAKES_BACKUP = ['/manage/backup', '/setup'];
 
-/** Managing titles, for which someone doesn't have to be an admin. */
+/** Managing titles, for which someone doesn't have to be an admin. Whether it's their kind of title is checked where that is known. */
 const LIBRARY = /^\/(library|manage\/title|img\/(library|tvdb))(\/|$)/;
+
+/** Activity shows everyone only what is theirs to do. Its actions check that once more. */
+function mayActivity(page: string, user: SessionUser | null, { rights }: App.Locals): boolean {
+	const admin = user?.role === 'admin';
+	if (page === '/activity') return inActivity(admin, rights);
+	if (page === '/activity/tv') return rights.includes('tv');
+	if (page === '/activity/pick') return queueOf(admin, rights).length > 0;
+	return admin;
+}
 
 /** The last two want a ticket, which only someone who is signed in gets. */
 const OPEN = ['/health', '/logo', '/background', '/manifest.webmanifest', '/offline', '/test/ping', '/test/data'];
@@ -100,8 +110,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 	} else if (page === '/manage/version') {
 		if (!event.locals.manages.length) error(403, 'This page is for admins.');
 	} else if (LIBRARY.test(page)) {
-		if (!event.locals.library) error(403, 'This is for library managers. The owner of this site can make you one.');
-	} else if (/^\/(manage|activity)(\/|$)/.test(page) && event.locals.user?.role !== 'admin') error(403, 'This page is for admins.');
+		if (!kindsOf(event.locals.rights).length) error(403, 'This is for library managers. The owner of this site can make you one.');
+	} else if (/^\/activity(\/|$)/.test(page)) {
+		if (!mayActivity(page, event.locals.user, event.locals)) error(403, 'This page is for admins.');
+	} else if (/^\/manage(\/|$)/.test(page) && event.locals.user?.role !== 'admin') error(403, 'This page is for admins.');
 	// Activity used to be under Manage. Older notifications and bookmarks still point there.
 	const moved = url.pathname.replace(/^\/manage\/(activity|tv)(?=\/|$)/, (_, was) => (was === 'tv' ? '/activity/tv' : '/activity'));
 	if (moved !== url.pathname) redirect(308, moved + url.search);

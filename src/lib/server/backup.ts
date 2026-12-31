@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes, scrypt, type ScryptOptio
 import { promisify } from 'node:util';
 import { gunzip, gzip } from 'node:zlib';
 import { isDay } from '#lib/schedule.ts';
+import { areRights } from '#lib/rights.ts';
 import { LEAVES, NATIVES, SITE_PARTS, TROUBLES } from '#lib/types.ts';
 import { atomically, db, getSecret, getSetting, setSecret, setSetting } from './db.js';
 import { iconType, MAX_ICON } from './icons.js';
@@ -96,7 +97,7 @@ const ONLY: Record<string, string> = { icons: 'WHERE uploaded = 1 AND bytes IS N
 
 const aRole: Check = (v) => {
 	const r = v as Row;
-	return typeof v === 'object' && v !== null && like(ROLE_ID)(r.id) && text(MAX_NAME)(r.name) && r.name !== '' && (r.groups === undefined || text()(r.groups)) && (r.to === undefined || (like(ROLE_ID)(r.to) && r.to !== 'admin' && r.id !== 'admin' && r.id !== 'viewer'));
+	return typeof v === 'object' && v !== null && like(ROLE_ID)(r.id) && text(MAX_NAME)(r.name) && r.name !== '' && (r.groups === undefined || text()(r.groups)) && (r.rights === undefined || (Array.isArray(r.rights) && areRights(r.rights))) && (r.to === undefined || (like(ROLE_ID)(r.to) && r.to !== 'admin' && r.id !== 'admin' && r.id !== 'viewer'));
 };
 const services = Object.keys(SERVICES);
 const SETTINGS: [RegExp, Check][] = [

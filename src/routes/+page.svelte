@@ -18,7 +18,7 @@
 	const moving = $derived(data.asked.some((r) => r.status.step > 0 && r.status.step < 4));
 	live(() => moving);
 	// A new report shows up by itself.
-	live(() => data.admin && !moving, 60);
+	live(() => (data.admin || data.rights.includes('reports')) && !moving, 60);
 	const f = $derived(data.feature);
 	/** In the demo, the first movie turns out to be about installing Arrhouse. */
 	const bottle = $derived(data.demo && f?.title === 'The Long Tide');
@@ -91,7 +91,7 @@
 		{:else if id === 'tv' && data.tv.length}
 			<section>
 				<Row title="Recorded from TV" cards={data.tv} wide />
-				{#if data.admin}<div class="pad"><a class="txt" href="/activity/tv">Record or cancel</a></div>{/if}
+				{#if data.tv}<div class="pad"><a class="txt" href="/activity/tv">Record or cancel</a></div>{/if}
 			</section>
 		{:else if id === 'week' && (data.week.length || data.weekProblem)}
 			<section class="pad">

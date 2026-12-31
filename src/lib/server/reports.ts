@@ -1,13 +1,13 @@
-import type { Report, SessionUser } from '#lib/types.ts';
+import type { Report, Right, SessionUser } from '#lib/types.ts';
 import { TROUBLES } from '#lib/types.ts';
 import { toCard } from './cards.js';
 import { audit, db, getSetting, setSetting } from './db.js';
 import { text } from './form.js';
-import { tell, tellAdmins } from './push.js';
+import { tell, tellThose } from './push.js';
 import { getItem } from './services/media.js';
 import { ago } from './text.js';
 
-/** Problems that people report on a title they can watch. An admin gets them in Activity. */
+/** Problems that people report on a title they can watch. Admins get them in Activity, and so does everyone whose role has that right. */
 
 interface Row { id: number; user_id: string; who: string; key: string; title: string; what: string; note: string; season: number | null; episode: number | null; at: number }
 /** Enough for anyone who means it, and it keeps the list readable. */
@@ -24,7 +24,7 @@ export function reports(sections: string[]): Report[] {
 	return open().map((r) => {
 		const item = getItem(r.key, sections);
 		return {
-			id: r.id, title: whole(r), poster: item ? toCard(item).poster : '', href: item ? `/title/${r.key}` : '', key: item ? r.key : '',
+			id: r.id, title: whole(r), poster: item ? toCard(item).poster : '', href: item ? `/title/${r.key}` : '', key: item ? r.key : '', kind: item?.type === 'show' ? 'tv' : 'movie',
 			reason: `${TROUBLES[r.what as keyof typeof TROUBLES]}${r.note ? `: “${r.note}”` : ''}`, note: `${r.who}, ${ago(r.at)}`,
 			...(r.season !== null && { season: r.season }), ...(r.episode !== null && { episode: r.episode })
 		};
@@ -32,9 +32,9 @@ export function reports(sections: string[]): Report[] {
 }
 
 const asideOf = (user: SessionUser) => `reports_aside:${user.id}`;
-/** What an admin sees at the top of Home: the open ones they haven't put aside, newest first. */
-export function alertFor(user: SessionUser, sections: string[]): { reports: Report[]; total: number } | null {
-	if (user.role !== 'admin') return null;
+/** At the top of Home for whoever looks after them: the open ones they haven't put aside, newest first. */
+export function alertFor(user: SessionUser, rights: readonly Right[], sections: string[]): { reports: Report[]; total: number } | null {
+	if (!rights.includes('reports')) return null;
 	const all = reports(sections);
 	const seen = Number(getSetting(asideOf(user)) || 0);
 	const fresh = all.filter((r) => r.id > seen).reverse();
@@ -65,7 +65,7 @@ export function report(user: SessionUser, key: string, sections: string[], data:
 	if (mine.length >= MOST) return no('You have reported a lot already. Please wait until some of it is fixed.');
 	db.prepare('INSERT INTO reports (user_id, who, key, title, what, note, season, episode, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(user.id, user.name, key, item.title, what, note, season, episode, Date.now());
 	// Sending may take a while, and the person doesn't have to wait for it.
-	void tellAdmins({ title: whole({ title: item.title, season, episode }), body: `${user.name}: ${TROUBLES[what as keyof typeof TROUBLES]}`, url: '/activity' }, user.id);
+	void tellThose('reports', { title: whole({ title: item.title, season, episode }), body: `${user.name}: ${TROUBLES[what as keyof typeof TROUBLES]}`, url: '/activity' }, user.id);
 	return { ok: true, message: 'Thank you. It was passed on, and someone will look at it.' };
 }
 

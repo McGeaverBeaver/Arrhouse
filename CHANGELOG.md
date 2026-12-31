@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.57
+
+- A role can let people manage more: movies, TV shows, downloads, requests, reported problems and TV recordings, each on its own. For example, a "Media manager" who looks after movies and shows but never gets into the settings of Arrhouse. Choose it in **Settings > People > Roles**.
+- Every role starts without any of this, and library managers keep what they have.
+- Someone who manages Sign-in, but doesn't own the site, can now only change the authentik groups while signed in with authentik. Signed in with Plex or Jellyfin, they could give their own group another role.
+
 ## 1.0.56
 
 - Make your own roles in **Settings > People > Roles**, and rename or remove the ones that are there. Viewer and Admin can be renamed, but they always stay.
