@@ -583,7 +583,7 @@ export const plays = {
 	],
 	movies: [] as object[], shows: [] as object[],
 	/** For Analytics: what else Tautulli says, by the name of the question, and everything that was asked. */
-	more: {} as Record<string, unknown>, asked: [] as string[], first: 0
+	more: {} as Record<string, unknown>, asked: [] as string[], first: 0, archived: 0
 };
 const tautulli: Handler = (req, res, url) => {
 	const answer = (data: unknown, message: string | null = null, status = 200) => json(res, { response: { result: status === 200 ? 'success' : 'error', message, data } }, status);
@@ -594,6 +594,7 @@ const tautulli: Handler = (req, res, url) => {
 	if (req.headers['x-api-key'] !== KEYS.tautulli) return void answer({}, 'Invalid apikey', 401);
 	const q = url.searchParams;
 	plays.asked.push(q.get('stat_id') ?? q.get('cmd')!);
+	plays.archived += Number(q.get('include_archived') ?? 0);
 	const more = plays.more[`${q.get('stat_id') ?? q.get('cmd')} ${q.get('time_range')}`];
 	if (more) return void answer(more);
 	if (q.get('order_dir') === 'asc') return void answer({ data: [{ date: plays.first || now(), media_type: 'movie', title: 'First' }] });

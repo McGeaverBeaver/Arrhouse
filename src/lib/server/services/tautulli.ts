@@ -167,10 +167,12 @@ export async function watching(): Promise<Lately> {
 
 export const titleMark = (kind: 'movie' | 'show', title: string, year?: number | string | null) => `${kind} ${normalise(title)}${kind === 'movie' ? ` ${year || ''}` : ''}`;
 
+/** What an archived person or library watched was watched too. */
+const ALSO = { include_archived: '1' };
 /** One question for all movies and one for all shows, instead of one for each title. */
 export async function lastPlays(): Promise<LastPlays> {
 	const { rows } = reader(60_000);
-	const [first, movies, shows] = await Promise.all([history({ order_dir: 'asc', length: '1' }), rows('top_movies', 20 * 365, 100_000), rows('top_tv', 20 * 365, 100_000)]);
+	const [first, movies, shows] = await Promise.all([history({ order_dir: 'asc', length: '1' }), rows('top_movies', 20 * 365, 100_000, ALSO), rows('top_tv', 20 * 365, 100_000, ALSO)]);
 	const [keys, titles] = [new Map<string, number>(), new Map<string, number>()];
 	for (const [kind, list] of [['movie', movies], ['show', shows]] as const)
 		for (const r of list) {

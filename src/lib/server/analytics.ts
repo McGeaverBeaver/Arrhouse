@@ -20,7 +20,7 @@ const ARRS = ['radarr', 'sonarr'] as const satisfies readonly Arr[];
 
 interface Disk { paths: string[]; of: Arr[]; free: number; total: number }
 
-/** Sonarr and Radarr often look at the same disk. They read it at different moments, so a small difference doesn't count. */
+/** Sonarr and Radarr often look at the same disk. They read it at different moments, so a very small difference doesn't count. */
 async function read(): Promise<{ list: Disk[]; error: string }> {
 	const list: Disk[] = [];
 	let error = '';
@@ -28,7 +28,7 @@ async function read(): Promise<{ list: Disk[]; error: string }> {
 		const got = await disks[id].get();
 		if (got.error) error = got.error;
 		for (const d of got.value ?? []) {
-			const same = list.find((l) => l.total === d.totalSpace && Math.abs(l.free - d.freeSpace) <= (l.total || l.free) / 100);
+			const same = list.find((l) => l.total === d.totalSpace && Math.abs(l.free - d.freeSpace) <= (l.total || l.free) / 1000);
 			if (!same) list.push({ paths: [d.path], of: [id], free: d.freeSpace, total: d.totalSpace });
 			else {
 				same.paths = [...new Set([...same.paths, d.path])];
@@ -77,7 +77,7 @@ async function storage() {
 			const parts = d.total && list.length === 1 && sizes[0] + sizes[1] <= used ? [{ name: 'Movies', size: sizes[0] }, { name: 'TV shows', size: sizes[1] }, { name: 'Other', size: used - sizes[0] - sizes[1] }] : [{ name: 'Used', size: used }];
 			return {
 				name: list.length > 1 ? `${d.of.map((id) => KINDS[id]).join(' and ')} · ${d.paths[0]}` : '',
-				free: gigabytes(d.free), total: d.total ? gigabytes(d.total) : '', left: d.total ? Math.round(share(d.free)) : 100,
+				free: d.free > 0 ? gigabytes(d.free) : '0 GB', total: d.total ? gigabytes(d.total) : '', left: d.total ? Math.round(share(d.free)) : 100,
 				parts: d.total ? parts.filter((p) => p.size > 0).map((p) => ({ name: p.name, size: gigabytes(p.size), share: share(p.size) })) : [],
 				...filling(d)
 			};
@@ -132,10 +132,11 @@ const month = (at: number) => new Date(at).toLocaleDateString('en-US', { month: 
 async function cleanUp(last: LastPlays, sections: string[]) {
 	const since = Date.now() - LONG;
 	// With a shorter memory than that, everything would seem forgotten.
-	if (last.from > since) return { ready: false, count: 0, size: '', list: [] };
+	if (last.from > since) return { ready: false, any: true, count: 0, size: '', list: [] };
 	const on = libraryOn();
 	const there = new Map<string, ReturnType<typeof known>>();
-	for (const item of known(sections)) {
+	const items = known(sections);
+	for (const item of items) {
 		const id = item.guids.match(item.type === 'movie' ? /(?:^| )tmdb:\/\/(\d+)/ : /(?:^| )tvdb:\/\/(\d+)/)?.[1];
 		if (id) there.set(`${item.type} ${id}`, [...(there.get(`${item.type} ${id}`) ?? []), item]);
 	}
@@ -153,7 +154,7 @@ async function cleanUp(last: LastPlays, sections: string[]) {
 	}
 	found.sort((a, b) => b.size - a.size);
 	return {
-		ready: true, count: found.length, size: gigabytes(found.reduce((sum, t) => sum + t.size, 0)),
+		ready: true, any: items.length > 0, count: found.length, size: gigabytes(found.reduce((sum, t) => sum + t.size, 0)),
 		list: found.slice(0, 10).flatMap((t) => {
 			const shown = card(t.key, sections, t.at ? `Last watched ${month(t.at)}` : `Never watched · added ${month(t.added)}`);
 			return shown ? { ...shown, size: gigabytes(t.size) } : [];

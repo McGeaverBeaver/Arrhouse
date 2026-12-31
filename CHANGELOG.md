@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.59
+
+- Analytics shows two disks of the same size as two, also when they have nearly the same space left. Before, the fuller one could be hidden.
+- What people and libraries you archived in Tautulli watched now counts too, so those titles don't show up as never watched.
+- A completely full disk says "0 GB".
+- After going back to an older version, a right that version doesn't know no longer stops its backups. This works from this version on.
+
 ## 1.0.58
 
 - New: **Analytics**, a tab in Activity. It shows how much space is left and how fast it fills up, this week's plays next to last week's, the busiest hour, who and what is watched most, how hard the server works, and the biggest titles nobody has watched in six months.

@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import { gunzip, gzip } from 'node:zlib';
 import { isDay } from '#lib/schedule.ts';
 import { areRights } from '#lib/rights.ts';
-import { LEAVES, NATIVES, SITE_PARTS, TROUBLES } from '#lib/types.ts';
+import { LEAVES, NATIVES, RIGHTS, SITE_PARTS, TROUBLES } from '#lib/types.ts';
 import { atomically, db, getSecret, getSetting, setSecret, setSetting } from './db.js';
 import { iconType, MAX_ICON } from './icons.js';
 import { background, imageType, logo, MAX_BACKGROUND, MAX_LOGO } from './logo.js';
@@ -166,10 +166,20 @@ function wrong(c: Contents): string | null {
 	return null;
 }
 
+/** A newer version may have given a role a right that isn't known here, and that shouldn't stop a backup. */
+function withKnownRights(roles: string): string {
+	try {
+		return JSON.stringify((JSON.parse(roles) as { rights?: unknown }[]).map((r) => (Array.isArray(r.rights) ? { ...r, rights: RIGHTS.filter((x) => (r.rights as unknown[]).includes(x)) } : r)));
+	} catch {
+		// The check says what is wrong with it.
+		return roles;
+	}
+}
+
 /** `anyway` also takes a site with something wrong in it, for when it is about to be replaced. */
 function collect(anyway: boolean): Contents {
 	const settings: Record<string, string> = {};
-	for (const { name, value } of db.prepare('SELECT name, value FROM settings').all() as { name: string; value: string }[]) if (SETTINGS.some(([which]) => which.test(name))) settings[name] = value;
+	for (const { name, value } of db.prepare('SELECT name, value FROM settings').all() as { name: string; value: string }[]) if (SETTINGS.some(([which]) => which.test(name))) settings[name] = name === 'roles' ? withKnownRights(value) : value;
 	const secrets: Record<string, string> = {};
 	for (const name of SECRETS) {
 		const value = getSecret(name);

@@ -102,6 +102,7 @@
 		{#await data.cleanUp}{@render wait()}{:then { value: c, error }}
 			{#if !c}<p class="warn">{error}</p>
 			{:else if !c.ready}<p class="soft">Shows here once there are six months of history.</p>
+			{:else if !c.any}<p class="soft">There are no movies or shows you can see yet.</p>
 			{:else if !c.count}<p class="soft">Nothing. Everything here gets watched.</p>
 			{:else}
 				<p class="big">{c.size} <span class="soft">in {c.count} {c.count === 1 ? 'title' : 'titles'}</span></p>

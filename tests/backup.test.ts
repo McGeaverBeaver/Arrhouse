@@ -176,6 +176,16 @@ it('makes one file that gives nothing away without the password', async () => {
 	expect((await robin.go('/manage/changes')).html).toContain('Downloaded a backup');
 });
 
+it('still makes a backup when a role has a right from a newer version, and leaves that right out', async () => {
+	const before = read<{ value: string }>(app, "SELECT value FROM settings WHERE name = 'roles'");
+	write(app, `INSERT OR REPLACE INTO settings VALUES ('roles', '[{"id":"viewer","name":"Viewer"},{"id":"family","name":"Family","rights":["tv","time-travel"]},{"id":"admin","name":"Admin"}]')`);
+	const response = await download(robin);
+	expect(response.status).toBe(200);
+	expect((await check(robin, Buffer.from(await response.arrayBuffer()))).html).toContain('Replace everything');
+	await robin.post('/manage/backup?/forget', {});
+	write(app, before.length ? `UPDATE settings SET value = '${before[0].value.replaceAll("'", "''")}' WHERE name = 'roles'` : "DELETE FROM settings WHERE name = 'roles'");
+});
+
 it('says what is wrong with a file, and changes nothing', async () => {
 	const before = state(app);
 	const flipped = Buffer.from(made);

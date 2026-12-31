@@ -142,7 +142,7 @@ A tab in **Activity**, for admins and for roles with that right (see [What a rol
 
 - **Storage** comes from Sonarr and Radarr, so it works on Unraid and anywhere else, and Arrhouse needs no access to your media folders. A disk they share counts once, and disks without movies or shows are left out. **Other** is everything else on that disk.
 - **How fast it fills up** comes from one reading a day that Arrhouse saves itself. It starts after a week, and looks back up to three months.
-- **Plays** come from Tautulli. Music isn't counted there. Jellyfin only keeps the last time for each person and title, so watching a movie twice counts once.
+- **Plays** come from Tautulli. The number of plays and the busiest hour leave music out; the people and the server load include it. Jellyfin only keeps the last time for each person and title, so watching a movie twice counts once.
 - **Server load** needs Tautulli. **Converted** is what Plex calls transcoding: the server makes another version while someone watches, which is hard work for it. Streams that are only repackaged don't count.
 - **Not watched in six months** has titles that were added more than six months ago and that nobody has started since. The sizes come from Sonarr and Radarr. Tautulli only knows what happened since it was installed, so this starts once it has six months of history. Nothing is deleted from here; press a title to manage it.
 - Tautulli and Jellyfin are only asked while someone has the page open: every half hour at most, and twice a day for the titles nobody watches.

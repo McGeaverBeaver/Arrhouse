@@ -124,6 +124,7 @@ it('adds up what was watched, without music, addresses or live TV', async () => 
 
 it('lists the biggest titles nobody watched, also after a title got another number', async () => {
 	const html = await page(owner);
+	expect(plays.archived).toBe(2);
 	const part = html.slice(html.indexOf('ready:true'));
 	expect(part).toContain('count:3,size:"102 GB"');
 	expect([...part.matchAll(/title:"([^"]+)"/g)].map((m) => m[1]).slice(0, 3)).toEqual(['Private Home Video', 'Kitchen Rivals', 'The Last Orchard']);
@@ -149,6 +150,18 @@ it('asks Tautulli once for everyone', async () => {
 	expect(count('most_concurrent')).toBeLessThanOrEqual(2);
 	expect(count('get_plays_by_date')).toBe(count('most_concurrent'));
 	expect(count('top_movies')).toBeLessThanOrEqual(count('most_concurrent') + 1);
+});
+
+it('shows two disks of the same size as two, and a full one as full', async () => {
+	const [m, t] = [movies.disks, shows.disks];
+	movies.disks = [{ path: '/data', freeSpace: 70 * GB, totalSpace: 8000 * GB }];
+	shows.disks = [{ path: '/data', freeSpace: 0, totalSpace: 8000 * GB }];
+	await app.stop();
+	await app.start();
+	const html = await page(owner);
+	[movies.disks, shows.disks] = [m, t];
+	expect(html).toContain('free:"70 GB"');
+	expect(html).toContain('free:"0 GB"');
 });
 
 it('keeps the rest of the page when Tautulli is away, and says why to admins only', async () => {
