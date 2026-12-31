@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { chromium, type Browser } from 'playwright-core';
-import { App, Visitor } from './app.ts';
+import { App, Visitor, wordsOf } from './app.ts';
 import { control, KEYS, PEOPLE, startStandIns } from './stand-ins.ts';
 
 let site: App;
@@ -84,7 +84,7 @@ it('turns pages without loading the page again', async () => {
 }, 30_000);
 
 it('says whether local login is on, and how to change that', async () => {
-	const words = async () => (await admin.go('/manage/sign-in')).html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]*>/g, '');
+	const words = async () => wordsOf((await admin.go('/manage/sign-in')).html);
 	expect(await words()).toMatch(/Local login\s*To turn it off, set LOCAL_LOGIN to false and restart the container\.\s*On/);
 	expect(await words()).not.toContain('Emergency');
 	await site.stop();

@@ -1,11 +1,11 @@
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { App, Visitor } from './app.ts';
+import { App, Visitor, visible } from './app.ts';
 
 let app: App;
 let admin: Visitor;
-const text = async (path: string) => (await admin.go(path)).html.replace(/<script[\s\S]*?<\/script>|<!--.*?-->/g, '');
+const text = async (path: string) => visible((await admin.go(path)).html);
 const count = (html: string, part: string) => html.split(part).length - 1;
 
 beforeAll(async () => {

@@ -1,6 +1,6 @@
 import { chromium } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { App, Visitor } from './app.ts';
+import { App, Visitor, visible } from './app.ts';
 import { control, KEYS, nzb, PEOPLE, resetNzb, resetWork, startStandIns, work } from './stand-ins.ts';
 
 /** Everything SABnzbd does in Activity, with NZBGet instead. */
@@ -11,7 +11,7 @@ let me: Visitor;
 const [key, secret] = ['boss', KEYS.nzbget.slice(5)];
 const port = (url: string) => Number(new URL(url).port);
 
-const see = async () => (await me.go('/activity')).html.replace(/<!--.*?-->/g, '').replace(/<script[\s\S]*?<\/script>/g, '');
+const see = async () => visible((await me.go('/activity')).html);
 const row = (html: string, title: string) => html.split('<article').find((r) => r.includes(title)) ?? '';
 const act = async (action: string, id: string, what: string) => (await me.post(`/activity?/${action}`, { id, do: what })).html;
 const save = async (fields: Record<string, string> = {}, how = 'save') => (await me.post(`/manage?/${how}`, { id: 'nzbget', url: services.nzbget, key, secret, ...fields })).html;

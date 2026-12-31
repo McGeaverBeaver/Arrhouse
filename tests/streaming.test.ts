@@ -9,7 +9,7 @@ import { judge, KINDS, play, RATINGS, stats, STEADY, type Measured } from '../sr
 import { pick, readPlex, stepsOf } from '../src/lib/fromplex.ts';
 import { browserOf, goodFacts, inShort } from '../src/lib/plays.ts';
 import { isBare } from '../src/lib/server/tester.ts';
-import { App, Visitor } from './app.ts';
+import { App, Visitor, visible } from './app.ts';
 import { control, KEYS, plexAccount, startStandIns } from './stand-ins.ts';
 
 const flat = (mbps: number, n: number) => Array<number>(n).fill(mbps);
@@ -131,7 +131,7 @@ test('an admin adds services, and people only see their names', async () => {
 	expect((await add('127.0.0.1', '2', 'plex')).html).toContain('There already is one called');
 	const page = await me.go('/settings/test');
 	expect(page.headers.get('content-security-policy')).toContain(`connect-src 'self' http://127.0.0.1:${at()} http://127.0.0.1:1;`);
-	expect(page.html.replace(/<script[\s\S]*?<\/script>/g, '')).not.toContain(String(at()));
+	expect(visible(page.html)).not.toContain(String(at()));
 	expect((await me.go('/')).headers.get('content-security-policy')).toContain("connect-src 'self';");
 });
 
@@ -199,7 +199,7 @@ test('what a browser says about a device is for admins, and has to make sense', 
 	const outcome = { level: 3, speed: 65, slowest: 48, idle: 18, busy: 41 };
 	const facts = [{ name: 'HEVC (H.265)', value: '4K' }, { name: 'Made up', value: 'nonsense' }, { name: 'Screen', value: 'x'.repeat(500) }, { name: 'AV1', value: 4 }, null];
 	await json(me, '/test/done', { ticket: await start(), outcome, plex: true, facts });
-	const page = (await me.go('/manage/test')).html.replace(/<script[\s\S]*?<\/script>/g, '');
+	const page = visible((await me.go('/manage/test')).html);
 	expect(page).toContain('From Plex');
 	expect(page).toContain('HEVC (H.265)');
 	expect(page).not.toMatch(/nonsense|x{61}|AV1/);
@@ -271,7 +271,7 @@ test('Plex is in the test by itself, at the addresses it has now', async () => {
 		const page = (await admin.go('/settings/test')).html;
 		expect(plexAccount.asked).toBe(asked);
 		expect(page).not.toContain(KEYS.plex);
-		expect(page.replace(/<script[\s\S]*?<\/script>/g, '')).not.toContain('plex.direct');
+		expect(visible(page)).not.toContain('plex.direct');
 		const setup = (await admin.go('/manage/test')).html;
 		expect(setup).toContain('Ready');
 		expect(setup).not.toContain('plex.direct');

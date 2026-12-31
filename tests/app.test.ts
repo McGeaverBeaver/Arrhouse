@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import ece from 'http_ece';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
-import { App, Visitor } from './app.ts';
+import { App, Visitor, visible, wordsOf } from './app.ts';
 import { control, home, invites, KEYS, LIBRARY, PEOPLE, plays, plexAccount, png, resetSeerr, resetWork, seerrState, site, startStandIns, work, type Persona, resetShelf, shelf } from './stand-ins.ts';
 
 let services: Awaited<ReturnType<typeof startStandIns>>;
@@ -603,7 +603,6 @@ describe('requests', () => {
 	});
 
 	it('shows admins every active request once, with everyone who asked', async () => {
-		const text = (html: string) => html.replace(/<!--.*?-->/g, '').replace(/<script[\s\S]*?<\/script>/g, '');
 		const before = seerrState.requests;
 		const media = { id: 50, tmdbId: 502, mediaType: 'tv', status: 3, seasons: [], downloadStatus: [] };
 		const ask = (id: number, by: number, status: number, seasons: number[], on = media) => ({
@@ -612,19 +611,19 @@ describe('requests', () => {
 		});
 		seerrState.requests = [...before, ask(80, 2, 2, [1, 2]), ask(81, 3, 2, [3]), ask(82, 2, 2, [4]), ask(83, 3, 4, [], { ...media, id: 51, tmdbId: 503, mediaType: 'movie' })];
 		const admin = await reload();
-		const html = text((await admin.go('/requests')).html);
+		const html = visible((await admin.go('/requests')).html);
 		expect(html.match(/<strong[^>]*>Harbourmouth/g)).toHaveLength(1);
 		expect(html).toContain('Asked for by Dana (seasons 1, 2 and 4) and Sam (season 3)');
 		expect(html).toContain('On the way');
 		// The one that needs a hand comes first, and can be tried again.
 		expect(html.indexOf('Hard Water')).toBeLessThan(html.indexOf('Harbourmouth'));
 		expect(html).toContain('Try Hard Water again');
-		expect(text((await admin.go('/requests?show=mine')).html)).not.toMatch(/Harbourmouth|Waiting for you/);
+		expect(visible((await admin.go('/requests?show=mine')).html)).not.toMatch(/Harbourmouth|Waiting for you/);
 		// Everyone else sees the same, without the buttons and without anyone's email address.
 		seerrState.users[1].displayName = 'dana@example.com';
 		await reload();
 		const { v } = await as(PEOPLE.family);
-		const theirs = text((await v.go('/requests')).html);
+		const theirs = visible((await v.go('/requests')).html);
 		expect(theirs).toContain('Asked for by dana (seasons 1, 2 and 4) and you (season 3)');
 		expect(theirs).not.toMatch(/dana@|Try Hard Water again|Waiting for you|<select/);
 		expect((await v.go('/requests/__data.json')).html).not.toContain('dana@');
@@ -1213,8 +1212,7 @@ describe('activity', () => {
 	const at = '/activity';
 	/** The row about one title, up to the next one. */
 	const row = (html: string, title: string) => html.split('<article').find((r) => r.includes(title)) ?? '';
-	const shown = (html: string) => html.replace(/<!--.*?-->/g, '').replace(/<script[\s\S]*?<\/script>/g, '');
-	const see = async () => shown((await admin.go(at)).html);
+	const see = async () => visible((await admin.go(at)).html);
 	const act = async (action: string, id: string, what = '') => admin.post(`${at}?/${action}`, { id, do: what });
 
 	beforeAll(async () => {
@@ -1431,7 +1429,7 @@ describe('activity', () => {
 			blocked(91, 'movie', 'The.Harp.Maker.Returns.2025.1080p.BluRay-GRP', { movieId, movie, episode: undefined, series: undefined })
 		];
 		await new Promise((r) => setTimeout(r, 3100));
-		const html = shown(await see());
+		const html = visible(await see());
 		const of = (id: string) => html.split('<article').find((a) => a.includes(`value="${id}"`))!;
 		expect(of('sonarr-80')).toContain(`${LOOKS} episode. The release just uses a longer name for the show.`);
 		expect(of('sonarr-80')).toMatch(/class="btn pri[^"]*"[^>]*value="import"/);
@@ -1451,7 +1449,7 @@ describe('activity', () => {
 
 	it('adds a stuck download, by itself or with help', async () => {
 		expect((await act('fix', 'sonarr-5', 'import')).html).toContain('It isn’t clear which episode this is.');
-		const page = shown((await admin.go(`${at}/pick?id=sonarr-6`)).html);
+		const page = visible((await admin.go(`${at}/pick?id=sonarr-6`)).html);
 		expect(page).toContain('Season 1, episode 2: Part 2');
 		expect(page).toContain('tin.pt1.mkv');
 		expect((await admin.go(`${at}/pick?id=sonarr-5&work=12`)).html).toContain('Season 2, episode 5: Part 5');
@@ -1709,7 +1707,7 @@ describe('home', () => {
 
 	it('lists what is coming like a TV guide, and keeps the rest for the preview', async () => {
 		const { page } = await as(PEOPLE.friend);
-		const guide = page.html.slice(page.html.indexOf('Coming this week</h2>')).replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, '|').replace(/\|[\s|]*/g, '|');
+		const guide = wordsOf(page.html.slice(page.html.indexOf('Coming this week</h2>')), '|').replace(/\|[\s|]*/g, '|');
 		expect(guide).toMatch(/\d+:\d\d [AP]M\|Harbour TV\|Kitchen Rivals\|S2 E4 · The Long Way Round\|TV series/);
 		// Two episodes on one evening are one line.
 		expect(guide).toContain('Maple Street|S2 E4–5|TV series');

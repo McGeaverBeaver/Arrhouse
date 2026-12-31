@@ -90,3 +90,21 @@ export class Visitor {
 		return this.go(path, { method: 'POST', body });
 	}
 }
+
+/** Without the parts that begin with `from` and end with `to`. Cut by position, because CodeQL takes a regex for a poor filter against bad HTML. */
+function without(html: string, from: string, to: string, put = ''): string {
+	const kept: string[] = [];
+	let at = 0;
+	for (;;) {
+		const start = html.indexOf(from, at);
+		if (start < 0) return kept.join(put) + (kept.length ? put : '') + html.slice(at);
+		kept.push(html.slice(at, start));
+		const end = html.indexOf(to, start + from.length);
+		if (end < 0) return kept.join(put);
+		at = end + to.length;
+	}
+}
+/** What a page shows: our own HTML without its scripts and comments. */
+export const visible = (html: string) => without(without(html, '<script', '</script>'), '<!--', '-->');
+/** Only the words of it, with `put` in place of each tag. */
+export const wordsOf = (html: string, put = '') => without(visible(html), '<', '>', put);
