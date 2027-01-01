@@ -42,6 +42,8 @@ beforeAll(async () => {
 		return true as never;
 	} as typeof emit;
 	s = await startStandIns();
+	// Shows of the coming week are looked up too, and one of them is gone. Here that is counted.
+	control.calendar = [];
 	seerrState.requests = [];
 	world.titles = Array.from({ length: 120 }, (_, n) => worldTitle(20_000 + n, n % 8 < 4 ? 'movie' : 'tv', 'en'));
 	world.runs = Object.fromEntries(Array.from({ length: 120 }, (_, n) => [20_000 + n, says(20_000 + n)]));
@@ -57,6 +59,7 @@ afterAll(async () => {
 	Server.prototype.emit = emit;
 	Object.assign(world, { titles: [], library: {}, asked: [], browsed: [], runs: {} });
 	plays.history = usual;
+	control.calendar = null;
 	await app?.stop();
 	s?.close();
 });
@@ -111,6 +114,32 @@ it('has them all on the full pages, with a mark, and clearly in the preview and 
 	// One that hasn't begun gets no mark, and neither does a movie.
 	expect(JSON.parse((await friend.go('/title/tv-20004/extras')).html)).toMatchObject({ run: '' });
 	expect(JSON.parse((await friend.go('/title/movie-20001/extras')).html)).toMatchObject({ run: '' });
+});
+
+it('can show only the shows that go on, or that are over', async () => {
+	const on = async (path: string) => {
+		const { html } = await friend.go(path);
+		return [...new Set([...visible(html).matchAll(/href="\/title\/tv-(2\d{4})"/g)].map((m) => says(Number(m[1]))))].sort();
+	};
+	// For you is a list of our own, and nobody has looked at these shows before.
+	expect(await on('/browse/for-you?kind=tv&state=0')).toEqual(['In Production', 'Returning Series']);
+	expect(await on('/browse/for-you?kind=tv&state=3')).toEqual(['Ended']);
+	expect(await on('/browse/for-you?kind=tv&state=4&state=3&sort=title')).toEqual(['Canceled', 'Ended']);
+	// It's only for shows.
+	for (const kind of ['movie', 'all']) {
+		const { html } = await friend.go(`/browse/for-you?kind=${kind}&state=3`);
+		expect(shows(html, 'Any status')).toBe(false);
+		expect(shows(html, 'Clear')).toBe(false);
+	}
+	expect(shows((await friend.go('/browse/for-you?kind=tv')).html, 'Any status')).toBe(true);
+	// Popular right now leaves it to Seerr. What is in production counts as running, as on the marks.
+	await friend.go('/browse/popular?kind=tv&state=0');
+	expect(new URL(world.browsed.at(-1)!, 'http://x').searchParams.get('status')).toBe('0|2');
+	// It can be saved, and one from before this still fits.
+	await friend.post('/browse/for-you?/save', { name: 'Over', query: 'kind=tv&state=3&state=4' });
+	expect((await friend.go('/browse/for-you?kind=tv')).html).toContain('kind=tv&state=3&state=4');
+	await friend.post('/browse/popular?/save', { name: 'New ones', query: 'kind=tv&state=2' });
+	expect((await friend.go('/browse/popular?kind=tv')).html).toContain('kind=tv&state=0');
 });
 
 const CHROME = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);

@@ -49,6 +49,8 @@ export const LIBRARY: Record<string, { type: 'movie' | 'show'; title: string; it
 
 export const control = {
 	person: PEOPLE.friend as Persona,
+	/** What Sonarr says is coming, instead of its usual week. */
+	calendar: null as object[] | null,
 	/** What authentik does with whoever is at the browser: signed in there, not signed in, or not allowed to open this site. */
 	atAuthentik: 'in' as 'in' | 'out' | 'denied',
 	/** How long authentik takes for each answer, in milliseconds. */
@@ -653,6 +655,7 @@ const sonarr: Handler = (req, res, url, body) => {
 	if (url.pathname === '/api/v3/system/status') return void json(res, { appName: 'Sonarr', version: '4.0' });
 	if (url.pathname === '/api/v3/downloadclient') return void json(res, control.downloadClient ? [{ implementation: 'Sabnzbd', enable: true, fields: [{ name: 'host', value: 'localhost' }, { name: 'port', value: control.downloadClient }, { name: 'useSsl', value: false }, { name: 'urlBase', value: '' }, { name: 'apiKey', value: '********' }] }] : []);
 	if (arrWork('sonarr', req, res, url, body)) return;
+	if (control.calendar) return void json(res, control.calendar);
 	const ep = (d: number, title: string, tvdbId: number, extra: object = {}) => ({ title: 'The Long Way Round', seasonNumber: 2, episodeNumber: 4, airDateUtc: inDays(d), overview: `What happens in this episode of ${title}.`, series: { title, tvdbId, network: 'Harbour TV' }, ...extra });
 	json(res, [ep(0, 'Maple Street', 8204), ep(0, 'Maple Street', 8204, { episodeNumber: 5 }), ep(3, 'Kitchen Rivals', 8201, { finaleType: 'season' }), ep(4, 'Hidden Show', 1), ep(5, 'Little Foxes', 8202, { episodeNumber: 1, seasonNumber: 3 })]);
 };
@@ -686,7 +689,7 @@ export const OUTSIDE = [
 /** What TMDB suggests to people who like a title. 605 is on the server under its name only. */
 export const ALIKE: Record<string, number[]> = { 'movie-9101': [602, 9102, 601, 604, 504, 605, 501, 603], 'tv-9201': [611, 9201, 610] };
 /** Titles for tests about languages: those out in the world, and what the library's own were made in. */
-export const world = { /** What TMDB says of a show. The others go on. */ runs: {} as Record<number, string>, titles: [] as (typeof OUTSIDE)[number][], library: {} as Record<string, string>, asked: [] as string[], /** What somebody browsed for, with everything it was asked with. */ videos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }] as { site: string; type: string; key: string; name?: string }[], browsed: [] as string[] };
+export const world = { /** What TMDB says of a show. The others go on. */ runs: {} as Record<number, string>, /** Where shows are on, by TMDB. */ networks: {} as Record<number, { id: number; name: string; logoPath: string | null }[]>, titles: [] as (typeof OUTSIDE)[number][], library: {} as Record<string, string>, asked: [] as string[], /** What somebody browsed for, with everything it was asked with. */ videos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }] as { site: string; type: string; key: string; name?: string }[], browsed: [] as string[] };
 export const worldTitle = (id: number, mediaType: 'movie' | 'tv', originalLanguage: string) => title(id, mediaType, `Title ${id}`, 'x', { originalLanguage });
 export const seerrState = { /** Accounts with a limit of their own there, and how often it was told to look at the library. */ limited: [] as number[], checks: 0, /** Shows that TVDB knows. */ tvdb: {} as Record<number, number>, /** By Rotten Tomatoes, and which ones were asked for. */ scores: {} as Record<string, object>, scored: [] as string[], /** A fifth season of every show that hasn't begun. */ announced: false, jellyfin: null as null | { serverId: string }, sonarr: [] as object[], radarr: [] as object[], session: '', users: [] as SeerrUser[], media: [] as Media[], requests: [] as Ask[], next: 1, alike: [] as string[], searches: [] as string[] };
 export function resetSeerr() {
@@ -792,7 +795,7 @@ const seerr: Handler = (req, res, url, body) => {
 	if (part) return void json(res, { episodes: Array.from({ length: 8 }, (_, i) => ({ episodeNumber: i + 1, name: `Part ${i + 1}`, airDate: i === 7 ? '2099-01-01' : `2024-0${Number(part[2])}-0${i + 1}` })) });
 	const one = path.match(/^\/(movie|tv)\/(\d+)$/);
 	if (one) {
-		const status = one[1] === 'tv' ? { status: world.runs[Number(one[2])] ?? 'Returning Series' } : {};
+		const status = one[1] === 'tv' ? { status: world.runs[Number(one[2])] ?? 'Returning Series', ...(world.networks[Number(one[2])] ? { networks: world.networks[Number(one[2])] } : {}) } : {};
 		const t = OUTSIDE.find((x) => x.mediaType === one[1] && x.id === Number(one[2]));
 		const made = world.library[path];
 		// Two of the library are gone from TMDB, the others that a test doesn't name have no language.

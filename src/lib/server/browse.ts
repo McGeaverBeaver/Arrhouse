@@ -5,7 +5,8 @@ import { allForYou, allPopular, spokenBy } from './foryou.js';
 import { fromLibrary, fromTitle, runFor, type Asker } from './requests.js';
 import { popularHere } from './services/history.js';
 import { allMovies, findNumbers, newEpisodes, type Item } from './services/media.js';
-import { discover, genresOf, homeCountry, knowRuns, searchTitles, seerrReady, type Kind, type Title } from './services/seerr.js';
+import { discover, genresOf, homeCountry, knowRuns, lookingUp, searchTitles, seerrReady, tmdbId, type Kind, type Title } from './services/seerr.js';
+import { runOfItem } from './services/seasons.js';
 import { normalise, plural } from './text.js';
 
 /**
@@ -36,6 +37,11 @@ function named(value: string): Named[] {
 	const m = value.match(/^([1-9]\d{0,8})-(.{1,60})$/);
 	return m ? [{ id: Number(m[1]), name: m[2] }] : [];
 }
+/** In production, which counts as running, as on the marks. */
+const MAKING = '2';
+const RUNS: Record<Run, string> = { running: '0', ended: '3', cancelled: '4' };
+/** Only these have a mark. */
+const MARKS = STATES.filter((o) => Object.values(RUNS).includes(o.value));
 export function readBrowse(url: URL, row: PagedRow): BrowseFilters {
 	const all = (name: string) => [...new Set(url.searchParams.getAll(name).map((v) => v.trim().slice(0, 100)))].filter(Boolean).slice(0, 60);
 	const one = (name: string) => all(name)[0] ?? '';
@@ -58,7 +64,7 @@ export function readBrowse(url: URL, row: PagedRow): BrowseFilters {
 		studio: theirs && movie ? (named(one('studio'))[0] ?? null) : null, with: theirs ? words('with') : [], without: theirs ? words('without') : [],
 		language: theirs && /^(all|[a-z]{2})$/.test(one('language')) ? one('language') : '',
 		// TMDB says nothing about ages for lists of shows, and nothing about where a movie stands.
-		age: theirs && movie ? all('age').filter((a) => AGES.includes(a)) : [], state: theirs && !movie ? all('state').filter((s) => Object.hasOwn(STATES, s)) : [],
+		age: theirs && movie ? all('age').filter((a) => AGES.includes(a)) : [], state: movie ? [] : [...new Set(all('state').map((s) => (s === MAKING ? '0' : s)))].filter((s) => (theirs ? STATES : MARKS).some((o) => o.value === s)),
 		length: theirs ? between('length') : [...LIMITS.length], score: theirs ? between('score') : [...LIMITS.score], votes: theirs ? between('votes') : [...LIMITS.votes]
 	};
 }
@@ -89,7 +95,7 @@ function toSeerr(kind: Kind, f: BrowseFilters, languages: string[], country: str
 	// Without this Seerr would use the language that is set there.
 	set('language', f.language || languages.join('|') || 'all');
 	if (f.age.length) Object.assign(q, { certification: f.age.join('|'), certificationCountry: 'US' });
-	set('status', f.state.join('|'));
+	set('status', f.state.flatMap((s) => (s === '0' ? [s, MAKING] : [s])).join('|'));
 	const range = (name: Limit, theirs: string) => {
 		if (f[name][0] !== LIMITS[name][0]) set(`${theirs}Gte`, f[name][0]);
 		if (f[name][1] !== LIMITS[name][1]) set(`${theirs}Lte`, f[name][1]);
@@ -109,7 +115,7 @@ function toFound(titles: Title[], asker: Asker, sections: string[]): Found[] {
 	return titles.map((t) => fromTitle(t, asker, sections, own.get(t.kind)!.get(t.id) ?? null));
 }
 
-const filtered = (f: BrowseFilters) => setBehind(f) + [f.genre, f.year, f.service].filter((x) => x.length).length;
+const filtered = (f: BrowseFilters) => setBehind(f) + [f.genre, f.year, f.service, f.state].filter((x) => x.length).length;
 
 async function popular(user: SessionUser, asker: Asker, f: BrowseFilters): Promise<{ titles: Title[]; total: number; page: number }> {
 	const kind: Kind = f.kind === 'tv' ? 'tv' : 'movie';
@@ -152,9 +158,9 @@ function decades(): Option[] {
 
 // ---- Lists of our own.
 
-interface Entry { kind: Kind; title: string; date: string; genres: string[]; score: number; /** As in the address of its page. */ key: string; show: () => Found }
+interface Entry { kind: Kind; title: string; date: string; genres: string[]; score: number; /** As in the address of its page. */ key: string; /** At TMDB. */ id: number | null; run: () => Run | ''; show: () => Found }
 const entry = (item: Item, note = ''): Entry => ({
-	kind: item.type === 'movie' ? 'movie' : 'tv', title: item.title, date: String(item.year ?? ''), genres: item.genres.split('|').filter(Boolean), score: 0, key: item.key,
+	kind: item.type === 'movie' ? 'movie' : 'tv', title: item.title, date: String(item.year ?? ''), genres: item.genres.split('|').filter(Boolean), score: 0, key: item.key, id: tmdbId(item.guids), run: () => runOfItem(item),
 	show: () => ({ ...fromLibrary(item), note: note || String(item.year ?? '') })
 });
 async function ours(row: PagedRow, user: SessionUser, asker: Asker, sections: string[]): Promise<Entry[]> {
@@ -164,7 +170,7 @@ async function ours(row: PagedRow, user: SessionUser, asker: Asker, sections: st
 	const [titles, movie, tv] = await Promise.all([allForYou(user, asker), genresOf('movie').catch(() => []), genresOf('tv').catch(() => [])]);
 	const names = new Map([...movie, ...tv].map((g) => [g.id, g.name]));
 	// None of these is in the library, so there is no need to look.
-	return titles.map((t) => ({ kind: t.kind, title: t.title, date: t.date, genres: t.genres.flatMap((g) => names.get(g) ?? []), score: t.rating, key: `${t.kind}-${t.id}`, show: () => fromTitle(t, asker, sections, null) }));
+	return titles.map((t) => ({ kind: t.kind, title: t.title, date: t.date, genres: t.genres.flatMap((g) => names.get(g) ?? []), score: t.rating, key: `${t.kind}-${t.id}`, id: t.id, run: () => runFor(t.kind, t.id), show: () => fromTitle(t, asker, sections, null) }));
 }
 const IN_ORDER: Record<string, (a: Entry, b: Entry) => number> = { new: (a, b) => b.date.localeCompare(a.date), score: (a, b) => b.score - a.score, title: (a, b) => a.title.localeCompare(b.title) };
 
@@ -172,7 +178,7 @@ const IN_ORDER: Record<string, (a: Entry, b: Entry) => number> = { new: (a, b) =
 
 export interface Browse {
 	row: PagedRow; title: string; filters: BrowseFilters; kinds: BrowseKind[]; items: Found[]; found: number; pages: number;
-	genres: Option[]; years: Option[]; sorts: Option[]; country: string; /** What else has the name that was typed. */ others: Promise<Found[]> | null; /** Whether shows go on, for those of which that isn't known yet. */ runs: Promise<Record<string, Run>> | null; problem: string;
+	genres: Option[]; years: Option[]; /** Where shows stand. Empty when that can't be chosen. */ states: Option[]; /** Some shows are still being looked up for that. */ looking: boolean; sorts: Option[]; country: string; /** What else has the name that was typed. */ others: Promise<Found[]> | null; /** Whether shows go on, for those of which that isn't known yet. */ runs: Promise<Record<string, Run>> | null; problem: string;
 }
 const TROUBLE = 'We can’t look that up right now. Please try again in a few minutes.';
 const options = (all: Record<string, string>): Option[] => Object.entries(all).map(([value, label]) => ({ value, label }));
@@ -189,7 +195,7 @@ const marked = (titles: Title[], items: Found[]) => runsLater(titles.flatMap((t,
 const search = async (q: string, asker: Asker, sections: string[], without: Set<string>) => toFound(await searchTitles(q), asker, sections).filter((t) => !without.has(t.key));
 
 export async function browse(row: PagedRow, f: BrowseFilters, user: SessionUser, asker: Asker, sections: string[]): Promise<Browse> {
-	const page = { row, title: SECTIONS[row] as string, filters: f, kinds: [] as BrowseKind[], items: [] as Found[], found: 0, pages: 1, genres: [] as Option[], years: [] as Option[], sorts: options(ORDER[row]), country: '', others: null, runs: null, problem: '' };
+	const page = { row, title: SECTIONS[row] as string, filters: f, kinds: [] as BrowseKind[], items: [] as Found[], found: 0, pages: 1, genres: [] as Option[], years: [] as Option[], states: row === 'popular' && f.kind === 'tv' ? STATES : ([] as Option[]), looking: false, sorts: options(ORDER[row]), country: '', others: null, runs: null, problem: '' };
 	if (row === 'popular') {
 		page.kinds = ['movie', 'tv'];
 		try {
@@ -211,9 +217,14 @@ export async function browse(row: PagedRow, f: BrowseFilters, user: SessionUser,
 	const all = await ours(row, user, asker, sections);
 	const mixed = (row === 'watched' || row === 'forYou') && new Set(all.map((e) => e.kind)).size > 1;
 	const some = all.filter((e) => !mixed || f.kind === 'all' || e.kind === f.kind);
+	const shows = some.length > 0 && some.every((e) => e.kind === 'tv');
+	if (!shows) f.state = [];
+	const numbers = some.flatMap((e) => e.id ?? []);
+	// Which ones were cancelled, only TMDB knows.
+	if (f.state.length) await knowRuns(numbers, 8000);
 	const has = (list: string[], ...values: string[]) => !list.length || values.some((v) => list.includes(v));
 	const words = normalise(f.q).split(' ').filter(Boolean);
-	const fits = some.filter((e) => has(f.genre, ...e.genres) && has(f.year, e.date.slice(0, 4)) && words.every((w) => ` ${normalise(e.title)}`.includes(` ${w}`)));
+	const fits = some.filter((e) => has(f.genre, ...e.genres) && has(f.year, e.date.slice(0, 4)) && has(f.state, RUNS[e.run() as Run]) && words.every((w) => ` ${normalise(e.title)}`.includes(` ${w}`)));
 	if (f.sort) fits.sort(IN_ORDER[f.sort]);
 	const pages = Math.max(1, Math.ceil(fits.length / PAGE));
 	f.page = Math.min(f.page, pages);
@@ -223,6 +234,7 @@ export async function browse(row: PagedRow, f: BrowseFilters, user: SessionUser,
 		...page, kinds: mixed ? (Object.keys(KINDS) as BrowseKind[]) : [], items, found: fits.length, pages,
 		genres: [...new Set(some.flatMap((e) => e.genres))].sort((a, b) => a.localeCompare(b)).map((g) => ({ value: g, label: g })),
 		years: [...new Set(some.map((e) => e.date.slice(0, 4)).filter(Boolean))].sort().reverse().map((y) => ({ value: y, label: y })),
+		states: shows ? MARKS.filter((o) => seerrReady() || (o.value !== RUNS.cancelled && some.some((e) => e.run()))) : [], looking: f.state.length > 0 && lookingUp(numbers),
 		// Arrives after the page itself.
 		runs: row === 'forYou' ? runsLater(items.filter((i) => i.key.startsWith('tv-')).map(({ key }) => ({ key, id: Number(key.slice(3)) }))) : null,
 		others: f.q.length > 1 && seerrReady() ? search(f.q, asker, sections, names).catch(() => []) : null

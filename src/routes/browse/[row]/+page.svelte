@@ -8,7 +8,7 @@
 	import Favorites from '#lib/Favorites.svelte';
 	import FilterSheet from '#lib/FilterSheet.svelte';
 	import { fromFound } from '#lib/found.ts';
-	import { arrived } from '#lib/live.svelte.ts';
+	import { arrived, live } from '#lib/live.svelte.ts';
 	import MoreFilters from '#lib/MoreFilters.svelte';
 	import { plain } from '#lib/plain.ts';
 	import Poster from '#lib/Poster.svelte';
@@ -27,7 +27,8 @@
 	/** Seerr can look for a name or use filters, not both. */
 	const filters = $derived(!data.problem && !(popular && f.q));
 	const behind = $derived(setBehind(f));
-	const set = $derived(behind + [f.genre, f.year, f.service].filter((x) => x.length).length);
+	const set = $derived(behind + [f.genre, f.year, f.service, f.state].filter((x) => x.length).length);
+	live(() => data.looking, 4);
 	const word = $derived(f.kind === 'all' || (popular && f.q) ? 'title' : f.kind === 'tv' ? 'show' : 'movie');
 	const others = arrived(() => data.others ?? Promise.resolve<Found[]>([]), () => `${page.url.pathname} ${f.q}`);
 
@@ -165,6 +166,7 @@
 				<div class="menus" onchange={send}>
 					{#if data.genres.length}<Choose name="genre" label="Genre" any="Any genre" many="genres" options={data.genres} picked={f.genre} />{/if}
 					{#if data.years.length}<Choose name="year" label="Year" any="Any year" many="years" options={data.years} picked={popular ? [f.year[0] ?? ''] : f.year} single={popular} />{/if}
+					{#if data.states.length}<Choose name="state" label="Status" any="Any status" options={data.states} picked={f.state} />{/if}
 					{#if popular}<button type="button" class={['says', f.service.length && 'set']} aria-haspopup="dialog" onclick={() => open('services')}>{f.service.length ? `${f.service.length} ${f.service.length === 1 ? 'service' : 'services'}` : 'Streaming on'}</button>{/if}
 					<Choose name="sort" label="Order" any={data.sorts[0].label} options={data.sorts} picked={[f.sort]} single />
 					{#if popular}<button type="button" class={['says', behind && 'set']} aria-haspopup="dialog" onclick={() => open('more')}>More filters{behind ? ` (${behind})` : ''}</button>{/if}
@@ -190,14 +192,14 @@
 	{:else}
 		{#if set || f.q}
 			<div class="count">
-				<p class="soft" role="status">{data.found.toLocaleString('en')} {word}{data.found === 1 ? '' : 's'}</p>
+				<p class="soft" role="status">{data.found.toLocaleString('en')} {word}{data.found === 1 ? '' : 's'}{#if data.looking}, still looking…{/if}</p>
 				<a class="txt" href="?{data.kinds.length ? `kind=${f.kind}` : ''}" data-sveltekit-preload-data="off" data-sveltekit-replacestate>Clear</a>
 			</div>
 		{/if}
 		<div class={{ busy: navigating.to?.url.pathname === page.url.pathname }}>
 			{#if data.items.length}
 				{@render grid(data.items, !here)}
-			{:else}<p class="none">{set || f.q ? `No ${word}s match.` : 'There’s nothing here yet.'}</p>{/if}
+			{:else}<p class="none">{data.looking ? 'One moment…' : set || f.q ? `No ${word}s match.` : 'There’s nothing here yet.'}</p>{/if}
 			{#if data.pages > 1}
 				<nav class="pages" aria-label="Pages">
 					{#if f.page > 1}<a class="btn sec" href={to(f.page - 1)} data-sveltekit-preload-data="off">Previous</a>{/if}

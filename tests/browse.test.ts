@@ -93,7 +93,7 @@ it('passes every filter on', async () => {
 	expect(shows(html, 'Popular right now')).toBe(true);
 	await friend.go('/browse/popular?kind=tv&state=0&state=3&country=US&service=8&age=PG&studio=420-Tidewater&to=2020-01-31');
 	// Ages and studios are for movies, so they are not even sent.
-	expect(query('tv')).toEqual({ sortBy: 'popularity.desc', firstAirDateLte: '2020-01-31', watchProviders: '8', watchRegion: 'US', language: 'en', status: '0|3' });
+	expect(query('tv')).toEqual({ sortBy: 'popularity.desc', firstAirDateLte: '2020-01-31', watchProviders: '8', watchRegion: 'US', language: 'en', status: '0|2|3' });
 });
 
 it('is about a genre when that is what was pressed', async () => {

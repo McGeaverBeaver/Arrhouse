@@ -48,8 +48,8 @@ export const faceAddress = (path: string) => (path ? `/img/face/${hide(path)}` :
 
 const TVDB = process.env.TVDB_IMAGE_URL || 'https://artworks.thetvdb.com';
 const TMDB = process.env.TMDB_IMAGE_URL || 'https://image.tmdb.org';
-/** Logos are drawn in dark greys, because many of them are white, and they stand on something light. */
-const TMDB_SIZES = { poster: 'w342', backdrop: 'w1280', wide: 'w780', service: 'w92', face: 'w185', portrait: 'h632', logo: 'w300_filter(duotone,111113,6b6b70)' };
+/** Logos are drawn in dark greys, because many of them are white, and they stand on something light. Those of channels stand on a dark card, so they are light. */
+const TMDB_SIZES = { poster: 'w342', backdrop: 'w1280', wide: 'w780', service: 'w92', face: 'w185', portrait: 'h632', logo: 'w300_filter(duotone,111113,6b6b70)', channel: 'w300_filter(duotone,ffffff,bababa)' };
 export type Outside = keyof typeof TMDB_SIZES;
 export const isOutside = (kind: string): kind is Outside => Object.hasOwn(TMDB_SIZES, kind);
 /** Pictures of titles that aren't in the library, and of people. They come through here so browsers only talk to this site. */

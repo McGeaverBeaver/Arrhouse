@@ -211,6 +211,12 @@ export function findByGuid(type: 'movie' | 'show', guid: string, sections: strin
 		.get(type, `% ${guid} %`, ...args) as unknown as Item | undefined;
 }
 
+/** A show's number at TMDB by another number of it, as the library has it. Nothing says whether this person may see it. */
+export function tmdbOfShow(guid: string): number {
+	const show = db.prepare("SELECT guids FROM items WHERE type = 'show' AND (' ' || guids || ' ') LIKE ? LIMIT 1").get(`% ${guid} %`) as { guids: string } | undefined;
+	return Number(show?.guids.match(/\btmdb:\/\/(\d+)/)?.[1] ?? 0);
+}
+
 /** Which of these numbers from TMDB are in the library. For many at once, because looking for each one means reading everything. */
 export function findNumbers(type: 'movie' | 'show', numbers: Set<number>, sections: string[]): Map<number, Item> {
 	const found = new Map<number, Item>();

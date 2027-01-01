@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Between from './Between.svelte';
-	import { AGES, LIMITS, STATES, type BrowseFilters, type Choices } from './browse.ts';
+	import { AGES, LIMITS, type BrowseFilters, type Choices } from './browse.ts';
 	import PickNames from './PickNames.svelte';
 	/** The filters that few people need, out of the way until somebody asks for them. */
 	let { f, choices }: { f: BrowseFilters; choices: Choices | null } = $props();
@@ -23,8 +23,7 @@
 	<label class="field">{f.kind === 'tv' ? 'First shown from' : 'Released from'}<input type="date" name="from" value={f.from} min="1900-01-01" max="2099-12-31" /></label>
 	<label class="field">To<input type="date" name="to" value={f.to} min="1900-01-01" max="2099-12-31" /></label>
 </div>
-{#if f.kind === 'tv'}{@render several('state', 'Status', Object.entries(STATES), f.state)}
-{:else}{@render several('age', 'Age rating', ages, f.age)}{/if}
+{#if f.kind !== 'tv'}{@render several('age', 'Age rating', ages, f.age)}{/if}
 <Between name="length" label="Length" min={LIMITS.length[0]} max={LIMITS.length[1]} step={10} value={f.length} say={range(hours, LIMITS.length)} />
 <Between name="score" label="Score" min={LIMITS.score[0]} max={LIMITS.score[1]} step={1} value={f.score} say={range(plain, LIMITS.score)} />
 <Between name="votes" label="Votes" min={LIMITS.votes[0]} max={LIMITS.votes[1]} step={50} value={f.votes} say={range(plain, LIMITS.votes)} />

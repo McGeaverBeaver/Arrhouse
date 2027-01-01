@@ -49,8 +49,8 @@ const year = (t: Known) => new Date(t.date).getFullYear();
 const day = (at: number) => iso(at).slice(0, 10);
 
 /** Shows with new episodes this week, one of them already there today: the next episode of the last season, in how many days, and when. */
-const AIRING: Record<string, [next: number, days: number, hour: number, channel: string]> = {
-	foxes: [6, 0, 19, 'Harbour TV'], maple: [5, 1, 20, 'City TV'], signal: [4, 2, 21, 'Harbour TV'], kitchen: [7, 3, 20, 'City TV'], radio: [5, 4, 22, 'Channel North'], snail: [9, 5, 18, 'Harbour TV'], ferry: [6, 0, 0, 'Channel North']
+const AIRING: Record<string, [next: number, days: number, hour: number]> = {
+	foxes: [6, 0, 19], maple: [5, 1, 20], signal: [4, 2, 21], kitchen: [7, 3, 20], radio: [5, 4, 22], snail: [9, 5, 18], ferry: [6, 0, 0]
 };
 interface Episode { id: number; season: number; number: number; title: string; at: number }
 const episodeId = (t: Known, season: number, number: number) => (t.n + 1) * 10_000 + season * 100 + number;
@@ -227,14 +227,14 @@ const json = (value: unknown, status = 200) => Response.json(value, { status });
 const empty = (status = 204) => new Response(null, { status });
 const xml = (text: string) => new Response(`<?xml version="1.0" encoding="UTF-8"?>${text}`, { headers: { 'content-type': 'application/xml' } });
 const ART = new URL('art/', import.meta.url);
-function picture(name: string): Response {
+function picture(name: string, light = false): Response {
 	const other = [...TROUPE.map((p) => p.photo), 'ruth-face'].includes(name) ? 'people/' : [...STUDIOS, ...NETWORKS].some((s) => s.logo === name) ? 'studios/' : '';
-	if (other && name) return new Response(readFileSync(new URL(`${other}${name}.webp`, ART)), { headers: { 'content-type': 'image/webp' } });
+	if (other && name) return new Response(readFileSync(new URL(`${other}${name}${light ? '-light' : ''}.webp`, ART)), { headers: { 'content-type': 'image/webp' } });
 	const known = /^([a-z]+)(-wide)?$/.exec(name);
 	return known && ALL.some((t) => t.art === known[1]) ? new Response(readFileSync(new URL(`${name}.webp`, ART)), { headers: { 'content-type': 'image/webp' } }) : empty(404);
 }
 /** The name of a picture at the end of an address. */
-const pictureAt = (path: string) => picture(path.split('/').at(-1)!.replace(/\.\w+$/, ''));
+const pictureAt = (path: string) => picture(path.split('/').at(-1)!.replace(/\.\w+$/, ''), path.includes('duotone,ffffff'));
 const parsed = (a: Asked): unknown => (a.body ? JSON.parse(a.body) : {});
 const has = (text: string, q: string) => q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => text.toLowerCase().includes(w));
 
@@ -332,7 +332,7 @@ const arrTitle = (k: Kept) => {
 		const have = list.filter((e) => k.files.has(e.id));
 		return { episodeFileCount: have.length, episodeCount: list.filter((e) => k.files.has(e.id) || (aired(e) && !k.off.has(e.id))).length, totalEpisodeCount: list.length, sizeOnDisk: have.reduce((n, e) => n + k.files.get(e.id)!.size, 0) };
 	};
-	return { ...base, status: statusOf(t) === 'Returning Series' ? 'continuing' : 'ended', network: AIRING[t.art]?.[3] ?? 'Harbour TV', statistics: count(episodes(t)), seasons: t.seasons.map((_, i) => { const all = episodes(t).filter((e) => e.season === i + 1); return { seasonNumber: i + 1, monitored: all.some((e) => !k.off.has(e.id)), statistics: count(all) }; }) };
+	return { ...base, status: statusOf(t) === 'Returning Series' ? 'continuing' : 'ended', network: studioOf(t.n).name, statistics: count(episodes(t)), seasons: t.seasons.map((_, i) => { const all = episodes(t).filter((e) => e.season === i + 1); return { seasonNumber: i + 1, monitored: all.some((e) => !k.off.has(e.id)), statistics: count(all) }; }) };
 };
 const copyOf = (t: Known, part: number, f: Copy) => ({
 	id: f.id, size: f.size, relativePath: `${fileName(t, part, f.quality)}.mkv`, languages: f.languages ?? [LANGUAGES[0]], mediaInfo: { audioCodec: 'EAC3', audioChannels: 5.1, videoCodec: 'x265' },
@@ -572,7 +572,7 @@ function browse(q: URLSearchParams, kind: string): Known[] {
 	const has = (name: string, some: (string | number)[]) => !q.get(name) || q.get(name)!.split(/[|,]/).some((v) => some.map(String).includes(v));
 	const least = (names: string[], value: string | number) => names.every((n) => !q.get(n) || (typeof value === 'number' ? value >= Number(q.get(n)) : value >= q.get(n)!));
 	const most = (names: string[], value: string | number) => names.every((n) => !q.get(n) || (typeof value === 'number' ? value <= Number(q.get(n)) : value <= q.get(n)!));
-	const some = ALL.filter((t) => t.kind === kind && has('genre', t.genres.map(genreId)) && has('watchProviders', [t.n % STREAMERS.length, (t.n * 7) % STREAMERS.length].map((i) => i + 1)) && has('certification', [['G', 'PG', 'PG-13', 'R'][t.n % 4]]) && has('status', [t.n % 2 ? 0 : 3])
+	const some = ALL.filter((t) => t.kind === kind && has('genre', t.genres.map(genreId)) && has('watchProviders', [t.n % STREAMERS.length, (t.n * 7) % STREAMERS.length].map((i) => i + 1)) && has('certification', [['G', 'PG', 'PG-13', 'R'][t.n % 4]]) && has('status', [{ 'Returning Series': 0, Ended: 3, Canceled: 4 }[statusOf(t)]])
 		&& (!q.get('studio') || studioOf(t.n).id === Number(q.get('studio'))) && has('keywords', [(t.n % WORDS.length) + 1]) && !(q.get('excludeKeywords') && has('excludeKeywords', [(t.n % WORDS.length) + 1])) && ['', 'all', 'en'].some((l) => (q.get('language') ?? '').split('|').includes(l))
 		&& least(['primaryReleaseDateGte', 'firstAirDateGte'], day(t.date)) && most(['primaryReleaseDateLte', 'firstAirDateLte'], day(t.date)) && least(['withRuntimeGte'], t.minutes) && most(['withRuntimeLte'], t.minutes)
 		&& least(['voteAverageGte'], t.rating) && most(['voteAverageLte'], t.rating) && least(['voteCountGte'], 200 + t.n * 31) && most(['voteCountLte'], 200 + t.n * 31));

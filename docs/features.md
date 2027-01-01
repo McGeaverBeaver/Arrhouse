@@ -104,15 +104,15 @@ They come from the [file of people](https://developer.themoviedb.org/docs/daily-
 - **Languages:** both rows only have titles made in a language that person watches, going by their last half year in Tautulli or Jellyfin. A language counts after two titles, when it's at least a tenth of what they watched. What others on the server watch doesn't matter. Someone with little or no history gets the main language of your library. It goes by the language a title was made in, so a German movie dubbed in English counts as German.
 - **Movie genres** is a row with a card for each genre. It's off until somebody turns it on in **Settings > Home page**, where an admin can turn it on for everyone.
 - **Press the name of a row**, such as New movies or Popular right now, for its full page. There you can find a title, filter and sort, and request what isn't there yet:
-  - **Popular right now** and the genres start with the row on Home and go on with everything Seerr can find, for movies and for TV shows. The filters are Seerr's: genre, year, streaming service, release date, age rating (movies), status (shows), length, score, votes, original language, studio (movies) and keywords. Seerr finds a title by name or by filters, not both at once.
+  - **Popular right now** and the genres start with the row on Home and go on with everything Seerr can find, for movies and for TV shows. The filters are Seerr's: genre, year, streaming service, release date, age rating (movies), status (shows, in a menu of its own), length, score, votes, original language, studio (movies) and keywords. Seerr finds a title by name or by filters, not both at once.
   - It shows the languages that person watches, until they choose another one.
   - **Save favorite** keeps the filters and the order that are on, under a name. **Favorites** puts them back on. After a change, the same button saves over the favorite or as a new one, and the pencil in the list changes the name or removes it. Each person has their own, up to 30 for each of these pages, and they are in the backup.
   - **Streaming on** starts with the country set in Seerr. Logos come through your own server. Which title is on which service comes from [JustWatch](https://www.justwatch.com), by way of TMDB.
   - Highest rated leaves out titles with fewer than 200 votes, and Newest first leaves out what isn't out yet and what almost nobody voted for. Your own choice of votes or dates goes first.
-  - **New movies, New episodes, Popular here and For you** are lists of Arrhouse's own, so they have only a genre, a year and an order. Genres there are the ones your media server names in its list, and Plex may name only the main ones.
+  - **New movies, New episodes, Popular here and For you** are lists of Arrhouse's own, so they have only a genre, a year, a status for shows (running, ended or cancelled) and an order. Genres there are the ones your media server names in its list, and Plex may name only the main ones.
 - **Popular here** shows what at least two people watched in the last 30 days, without who or how many.
 - With Plex, these need Tautulli to know what was watched. Jellyfin keeps that itself.
-- **Coming this week** comes from Sonarr and Radarr. **Ready to watch** means that Plex or Jellyfin has it already. It can take a few minutes to show up.
+- **Coming this week** comes from Sonarr and Radarr. **Ready to watch** means that Plex or Jellyfin has it already. It can take a few minutes to show up. An episode that isn't on yet gets it only when Sonarr has the episode too. The logos of channels come from TMDB through Seerr. Without Seerr, or without a logo, the name of the channel is there.
 
 ## Apps and the menu
 

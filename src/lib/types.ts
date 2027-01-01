@@ -43,6 +43,8 @@ export interface Coming {
 	/** What the guide says next to the title, such as "9:00 PM", "FX" and "S2 E4". */
 	time: string;
 	channel: string;
+	/** The address of the channel's logo, empty when there is none. */
+	logo: string;
 	number: string;
 	/** Which episode, and when, in full. */
 	line: string;
@@ -58,7 +60,7 @@ export interface Coming {
 }
 
 /** What the preview shows before someone goes to the whole page. */
-export interface Peek extends Omit<Coming, 'time' | 'channel' | 'number'> {
+export interface Peek extends Omit<Coming, 'time' | 'channel' | 'logo' | 'number'> {
 	more: string;
 	status?: Status;
 	request?: string;

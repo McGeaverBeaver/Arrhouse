@@ -210,6 +210,9 @@ if (!(db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'rules'"
 if (!(db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'signed_in'").get()))
 	db.exec('ALTER TABLE users ADD COLUMN signed_in INTEGER NOT NULL DEFAULT 0');
 
+// Empty until the show is looked up again.
+if (!(db.prepare("SELECT 1 FROM pragma_table_info('shows') WHERE name = 'networks'").get())) db.exec('ALTER TABLE shows ADD COLUMN networks TEXT');
+
 if (!(db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'parts'").get()))
 	db.exec("ALTER TABLE users ADD COLUMN parts TEXT NOT NULL DEFAULT ''");
 

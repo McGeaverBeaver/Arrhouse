@@ -5,6 +5,7 @@
 	import { PAGES, SECTIONS } from '#lib/home.ts';
 	import { arrived, live } from '#lib/live.svelte.ts';
 	import { plain } from '#lib/plain.ts';
+	import Channel from '#lib/Channel.svelte';
 	import NoLibrary from '#lib/NoLibrary.svelte';
 	import Play from '#lib/Play.svelte';
 	import Preview from '#lib/Preview.svelte';
@@ -118,12 +119,12 @@
 								{#each d.items as u, i (i)}
 									<li>
 										<button aria-haspopup="dialog" onclick={() => (coming = u)}>
-											<span class="when">{u.time}{#if u.channel}<span>{u.channel}</span>{/if}</span>
+											<span class="when">{u.time}{#if u.channel}<span><Channel name={u.channel} logo={u.logo} /></span>{/if}</span>
 											<span class="what">
 												<strong>{u.title}</strong>
 												{#if u.number}<span class="ep">{u.number}{u.episode ? ` · ${u.episode}` : ''}</span>{/if}
-												<span class="kind">{u.kind === 'movie' ? 'Movie' : 'TV series'}</span>
-												<span class="brief phone-only">{[u.kind === 'movie' && 'Movie', u.time, u.channel, u.number].filter(Boolean).join(' · ')}</span>
+												{#if u.kind === 'movie'}<span class="kind">Movie</span>{/if}
+												<span class="brief phone-only">{u.kind === 'movie' ? 'Movie · ' : ''}{u.time}{#if u.channel}{' · '}<Channel name={u.channel} logo={u.logo} />{/if}{u.number ? ` · ${u.number}` : ''}</span>
 												{#if u.play}<span class="there"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11" /></svg>{SHORT.ready}</span>{/if}
 											</span>
 											<svg class="phone-only" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>

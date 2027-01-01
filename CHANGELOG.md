@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.72
+
+- **Coming this week** shows the logo of the channel or streaming service instead of its name. The name is there when you point at the logo, and stays where there is no logo. The logos need Seerr.
+- It no longer says "TV series" with every show. Only movies say what they are.
+- An episode that isn't on yet says **Ready to watch** only when Sonarr has it too. Plex sometimes numbers episodes differently, and then the wrong one could be marked.
+- New: on the full pages with TV shows, **Any status** next to the other menus shows only what is running, ended or cancelled. It stays when you sort, and in a saved favorite.
+- On **Popular right now** it was behind **More filters**. It has moved to the same place, with Planned and Pilot. Running now also has what is in production.
+
 ## 1.0.70
 
 - New: request **single episodes**. Press Request on a show, open a season with its number of episodes, and tick the ones you want. On a show's page every season opens the same way, also one of which only a part is in the library.

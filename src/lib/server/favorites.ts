@@ -10,7 +10,7 @@ type Answer = { ok: boolean; message: string };
 const no = (message: string): Answer => ({ ok: false, message });
 
 export const favorites = (user: string, row: PagedRow) =>
-	(db.prepare('SELECT id, name, query FROM favorites WHERE user_id = ? AND page = ?').all(user, row) as unknown as Favorite[]).map((f) => ({ ...f })).sort((a, b) => a.name.localeCompare(b.name));
+	(db.prepare('SELECT id, name, query FROM favorites WHERE user_id = ? AND page = ?').all(user, row) as unknown as Favorite[]).map((f) => ({ ...f, query: written(readBrowse(new URL(`http://x/?${f.query}`), row)) })).sort((a, b) => a.name.localeCompare(b.name));
 
 function named(data: FormData, user: string, row: PagedRow, but: number): { name: string } | Answer {
 	const name = text(data, 'name', MAX_FAVORITE);

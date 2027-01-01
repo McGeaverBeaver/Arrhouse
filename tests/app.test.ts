@@ -1741,11 +1741,13 @@ describe('home', () => {
 	it('lists what is coming like a TV guide, and keeps the rest for the preview', async () => {
 		const { page } = await as(PEOPLE.friend);
 		const guide = wordsOf(page.html.slice(page.html.indexOf('Coming this week</h2>')), '|').replace(/\|[\s|]*/g, '|');
-		expect(guide).toMatch(/\d+:\d\d [AP]M\|Harbour TV\|Kitchen Rivals\|S2 E4 · The Long Way Round\|TV series/);
+		expect(guide).toMatch(/\d+:\d\d [AP]M\|Harbour TV\|Kitchen Rivals\|S2 E4 · The Long Way Round\|/);
 		// Two episodes on one evening are one line.
-		expect(guide).toContain('Maple Street|S2 E4–5|TV series');
+		expect(guide).toContain('Maple Street|S2 E4–5|');
+		// Only a movie says what it is.
+		expect(guide).not.toContain('TV series');
 		// Only what is in the library can be watched already. Of the two episodes on Maple Street, one is still missing.
-		expect(guide.match(/[^|]*\|[^|]*\|TV series\|[^|]*\|Ready to watch/g)).toEqual([expect.stringMatching(/^Kitchen Rivals\|S2 E4/)]);
+		expect(guide.match(/[^|]*\|S\d[^|]*\|[^|]*\|Ready to watch/g)).toEqual([expect.stringMatching(/^Kitchen Rivals\|S2 E4/)]);
 		expect(page.html).toMatch(/title:"Kitchen Rivals"[^{}]*play:"[^"]*details\?key=%2Flibrary%2Fmetadata%2F201e0"/);
 		expect(page.html).toMatch(/title:"Maple Street"[^{}]*play:""/);
 		// A phone gets a row of all seven days, and one short line for each title.

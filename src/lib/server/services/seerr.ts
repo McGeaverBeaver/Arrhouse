@@ -10,7 +10,7 @@ import { findByGuid, onServer, accountNames } from './media.js';
 import { normalise } from '../text.js';
 import type { Outside } from '../images.js';
 import { nearest } from '../typos.js';
-import { isStale, learnRun, runOf } from './running.js';
+import { isStale, learnShow, networksOf, runOf } from './running.js';
 
 /*
  * Left out on purpose: requesting from someone's Plex Watchlist. Seerr can do that by itself, but its sync asks for
@@ -618,7 +618,7 @@ export async function nearTitles(q: string): Promise<Title[]> {
 
 export const titleDetails = (kind: Kind, id: number) => detailsKept.get(`${kind}-${id}`, async () => {
 	const d = await call<Details>(`/${kind}/${id}`);
-	if (kind === 'tv') learnRun(id, d.status);
+	if (kind === 'tv') learnShow(id, d);
 	return d;
 });
 
@@ -631,15 +631,18 @@ let looking = 0;
 async function lookUp() {
 	looking++;
 	for (let id; (id = queue.shift()); ) {
-		if (!resting('runs')) await gently('runs', async () => learnRun(id!, (await call<Details>(`/tv/${id}`)).status)).catch(() => noRun.set(id!, Date.now() + 3_600_000));
+		if (!resting('runs')) await gently('runs', async () => learnShow(id!, await call<Details>(`/tv/${id}`))).catch(() => noRun.set(id!, Date.now() + 3_600_000));
 		toLook.get(id)?.finish();
 		toLook.delete(id);
 	}
 	looking--;
 }
-/** Finds out which of these shows go on. Waits for those that nobody knows anything about, but not for long. */
-export async function knowRuns(ids: number[], wait: number): Promise<void> {
-	const due = ids.filter((id) => isStale(id) && (noRun.get(id) ?? 0) < Date.now());
+/**
+ * Finds out which of these shows go on. Waits for those that nobody knows anything about, but not for long.
+ * `logos` also asks again about shows that were looked up before their networks were kept.
+ */
+export async function knowRuns(ids: number[], wait: number, logos = false): Promise<void> {
+	const due = ids.filter((id) => (isStale(id) || (logos && !networksOf(id))) && (noRun.get(id) ?? 0) < Date.now());
 	if (!due.length || !seerrReady() || resting('runs')) return;
 	for (const id of due) {
 		if (toLook.has(id)) continue;
@@ -655,6 +658,9 @@ export async function knowRuns(ids: number[], wait: number): Promise<void> {
 	await Promise.race([Promise.all(unknown), new Promise((go) => (timer = setTimeout(go, wait)))]);
 	clearTimeout(timer);
 }
+
+/** Whether any of these has to be looked up still. */
+export const lookingUp = (ids: number[]) => ids.some((id) => toLook.has(id) && runOf(id) === undefined);
 
 /** Every episode of a season, by TMDB or TVDB, whichever Seerr goes by. */
 export const seasonEpisodes = (id: number, season: number) => episodesKept.get(`${id}-${season}`, async () =>

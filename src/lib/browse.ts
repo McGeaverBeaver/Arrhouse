@@ -3,8 +3,8 @@ export const KINDS = { all: 'All', movie: 'Movies', tv: 'TV shows' } as const;
 export type BrowseKind = keyof typeof KINDS;
 
 export const AGES = ['G', 'PG', 'PG-13', 'R', 'NC-17', 'NR'];
-/** Seerr's numbers for where a show stands. */
-export const STATES = { 0: 'Running', 2: 'In production', 1: 'Planned', 3: 'Ended', 4: 'Cancelled', 5: 'Pilot' };
+/** Where a show stands, by Seerr's numbers, in the order of the menu. */
+export const STATES: Option[] = [['0', 'Running'], ['3', 'Ended'], ['4', 'Cancelled'], ['1', 'Planned'], ['5', 'Pilot']].map(([value, label]) => ({ value, label }));
 /** From the first to the last means that it doesn't matter. */
 export const LIMITS = { length: [0, 300], score: [0, 10], votes: [0, 1000] } as const;
 export type Limit = keyof typeof LIMITS;
@@ -47,4 +47,4 @@ export function written(f: BrowseFilters): string {
 
 /** How many of the filters behind the button are set. */
 export const setBehind = (f: BrowseFilters): number =>
-	[f.from || f.to, f.studio, f.with.length, f.without.length, f.language, f.age.length, f.state.length, ...(Object.keys(LIMITS) as Limit[]).map((l) => f[l][0] !== LIMITS[l][0] || f[l][1] !== LIMITS[l][1])].filter(Boolean).length;
+	[f.from || f.to, f.studio, f.with.length, f.without.length, f.language, f.age.length, ...(Object.keys(LIMITS) as Limit[]).map((l) => f[l][0] !== LIMITS[l][0] || f[l][1] !== LIMITS[l][1])].filter(Boolean).length;

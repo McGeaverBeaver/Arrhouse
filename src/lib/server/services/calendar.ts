@@ -2,8 +2,9 @@ import type { Coming, Day } from '#lib/types.ts';
 import { toCard } from '../cards.js';
 import { connection } from './connections.js';
 import { getJson, join } from './http.js';
-import { arrivedAt, findByGuid, playUrl } from './media.js';
-import { fromTmdb, seerrReady } from './seerr.js';
+import { arrivedAt, findByGuid, playUrl, tmdbOfShow } from './media.js';
+import { networksOf } from './running.js';
+import { fromTmdb, knowRuns, picture, seerrReady } from './seerr.js';
 
 interface Episode {
 	title?: string;
@@ -12,17 +13,23 @@ interface Episode {
 	episodeNumber: number;
 	airDateUtc?: string;
 	finaleType?: string;
-	series?: { title: string; tvdbId?: number; overview?: string; network?: string };
+	hasFile?: boolean;
+	/** Older versions of Sonarr leave out the number at TMDB. */
+	series?: { title: string; tvdbId?: number; tmdbId?: number; overview?: string; network?: string };
 }
 interface Movie { title: string; tmdbId?: number; digitalRelease?: string; physicalRelease?: string; overview?: string; images?: { coverType: string; remoteUrl?: string }[] }
 
-export interface Upcoming extends Omit<Coming, 'href' | 'line' | 'number' | 'play'> {
+export interface Upcoming extends Omit<Coming, 'href' | 'line' | 'logo' | 'number' | 'play'> {
 	at: number;
 	guid: string;
 	season: number;
 	/** 0 for movies. */
 	first: number;
 	special: string;
+	/** The show's number at TMDB, or 0. */
+	tmdb: number;
+	/** Sonarr has no file of it. */
+	lacking: boolean;
 }
 
 const DAYS = 7;
@@ -75,7 +82,9 @@ async function episodes(start: Date, end: Date): Promise<Upcoming[]> {
 		text: e.overview || e.series!.overview || '',
 		poster: '',
 		backdrop: '',
-		guid: `tvdb://${e.series!.tvdbId}`
+		guid: `tvdb://${e.series!.tvdbId}`,
+		tmdb: e.series!.tmdbId || tmdbOfShow(`tvdb://${e.series!.tvdbId}`),
+		lacking: e.hasFile === false
 	}));
 }
 
@@ -91,10 +100,24 @@ async function movies(start: Date, end: Date): Promise<Upcoming[]> {
 		if (!(at >= +start && at < +end)) return [];
 		const picture = (type: string) => m.images?.find((i) => i.coverType === type)?.remoteUrl;
 		return [{
-			at, kind: 'movie' as const, title: m.title, time, channel: '', season: 0, first: 0, special: '', episode: '', text: m.overview ?? '',
+			at, kind: 'movie' as const, title: m.title, time, channel: '', season: 0, first: 0, special: '', tmdb: 0, lacking: false, episode: '', text: m.overview ?? '',
 			poster: fromTmdb('poster', picture('poster')), backdrop: fromTmdb('backdrop', picture('fanart')), guid: `tmdb://${m.tmdbId}`
 		}];
 	});
+}
+
+const words = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ');
+/**
+ * The logo of the channel Sonarr names. The two don't always write it the same: "CBC" and "CBC Television" are one.
+ * A show with only one network is on that one, whatever it's called.
+ */
+function logoOf(u: Upcoming): string {
+	const all = (u.channel && networksOf(u.tmdb)) || [];
+	const mine = words(u.channel);
+	const exact = (n: string) => words(n).join() === mine.join();
+	const within = (n: string) => { const [a, b] = [words(n), mine].sort((x, y) => x.length - y.length); return a.every((w) => b.includes(w)); };
+	const one = all.find((n) => exact(n.name)) ?? all.find((n) => within(n.name)) ?? (all.length === 1 ? all[0] : undefined);
+	return picture('channel', one?.logo);
 }
 
 /** If one service is down, the other's titles still show. */
@@ -112,6 +135,8 @@ export async function refreshCalendar() {
 			return cache.list.filter((u) => u.kind === kinds[i]);
 		});
 		cache = { at: Date.now(), list };
+		// For the logos of their channels. Nobody waits for them.
+		void knowRuns([...new Set(list.flatMap((u) => u.tmdb || []))], 0, true);
 	})().finally(() => (running = null));
 	return running;
 }
@@ -127,7 +152,7 @@ export function week(sections: string[], hasMovies: boolean): Day[] {
 			short: i === 0 ? 'Today' : date.toLocaleDateString('en-US', { weekday: 'short' }),
 			number: date.getDate(),
 			date: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-			found: [] as { u: Upcoming; last: number; item: ReturnType<typeof findByGuid> }[]
+			found: [] as { u: Upcoming; last: number; lacking: boolean; item: ReturnType<typeof findByGuid> }[]
 		};
 	});
 	for (const u of [...cache.list].sort((a, b) => a.at - b.at)) {
@@ -138,20 +163,22 @@ export function week(sections: string[], hasMovies: boolean): Day[] {
 		// A daily show or a double episode is one line, not several.
 		const same = day.found.find((f) => f.u.kind === u.kind && f.u.guid === u.guid);
 		if (same) {
-			if (same.u.season === u.season) same.last = Math.max(same.last, u.first);
+			if (same.u.season === u.season) { same.last = Math.max(same.last, u.first); same.lacking ||= u.lacking; }
 			continue;
 		}
-		day.found.push({ u, last: u.first, item });
+		day.found.push({ u, last: u.first, lacking: u.lacking, item });
 	}
-	const entry = ({ u, last, item: known }: (typeof days)[number]['found'][number]): Coming => {
-		const there = u.kind === 'show' ? arrivedAt(u.guid, u.season, u.first, last, sections) : known && { item: known, key: known.key };
-		const item = there?.item ?? known;
+	const entry = ({ u, last, lacking, item: known }: (typeof days)[number]['found'][number]): Coming => {
+		// Plex can number episodes differently than Sonarr. Before one is on, Sonarr must have it too.
+		const early = lacking && u.at > Date.now();
+		const there = u.kind === 'show' ? !early && arrivedAt(u.guid, u.season, u.first, last, sections) : known && { item: known, key: known.key };
+		const item = (there || undefined)?.item ?? known;
 		const card = item && toCard(item);
 		const outside = u.kind === 'movie' && seerrReady() ? `/title/movie-${u.guid.slice('tmdb://'.length)}` : '';
 		const [number, full] = numbers(u, last);
 		const double = last > u.first;
 		return {
-			kind: u.kind, title: u.title, time: u.time, channel: u.channel, number, episode: double ? '' : u.episode, text: u.text,
+			kind: u.kind, title: u.title, time: u.time, channel: u.channel, logo: logoOf(u), number, episode: double ? '' : u.episode, text: u.text,
 			line: [full, u.special, u.kind === 'movie' ? `${u.time} ${day(u.at)}` : `${day(u.at)} at ${u.time}`, u.channel].filter(Boolean).join(' · '),
 			poster: card?.poster || u.poster, backdrop: card?.backdrop || u.backdrop, href: card ? `/title/${card.key}` : outside,
 			play: there ? playUrl(there.key) : ''
