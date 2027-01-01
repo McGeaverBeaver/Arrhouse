@@ -8,7 +8,7 @@ const DAY = 86_400_000;
 /** A show that is over seldom comes back. */
 const GOOD = { running: 4 * DAY, ended: 30 * DAY, cancelled: 30 * DAY, '': 4 * DAY } satisfies Record<Run | '', number>;
 
-/** A channel or streaming service with a logo. */
+/** A channel or streaming service. `logo` is empty when it has none. */
 export interface Network { name: string; logo: string }
 /** `networks` is a list as text, and nothing for what was looked up before they were kept. */
 interface Show { run: Run | ''; at: number; networks: string | null }
@@ -23,7 +23,7 @@ function all() {
 /** Nothing for a show that hasn't begun, and when TMDB doesn't say. */
 export function learnShow(id: number, { status, networks: on = [] }: { status?: string; networks?: { name: string; logoPath?: string | null }[] }) {
 	const run = RUNS[status ?? ''] ?? '';
-	const networks = JSON.stringify(on.flatMap((n): Network[] => (n.logoPath ? [{ name: n.name, logo: n.logoPath }] : [])));
+	const networks = JSON.stringify(on.map((n): Network => ({ name: n.name, logo: n.logoPath ?? '' })));
 	const at = Date.now();
 	const old = all().get(id);
 	if (old?.run === run && old.networks === networks && at - old.at < DAY) return;

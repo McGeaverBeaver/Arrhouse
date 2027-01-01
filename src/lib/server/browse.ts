@@ -6,6 +6,7 @@ import { fromLibrary, fromTitle, runFor, type Asker } from './requests.js';
 import { popularHere } from './services/history.js';
 import { allMovies, findNumbers, newEpisodes, type Item } from './services/media.js';
 import { discover, genresOf, homeCountry, knowRuns, lookingUp, searchTitles, seerrReady, tmdbId, type Kind, type Title } from './services/seerr.js';
+import { runOf } from './services/running.js';
 import { runOfItem } from './services/seasons.js';
 import { normalise, plural } from './text.js';
 
@@ -222,6 +223,8 @@ export async function browse(row: PagedRow, f: BrowseFilters, user: SessionUser,
 	const numbers = some.flatMap((e) => e.id ?? []);
 	// Which ones were cancelled, only TMDB knows.
 	if (f.state.length) await knowRuns(numbers, 8000);
+	// Nobody can say. That isn't the same as none.
+	if (f.state.length && !lookingUp(numbers) && !some.some((e) => e.run()) && numbers.every((id) => runOf(id) === undefined)) return { ...page, problem: TROUBLE };
 	const has = (list: string[], ...values: string[]) => !list.length || values.some((v) => list.includes(v));
 	const words = normalise(f.q).split(' ').filter(Boolean);
 	const fits = some.filter((e) => has(f.genre, ...e.genres) && has(f.year, e.date.slice(0, 4)) && has(f.state, RUNS[e.run() as Run]) && words.every((w) => ` ${normalise(e.title)}`.includes(` ${w}`)));

@@ -106,18 +106,22 @@ async function movies(start: Date, end: Date): Promise<Upcoming[]> {
 	});
 }
 
-const words = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ');
+/** "CBC" and "CBC Television (CA)" are one. "Disney+" and "Disney Channel" are not. */
+const bare = (name: string) => {
+	const all = name.toLowerCase().replace(/\(.*?\)/g, ' ').replaceAll('+', ' plus ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+	return all.replace(/\b(the|tv|television|network)\b/g, ' ').replace(/\s+/g, ' ').trim() || all;
+};
 /**
- * The logo of the channel Sonarr names. The two don't always write it the same: "CBC" and "CBC Television" are one.
- * A show with only one network is on that one, whatever it's called.
+ * The logo of the channel Sonarr names, and what it is called. One without a logo keeps its name, and never gets the logo
+ * of another. A show that TMDB has on a single network goes by that one, also when Sonarr calls it something else.
  */
-function logoOf(u: Upcoming): string {
+function channelOf(u: Upcoming): { channel: string; logo: string } {
 	const all = (u.channel && networksOf(u.tmdb)) || [];
-	const mine = words(u.channel);
-	const exact = (n: string) => words(n).join() === mine.join();
-	const within = (n: string) => { const [a, b] = [words(n), mine].sort((x, y) => x.length - y.length); return a.every((w) => b.includes(w)); };
-	const one = all.find((n) => exact(n.name)) ?? all.find((n) => within(n.name)) ?? (all.length === 1 ? all[0] : undefined);
-	return picture('channel', one?.logo);
+	const same = all.filter((n) => bare(n.name) === bare(u.channel));
+	const one = same.find((n) => n.name === u.channel) ?? same[0];
+	const only = !one && all.length === 1 ? all[0] : undefined;
+	const logo = picture('channel', (one ?? only)?.logo);
+	return { channel: (logo && only?.name) || u.channel, logo };
 }
 
 /** If one service is down, the other's titles still show. */
@@ -177,9 +181,10 @@ export function week(sections: string[], hasMovies: boolean): Day[] {
 		const outside = u.kind === 'movie' && seerrReady() ? `/title/movie-${u.guid.slice('tmdb://'.length)}` : '';
 		const [number, full] = numbers(u, last);
 		const double = last > u.first;
+		const { channel, logo } = channelOf(u);
 		return {
-			kind: u.kind, title: u.title, time: u.time, channel: u.channel, logo: logoOf(u), number, episode: double ? '' : u.episode, text: u.text,
-			line: [full, u.special, u.kind === 'movie' ? `${u.time} ${day(u.at)}` : `${day(u.at)} at ${u.time}`, u.channel].filter(Boolean).join(' · '),
+			kind: u.kind, title: u.title, time: u.time, channel, logo, number, episode: double ? '' : u.episode, text: u.text,
+			line: [full, u.special, u.kind === 'movie' ? `${u.time} ${day(u.at)}` : `${day(u.at)} at ${u.time}`, channel].filter(Boolean).join(' · '),
 			poster: card?.poster || u.poster, backdrop: card?.backdrop || u.backdrop, href: card ? `/title/${card.key}` : outside,
 			play: there ? playUrl(there.key) : ''
 		};

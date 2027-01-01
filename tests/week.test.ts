@@ -60,6 +60,31 @@ it('keeps the name where no logo fits', async () => {
 	}
 });
 
+/** Where the show is on by TMDB, looked up anew. */
+const on = async (networks: [string, string | null][]) => {
+	world.networks = { 9201: networks.map(([name, logoPath], i) => ({ id: i + 1, name, logoPath })) };
+	await app.stop();
+	const db = new DatabaseSync(join(app.config, 'home.db'));
+	db.exec('DELETE FROM shows');
+	db.close();
+	await app.start({ LOCAL_LOGIN: 'true' });
+	owner = new Visitor(app.url);
+	await owner.post('/auth/local', { code: app.code() });
+};
+it('never shows the logo of another channel', async () => {
+	const usual = world.networks;
+	await on([['Nordic Nine', null], ['Bay Kids', '/kids.png'], ['Streamflix', '/streamflix.png']]);
+	for (const name of ['Nordic Nine', 'Bay', 'Streamflix+']) {
+		const html = await guide([ep(name)]);
+		expect(logos(html)).toEqual([]);
+		expect(wordsOf(html)).toContain(name);
+	}
+	// With only one network the two mean the same, and the logo goes with its own name.
+	await on([['Streamflix', '/streamflix.png']]);
+	expect(logos(await guide([ep('Streamflix Max Originals')]))).toEqual(Array(2).fill('/img/new/channel/streamflix.png | Streamflix | Streamflix'));
+	await on(usual[9201].map((n) => [n.name, n.logoPath]));
+}, 60_000);
+
 it('asks Seerr again about a show it looked up before logos were kept, and then no more', async () => {
 	await app.stop();
 	const db = new DatabaseSync(join(app.config, 'home.db'));
