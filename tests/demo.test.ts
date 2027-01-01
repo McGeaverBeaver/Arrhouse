@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import sharp from 'sharp';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { Visitor } from './app.ts';
+import { shows, Visitor } from './app.ts';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -232,6 +232,22 @@ it('keeps what one visitor does away from the others', async () => {
 	expect((await new Visitor(url).go('/')).html).toContain('<title>Arrhouse');
 	expect((await leave(a)).url).toBe('/');
 	expect((await a.go('/')).html).toContain('<title>Arrhouse');
+});
+
+it('cancels what was asked for a moment ago, a movie and a season', async () => {
+	const v = await come();
+	const ids = (html: string) => [...html.matchAll(/name="id" value="(\d+)"/g)].map((m) => m[1]);
+	const page = (await v.go('/browse/popular?kind=movie')).html;
+	const movie = page.match(/name="title" value="(movie-\d+)"/)![1];
+	const show = (await v.go('/browse/popular?kind=tv')).html.match(/seasons:"(tv-\d+)"/)![1];
+	for (const [at, fields] of [[movie, { title: movie }], [show, { title: show, season: '1' }]] as const) {
+		expect((await v.post(`/title/${at}?/request`, fields)).status).toBe(200);
+		const { html } = await v.go(`/title/${at}`);
+		expect(shows(html, 'Cancel request')).toBe(true);
+		expect((await v.post(`/title/${at}?/cancel`, { id: ids(html)[0] })).status).toBe(200);
+		expect(shows((await v.go(`/title/${at}`)).html, 'Cancel request')).toBe(false);
+	}
+	await leave(v);
 });
 
 it('signs out to a sign-in page where both buttons lead back in', async () => {

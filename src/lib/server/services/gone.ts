@@ -1,4 +1,5 @@
 import { audit } from '../db.js';
+import { inTurn } from '../turns.js';
 import { connection } from './connections.js';
 import { drop, queues, read, send, works, type Arr, type Queued, type Work } from './arr.js';
 import { ServiceError } from './http.js';
@@ -101,7 +102,8 @@ interface Full extends Work { monitored: boolean; hasFile?: boolean; seasons?: {
 
 /**
  * Stops what was approved: it isn't looked for anymore, and its downloads end. Nothing that is there already is deleted.
- * It throws when that isn't possible, and then the request stays, or people could go round their limit.
+ * It throws when that isn't possible, and then the request stays, or people could go round their limit. For one title it
+ * may only run once at a time, until the request is gone too.
  */
 export async function stop(r: Request): Promise<void> {
 	const arr = arrOf(r.type);
@@ -150,14 +152,20 @@ export async function stop(r: Request): Promise<void> {
 	const before = movie ? work : await now();
 	const monitor = async (on: boolean) => {
 		if (movie) return void (await told(send(arr, 'PUT', '/movie/editor', {}, { movieIds: [work.id], monitored: on && before.monitored })));
-		const full = await now();
 		const was = (n: number) => on && Boolean(before.seasons?.find((s) => s.seasonNumber === n)?.monitored);
-		await told(send(arr, 'PUT', `/series/${work.id}`, {}, { ...full, seasons: full.seasons?.map((s) => (seasons.has(s.seasonNumber) ? { ...s, monitored: was(s.seasonNumber) } : s)) }));
+		await inTurn(`sonarr ${work.id}`, async () => {
+			const full = await now();
+			await told(send(arr, 'PUT', `/series/${work.id}`, {}, { ...full, seasons: full.seasons?.map((s) => (seasons.has(s.seasonNumber) ? { ...s, monitored: was(s.seasonNumber) } : s)) }));
+		});
 	};
 	await monitor(false);
 	try {
 		// Something may have begun in the meantime, or arrived.
-		for (const id of await downloads()) await told(drop(arr, id, false));
+		for (const id of await downloads())
+			await told(drop(arr, id, false)).catch((error) => {
+				// It's gone already, which is what this is for.
+				if (!(error instanceof ServiceError && error.status === 404)) throw error;
+			});
 		arrived(await now());
 	} catch (error) {
 		// The request stays, so it goes on.

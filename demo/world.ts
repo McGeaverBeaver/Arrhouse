@@ -196,6 +196,8 @@ function mediaOf(t: Known) {
 	const ahead = (d: Download) => downloads.slice(0, downloads.indexOf(d) + 1).filter((x) => !x.trouble).reduce((n, x) => n + x.left, 0);
 	return status ? {
 		id: t.n + 1, tmdbId: t.tmdb, tvdbId: t.tvdb, mediaType: t.kind, status, seasons,
+		// Seerr knows the number in Sonarr or Radarr from when it sent the request there.
+		...(open.some((r) => r.status === 2) ? { serviceId: 0, externalServiceId: t.n + 1 } : {}),
 		downloadStatus: downloads.filter((d) => d.k.t === t).map((d) => ({ size: d.size, sizeLeft: d.left, status: d.trouble === 'failed' ? 'failed' : 'downloading', estimatedCompletionTime: iso(Date.now() + (ahead(d) / SPEED) * 1000) }))
 	} : undefined;
 }

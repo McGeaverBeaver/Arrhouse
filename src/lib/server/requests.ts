@@ -8,6 +8,7 @@ import { text } from './form.js';
 import { faceAddress } from './images.js';
 import { fameOf, imdbRating } from './known.js';
 import { normalise, plural } from './text.js';
+import { inTurn } from './turns.js';
 import {
 	accountFor, accountName, allRequests, ask, decide, describe, furthest, inLibrary, isGone, isOpen, isPending, isReady, mayRequest, qualitiesFor, refreshAfterChange, removeRequests, requestsStatus, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
 	type Account, type Company, type Details, type Kind, type Request, type Title
@@ -296,10 +297,7 @@ export const requestActions = {
 	cancel: async ({ request, locals }: RequestEvent) => {
 		const id = Number(text(await request.formData(), 'id'));
 		const { account } = await askerFor(locals.user!);
-		// Where it stands may have changed since the page was made.
-		if (account) await refreshAfterChange();
-		const r = allRequests().find((x) => x.id === id && x.requestedBy.id === account?.id);
-		const result = !account ? { ok: false, message: 'Requests aren’t working right now.' } : r && !isPending(r) && canStop(r) ? requestsStatus().error ? { ok: false, message: TRY_LATER } : await cancelStarted(r, locals.user!) : await takeBack(account, id);
+		const result = account ? await cancel(account, id, locals.user!) : { ok: false, message: 'Requests aren’t working right now.' };
 		return result.ok ? { slug: String(id), ...result } : fail(400, { slug: String(id), ...result });
 	},
 	decide: async ({ request, locals }: RequestEvent) => {
@@ -330,6 +328,19 @@ export const cancellable = (kind: Kind, id: number | null, asker: Asker): Cancel
 };
 
 const TRY_LATER = 'That didn’t work. Please try again in a few minutes.';
+/** Two presses, or two seasons of a show, wait for each other. Otherwise one could bring back what the other stopped. */
+function cancel(account: Account, id: number, user: SessionUser): Promise<{ ok: boolean; message: string }> {
+	const own = () => allRequests().find((x) => x.id === id && x.requestedBy.id === account.id);
+	const shown = own();
+	return inTurn(`cancel ${shown ? `${shown.type} ${shown.media.tmdbId}` : id}`, async () => {
+		// Where it stands may have changed since the page was made.
+		await refreshAfterChange();
+		const r = own();
+		if (requestsStatus().error) return { ok: false, message: TRY_LATER };
+		if (shown && !r) return { ok: true, message: 'Request cancelled.' };
+		return r && !isPending(r) && canStop(r) ? cancelStarted(r, user) : takeBack(account, id);
+	});
+}
 /** Only after it was stopped is the request taken away. */
 async function cancelStarted(r: Request, user: SessionUser): Promise<{ ok: boolean; message: string }> {
 	try {

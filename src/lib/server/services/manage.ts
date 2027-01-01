@@ -1,3 +1,4 @@
+import { inTurn } from '../turns.js';
 import { randomUUID } from 'node:crypto';
 import { error } from '@sveltejs/kit';
 import { MONITORS, MOST_EPISODES, OPTIONS, type Change, type Choices, type Cleanup, type Managed, type ManagedEpisode, type ManagedFile, type Monitors, type Named, type Option, type Part, type Past, type Release, type Rename, type SessionUser, type Sharing, type Step, type Strays } from '#lib/types.ts';
@@ -318,9 +319,11 @@ async function monitor(target: Target, part: Part, on: boolean): Promise<Done> {
 	if (episode) await told(send(arr, 'PUT', '/episode/monitor', {}, { episodeIds: [episode.id], monitored: on }));
 	else if (season) {
 		// A season has no action of its own. The show goes back as it came, with only this changed, and Sonarr sets its episodes.
-		const full = await told(read<Full>(arr, `/series/${work.id}`));
-		const seasons = (full.seasons ?? []).map((s) => (s.seasonNumber === season.seasonNumber ? { ...s, monitored: on } : s));
-		await told(send(arr, 'PUT', `/series/${work.id}`, {}, { ...full, seasons }));
+		await inTurn(`sonarr ${work.id}`, async () => {
+			const full = await told(read<Full>(arr, `/series/${work.id}`));
+			const seasons = (full.seasons ?? []).map((s) => (s.seasonNumber === season.seasonNumber ? { ...s, monitored: on } : s));
+			await told(send(arr, 'PUT', `/series/${work.id}`, {}, { ...full, seasons }));
+		});
 	} else await told(send(arr, 'PUT', arr === 'radarr' ? '/movie/editor' : '/series/editor', {}, { [arr === 'radarr' ? 'movieIds' : 'seriesIds']: [work.id], monitored: on }));
 	return { message: on ? `${name} is monitored.` : `${name} isn’t monitored anymore.`, log: `${on ? 'Started' : 'Stopped'} monitoring ${name}` };
 }
