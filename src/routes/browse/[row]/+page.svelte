@@ -25,7 +25,7 @@
 	/** These are all in the library, so where they stand needs no words. */
 	const here = $derived(data.row !== 'popular' && data.row !== 'forYou');
 	/** Seerr can look for a name or use filters, not both. */
-	const filters = $derived(!data.problem && !(popular && f.q));
+	const filters = $derived(!(popular && (f.q || data.problem)));
 	const behind = $derived(setBehind(f));
 	const set = $derived(behind + [f.genre, f.year, f.service, f.state].filter((x) => x.length).length);
 	live(() => data.looking, 4);

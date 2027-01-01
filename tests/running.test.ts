@@ -177,7 +177,9 @@ it('goes on without them while Seerr can’t look them up, and doesn’t keep as
 	expect(popular.every((t) => t.kind === 'movie')).toBe(true);
 	expect((await other.go('/browse/popular?kind=tv')).status).toBe(200);
 	// Nobody could look, which isn't the same as no shows.
-	expect(shows((await friend.go('/browse/for-you?kind=tv&state=0')).html, 'We can’t look that up right now.')).toBe(true);
+	const { html } = await friend.go('/browse/for-you?kind=tv&state=0');
+	expect(shows(html, 'We can’t look that up right now.')).toBe(true);
+	expect(html).toContain('id="filters"');
 	// Three failures, and what was on its way by then.
 	expect(looks.asked.length).toBeLessThanOrEqual(8);
 }, 30_000);

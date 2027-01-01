@@ -224,7 +224,7 @@ export async function browse(row: PagedRow, f: BrowseFilters, user: SessionUser,
 	// Which ones were cancelled, only TMDB knows.
 	if (f.state.length) await knowRuns(numbers, 8000);
 	// Nobody can say. That isn't the same as none.
-	if (f.state.length && !lookingUp(numbers) && !some.some((e) => e.run()) && numbers.every((id) => runOf(id) === undefined)) return { ...page, problem: TROUBLE };
+	const problem = f.state.length && numbers.length && !lookingUp(numbers) && !some.some((e) => e.run()) && numbers.every((id) => runOf(id) === undefined) ? TROUBLE : '';
 	const has = (list: string[], ...values: string[]) => !list.length || values.some((v) => list.includes(v));
 	const words = normalise(f.q).split(' ').filter(Boolean);
 	const fits = some.filter((e) => has(f.genre, ...e.genres) && has(f.year, e.date.slice(0, 4)) && has(f.state, RUNS[e.run() as Run]) && words.every((w) => ` ${normalise(e.title)}`.includes(` ${w}`)));
@@ -234,7 +234,7 @@ export async function browse(row: PagedRow, f: BrowseFilters, user: SessionUser,
 	const items = fits.slice((f.page - 1) * PAGE, f.page * PAGE).map((e) => e.show());
 	const names = new Set(fits.map((e) => e.key));
 	return {
-		...page, kinds: mixed ? (Object.keys(KINDS) as BrowseKind[]) : [], items, found: fits.length, pages,
+		...page, problem, kinds: mixed ? (Object.keys(KINDS) as BrowseKind[]) : [], items, found: fits.length, pages,
 		genres: [...new Set(some.flatMap((e) => e.genres))].sort((a, b) => a.localeCompare(b)).map((g) => ({ value: g, label: g })),
 		years: [...new Set(some.map((e) => e.date.slice(0, 4)).filter(Boolean))].sort().reverse().map((y) => ({ value: y, label: y })),
 		states: shows ? MARKS.filter((o) => seerrReady() || (o.value !== RUNS.cancelled && some.some((e) => e.run()))) : [], looking: f.state.length > 0 && lookingUp(numbers),
