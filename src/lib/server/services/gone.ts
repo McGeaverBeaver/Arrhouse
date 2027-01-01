@@ -122,8 +122,8 @@ export async function stop(r: Request): Promise<void> {
 		return;
 	}
 	const here = (w: Full) => (movie ? w.hasFile : w.seasons?.some((x) => seasons.has(x.seasonNumber) && x.statistics?.episodeFileCount));
-	// What somebody else asked for goes on.
-	const theirs = new Set(allRequests().filter((o) => o.id !== r.id && o.type === 'tv' && !o.episodes && o.media.tmdbId === r.media.tmdbId && isOpen(o) && !isReady(o)).flatMap((o) => o.seasons?.map((s) => s.seasonNumber) ?? []));
+	// What was approved for somebody else goes on.
+	const theirs = new Set(allRequests().filter((o) => o.id !== r.id && o.type === 'tv' && !o.episodes && o.media.tmdbId === r.media.tmdbId && o.status === REQUEST.approved && !isReady(o)).flatMap((o) => o.seasons?.map((s) => s.seasonNumber) ?? []));
 	const own = (r.seasons ?? []).map((s) => s.seasonNumber);
 	const seasons = new Set(own.filter((n) => !theirs.has(n)));
 	const single = new Set(movie ? [] : episodesWaiting(r.media.tmdbId));

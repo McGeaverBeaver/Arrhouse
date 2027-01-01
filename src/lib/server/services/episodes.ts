@@ -36,9 +36,9 @@ const OPEN = `status IN (${REQUEST.pending}, ${REQUEST.approved}, ${REQUEST.fail
 
 // ---- What there is to ask for.
 
-const showIn = async (tmdb: number): Promise<Show | null> => {
+const showIn = async (tmdb: number, timeout = 15_000): Promise<Show | null> => {
 	const tvdb = (await titleDetails('tv', tmdb)).externalIds?.tvdbId;
-	return tvdb ? ((await read<Show[]>('sonarr', '/series', { tvdbId: String(tvdb) }, 15_000)).find((s) => s.tvdbId === tvdb) ?? null) : null;
+	return tvdb ? ((await read<Show[]>('sonarr', '/series', { tvdbId: String(tvdb) }, timeout)).find((s) => s.tvdbId === tvdb) ?? null) : null;
 };
 const episodesIn = (series: number) => read<Known[]>('sonarr', '/episode', { seriesId: String(series) }, 15_000);
 
@@ -74,8 +74,12 @@ async function allowed(user: SessionUser, account: Account, tmdb: number, season
 	const { leave, most } = ruleOf(rules, 'tv');
 	const freely = { yes: true, take: () => 0 };
 	const never = { yes: false, take: () => null };
-	if (leave === 'auto' && !most) return freely;
-	if (leave === 'auto')
+	if (leave !== 'auto' && (leave !== 'seerr' || !approvesItself(account.permissions, 'tv'))) return never;
+	// Seerr counts only what it was asked itself. With a limit there, an admin has a look, whatever the rule is here.
+	const { limit, restricted } = await showQuota(account.id);
+	if (restricted) throw new ServiceError('You’ve reached your request limit for now. Try again in a few days.');
+	if (limit) return never;
+	if (leave === 'auto' && most)
 		return {
 			yes: true,
 			take: () => {
@@ -83,11 +87,7 @@ async function allowed(user: SessionUser, account: Account, tmdb: number, season
 				return takeRoom(user, 'tv', 1) ? Date.now() : null;
 			}
 		};
-	if (leave !== 'seerr' || !approvesItself(account.permissions, 'tv')) return never;
-	// Seerr counts only what it was asked itself. With a limit there, an admin has a look.
-	const { limit, restricted } = await showQuota(account.id);
-	if (restricted) throw new ServiceError('You’ve reached your request limit for now. Try again in a few days.');
-	return limit ? never : freely;
+	return freely;
 }
 
 export async function askEpisodes(user: SessionUser, account: Account, tmdb: number, season: number, wanted: Wanted[]): Promise<Outcome & { approved: boolean }> {
@@ -133,10 +133,10 @@ export async function takeBackEpisodes(request: number): Promise<Outcome> {
 	});
 }
 async function stop(r: Row): Promise<void> {
-	const show = await told(showIn(r.tmdb));
+	const show = await told(showIn(r.tmdb, 5000));
 	if (!show) return;
-	// The whole season is on its way for somebody.
-	if (allRequests().some((o) => o.type === 'tv' && !o.episodes && o.media.tmdbId === r.tmdb && isOpen(o) && !isReady(o) && o.seasons?.some((s) => s.seasonNumber === r.season))) return;
+	// The whole season is on its way for somebody. One that still waits for approval can be declined.
+	if (allRequests().some((o) => o.type === 'tv' && !o.episodes && o.media.tmdbId === r.tmdb && o.status === REQUEST.approved && !isReady(o) && o.seasons?.some((s) => s.seasonNumber === r.season))) return;
 	await inTurn(`sonarr ${show.id}`, async () => {
 		const all = await told(episodesIn(show.id));
 		const mine = new Set(wantedIn(r).map((w) => same(w, r.season, all)).filter((e) => e && !e.hasFile).map((e) => e!.id));
@@ -260,13 +260,16 @@ async function addShow(tmdb: number): Promise<number> {
 	return ((await answer.json()) as { id: number }).id;
 }
 
-/** Tells Sonarr to get them. False when it doesn't know the episodes of a new show yet. */
+/** As it is now, or nothing when it was cancelled or forgotten in the meantime. */
+const still = (r: Row): Row | undefined => (stopping.has(r.id) ? undefined : rows('id = ? AND status = ?', r.id, REQUEST.approved)[0]);
+
+/** Tells Sonarr to get them. False when it doesn't know the episodes of a new show yet, or nobody wants them anymore. */
 async function start(r: Row): Promise<boolean> {
 	const show = await showIn(r.tmdb);
 	const series = show?.id ?? (await addShow(r.tmdb));
 	if (!show) db.prepare('UPDATE episode_requests SET series = ? WHERE id = ?').run(series, r.id);
 	const all = await episodesIn(series);
-	if (!all.length) return false;
+	if (!all.length || !still(r)) return false;
 	const mine = wantedIn(r).map((w) => same(w, r.season, all));
 	if (mine.some((e) => !e)) {
 		// A show that was just added gets its episodes a moment later.
@@ -314,8 +317,10 @@ let working: Promise<void> | null = null;
 async function work(): Promise<void> {
 	if (!episodesReady()) return;
 	// Two people can ask for episodes of the same show, which is added once.
-	for (const r of rows('status = ?', REQUEST.approved).reverse()) {
-		if (stopping.has(r.id)) continue;
+	for (const old of rows('status = ?', REQUEST.approved).reverse()) {
+		// The ones before it can have taken a while.
+		const r = still(old);
+		if (!r) continue;
 		try {
 			if (r.ids === '[]') await start(r);
 			else {

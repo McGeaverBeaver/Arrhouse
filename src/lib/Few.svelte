@@ -16,6 +16,10 @@
 		min-height: 44px;
 		color: var(--soft);
 	}
+	/* A list that scrolls would cut it off. */
+	button:focus-visible {
+		outline-offset: -3px;
+	}
 	button:hover {
 		color: var(--ink);
 	}

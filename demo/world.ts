@@ -193,12 +193,11 @@ function mediaOf(t: Known) {
 	});
 	const here = t.kind === 'movie' ? k?.files.size : seasons.some((s) => s.status > 3);
 	const status = here ? (t.kind === 'movie' || (seasons.length === t.seasons.length && seasons.every((s) => s.status === 5)) ? 5 : 4) : open.some((r) => r.status === 2) || (k?.monitored && wantedOf(k).length) ? 3 : open.length ? 2 : 0;
-	const ahead = (d: Download) => downloads.slice(0, downloads.indexOf(d) + 1).filter((x) => !x.trouble).reduce((n, x) => n + x.left, 0);
 	return status ? {
 		id: t.n + 1, tmdbId: t.tmdb, tvdbId: t.tvdb, mediaType: t.kind, status, seasons,
 		// Seerr knows the number in Sonarr or Radarr from when it sent the request there.
 		...(open.some((r) => r.status === 2) ? { serviceId: 0, externalServiceId: t.n + 1 } : {}),
-		downloadStatus: downloads.filter((d) => d.k.t === t).map((d) => ({ size: d.size, sizeLeft: d.left, status: d.trouble === 'failed' ? 'failed' : 'downloading', estimatedCompletionTime: iso(Date.now() + (ahead(d) / SPEED) * 1000) }))
+		downloadStatus: downloads.filter((d) => d.k.t === t).map((d) => ({ size: d.size, sizeLeft: d.left, status: d.trouble === 'failed' ? 'failed' : 'downloading', estimatedCompletionTime: iso(Date.now() + (upTo(d) / SPEED) * 1000) }))
 	} : undefined;
 }
 const GENRE_IDS: Record<string, number> = { Action: 28, Adventure: 12, Animation: 16, Comedy: 35, Crime: 80, Documentary: 99, Drama: 18, Family: 10751, Fantasy: 14, History: 36, Horror: 27, Music: 10402, Mystery: 9648, Romance: 10749, 'Sci-Fi': 878, Science: 878, Thriller: 53, War: 10752, Western: 37 };
@@ -348,12 +347,14 @@ const fileName = (t: Known, part: number, quality: string) => {
 	return `${t.title.replace(/[^\w ]/g, '').replace(/ +/g, '.')}.${e ? `S${String(e.season).padStart(2, '0')}E${String(e.number).padStart(2, '0')}` : year(t)}.${quality.replace(/^(\w+)-(\d+p)$/, '$2.$1')}`;
 };
 const queued = (d: Download) => d.parts.map((p, i) => ({
-	id: d.id + i, downloadId: d.nzo, title: d.trouble === 'unknown' ? fileName(d.k.t, p, 'WEB-1080p').replace('.S', '.and.the.Painted.River.S') : fileName(d.k.t, p, 'WEB-1080p'), size: d.size, sizeleft: d.trouble === 'unknown' ? 0 : d.left, timeleft: clock(d.left),
+	id: d.id + i, downloadId: d.nzo, title: d.trouble === 'unknown' ? fileName(d.k.t, p, 'WEB-1080p').replace('.S', '.and.the.Painted.River.S') : fileName(d.k.t, p, 'WEB-1080p'), size: d.size, sizeleft: d.trouble === 'unknown' ? 0 : d.left, timeleft: clock(upTo(d)),
 	...(d.k.t.kind === 'movie' ? { movieId: d.k.t.n + 1, movie: arrTitle(d.k) } : { seriesId: d.k.t.n + 1, series: arrTitle(d.k), episode: partOf(d.k.t, p) }),
 	...(d.trouble === 'failed' ? { status: 'failed', trackedDownloadStatus: 'warning', trackedDownloadState: 'failedPending', errorMessage: 'Unpacking failed, archive is damaged' }
 		: d.trouble === 'unknown' ? { status: 'completed', trackedDownloadStatus: 'warning', trackedDownloadState: 'importBlocked', statusMessages: [{ title: fileName(d.k.t, p, 'WEB-1080p').replace('.S', '.and.the.Painted.River.S'), messages: ['Found matching series via grab history, but release was matched to series by ID. Automatic import is not possible. See the FAQ for details.'] }] }
 		: { status: d.paused ? 'paused' : 'downloading', trackedDownloadStatus: 'ok', trackedDownloadState: 'downloading' })
 }));
+/** What has to come in before this one is there. */
+const upTo = (d: Download) => downloads.slice(0, downloads.indexOf(d) + 1).filter((x) => !x.trouble).reduce((n, x) => n + x.left, 0);
 const clock = (bytes: number) => {
 	const s = Math.ceil(bytes / SPEED);
 	return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
