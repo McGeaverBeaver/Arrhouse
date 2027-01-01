@@ -14,6 +14,7 @@ How things behave, for when you want to know exactly.
 - [Activity](#activity)
 - [Capacity](#capacity)
 - [The Library](#the-library)
+- [Managing a movie or show](#managing-a-movie-or-show)
 - [Streaming test](#streaming-test)
 - [What admins can see](#what-admins-can-see)
 
@@ -197,6 +198,24 @@ Plex only knows about Plex. With OPNsense, a big upload somewhere else at home m
 - The filters take more than one choice. **Missing** and **Not monitored** together show titles that are both. Several qualities, genres or years show any of them. You can sort by title, date, year and file size.
 - Admins have it, and the [owner](sign-in.md#the-owner) can give it to anyone else in **Settings > People**.
 - Deleting files is possible here and on a title's own page. It always asks first.
+
+## Managing a movie or show
+
+For admins, and for roles that manage movies or shows. Press **Manage** on a title's own page, and the page changes into a place to work on it. **Done** brings the normal page back.
+
+- **Seasons** open to their episodes, with names, dates, and what is there, missing or downloading. The bookmark turns Monitored on or off for a season or an episode. Open an episode for its file and everything else you can do with it.
+- **Monitor** sets what is monitored in one step: all, future or missing episodes, the latest season, or nothing.
+- **Select** works on several episodes at once: search, monitor or delete their files. A search takes 50 episodes at most, because Sonarr asks every indexer for each one.
+- **Search for missing** looks for everything that is monitored and out but not there.
+- **Fix a bad copy** deletes the file, rules that download out, and looks for another one.
+- **Quality and language** corrects what Sonarr or Radarr thinks a file is. The file itself stays the same.
+- **Add files** finds files in the title's folder that Sonarr or Radarr doesn't know yet. You choose which episode each one is.
+- **Settings** has the quality, the folder and the tags of this title. Shows also have their type, season folders and what happens with new seasons. Movies have when to start looking for them. Changing the folder moves the files along, unless you turn that off.
+- With PrunerrXT connected, **Library cleanup** protects a title or lets it go after a waiting time.
+
+**Quick manage** is the small version, in the preview of a title and in the Library. It has Monitored, the quality, a search and Remove, and a button that opens the rest.
+
+Indexers, download apps and quality profiles are set up in Sonarr and Radarr themselves.
 
 ## Streaming test
 

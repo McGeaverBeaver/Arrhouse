@@ -285,13 +285,13 @@ const fresh = () => ({
 export const work = fresh();
 export const resetWork = () => Object.assign(work, fresh());
 
-/** One movie and one show with everything the Manage panel changes. */
+/** One movie and one show with everything that managing a title changes. */
 const freshShelf = () => ({
 	/** Every change that was asked for, in order. */
 	asked: [] as string[],
 	refuse: '',
-	movie: { id: 31, title: 'The Long Tide', year: 2024, tmdbId: 9101, monitored: true, qualityProfileId: 4, hasFile: true, sizeOnDisk: 8.4 * GB, path: '/data/movies/tide', movieFile: { id: 310, size: 8.4 * GB, quality: { quality: { name: 'Bluray-1080p' } } } as object | undefined },
-	show: { id: 12, title: 'Kitchen Rivals', year: 2023, tvdbId: 8201, tmdbId: 9201, monitored: true, qualityProfileId: 4, path: '/data/tv/kitchen', seasons: [{ seasonNumber: 0, monitored: false }, { seasonNumber: 1, monitored: true }, { seasonNumber: 2, monitored: true }] },
+	movie: { id: 31, title: 'The Long Tide', year: 2024, tmdbId: 9101, monitored: true, qualityProfileId: 4, hasFile: true, sizeOnDisk: 8.4 * GB, path: '/data/movies/tide', minimumAvailability: 'released', tags: [] as number[], movieFile: { id: 310, size: 8.4 * GB, quality: { quality: { name: 'Bluray-1080p' } } } as object | undefined },
+	show: { id: 12, title: 'Kitchen Rivals', year: 2023, tvdbId: 8201, tmdbId: 9201, monitored: true, qualityProfileId: 4, path: '/data/tv/kitchen', monitorNewItems: 'all', seriesType: 'standard', seasonFolder: true, tags: [1], seasons: [{ seasonNumber: 0, monitored: false }, { seasonNumber: 1, monitored: true }, { seasonNumber: 2, monitored: true }] },
 	files: [1, 2, 3].map((n) => ({ id: 500 + n, seasonNumber: 1, size: 2 * GB, quality: { quality: { name: 'WEBDL-1080p' } } })),
 	episodes: [
 		...[1, 2, 3].map((n) => ({ id: 100 + n, seriesId: 12, seasonNumber: 1, episodeNumber: n, title: ['The First Course', 'Salt and Smoke', 'Knives Out Back'][n - 1], monitored: true, episodeFileId: 500 + n, airDateUtc: '2024-01-01T00:00:00Z' })),
@@ -299,6 +299,8 @@ const freshShelf = () => ({
 		{ id: 1, seriesId: 12, seasonNumber: 0, episodeNumber: 1, title: 'Behind the Scenes', monitored: false, episodeFileId: 0, airDateUtc: '2024-01-01T00:00:00Z' }
 	],
 	gone: [] as string[],
+	/** Files in its folder that it doesn't know. */
+	strays: [] as object[],
 	history: [
 		{ id: 900, eventType: 'grabbed', downloadId: 'old', date: '2024-01-01T00:00:00Z' },
 		{ id: 901, eventType: 'downloadFolderImported', downloadId: 'old', date: '2024-01-02T00:00:00Z', data: { fileId: '309' } },
@@ -325,7 +327,7 @@ function titleWork(id: 'sonarr' | 'radarr', req: IncomingMessage, res: ServerRes
 	const show = () => ({
 		...s.show, seasons: s.show.seasons.map((x) => {
 			const files = s.files.filter((f) => f.seasonNumber === x.seasonNumber);
-			return { ...x, statistics: { episodeFileCount: files.length, totalEpisodeCount: [...s.episodes, ...EPISODES.filter((e) => e.seriesId === 12)].filter((e) => e.seasonNumber === x.seasonNumber).length, sizeOnDisk: files.length * 2 * GB } };
+			return { ...x, statistics: { episodeFileCount: files.length, totalEpisodeCount: [...s.episodes, ...EPISODES.filter((e) => e.seriesId === 12)].filter((e) => e.seasonNumber === x.seasonNumber).length, episodeCount: s.episodes.filter((e) => e.seasonNumber === x.seasonNumber && (e.episodeFileId || (e.monitored && Date.parse(e.airDateUtc) < Date.now()))).length, sizeOnDisk: files.length * 2 * GB } };
 		})
 	});
 	const name = id === 'radarr' ? 'movie' : 'series';
@@ -336,9 +338,16 @@ function titleWork(id: 'sonarr' | 'radarr', req: IncomingMessage, res: ServerRes
 		s.asked.push(`${id} ${req.method} ${path}${url.search} ${body}`);
 	}
 	if (path === '/qualityprofile') json(res, PROFILES);
+	else if (path === '/tag') json(res, req.method === 'GET' ? [{ id: 1, label: 'family' }, { id: 2, label: 'keep' }] : { id: 3, ...JSON.parse(body) });
+	else if (path === '/language') json(res, [{ id: -1, name: 'Any' }, { id: 1, name: 'English' }, { id: 2, name: 'French' }]);
+	else if (path === '/qualitydefinition') json(res, [{ quality: { id: 0, name: 'Unknown' } }, { quality: { id: 3, name: 'WEBDL-1080p' } }, { quality: { id: 7, name: 'Bluray-1080p' } }]);
+	else if (path === '/seasonpass' || path === '/episodefile/editor' || path === '/moviefile/editor') json(res, {}, 202);
+	else if (path === '/rename') json(res, s.files.filter((f) => !q.get('seasonNumber') || f.seasonNumber === Number(q.get('seasonNumber'))).map((f) => ({ episodeFileId: f.id, existingPath: `old-${f.id}.mkv`, newPath: `new-${f.id}.mkv` })));
+	else if (path === '/manualimport' && q.get('folder')) (s.asked.push(`${id} looked ${decodeURIComponent(url.search)}`), json(res, s.strays));
 	else if (path === '/movie' && q.get('tmdbId')) json(res, !s.gone.includes(id) && Number(q.get('tmdbId')) === s.movie.tmdbId ? [s.movie] : []);
 	else if (path === '/series' && q.get('tvdbId')) json(res, !s.gone.includes(id) && Number(q.get('tvdbId')) === s.show.tvdbId ? [show()] : []);
 	else if (one && req.method === 'GET') json(res, id === 'radarr' ? s.movie : show());
+	else if (/^\/(movie|series)\/\d{4,}$/.test(path)) json(res, { message: 'NotFound' }, 404);
 	else if (one && req.method === 'PUT') json(res, (s.show = JSON.parse(body)), 202);
 	else if (one && req.method === 'DELETE') json(res, (s.gone.push(id), {}));
 	else if (path === `/${name}/editor`) {

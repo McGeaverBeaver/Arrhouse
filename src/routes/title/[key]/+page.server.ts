@@ -1,9 +1,12 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { kindsOf } from '#lib/rights.ts';
 import { toCard } from '#lib/server/cards.ts';
 import { seasonsOf } from '#lib/server/services/seasons.ts';
 import { askerFor, byImdb, byImdbLater, byRotten, cancellable, imdbId, moreAbout, outside, parseSlug, requestActions } from '#lib/server/requests.ts';
 import { report, reportedBy } from '#lib/server/reports.ts';
 import { getItem, playUrl, sectionsFor } from '#lib/server/services/media.ts';
+import { ServiceError } from '#lib/server/services/http.ts';
+import { managerOf, placeOf } from '#lib/server/services/manage.ts';
 import { inLibrary, seerrReady, titleStatus, tmdbId } from '#lib/server/services/seerr.ts';
 import { plural, runtime } from '#lib/server/text.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -11,7 +14,20 @@ import type { Actions, PageServerLoad } from './$types';
 const findTrailer = (title: string, year: string | number) => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${title} ${year} trailer`)}`;
 const ready = { state: 'ready' as const, step: 0, text: 'Ready to watch', percent: null };
 
-export const load: PageServerLoad = async ({ params, locals }) => {
+/** What somebody manages, by its number in Radarr or Sonarr. It may not be in the library yet, and then it still gets a page. */
+async function toManage(key: string, locals: App.Locals, search: string) {
+	if (!kindsOf(locals.rights).length) error(404, 'We couldn’t find that title. It may have been removed.');
+	const t = await placeOf(key, managerOf(locals)).catch((e) => error(404, e instanceof ServiceError ? e.message : 'We couldn’t find that title. It may have been removed.'));
+	if ('at' in t) redirect(303, `/title/${t.at}${search}`);
+	return {
+		item: { key, title: t.title, note: '', summary: t.summary, poster: `/img/library/${t.kind}/${t.id}`, backdrop: '', meta: [t.kind === 'movie' ? 'Movie' : 'Show', t.year].filter(Boolean).join(' · ') },
+		play: '', trailer: findTrailer(t.title, t.year ?? ''), status: { state: 'none' as const, step: 0, text: 'Not in the library', percent: null }, asked: '', show: t.kind === 'tv', canReport: false, reported: false, request: '', cancel: 0, note: '',
+		more: Promise.resolve(null), imdb: [], rotten: Promise.resolve([]), only: true
+	};
+}
+
+export const load: PageServerLoad = async ({ params, locals, url, untrack }) => {
+	if (/^(radarr|sonarr)-\d{1,9}$/.test(params.key)) return toManage(params.key, locals, untrack(() => url.search));
 	const user = locals.user!;
 	const [{ sections }, asker] = await Promise.all([sectionsFor(user), askerFor(user)]);
 	const slug = parseSlug(params.key);
@@ -23,7 +39,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		return {
 			item: toCard(item), play: playUrl(item.key), trailer: findTrailer(item.title, item.year ?? ''), status: ready, asked: '', show: item.type === 'show', canReport: true, reported: reportedBy(user.id, item.key), request: '', cancel: 0, note: '',
 			// Arrives after the page itself, so a slow Plex doesn't hold it up.
-			more: moreAbout(item, asker), imdb: byImdb(imdb), rotten: imdb ? rotten : Promise.all([byImdbLater(kind, id), rotten]).then((both) => both.flat())
+			more: moreAbout(item, asker), only: false, imdb: byImdb(imdb), rotten: imdb ? rotten : Promise.all([byImdbLater(kind, id), rotten]).then((both) => both.flat())
 		};
 	}
 	if (!seerrReady()) error(404, 'We couldn’t find that title. It may have been removed.');
@@ -42,7 +58,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		asked: more.asked, show: slug.kind === 'tv', canReport: false, reported: false,
 		cancel: cancellable(slug.kind, slug.id, asker),
 		note: status.state !== 'none' ? '' : asker.problem === 'unmatched' ? 'Requests aren’t set up for your account yet. Ask the person who runs this site to link it.' : asker.problem === 'down' ? 'Requests aren’t working right now. Please try again in a few minutes.' : asker.may[slug.kind] ? '' : 'Your account isn’t allowed to request this.',
-		more: Promise.resolve(more), imdb: byImdb((slug.kind === 'movie' ? d.imdbId : d.externalIds?.imdbId) ?? ''), rotten: byRotten(slug.kind, slug.id)
+		more: Promise.resolve(more), only: false, imdb: byImdb((slug.kind === 'movie' ? d.imdbId : d.externalIds?.imdbId) ?? ''), rotten: byRotten(slug.kind, slug.id)
 	};
 };
 

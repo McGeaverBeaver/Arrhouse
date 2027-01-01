@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { error } from '@sveltejs/kit';
-import type { Change, Cleanup, Managed, ManagedEpisode, Part, Past, Release, Rename, SessionUser, Step } from '#lib/types.ts';
+import { MONITORS, MOST_EPISODES, OPTIONS, type Change, type Choices, type Cleanup, type Managed, type ManagedEpisode, type ManagedFile, type Monitors, type Named, type Option, type Part, type Past, type Release, type Rename, type SessionUser, type Step, type Strays } from '#lib/types.ts';
+import { kindsOf, queueOf } from '#lib/rights.ts';
 import { ago, gigabytes, plural } from '../text.js';
 import { activityOf, changeDownload, fixProblem, importNow, type Done } from './activity.js';
-import { lookAgain, queues, read, send, works, type Arr, type Episode, type Work } from './arr.js';
+import { addFiles, lookAgain, queues, read, send, works, type Arr, type Episode, type File, type Work } from './arr.js';
 import { connection, serverName } from './connections.js';
 import { isDownloader } from './downloaders.js';
 import { ServiceError } from './http.js';
 import { entryOf, leaving, letGo, letStay, protect } from './prunerrxt.js';
-import { getItem, sectionsFor } from './media.js';
+import { findByGuid, getItem, sectionsFor } from './media.js';
 import { tmdbId } from './seerr.js';
 import { lastWatched } from './history.js';
 import { readAgain } from './library.js';
@@ -20,7 +21,10 @@ import { told } from './told.js';
  */
 
 interface Season { seasonNumber: number; monitored: boolean; statistics?: { episodeFileCount?: number; episodeCount?: number; totalEpisodeCount?: number; sizeOnDisk?: number } }
-interface Copy { id: number; seasonNumber?: number; size?: number; quality?: { quality?: { name?: string } } }
+interface Copy {
+	id: number; seasonNumber?: number; size?: number; quality?: { quality?: { id?: number; name?: string }; revision?: object };
+	relativePath?: string; languages?: Named[]; mediaInfo?: { audioCodec?: string; audioChannels?: number; videoCodec?: string; videoDynamicRangeType?: string; subtitles?: string } | null;
+}
 interface Full extends Work {
 	monitored: boolean;
 	qualityProfileId: number;
@@ -28,6 +32,13 @@ interface Full extends Work {
 	hasFile?: boolean;
 	movieFile?: Copy;
 	seasons?: Season[];
+	path?: string;
+	overview?: string;
+	tags?: number[];
+	monitorNewItems?: string;
+	seriesType?: string;
+	seasonFolder?: boolean;
+	minimumAvailability?: string;
 }
 interface FullEpisode extends Episode { monitored: boolean; hasFile: boolean; episodeFileId: number; airDateUtc?: string; episodeFile?: Copy }
 interface Found {
@@ -48,6 +59,7 @@ interface Found {
 }
 /** Someone who manages titles: which kinds, and whose downloads they also have in Activity. */
 export interface Manager extends SessionUser { kinds: ('movie' | 'tv')[]; queue: Arr[] }
+export const managerOf = ({ user, rights }: App.Locals): Manager => ({ ...user!, kinds: kindsOf(rights), queue: queueOf(user!.role === 'admin', rights) });
 /** Throws unless it is one of theirs. */
 const refuse = (user: Manager, movie: boolean) => void (user.kinds.includes(movie ? 'movie' : 'tv') || error(403, `You can’t manage ${movie ? 'movies' : 'shows'}.`));
 
@@ -88,6 +100,18 @@ async function find(key: string, user: Manager): Promise<Target> {
 	return { arr, app, work };
 }
 
+const fileOf = (c?: Copy): ManagedFile | null => {
+	if (!c) return null;
+	const m = c.mediaInfo;
+	return {
+		id: c.id, name: c.relativePath?.split(/[\\/]/).at(-1) ?? '', quality: c.quality?.quality?.id ?? 0, qualityName: qualityOf(c),
+		languages: (c.languages ?? []).map(({ id, name }) => ({ id, name })),
+		about: [(c.languages ?? []).map((l) => l.name).join(', '), [m?.audioCodec, m?.audioChannels && m.audioChannels.toFixed(1)].filter(Boolean).join(' '), [m?.videoCodec, m?.videoDynamicRangeType].filter(Boolean).join(' '), c.size && gigabytes(c.size)].filter(Boolean).join(' · ')
+	};
+};
+const everyEpisode = (series: number) => told(read<FullEpisode[]>('sonarr', '/episode', { seriesId: String(series) }, 15_000));
+const isOut = (e: FullEpisode) => Boolean(e.airDateUtc) && Date.parse(e.airDateUtc!) <= Date.now();
+
 const episodesIn = async (series: number, season: number) =>
 	(await told(read<FullEpisode[]>('sonarr', '/episode', { seriesId: String(series), seasonNumber: String(season), includeEpisodeFile: 'true' }, 15_000)))
 		.filter((e) => e.seasonNumber === season)
@@ -110,7 +134,10 @@ async function partOf({ arr, work }: Target, part: Part): Promise<{ name: string
 export async function managed(key: string, user: Manager): Promise<Managed> {
 	const { arr, app, work } = await find(key, user);
 	const { sections } = await sectionsFor(user);
-	const [profiles, going] = await Promise.all([told(read<{ id: number; name: string }[]>(arr, '/qualityprofile')), activityOf(arr, work.id, sections)]);
+	const [profiles, going, tags] = await Promise.all([
+		told(read<{ id: number; name: string }[]>(arr, '/qualityprofile')), activityOf(arr, work.id, sections),
+		work.tags?.length ? told(read<{ id: number; label: string }[]>(arr, '/tag')) : []
+	]);
 	const seasons = (work.seasons ?? [])
 		.map((s) => ({
 			number: s.seasonNumber, name: seasonName(s.seasonNumber), monitored: s.monitored,
@@ -124,11 +151,16 @@ export async function managed(key: string, user: Manager): Promise<Managed> {
 	const total = seasons.reduce((n, s) => n + (s.number ? s.total : 0), 0);
 	const have = seasons.reduce((n, s) => n + (s.number ? s.have : 0), 0);
 
+	const options: Partial<Record<Option, string | boolean | undefined>> = arr === 'radarr' ? { from: work.minimumAvailability } : { newSeasons: work.monitorNewItems, type: work.seriesType, seasonFolders: work.seasonFolder };
 	return {
 		id: work.id, kind: arr === 'radarr' ? 'movie' : 'show', app, title: work.title, year: work.year ?? null, monitored: work.monitored,
 		profile: work.qualityProfileId, profiles: profiles.map(({ id, name }) => ({ id, name })), files, size,
 		copy: arr === 'radarr' ? (files ? [qualityOf(work.movieFile), size].filter(Boolean).join(' · ') : 'No file yet') : [`${have} of ${plural(total, 'episode')}`, size].filter(Boolean).join(' · '),
 		...going,
+		missing: arr === 'radarr' ? Number(!files) : (work.seasons ?? []).reduce((n, { statistics: s }) => n + Math.max(0, (s?.episodeCount ?? 0) - (s?.episodeFileCount ?? 0)), 0),
+		file: fileOf(arr === 'radarr' && files ? work.movieFile : undefined), folder: work.path ?? '', tags: work.tags ?? [], tagNames: tags.filter((t) => work.tags!.includes(t.id)).map((t) => t.label),
+		// An older version may not know one of these, and then it isn't shown.
+		options: Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)])),
 		seasons: seasons.map(({ bytes, ...s }) => ({ ...s, size: bytes ? gigabytes(bytes) : '' }))
 	};
 }
@@ -143,30 +175,36 @@ export async function watchedOf(key: string, user: Manager): Promise<string> {
 export async function episodes(key: string, season: number, user: Manager): Promise<ManagedEpisode[]> {
 	const target = await find(key, user);
 	await partOf(target, { season });
-	return (await episodesIn(target.work.id, season)).map((e) => ({
-		id: e.id, number: e.episodeNumber, title: e.title ?? '', monitored: e.monitored, hasFile: e.hasFile,
+	const [list, queue] = await Promise.all([episodesIn(target.work.id, season), queues.sonarr.get()]);
+	const coming = new Map((queue.value ?? []).filter((q) => q.seriesId === target.work.id && q.episode && q.size).map((q) => [q.episode!.id, Math.round(100 - (100 * (q.sizeleft ?? 0)) / q.size!)]));
+	return list.map((e) => ({
+		id: e.id, number: e.episodeNumber, title: e.title ?? '', monitored: e.monitored, hasFile: e.hasFile, airs: e.airDateUtc ?? '', percent: coming.get(e.id) ?? null, file: e.hasFile ? fileOf(e.episodeFile) : null,
 		note: e.hasFile ? [qualityOf(e.episodeFile), e.episodeFile?.size ? gigabytes(e.episodeFile.size) : ''].filter(Boolean).join(' · ') || 'In the library'
-			: !e.airDateUtc || Date.parse(e.airDateUtc) > Date.now() ? 'Not out yet' : 'Missing'
+			: isOut(e) ? 'Missing' : 'Not out yet'
 	}));
 }
 
+const newNames = ({ arr, work }: Target, season?: number) =>
+	told(read<{ existingPath?: string; newPath?: string; episodeFileId?: number }[]>(arr, '/rename', { [arr === 'radarr' ? 'movieId' : 'seriesId']: String(work.id), ...(season !== undefined && { seasonNumber: String(season) }) }, 30_000));
 /** What renaming would do, before anything is renamed. */
-export async function renames(key: string, user: Manager): Promise<Rename[]> {
-	const { arr, work } = await find(key, user);
-	const list = await told(read<{ existingPath?: string; newPath?: string }[]>(arr, '/rename', { [arr === 'radarr' ? 'movieId' : 'seriesId']: String(work.id) }, 30_000));
-	return list.map((r) => ({ from: r.existingPath ?? '', to: r.newPath ?? '' }));
+export async function renames(key: string, { season }: Part, user: Manager): Promise<Rename[]> {
+	const target = await find(key, user);
+	await partOf(target, { season });
+	return (await newNames(target, season)).map((r) => ({ from: r.existingPath ?? '', to: r.newPath ?? '' }));
 }
 
 const EVENTS: Record<string, string> = {
 	grabbed: 'Download started', downloadFolderImported: 'Added to the library', movieFolderImported: 'Found on the disk', seriesFolderImported: 'Found on the disk', downloadFailed: 'Download failed',
 	movieFileDeleted: 'File deleted', episodeFileDeleted: 'File deleted', movieFileRenamed: 'File renamed', episodeFileRenamed: 'File renamed', downloadIgnored: 'Download skipped'
 };
-/** What happened to a title so far, the latest first. */
-export async function past(key: string, user: Manager): Promise<Past[]> {
-	const { arr, work } = await find(key, user);
-	const list = await told(read<(Event & { sourceTitle?: string; quality?: Copy['quality']; episode?: Episode })[]>(arr, arr === 'radarr' ? '/history/movie' : '/history/series', arr === 'radarr' ? { movieId: String(work.id) } : { seriesId: String(work.id), includeEpisode: 'true' }, 30_000));
-	return list.sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, 100).map((e) => ({
-		what: [EVENTS[e.eventType] ?? 'Something else', e.episode && `S${e.episode.seasonNumber} E${e.episode.episodeNumber}`, e.quality?.quality?.name].filter(Boolean).join(' · '),
+/** What happened to a title so far, or to a part of it, the latest first. */
+export async function past(key: string, part: Part, user: Manager): Promise<Past[]> {
+	const target = await find(key, user);
+	const { arr, work } = target;
+	await partOf(target, part);
+	const list = await told(read<(Event & { sourceTitle?: string; quality?: Copy['quality']; episode?: Episode })[]>(arr, arr === 'radarr' ? '/history/movie' : '/history/series', arr === 'radarr' ? { movieId: String(work.id) } : { seriesId: String(work.id), includeEpisode: 'true', ...(part.season !== undefined && { seasonNumber: String(part.season) }) }, 30_000));
+	return list.filter((e) => part.episode === undefined || e.episodeId === part.episode).sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, 100).map((e) => ({
+		what: [e.data?.reason === 'Upgrade' ? 'Replaced by a better copy' : (EVENTS[e.eventType] ?? 'Something else'), e.episode && `S${e.episode.seasonNumber} E${e.episode.episodeNumber}`, e.quality?.quality?.name].filter(Boolean).join(' · '),
 		when: ago(Date.parse(e.date)), name: e.sourceTitle ?? ''
 	}));
 }
@@ -278,6 +316,171 @@ async function search(target: Target, part: Part): Promise<Done> {
 	return { message: `${app} is looking for ${name}. If it finds a good copy, it downloads by itself.`, log: `Searched for ${name}` };
 }
 
+// ---- Manage mode: what is set for a title, and several episodes at once.
+
+/** What Sonarr and Radarr have to choose from. Without its disks, a folder still shows. */
+export async function choices(key: string, user: Manager): Promise<Choices> {
+	const { arr } = await find(key, user);
+	const list = <T>(path: string) => told(read<T[]>(arr, path, {}, 15_000));
+	const [folders, tags, qualities, languages] = await Promise.all([list<{ path: string; freeSpace?: number }>('/rootfolder'), list<{ id: number; label: string }>('/tag'), list<{ quality: Named }>('/qualitydefinition'), list<Named>('/language')]);
+	return {
+		folders: folders.map((f) => ({ path: f.path, free: f.freeSpace ? `${gigabytes(f.freeSpace)} free` : '' })),
+		tags: tags.map((t) => ({ id: t.id, name: t.label })).sort((a, b) => a.name.localeCompare(b.name)),
+		// The best first. Below one are "Any" and "Original", which no file can be.
+		qualities: qualities.map(({ quality: q }) => ({ id: q.id, name: q.name })).filter((q) => q.id > 0).reverse(),
+		languages: languages.filter((l) => l.id > 0).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+	};
+}
+
+const edit = ({ arr, work }: Target, set: object) =>
+	told(send(arr, 'PUT', arr === 'radarr' ? '/movie/editor' : '/series/editor', {}, { [arr === 'radarr' ? 'movieIds' : 'seriesIds']: [work.id], ...set }));
+function showOnly({ arr }: Target) {
+	if (arr !== 'sonarr') throw new ServiceError('That is only for shows.');
+}
+
+async function option(target: Target, name: Option, value: string): Promise<Done> {
+	const { arr, work } = target;
+	if ((name === 'from') !== (arr === 'radarr')) throw new ServiceError('That can’t be set for this title.');
+	const field = { from: 'minimumAvailability', newSeasons: 'monitorNewItems', type: 'seriesType', seasonFolders: 'seasonFolder' }[name];
+	await edit(target, { [field]: name === 'seasonFolders' ? value === 'true' : value });
+	const what = { from: 'Look for it from', newSeasons: 'New seasons', type: 'Type', seasonFolders: 'Season folders' }[name];
+	const now = (OPTIONS[name] as Record<string, string>)[value];
+	return { message: `${what}: ${now}.`, log: `Changed "${what}" of ${work.title} to ${now}` };
+}
+
+async function monitors(target: Target, how: Monitors): Promise<Done> {
+	showOnly(target);
+	const { work } = target;
+	// Sonarr skips a show that isn't monitored itself, whatever its episodes say.
+	await told(send('sonarr', 'POST', '/seasonpass', {}, { series: [{ id: work.id, monitored: how !== 'none' }], monitoringOptions: { monitor: how } }, 30_000));
+	return { message: `Monitored: ${MONITORS[how].toLowerCase()}.`, log: `Changed what is monitored of ${work.title} to ${MONITORS[how].toLowerCase()}` };
+}
+
+async function missing(target: Target): Promise<Done> {
+	const { arr, app, work } = target;
+	if (arr === 'radarr') return search(target, {});
+	if (!work.monitored) throw new ServiceError('This show isn’t monitored, so a search would skip it. Turn on Monitored first.');
+	const n = (await everyEpisode(work.id)).filter((e) => e.monitored && !e.hasFile && isOut(e)).length;
+	if (!n) throw new ServiceError('Nothing that is monitored is missing.');
+	await told(send(arr, 'POST', '/command', {}, { name: 'MissingEpisodeSearch', seriesId: work.id }));
+	return { message: `${app} is looking for ${plural(n, 'missing episode')}.`, log: `Searched for ${plural(n, 'missing episode')} of ${work.title}` };
+}
+
+async function moveTo(target: Target, to: string, move: boolean): Promise<Done> {
+	const { arr, app, work } = target;
+	// Only to a folder that the service itself keeps titles in.
+	if (!(await told(read<{ path: string }[]>(arr, '/rootfolder'))).some((f) => f.path === to)) throw new ServiceError('That folder isn’t there anymore. Close this and open it again.');
+	await edit(target, { rootFolderPath: to, moveFiles: move });
+	return move
+		? { message: `${app} is moving ${work.title} to ${to}. That can take a while.`, log: `Moved ${work.title} to ${to}` }
+		: { message: `${app} now looks for ${work.title} in ${to}.`, log: `Changed the folder of ${work.title} to ${to}, without moving its files` };
+}
+
+async function tagged(target: Target, ids: number[], add: string): Promise<Done> {
+	const { arr, work } = target;
+	const known = await told(read<{ id: number; label: string }[]>(arr, '/tag'));
+	if (!ids.every((id) => known.some((t) => t.id === id))) throw new ServiceError('One of these tags isn’t there anymore. Close this and open it again.');
+	const label = add.toLowerCase().trim().replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '').slice(0, 40);
+	if (add.trim() && !label) throw new ServiceError('Use letters and numbers for a new tag.');
+	const same = known.find((t) => t.label === label);
+	const made = label ? (same ?? ((await (await told(send(arr, 'POST', '/tag', {}, { label }))).json()) as { id: number; label: string })) : null;
+	const all = [...new Set([...ids, ...(made ? [made.id] : [])])];
+	await edit(target, { tags: all, applyTags: 'replace' });
+	const names = all.map((id) => known.find((t) => t.id === id)?.label ?? label).join(', ');
+	return { message: names ? `Tags: ${names}.` : 'It has no tags anymore.', log: `Changed the tags of ${work.title} to ${names || 'none'}` };
+}
+
+/** Only says what the file is. The file itself stays as it is. */
+async function describeFile(target: Target, c: Extract<Change, { do: 'details' }>): Promise<Done> {
+	const { arr, work } = target;
+	const movie = arr === 'radarr';
+	const file = movie ? (work.movieFile?.id === c.file ? work.movieFile : undefined) : (await told(read<Copy[]>(arr, '/episodefile', { seriesId: String(work.id) }, 15_000))).find((f) => f.id === c.file);
+	if (!file) throw new ServiceError('That file isn’t there anymore.');
+	const [qualities, languages] = await Promise.all([told(read<{ quality: Named }[]>(arr, '/qualitydefinition')), told(read<Named[]>(arr, '/language'))]);
+	const quality = qualities.find((q) => q.quality.id === c.quality)?.quality;
+	const spoken = languages.filter((l) => l.id > 0 && c.languages.includes(l.id));
+	if (!quality || spoken.length !== c.languages.length || !spoken.length) throw new ServiceError('Choose a quality and at least one language.');
+	await told(send(arr, 'PUT', movie ? '/moviefile/editor' : '/episodefile/editor', {}, {
+		[movie ? 'movieFileIds' : 'episodeFileIds']: [file.id], languages: spoken, quality: { quality, revision: file.quality?.revision ?? { version: 1, real: 0, isRepack: false } }
+	}));
+	const now = `${quality.name}, ${spoken.map((l) => l.name).join(' and ')}`;
+	return { message: `Saved: ${now}.`, log: `Changed a file of ${work.title} to ${now}` };
+}
+
+async function many(target: Target, ids: number[], what: Extract<Change, { do: 'many' }>['what']): Promise<Done> {
+	showOnly(target);
+	const { arr, app, work } = target;
+	const some = (await everyEpisode(work.id)).filter((e) => ids.includes(e.id));
+	if (!some.length || some.length !== ids.length) throw new ServiceError('Some of these episodes aren’t there anymore. Reload the page and try again.');
+	const name = `${plural(some.length, 'episode')} of ${work.title}`;
+	if (what === 'search') {
+		if (some.length > MOST_EPISODES) throw new ServiceError(`Choose ${MOST_EPISODES} episodes at most, or search for the season.`);
+		await told(lookAgain(arr, ids));
+		return { message: `${app} is looking for ${name}.`, log: `Searched for ${name}` };
+	}
+	if (what === 'files') {
+		const files = [...new Set(some.filter((e) => e.hasFile).map((e) => e.episodeFileId))];
+		if (!files.length) throw new ServiceError('There is no file to delete.');
+		await told(send(arr, 'DELETE', '/episodefile/bulk', {}, { episodeFileIds: files }, 60_000));
+		return { message: `${plural(files.length, 'file')} of ${work.title} ${files.length === 1 ? 'was' : 'were'} deleted.`, log: `Deleted ${plural(files.length, 'file')} of ${work.title}` };
+	}
+	await told(send(arr, 'PUT', '/episode/monitor', {}, { episodeIds: ids, monitored: what === 'on' }));
+	return { message: what === 'on' ? `${name} ${some.length === 1 ? 'is' : 'are'} monitored.` : `${name} ${some.length === 1 ? 'isn’t' : 'aren’t'} monitored anymore.`, log: `${what === 'on' ? 'Started' : 'Stopped'} monitoring ${name}` };
+}
+
+// ---- Files that are in the folder of a title already, without the service knowing them.
+
+const found = new Map<string, { until: number; key: string; files: File[] }>();
+
+export async function strays(key: string, user: Manager): Promise<Strays> {
+	const { arr, work } = await find(key, user);
+	if (!work.path) throw new ServiceError('It has no folder yet.');
+	const [files, all] = await Promise.all([
+		// It reads every file it doesn't know, which takes a while for a whole show.
+		told(read<File[]>(arr, '/manualimport', { folder: work.path, filterExistingFiles: 'true' }, 90_000)),
+		arr === 'sonarr' ? everyEpisode(work.id) : []
+	]);
+	const now = Date.now();
+	for (const [id, l] of found) if (l.until < now) found.delete(id);
+	const list = randomUUID();
+	found.set(list, { until: now + KEEP, key, files });
+	return {
+		list,
+		files: files.slice(0, 300).map((f, n) => ({
+			n, name: f.relativePath ?? f.path.split(/[\\/]/).at(-1)!, note: [qualityOf({ id: 0, quality: f.quality as Copy['quality'] }), f.size ? gigabytes(f.size) : ''].filter(Boolean).join(' · '),
+			episodes: f.series?.id === work.id ? (f.episodes ?? []).map((e) => e.id) : []
+		})),
+		episodes: all.map((e) => ({ id: e.id, season: e.seasonNumber, number: e.episodeNumber, title: e.title ?? '', hasFile: e.hasFile })).sort((a, b) => a.season - b.season || a.number - b.number)
+	};
+}
+
+async function addStrays(target: Target, key: string, c: Extract<Change, { do: 'add' }>): Promise<Done> {
+	const { arr, app, work } = target;
+	const list = found.get(c.list);
+	const files = c.files.map((f) => list?.files[f.n]);
+	if (!list || list.key !== key || list.until < Date.now() || !files.every((f) => f !== undefined)) throw new ServiceError('This list is too old. Open it again.');
+	if (arr === 'radarr') {
+		if (files.length !== 1) throw new ServiceError('A movie has one file. Choose one.');
+	} else {
+		const ids = c.files.flatMap((f) => f.episodes);
+		const known = new Set((await everyEpisode(work.id)).map((e) => e.id));
+		if (!c.files.every((f) => f.episodes.length) || !ids.every((id) => known.has(id))) throw new ServiceError('Choose the episode for each file.');
+		if (new Set(ids).size !== ids.length) throw new ServiceError('Two files are for the same episode. Choose one of them.');
+	}
+	await told(addFiles(arr, '', files.map((file, i) => ({ file, work: work.id, episodes: c.files[i].episodes }))));
+	found.delete(c.list);
+	return { message: `${app} is adding ${plural(files.length, 'file')} to ${work.title}.`, log: `Added ${plural(files.length, 'file')} from the disk to ${work.title}` };
+}
+
+/** Where a title has its own page. One that isn't in the library gets a page of its own, for managing it. */
+export async function placeOf(key: string, user: Manager): Promise<{ at: string } | { title: string; year: number | null; summary: string; kind: 'movie' | 'tv'; id: number }> {
+	const { arr, work } = await find(key, user);
+	const { sections } = await sectionsFor(user);
+	const type = arr === 'radarr' ? 'movie' : 'show';
+	const item = (work.tmdbId ? findByGuid(type, `tmdb://${work.tmdbId}`, sections) : null) ?? (work.tvdbId ? findByGuid(type, `tvdb://${work.tvdbId}`, sections) : null);
+	return item ? { at: item.key } : { title: work.title, year: work.year ?? null, summary: work.overview ?? '', kind: arr === 'radarr' ? 'movie' : 'tv', id: work.id };
+}
+
 // ---- PrunerrXT.
 
 const entry = ({ arr, work }: Target, key: string) =>
@@ -320,7 +523,15 @@ async function clean(target: Target, key: string, c: Extract<Change, { do: 'prot
 	}
 }
 
-async function tidy({ arr, app, work }: Target, what: 'rename' | 'rescan'): Promise<Done> {
+async function tidy(target: Target, what: 'rename' | 'rescan', season?: number): Promise<Done> {
+	const { arr, app, work } = target;
+	if (season !== undefined) {
+		const { name } = await partOf(target, { season });
+		const files = (await newNames(target, season)).map((r) => r.episodeFileId).filter((id) => id !== undefined);
+		if (!files.length) throw new ServiceError('Every file already has the right name.');
+		await told(send(arr, 'POST', '/command', {}, { name: 'RenameFiles', seriesId: work.id, files }));
+		return { message: `${app} is renaming the files of ${name}.`, log: `Renamed the files of ${name}` };
+	}
 	const name = what === 'rename' ? 'Rename' : 'Refresh';
 	await told(send(arr, 'POST', '/command', {}, arr === 'radarr' ? { name: `${name}Movie`, movieIds: [work.id] } : { name: `${name}Series`, seriesIds: [work.id] }));
 	return what === 'rename'
@@ -350,7 +561,16 @@ export async function change(key: string, c: Change, user: Manager): Promise<Don
 			case 'monitor': return await monitor(target, c, c.on);
 			case 'search': return await search(target, c);
 			case 'fix': return await fix(target, c);
-			case 'rename': case 'rescan': return await tidy(target, c.do);
+			case 'rename': return await tidy(target, 'rename', c.season);
+			case 'rescan': return await tidy(target, 'rescan');
+			case 'missing': return await missing(target);
+			case 'monitors': return await monitors(target, c.how);
+			case 'option': return await option(target, c.name, c.value);
+			case 'folder': return await moveTo(target, c.to, c.move);
+			case 'tags': return await tagged(target, c.tags, c.add);
+			case 'details': return await describeFile(target, c);
+			case 'many': return await many(target, c.episodes, c.what);
+			case 'add': return await addStrays(target, key, c);
 			case 'download': return await download(target, c.id, c.what, user);
 			case 'files': return await deleteFiles(target, c);
 			case 'profile': {

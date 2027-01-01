@@ -29,6 +29,7 @@ beforeAll(async () => {
 	s = await startStandIns();
 	seerrState.requests = [];
 	world.titles = Array.from({ length: 300 }, (_, n) => ({ ...worldTitle(20_000 + n, n % 3 ? 'movie' : 'tv', 'en'), genreIds: [n % 2 ? 28 : 18] }));
+	(world.titles as { mediaType: string; name?: string }[]).filter((t) => t.mediaType === 'tv')[5].name = 'The Extraordinarily Long and Winding Story of a Lighthouse Keeper, a Baker and Everyone Who Ever Crossed the Harbour Between Them';
 	app = await new App({ PLEX_TV_URL: s.tv, TMDB_IMAGE_URL: s.seerr }).start({ LOCAL_LOGIN: 'true' });
 	const v = new Visitor(app.url);
 	await v.post('/auth/local', { code: app.code() });
@@ -71,6 +72,26 @@ it('shows the button that sends the request once the seasons are there', async (
 			await ask.click();
 			await popup.getByRole('checkbox', { name: 'All seasons' }).waitFor();
 			await page.waitForTimeout(500);
+			const [button, sheet] = [(await ask.boundingBox())!, (await popup.boundingBox())!];
+			expect(button.y + button.height, `${width} by ${height}`).toBeLessThanOrEqual(sheet.y + sheet.height);
+		} finally {
+			await browser.close();
+		}
+	}
+}, 30_000);
+
+it('keeps that button in sight under a very long name too', async () => {
+	for (const [width, height] of [[390, 800], [320, 568]] as const) {
+		const { browser, page, popup, ask } = await visit(width, height);
+		try {
+			await page.goto(`${app.url}/browse/popular?kind=tv&sort=title`);
+			await page.waitForTimeout(600);
+			await page.locator('.grid a[href^="/title/tv-"]').filter({ hasText: 'Extraordinarily' }).first().click();
+			await page.waitForTimeout(300);
+			await ask.click();
+			await popup.getByRole('checkbox', { name: 'All seasons' }).waitFor();
+			await page.waitForTimeout(500);
+			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/long-${width}.png` });
 			const [button, sheet] = [(await ask.boundingBox())!, (await popup.boundingBox())!];
 			expect(button.y + button.height, `${width} by ${height}`).toBeLessThanOrEqual(sheet.y + sheet.height);
 		} finally {

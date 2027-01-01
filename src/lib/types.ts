@@ -212,7 +212,9 @@ export interface LeavingSoon extends Line { note: string }
 export interface Part { season?: number; episode?: number }
 
 export interface ManagedSeason { number: number; name: string; monitored: boolean; have: number; total: number; size: string }
-export interface ManagedEpisode { id: number; number: number; title: string; monitored: boolean; note: string; hasFile: boolean }
+/** A file on the disk. `quality` and `languages` are numbers in Sonarr or Radarr. */
+export interface ManagedFile { id: number; name: string; /** Its language, sound and size, in words. */ about: string; quality: number; qualityName: string; languages: { id: number; name: string }[] }
+export interface ManagedEpisode { id: number; number: number; title: string; monitored: boolean; note: string; hasFile: boolean; /** When it's on, as an ISO date. */ airs: string; /** How far its download is. */ percent: number | null; file: ManagedFile | null }
 export interface Managed {
 	id: number;
 	kind: 'movie' | 'show';
@@ -229,7 +231,34 @@ export interface Managed {
 	downloads: Download[];
 	problems: Problem[];
 	seasons: ManagedSeason[];
+	/** Monitored and out, but not there. */
+	missing: number;
+	/** The file of a movie. */
+	file: ManagedFile | null;
+	/** What is set for this title alone. The names are in `OPTIONS`. */
+	options: Partial<Record<Option, string>>;
+	folder: string;
+	tags: number[];
+	tagNames: string[];
 }
+/** What can be set for a title, with the words of Sonarr and Radarr and ours. */
+export const OPTIONS = {
+	newSeasons: { all: 'Monitor', none: 'Don’t monitor' },
+	type: { standard: 'Standard', daily: 'Daily', anime: 'Anime' },
+	seasonFolders: { true: 'Yes', false: 'No' },
+	from: { released: 'Released', inCinemas: 'In cinemas', announced: 'Announced' }
+} as const;
+export type Option = keyof typeof OPTIONS;
+/** Which episodes get monitored, in one step. */
+export const MONITORS = { all: 'All episodes', future: 'Future episodes', missing: 'Missing episodes', lastSeason: 'Latest season only', none: 'Nothing' } as const;
+export type Monitors = keyof typeof MONITORS;
+/** A search asks every indexer for each episode. */
+export const MOST_EPISODES = 50;
+/** What the service itself offers to choose from. */
+export interface Choices { folders: { path: string; free: string }[]; tags: Named[]; qualities: Named[]; languages: Named[] }
+export interface Named { id: number; name: string }
+/** Files in the folder of a title that the service doesn't know yet. */
+export interface Strays { list: string; files: { n: number; name: string; note: string; /** What it looks like. */ episodes: number[] }[]; episodes: { id: number; season: number; number: number; title: string; hasFile: boolean }[] }
 export interface Release {
 	/** Its place in the list the server keeps. */
 	n: number;
@@ -261,13 +290,24 @@ export type Change =
 	| ({ do: 'files' } & Part)
 	| { do: 'remove'; id: number; files: boolean }
 	/** Gives the files the names that are set in the service. */
-	| { do: 'rename' }
+	| { do: 'rename'; season?: number }
 	/** Looks at the disk again, and gets the latest about the title. */
 	| { do: 'rescan' }
 	/** PrunerrXT's list of what leaves the library. Nothing goes at once. */
 	| { do: 'protect'; on: boolean }
 	| { do: 'leave'; days: number }
-	| { do: 'stay' };
+	| { do: 'stay' }
+	/** Looks for what is monitored and out, but not there. */
+	| { do: 'missing' }
+	| { do: 'monitors'; how: Monitors }
+	| { do: 'option'; name: Option; value: string }
+	| { do: 'folder'; to: string; move: boolean }
+	/** `add` is the name of one that isn't there yet. */
+	| { do: 'tags'; tags: number[]; add: string }
+	| { do: 'details'; file: number; quality: number; languages: number[] }
+	| { do: 'many'; episodes: number[]; what: 'search' | 'on' | 'off' | 'files' }
+	/** Files from the list that the server keeps. */
+	| { do: 'add'; list: string; files: { n: number; episodes: number[] }[] };
 
 /** A file that gets another name, and something that happened to a title. */
 export interface Rename { from: string; to: string }

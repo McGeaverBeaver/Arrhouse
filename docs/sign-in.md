@@ -38,7 +38,7 @@ Every role starts with nothing. Viewer stays that way, because new people start 
 
 | Right | What it gives |
 | --- | --- |
-| Movies | The Library and the Manage button for movies: add, search, pick a download, change the quality, delete. This is what Arrhouse does with Radarr. |
+| Movies | The Library for movies, Quick manage, and the Manage button on their pages: add, search, pick a download, change settings and files, delete. This is what Arrhouse does with Radarr. See [Managing a movie or show](features.md#managing-a-movie-or-show). |
 | TV shows | The same for shows, with Sonarr. |
 | Downloads | The downloads and stuck downloads in Activity, only for movies or shows the role also manages. Pausing everything at once stays with admins. |
 | Requests | Approving and declining what people ask for, their own requests too, and a notification when one waits. |

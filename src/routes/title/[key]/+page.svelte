@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Component } from 'svelte';
 	import { out } from '#lib/phone.svelte.ts';
 	import Ask from '#lib/Ask.svelte';
 	import Back from '#lib/Back.svelte';
@@ -6,7 +7,6 @@
 	import { keep } from '#lib/keep.ts';
 	import { arrived, live } from '#lib/live.svelte.ts';
 	import { mayManage } from '#lib/rights.ts';
-	import Manage from '#lib/Manage.svelte';
 	import Play from '#lib/Play.svelte';
 	import StatusLine from '#lib/StatusLine.svelte';
 	import Steps from '#lib/Steps.svelte';
@@ -22,20 +22,32 @@
 	const moving = (step: number) => step > 0 && step < 4;
 	live(() => moving(data.status.step) || (more?.seasons.some((s) => moving(s.status?.step ?? 0)) ?? false));
 	const t = $derived(data.item);
+	const may = $derived(mayManage(data.rights, data.show ? 'tv' : 'movie') && !data.request);
+	/** The address says it, so it stays after a reload. What isn't in the library has only this. */
+	const managing = $derived(may && (data.only || page.url.searchParams.has('manage')));
+	let Mode = $state.raw<Component<{ at: string }>>();
+	$effect(() => {
+		// Nobody else ever loads it. It only fails when the site was updated since this page was opened.
+		if (managing && !Mode) void import('#lib/ManageMode.svelte').then((m) => (Mode = m.default), () => location.reload());
+	});
 	/** The words IMDb asks for. */
 	const CREDIT = 'Information courtesy of IMDb (https://www.imdb.com). Used with permission.';
 	const episodes = (n: number) => `${n} ${n === 1 ? 'episode' : 'episodes'}`;
 </script>
 
+{#snippet tick()}<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7.500" /></svg>{/snippet}
+{#snippet sliders()}<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.600" /><circle cx="8" cy="17" r="2.600" /></svg>{/snippet}
+
 <svelte:head><title>{t.title} – {data.site.name}</title></svelte:head>
 
-{#if t.backdrop}<div class="art" aria-hidden="true"><img src={t.backdrop} alt="" fetchpriority="high" /><div></div></div>{/if}
+{#if t.backdrop}<div class={['art', managing && 'short']} aria-hidden="true"><img src={t.backdrop} alt="" fetchpriority="high" /><div></div></div>{/if}
 
 <main>
 	<Back />
-	<div class={['pad about', t.backdrop && 'low']}>
+	<div class={['pad about', t.backdrop && 'low', managing && 'managed']}>
 		<h1>{t.title}</h1>
 		<p class="soft">{more?.meta || t.meta}</p>
+		{#if !managing}
 		{#if ratings.length}
 			<p class="ratings">
 				{#each ratings as r (r.name)}
@@ -46,17 +58,25 @@
 		{#if t.summary}<p class="long">{t.summary}</p>{/if}
 		{#if data.play || data.status.step === 0}<StatusLine status={data.status} />{/if}
 		{#if data.note}<p class="warn">{data.note}</p>{/if}
+		{/if}
 		<div class="acts">
+			{#if managing}
+				<a class="btn pri" href={data.only ? '/library' : page.url.pathname} data-sveltekit-preload-data="off" data-sveltekit-replacestate={data.only ? undefined : ''} data-sveltekit-reset="false">{@render tick()}Done</a>
+			{:else}
 			{#if data.play}<Play href={data.play} big />{/if}
 			{#if data.request}<Ask title={data.request} name={t.title} label={(more?.seasons.length ?? 0) > 1 ? (more?.seasons.every((s) => s.canRequest) ? 'Request all seasons' : 'Request the rest') : 'Request'} big />
 			{:else if more?.request}<Ask title={more.request} name={t.title} label="Request the rest" kind="sec" big />{/if}
 			{#if more?.trailers.length}<Trailer keys={more.trailers} title={t.title} label="Watch the trailer" big />
 			{:else}<a class="btn sec big" href={data.trailer} target="_blank" rel="noreferrer">Find a trailer</a>{/if}
-			{#if mayManage(data.rights, data.show ? 'tv' : 'movie') && !data.request}{#key page.params.key}<Manage at={page.params.key!} title={t.title} big />{/key}{/if}
+			{#if may}<a class="btn sec big" href="?manage" aria-label="Manage {t.title}" data-sveltekit-preload-data="off" data-sveltekit-replacestate data-sveltekit-reset="false">{@render sliders()}Manage</a>{/if}
 			{#if data.canReport}{#key page.params.key}<Tell title={t.title} show={data.show} seasons={more?.seasons.filter((s) => s.url) ?? []} {form} />{/key}{/if}
+			{/if}
 		</div>
-		{#if data.reported}<p class="soft">You reported a problem. It’s being looked at.</p>{/if}
+		{#if data.reported && !managing}<p class="soft">You reported a problem. It’s being looked at.</p>{/if}
 	</div>
+	{#if managing}
+		{#if Mode}{#key page.params.key}<Mode at={page.params.key!} />{/key}{:else}<p class="pad soft" role="status">One moment…</p>{/if}
+	{:else}
 	{#if data.status.step > 0}
 		<section class="pad progress" aria-label="Progress">
 			<div class="panel stack">
@@ -102,6 +122,7 @@
 				{/if}
 			</div>
 	{/if}
+	{/if}
 </main>
 <Toast {form} />
 
@@ -133,6 +154,16 @@
 	}
 	.low {
 		padding-top: 320px;
+	}
+	/* The seasons and settings come sooner. */
+	.art.short {
+		height: 260px;
+	}
+	.low.managed {
+		padding-top: 130px;
+	}
+	.managed h1 {
+		font-size: clamp(32px, 4vw, 48px);
 	}
 	h1 {
 		font-size: clamp(42px, 5.4vw, 76px);
@@ -232,6 +263,9 @@
 				linear-gradient(to top, #111113 0, rgba(17, 17, 19, 0) 40%), var(--under-menu),
 				linear-gradient(to right, rgba(17, 17, 19, 0.92) 0, rgba(17, 17, 19, 0.72) 36%, rgba(17, 17, 19, 0) 64%);
 		}
+		.art.short {
+			height: 400px;
+		}
 		.about {
 			padding-top: 40px;
 			gap: 18px;
@@ -240,6 +274,10 @@
 		.low {
 			padding-top: 72px;
 			min-height: 470px;
+		}
+		.low.managed {
+			padding-top: 24px;
+			min-height: 0;
 		}
 		.about > * {
 			max-width: 600px;

@@ -217,7 +217,7 @@ it.skipIf(!CHROME)('only offers Request and the trailer for what is not in the l
 			await page.goto(`${app.url}/browse/new-movies`);
 			await page.waitForTimeout(500);
 			await page.locator('.grid a').first().click();
-			await expect.poll(async () => (await buttons()).includes('Manage')).toBe(true);
+			await expect.poll(async () => (await buttons()).includes('Quick manage')).toBe(true);
 			await context.close();
 			continue;
 		}

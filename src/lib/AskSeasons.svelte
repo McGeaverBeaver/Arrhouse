@@ -54,6 +54,18 @@
 		flex: 1 0 100%;
 		order: 1;
 	}
+	/* With a long name in a low window, it waits at the edge. */
+	.box :global(form > button) {
+		position: sticky;
+		z-index: 1;
+		bottom: 12px;
+		box-shadow: 0 0 0 12px var(--card);
+		/* The list may be right behind it. */
+		opacity: 1;
+	}
+	.box :global(form > button:disabled) {
+		filter: brightness(0.55);
+	}
 	.one fieldset {
 		display: none;
 	}

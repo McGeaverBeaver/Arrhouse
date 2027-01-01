@@ -67,15 +67,23 @@ const aired = (e: Episode) => e.at < Date.now();
 // ---- What Sonarr and Radarr have.
 
 const PROFILES = [{ id: 4, name: 'HD 1080p' }, { id: 6, name: 'Ultra HD 4K' }];
-interface Copy { id: number; size: number; quality: string; at: number; from: string }
+interface Copy { id: number; size: number; quality: string; at: number; from: string; languages?: Named[] }
+interface Named { id: number; name: string }
+const LANGUAGES: Named[] = [[1, 'English'], [2, 'French'], [3, 'Spanish'], [4, 'German'], [5, 'Italian'], [8, 'Japanese'], [18, 'Portuguese']].map(([id, name]) => ({ id: Number(id), name: String(name) }));
+const QUALITIES: Named[] = [[4, 'HDTV-720p'], [5, 'WEBDL-720p'], [9, 'HDTV-1080p'], [3, 'WEBDL-1080p'], [7, 'Bluray-1080p'], [18, 'WEBDL-2160p'], [19, 'Bluray-2160p']].map(([id, name]) => ({ id: Number(id), name: String(name) }));
+const tags = [{ id: 1, label: 'family' }, { id: 2, label: 'keep' }];
+/** What can be set for one title, under the names of Sonarr and Radarr. */
+const SETS = ['monitorNewItems', 'seriesType', 'seasonFolder', 'minimumAvailability', 'tags'] as const;
+type Chosen = Partial<Record<(typeof SETS)[number], unknown>>;
 /** `files` goes by the number of an episode, or 0 for a movie. */
-interface Kept { t: Known; monitored: boolean; profile: number; added: number; files: Map<number, Copy>; off: Set<number>; renamed: boolean }
+interface Kept { t: Known; monitored: boolean; profile: number; added: number; files: Map<number, Copy>; off: Set<number>; renamed: boolean; root: string; set: Chosen; /** A file in its folder that nobody added yet. */ stray: boolean }
 const shelf = new Map<number, Kept>();
 let lastFile = 700;
 const quality = (profile: number) => (profile === 6 ? 'Bluray-2160p' : 'Bluray-1080p');
 const sizeOf = (t: Known, profile: number) => Math.round(t.minutes * (profile === 6 ? 0.21 : 0.075) * (0.85 + ((t.n * 13) % 30) / 100) * (t.kind === 'tv' ? 0.6 : 1) * 100) * 1e7;
+const fresh = (t: Known) => ({ root: t.kind === 'tv' ? '/data/tv' : '/data/movies', stray: false, set: (t.kind === 'tv' ? { monitorNewItems: 'all', seriesType: 'standard', seasonFolder: true, tags: [] } : { minimumAvailability: 'released', tags: [] }) as Chosen });
 function keep(t: Known, added = Date.now(), profile = t.n % 5 === 0 && t.kind === 'movie' ? 6 : 4): Kept {
-	const k = { t, monitored: true, profile, added, files: new Map(), off: new Set<number>(), renamed: t.n % 3 !== 0 };
+	const k = { t, monitored: true, profile, added, files: new Map(), off: new Set<number>(), renamed: t.n % 3 !== 0, ...fresh(t) };
 	shelf.set(t.n + 1, k);
 	return k;
 }
@@ -89,6 +97,9 @@ for (const t of ALL) {
 for (const art of ['deep', 'tin', 'carto', 'windmill', 'storm', 'harrow']) keep(called(art), start - 3 * DAY);
 /** An episode that never arrived. */
 shelf.get(called('copper').n + 1)!.files.delete(episodeId(called('copper'), 2, 6));
+
+shelf.get(called('storm').n + 1)!.stray = true;
+shelf.get(called('copper').n + 1)!.set.tags = [1];
 
 /** When Plex got the newest file of it. Nothing, when it has none. */
 const newest = (k: Kept) => Math.max(0, ...[...k.files.values()].map((f) => f.at));
@@ -312,17 +323,20 @@ const arrTitle = (k: Kept) => {
 	const { t } = k;
 	const base = {
 		id: t.n + 1, title: t.title, sortTitle: t.title.toLowerCase().replace(/^(the|a) /, ''), year: year(t), tmdbId: t.tmdb, ...(t.kind === 'tv' ? { tvdbId: t.tvdb } : {}), monitored: k.monitored, qualityProfileId: k.profile, genres: t.genres, added: iso(k.added), overview: t.text,
-		images: [{ coverType: 'poster', url: `/MediaCover/${t.n + 1}/poster.jpg?lastWrite=1`, remoteUrl: `https://image.tmdb.org/t/p/original/${t.art}.jpg` }], path: `/data/${t.kind === 'tv' ? 'tv' : 'movies'}/${t.title} (${year(t)})`
+		images: [{ coverType: 'poster', url: `/MediaCover/${t.n + 1}/poster.jpg?lastWrite=1`, remoteUrl: `https://image.tmdb.org/t/p/original/${t.art}.jpg` }], path: `${k.root}/${t.title} (${year(t)})`, ...k.set
 	};
 	const file = k.files.get(0);
-	if (t.kind === 'movie') return { ...base, hasFile: file !== undefined, isAvailable: !t.soon, sizeOnDisk: file?.size ?? 0, ...(file ? { movieFile: copyOf(file) } : {}) };
+	if (t.kind === 'movie') return { ...base, hasFile: file !== undefined, isAvailable: !t.soon, sizeOnDisk: file?.size ?? 0, ...(file ? { movieFile: copyOf(t, 0, file) } : {}) };
 	const count = (list: Episode[]) => {
 		const have = list.filter((e) => k.files.has(e.id));
 		return { episodeFileCount: have.length, episodeCount: list.filter((e) => k.files.has(e.id) || (aired(e) && !k.off.has(e.id))).length, totalEpisodeCount: list.length, sizeOnDisk: have.reduce((n, e) => n + k.files.get(e.id)!.size, 0) };
 	};
 	return { ...base, network: AIRING[t.art]?.[3] ?? 'Harbour TV', statistics: count(episodes(t)), seasons: t.seasons.map((_, i) => { const all = episodes(t).filter((e) => e.season === i + 1); return { seasonNumber: i + 1, monitored: all.some((e) => !k.off.has(e.id)), statistics: count(all) }; }) };
 };
-const copyOf = (f: Copy) => ({ id: f.id, size: f.size, quality: { quality: { name: f.quality } } });
+const copyOf = (t: Known, part: number, f: Copy) => ({
+	id: f.id, size: f.size, relativePath: `${fileName(t, part, f.quality)}.mkv`, languages: f.languages ?? [LANGUAGES[0]], mediaInfo: { audioCodec: 'EAC3', audioChannels: 5.1, videoCodec: 'x265' },
+	quality: { quality: { id: QUALITIES.find((q) => q.name === f.quality)?.id ?? 3, name: f.quality }, revision: { version: 1, real: 0, isRepack: false } }
+});
 const partOf = (t: Known, id: number) => {
 	const e = episodes(t).find((e) => e.id === id);
 	return e && { id, seriesId: t.n + 1, seasonNumber: e.season, episodeNumber: e.number, title: e.title };
@@ -361,7 +375,16 @@ const arr = (kind: 'movie' | 'tv'): Service => (a) => {
 	if (path === '/system/status') return json({ appName: movie ? 'Radarr' : 'Sonarr', version: movie ? '6.0.4' : '4.0.16' });
 	if (path === '/downloadclient') return json([{ implementation: 'Sabnzbd', enable: true, fields: [{ name: 'host', value: '192.168.1.10' }, { name: 'port', value: 8080 }] }]);
 	if (path === '/qualityprofile') return json(PROFILES);
-	if (path === '/rootfolder') return json([{ path: movie ? '/data/movies' : '/data/tv', freeSpace: 640 * GB }]);
+	if (path === '/rootfolder') return json([{ path: movie ? '/data/movies' : '/data/tv', freeSpace: 640 * GB }, { path: movie ? '/data/kids/movies' : '/data/kids/tv', freeSpace: 210 * GB }]);
+	if (path === '/language') return json(LANGUAGES);
+	if (path === '/qualitydefinition') return json(QUALITIES.map((quality) => ({ quality })));
+	if (path === '/tag' && method === 'GET') return json(tags);
+	if (path === '/tag') {
+		const made = { id: tags.length + 1, label: String((parsed(a) as { label: string }).label).slice(0, 40) };
+		// Each visitor has a copy of their own, and nobody needs more than this.
+		if (tags.length < 50) tags.push(made);
+		return json(made, 201);
+	}
 	if (path === '/diskspace') return json([{ path: '/data', freeSpace: 640 * GB, totalSpace: 1500 * GB }]);
 	if (path === '/calendar') {
 		const [from, to] = [Date.parse(q.get('start')!), Date.parse(q.get('end')!)];
@@ -379,7 +402,7 @@ const arr = (kind: 'movie' | 'tv'): Service => (a) => {
 	if (path === `/${own}/lookup`) {
 		const term = q.get('term') ?? '';
 		const id = Number(term.match(/^(?:tmdb|tvdb):(\d+)$/)?.[1] ?? 0);
-		return json(ALL.filter((t) => t.kind === kind && (id ? (movie ? t.tmdb : t.tvdb) === id : has(t.title, term))).map((t) => arrTitle(shelf.get(t.n + 1) ?? { t, monitored: false, profile: 4, added: 0, files: new Map(), off: new Set(), renamed: true })).map((t) => ({ ...t, id: get(t.id) ? t.id : 0 })));
+		return json(ALL.filter((t) => t.kind === kind && (id ? (movie ? t.tmdb : t.tvdb) === id : has(t.title, term))).map((t) => arrTitle(shelf.get(t.n + 1) ?? { t, monitored: false, profile: 4, added: 0, files: new Map(), off: new Set(), renamed: true, ...fresh(t) })).map((t) => ({ ...t, id: get(t.id) ? t.id : 0 })));
 	}
 	if (path === `/${own}` && method === 'POST') {
 		const sent = parsed(a) as { tmdbId: number; tvdbId?: number; qualityProfileId: number; monitored: boolean; addOptions?: { searchForMovie?: boolean; searchForMissingEpisodes?: boolean; monitor?: string } };
@@ -407,7 +430,20 @@ const arr = (kind: 'movie' | 'tv'): Service => (a) => {
 			else {
 				if (typeof sent.monitored === 'boolean') k.monitored = sent.monitored;
 				if (sent.qualityProfileId) k.profile = Number(sent.qualityProfileId);
+				if (sent.rootFolderPath) k.root = String(sent.rootFolderPath);
+				for (const f of SETS) if (sent[f] !== undefined) k.set[f] = sent[f];
 			}
+		}
+		return json([], 202);
+	}
+	if (path === '/seasonpass') {
+		const sent = parsed(a) as { series: { id: number; monitored: boolean }[]; monitoringOptions: { monitor: string } };
+		const how = sent.monitoringOptions.monitor;
+		for (const s of sent.series) {
+			const k = get(s.id);
+			if (!k) continue;
+			k.monitored = s.monitored;
+			k.off = new Set(episodes(k.t).filter((e) => how === 'none' || (how === 'future' && aired(e)) || (how === 'missing' && k.files.has(e.id)) || (how === 'lastSeason' && e.season !== k.t.seasons.length)).map((e) => e.id));
 		}
 		return json([], 202);
 	}
@@ -429,14 +465,19 @@ const arr = (kind: 'movie' | 'tv'): Service => (a) => {
 
 	const files = (list: number[]) => { for (const k of mine()) for (const [part, f] of k.files) if (list.includes(f.id)) k.files.delete(part); };
 	const single = path.match(/^\/(?:moviefile|episodefile)\/(\d+)$/);
+	if (path === '/moviefile/editor' || path === '/episodefile/editor') {
+		const sent = parsed(a) as { movieFileIds?: number[]; episodeFileIds?: number[]; quality: { quality: Named }; languages: Named[] };
+		for (const k of mine()) for (const f of k.files.values()) if ((sent.movieFileIds ?? sent.episodeFileIds ?? []).includes(f.id)) Object.assign(f, { quality: sent.quality.quality.name, languages: sent.languages });
+		return json([], 202);
+	}
 	if (single) return files([Number(single[1])]), json({});
 	if (path === '/episodefile/bulk') return files((parsed(a) as { episodeFileIds: number[] }).episodeFileIds), json({});
 	const k = get(q.get('movieId') ?? q.get('seriesId') ?? 0);
-	if (path === '/episodefile') return json(k ? [...k.files].map(([part, f]) => ({ ...copyOf(f), seasonNumber: partOf(k.t, part)?.seasonNumber })) : []);
+	if (path === '/episodefile') return json(k ? [...k.files].map(([part, f]) => ({ ...copyOf(k.t, part, f), seasonNumber: partOf(k.t, part)?.seasonNumber })) : []);
 	if (path === '/episode')
 		return json(k ? episodes(k.t).filter((e) => !q.get('seasonNumber') || e.season === Number(q.get('seasonNumber'))).map((e) => {
 			const f = k.files.get(e.id);
-			return { ...partOf(k.t, e.id), monitored: !k.off.has(e.id), hasFile: f !== undefined, episodeFileId: f?.id ?? 0, airDateUtc: iso(e.at), ...(f ? { episodeFile: copyOf(f) } : {}) };
+			return { ...partOf(k.t, e.id), monitored: !k.off.has(e.id), hasFile: f !== undefined, episodeFileId: f?.id ?? 0, airDateUtc: iso(e.at), ...(f ? { episodeFile: copyOf(k.t, e.id, f) } : {}) };
 		}) : []);
 	if (path === '/episode/monitor') {
 		const { episodeIds, monitored } = parsed(a) as { episodeIds: number[]; monitored: boolean };
@@ -444,12 +485,12 @@ const arr = (kind: 'movie' | 'tv'): Service => (a) => {
 		return json([], 202);
 	}
 	if (path === `/history/${own}`)
-		return json(k ? [...k.files].flatMap(([part, f], i) => {
+		return json(k ? [...k.files].filter(([part]) => !q.get('seasonNumber') || partOf(k.t, part)?.seasonNumber === Number(q.get('seasonNumber'))).flatMap(([part, f], i) => {
 			const same = { downloadId: f.from, sourceTitle: fileName(k.t, part, f.quality), quality: { quality: { name: f.quality } }, ...(movie ? {} : { episodeId: part, episode: partOf(k.t, part) }) };
 			return [{ id: i * 2 + 1, eventType: 'grabbed', date: iso(f.at - HOUR / 2), ...same }, { id: i * 2 + 2, eventType: 'downloadFolderImported', date: iso(f.at), data: { fileId: String(f.id) }, ...same }];
 		}) : []);
 	if (path.startsWith('/history/failed/')) return json({});
-	if (path === '/rename') return json(k && !k.renamed ? [...k.files].slice(0, 6).map(([part, f]) => ({ existingPath: `${fileName(k.t, part, f.quality).toLowerCase()}.mkv`, newPath: `${k.t.title}${part ? ` - S${partOf(k.t, part)!.seasonNumber}E${partOf(k.t, part)!.episodeNumber}` : ` (${year(k.t)})`} ${f.quality}.mkv` })) : []);
+	if (path === '/rename') return json(k && !k.renamed ? [...k.files].filter(([part]) => !q.get('seasonNumber') || partOf(k.t, part)?.seasonNumber === Number(q.get('seasonNumber'))).slice(0, 6).map(([part, f]) => ({ episodeFileId: f.id, existingPath: `${fileName(k.t, part, f.quality).toLowerCase()}.mkv`, newPath: `${k.t.title}${part ? ` - S${partOf(k.t, part)!.seasonNumber}E${partOf(k.t, part)!.episodeNumber}` : ` (${year(k.t)})`} ${f.quality}.mkv` })) : []);
 
 	if (path === '/release' && method === 'GET') {
 		const e = mine().find((k) => q.get('episodeId') && episodes(k.t).some((e) => e.id === Number(q.get('episodeId'))));
@@ -467,18 +508,27 @@ const arr = (kind: 'movie' | 'tv'): Service => (a) => {
 		if (found && r) download(found.k, found.parts, 0, '', Math.round(sizeOf(found.k.t, 4) * found.parts.length * r[1]));
 		return json({});
 	}
+	if (path === '/manualimport' && q.get('folder')) {
+		const k = mine().find((k) => k.stray && !k.files.size && (arrTitle(k) as { path: string }).path === q.get('folder'));
+		const name = k && `${fileName(k.t, 0, 'WEBDL-1080p')}.mkv`;
+		return json(k ? [{ path: `${q.get('folder')}/${name}`, relativePath: name, size: sizeOf(k.t, 4), quality: { quality: QUALITIES[3] }, languages: [LANGUAGES[0]] }] : []);
+	}
 	if (path === '/manualimport') {
 		const d = downloads.find((d) => d.nzo === q.get('downloadId'));
 		return json(d ? d.parts.map((_, i) => ({ path: `/downloads/copper-${i + 1}.mkv`, relativePath: `copper-${i + 1}.mkv`, folderName: 'copper', size: Math.round(d.size / d.parts.length), quality: { quality: { id: 3 } }, languages: [{ id: 1 }] })) : []);
 	}
 	if (path === '/command') {
-		const c = parsed(a) as { name: string; movieIds?: number[]; seriesIds?: number[]; seriesId?: number; seasonNumber?: number; episodeIds?: number[]; files?: { downloadId: string; movieId?: number; seriesId?: number; episodeIds?: number[] }[] };
+		const c = parsed(a) as { name: string; movieIds?: number[]; seriesIds?: number[]; seriesId?: number; seasonNumber?: number; episodeIds?: number[]; files?: number[] | { downloadId: string; movieId?: number; seriesId?: number; episodeIds?: number[] }[] };
 		if (c.name === 'MoviesSearch') for (const id of c.movieIds ?? []) { const k = get(id); if (k) lookFor(k, wantedOf(k)); }
 		if (c.name === 'SeriesSearch' || c.name === 'SeasonSearch') { const k = get(c.seriesId); if (k) lookFor(k, wantedOf(k, c.seasonNumber)); }
+		if (c.name === 'MissingEpisodeSearch') { const k = get(c.seriesId); if (k) lookFor(k, wantedOf(k).filter((id) => !k.files.has(id))); }
 		if (c.name === 'EpisodeSearch') for (const k of mine()) { const some = episodes(k.t).filter((e) => c.episodeIds?.includes(e.id)).map((e) => e.id); if (some.length) lookFor(k, some); }
 		if (/^Rename/.test(c.name)) for (const id of c.movieIds ?? c.seriesIds ?? []) { const k = get(id); if (k) k.renamed = true; }
+		if (c.name === 'RenameFiles') { const k = get(c.seriesId); if (k) k.renamed = true; }
 		for (const f of c.files ?? []) {
+			if (typeof f === 'number') continue;
 			const [d, k] = [downloads.find((d) => d.nzo === f.downloadId), get(f.movieId ?? f.seriesId)];
+			if (!d && k?.stray) k.files.set(0, fileFor(k, Date.now()));
 			if (d && k) arrive(Object.assign(d, { k, parts: f.episodeIds ?? [0] }));
 		}
 		return json({}, 201);

@@ -1584,7 +1584,7 @@ describe('managing a title', () => {
 		expect(show.seasons.map((s: { name: string }) => s.name)).toEqual(['Season 2', 'Season 1', 'Specials']);
 		expect(show.downloads).toHaveLength(2);
 		expect((await see('201?get=episodes&season=2')).episodes.map((e: { note: string }) => e.note)).toEqual(['Missing', 'Not out yet', 'Not out yet', 'Not out yet']);
-		expect((await see('201?get=episodes&season=1')).episodes[0]).toEqual({ id: 101, number: 1, title: 'The First Course', monitored: true, note: 'WEBDL-1080p · 2.0 GB', hasFile: true });
+		expect((await see('201?get=episodes&season=1')).episodes[0]).toEqual({ id: 101, number: 1, title: 'The First Course', monitored: true, note: 'WEBDL-1080p · 2.0 GB', hasFile: true, airs: '2024-01-01T00:00:00Z', percent: null, file: { id: 501, name: '', about: '2.0 GB', quality: 0, qualityName: 'WEBDL-1080p', languages: [] } });
 
 		await act('201', { do: 'monitor', on: false, season: 1 });
 		// The rest of the show has to go back untouched.

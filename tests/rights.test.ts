@@ -70,6 +70,8 @@ const DOORS: Record<string, (v: Visitor) => Promise<{ status: number }>> = {
 	'movies: title': (v) => v.go('/manage/title/radarr-31'),
 	'movies: title by its page': (v) => v.go('/manage/title/101'),
 	'movies: title outside': (v) => v.go('/manage/title/movie-9101'),
+	'movies: choices': (v) => v.go('/manage/title/radarr-31?get=choices'),
+	'movies: files on the disk': (v) => v.go('/manage/title/radarr-31?get=strays'),
 	'movies: past': (v) => v.go('/manage/title/radarr-31?get=past'),
 	'movies: change': (v) => json(v, '/manage/title/radarr-31', { do: 'remove', id: 999, files: true }),
 	'movies: several': (v) => json(v, '/library/change', { kind: 'movie', ids: [999], titles: ['x'], do: 'remove', files: true }),
@@ -80,6 +82,7 @@ const DOORS: Record<string, (v: Visitor) => Promise<{ status: number }>> = {
 	'shows: title': (v) => v.go('/manage/title/sonarr-12'),
 	'shows: title by its page': (v) => v.go('/manage/title/201'),
 	'shows: episodes': (v) => v.go('/manage/title/sonarr-12?get=episodes&season=1'),
+	'shows: several episodes': (v) => json(v, '/manage/title/sonarr-12', { do: 'many', episodes: [999], what: 'files' }),
 	'shows: change': (v) => json(v, '/manage/title/sonarr-12', { do: 'remove', id: 999, files: true }),
 	'shows: several': (v) => json(v, '/library/change', { kind: 'tv', ids: [999], titles: ['x'], do: 'remove', files: true }),
 	'shows: add': (v) => v.post('/library?/add', { kind: 'tv', id: '999' }),
@@ -121,7 +124,7 @@ it('opens only what each right is for', async () => {
 		expect((await crew.go('/activity')).status, rights.join()).toBe(rights.some((r) => ['downloads', 'requests', 'reports'].includes(r)) ? 200 : 403);
 	}
 	// Nothing was changed by any of it, and somebody else with no such role gets nothing.
-	expect(shelf.asked).toEqual([]);
+	expect(shelf.asked.filter((a) => !a.includes(' looked '))).toEqual([]);
 	for (const [name, knock] of Object.entries(DOORS)) expect((await knock(friend)).status, name).toBe(403);
 });
 
