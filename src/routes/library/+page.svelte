@@ -2,6 +2,7 @@
 	import { untrack, type Component } from 'svelte';
 	import { goto, refreshAll } from '$app/navigation';
 	import { navigating, page } from '$app/state';
+	import { between, noMarking } from '#lib/between.ts';
 	import BulkPanel from '#lib/BulkPanel.svelte';
 	import Choose from '#lib/Choose.svelte';
 	import { live } from '#lib/live.svelte.ts';
@@ -71,9 +72,30 @@
 	let picked = $state.raw<ReadonlyMap<number, Picked>>(new Map());
 	let changing = $state(false);
 	let said = $state.raw<{ ok: boolean; message: string } | null>(null);
-	function pick(t: LibraryItem) {
+	/** Where a press with Shift goes on from: the last one pressed without it, and whether that selected it. */
+	let last: { id: number; on: boolean } | null = null;
+	async function pick(t: LibraryItem, shift: boolean) {
+		const from = last;
+		if (shift && from) {
+			const range = <T,>(list: readonly T[], id: (x: T) => number) => between(list, (x) => id(x) === from.id, (x) => id(x) === t.id);
+			let some: [number, Picked][] = range(shown!.items, (x) => x.id).map((x) => [x.id, { title: x.title, size: x.size }]);
+			if (!some.length) {
+				// It began on another page.
+				const answer = await everything();
+				if (!answer || last !== from) return;
+				some = range(answer, ([id]) => id);
+			}
+			if (some.length) {
+				const next = new Map(picked);
+				for (const [id, x] of some) if (from.on) next.set(id, x); else next.delete(id);
+				picked = next;
+				return;
+			}
+		}
 		const next = new Map(picked);
-		if (!next.delete(t.id)) next.set(t.id, { title: t.title, size: t.size });
+		const on = !next.delete(t.id);
+		if (on) next.set(t.id, { title: t.title, size: t.size });
+		last = { id: t.id, on };
 		picked = next;
 	}
 	let checking = $state(false);
@@ -88,6 +110,7 @@
 		if (kind !== f.kind) {
 			// Movies and shows are changed in different places, and their numbers are the same.
 			kind = f.kind;
+			last = null;
 			picked = new Map();
 			changing = false;
 		} else if (untrack(() => picked.size)) void keepShown(now);
@@ -103,19 +126,27 @@
 		checking = false;
 	}
 	const idsAt = (q: URLSearchParams): Promise<[number, Picked][] | null> => fetch(`/library/ids?${q}`, { redirect: 'error' }).then(async (r) => (r.ok ? (await r.json()).ids : null), () => null);
-	async function pickAll() {
+	/** All that the filters show, also on the other pages, and nothing once that is too late. */
+	async function everything() {
 		const asked = () => filtersOf() + f.q;
 		const [at, mine] = [asked(), round];
 		const answer = await idsAt(new URLSearchParams(page.url.search));
 		// It can come late, and then it is about other titles than the ones on the page.
-		if (!selecting || mine !== round || at !== asked()) return;
-		if (answer) picked = new Map([...picked, ...answer]);
-		else said = { ok: false, message: 'The site didn’t answer. Try again in a moment.' };
+		if (!selecting || mine !== round || at !== asked()) return null;
+		if (!answer) said = { ok: false, message: 'The site didn’t answer. Try again in a moment.' };
+		return answer;
+	}
+	async function pickAll() {
+		const answer = await everything();
+		if (!answer) return;
+		last = null;
+		picked = new Map([...picked, ...answer]);
 	}
 	/** Goes up when selecting stops, so an answer from before counts for nothing. */
 	let round = 0;
 	function stop() {
 		round++;
+		last = null;
 		selecting = false;
 		picked = new Map();
 	}
@@ -178,7 +209,7 @@
 			<ul class="grid">
 				{#each shown.items as t (t.id)}
 					<li>
-						<button class={['title', picked.has(t.id) && 'picked']} aria-pressed={selecting ? picked.has(t.id) : undefined} aria-haspopup={selecting ? undefined : 'dialog'} onclick={() => (selecting ? pick(t) : show(t))}>
+						<button class={['title', picked.has(t.id) && 'picked']} aria-pressed={selecting ? picked.has(t.id) : undefined} aria-haspopup={selecting ? undefined : 'dialog'} onmousedown={selecting ? noMarking : undefined} onclick={(e) => (selecting ? pick(t, e.shiftKey) : show(t))}>
 							<span class="pic">
 								<Poster src={t.poster} title={t.title} />
 								{#if selecting}<span class="box" aria-hidden="true">{#if picked.has(t.id)}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l5 5 9-11" /></svg>{/if}</span>{/if}
@@ -209,7 +240,7 @@
 		<button class="x" aria-label="Stop selecting" onclick={stop}>{@render cross()}</button>
 		<strong role="status">{picked.size.toLocaleString('en')} selected</strong>
 		{#if shown.found && picked.size < shown.found}<button class="txt" onclick={pickAll}>Select all {shown.found.toLocaleString('en')}</button>
-		{:else if picked.size}<button class="txt" onclick={() => (picked = new Map())}>Select none</button>{/if}
+		{:else if picked.size}<button class="txt" onclick={() => { last = null; picked = new Map(); }}>Select none</button>{/if}
 		<button class="btn pri" disabled={!picked.size || checking || navigating.to !== null} onclick={() => (changing = true)}>Change {picked.size === 1 ? 'it' : 'them'}</button>
 	</div>
 {/if}

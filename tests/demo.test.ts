@@ -238,7 +238,7 @@ it('cancels what was asked for a moment ago, a movie and a season', async () => 
 	const v = await come();
 	const ids = (html: string) => [...html.matchAll(/name="id" value="(\d+)"/g)].map((m) => m[1]);
 	const page = (await v.go('/browse/popular?kind=movie')).html;
-	const movie = page.match(/name="title" value="(movie-\d+)"/)![1];
+	const movie = page.match(/request:"(movie-\d+)"/)![1];
 	const show = (await v.go('/browse/popular?kind=tv')).html.match(/seasons:"(tv-\d+)"/)![1];
 	for (const [at, fields] of [[movie, { title: movie }], [show, { title: show, season: '1' }]] as const) {
 		expect((await v.post(`/title/${at}?/request`, fields)).status).toBe(200);

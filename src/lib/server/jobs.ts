@@ -1,5 +1,6 @@
 import { saveStorage } from './analytics.js';
 import { backUpWhenDue } from './backups.js';
+import { markAddress } from './server-mark.js';
 import { refreshCalendar } from './services/calendar.js';
 import { prepareForYou } from './foryou.js';
 import { refreshIcons } from './icons.js';
@@ -60,6 +61,7 @@ export function startJobs() {
 	every(10, () => refreshSeasons().catch((error) => console.error('The seasons could not be counted:', error instanceof Error ? error.message : error)));
 	every(60, () => saveStorage().catch((error) => console.error('The free space could not be saved:', error instanceof Error ? error.message : error)));
 	every(60, refreshIcons);
+	every(60, async () => void markAddress());
 	every(30, refreshKnown);
 	void prepareLibrary().then(() => every(60, () => keepPosters().catch((error) => console.error('The posters could not be kept:', error instanceof Error ? error.message : error))));
 	every(2, refreshRecordings, 10);

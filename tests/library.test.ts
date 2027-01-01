@@ -275,6 +275,36 @@ see('selects, asks with the number, and goes through a long list in parts', asyn
 	await page.context().close();
 }, 40_000);
 
+see('selects everything up to the one that is pressed with Shift, in the order on the page', async () => {
+	const page = await open(owner, '/library?genre=Archive');
+	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	const titles = page.locator('.grid .title');
+	const selected = async () => (await titles.evaluateAll((all) => all.flatMap((x, i) => (x.getAttribute('aria-pressed') === 'true' ? [i] : [])))).join();
+	await titles.nth(4).click();
+	await titles.nth(1).click({ modifiers: ['Shift'] });
+	expect(await selected()).toBe('1,2,3,4');
+	// It goes on from the same one.
+	await titles.nth(6).click({ modifiers: ['Shift'] });
+	expect(await selected()).toBe('1,2,3,4,5,6');
+	expect(await page.evaluate(() => String(getSelection()))).toBe('');
+	// And takes away again after one was taken away.
+	await titles.nth(2).click();
+	await titles.nth(5).click({ modifiers: ['Shift'] });
+	expect(await selected()).toBe('1,6');
+	expect(page.context().pages()).toHaveLength(1);
+	// From one page to the next.
+	await page.getByRole('button', { name: 'Stop selecting' }).first().click();
+	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	const count = await titles.count();
+	await titles.nth(count - 2).click();
+	await page.getByRole('link', { name: 'Next' }).click();
+	await page.waitForURL(/page=2/);
+	await titles.nth(1).click({ modifiers: ['Shift'] });
+	await page.getByText('4 selected').waitFor();
+	expect(await selected()).toBe('0,1');
+	await page.context().close();
+}, 40_000);
+
 see('filters with the keyboard, and drops what a filter hides from the selection', async () => {
 	const page = await open(owner, '/library');
 	await page.getByRole('button', { name: 'Select', exact: true }).click();

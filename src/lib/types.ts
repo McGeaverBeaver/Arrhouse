@@ -109,6 +109,8 @@ export interface Status {
 	/** 1 requested, 2 approved, 3 downloading, 4 ready, 0 when the progress line doesn't apply. */
 	step: number;
 	text: string;
+	/** For under a poster, when there is something better to say than what goes with the state. */
+	short?: string;
 	percent: number | null;
 }
 

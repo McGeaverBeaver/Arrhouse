@@ -51,6 +51,8 @@ To change someone's libraries later, or to remove them, use Plex or Jellyfin its
 - Requests go through Seerr with one key, kept on the server. Nobody signs in to Seerr.
 - Each request is made as the person's own Seerr account, so Seerr's limits and approval rules apply. You can set other limits per person in **Settings > People**. Arrhouse then also changes that person's permissions in Seerr to match.
 - Accounts are matched by email, or by Jellyfin account. You can also pick one by hand. Someone without a Seerr account can't request. Arrhouse never uses the owner's account instead.
+- **Under a poster** there is only what you need to know. The icon of Plex or Jellyfin means you can watch it there. **Added** means it was approved but isn't downloading yet, **Downloading** means that it really is, **Not out yet** goes by the release date, and **In cinemas** is for movies that Radarr says aren't released anywhere else. Press a poster to request it.
+- That icon is read from your own Plex or Jellyfin server and kept in memory. Until it's there, you see a plain play mark.
 - **Your requests** on Home shows how far each one is. A finished one leaves once that person has watched it, or after two days. With Plex, knowing what they watched needs Tautulli.
 - **For a show, you pick** whole seasons, or open a season and pick single episodes. That works for a show that isn't here yet, and for the episodes that are missing from a season. An episode that isn't out yet can't be picked. Specials can't either.
 - **Single episodes need Sonarr** in **Settings > Connections**, because Seerr only takes whole seasons. So Arrhouse keeps these requests itself and tells Sonarr once they are approved. They're in the same lists here, but not in Seerr. A new show is added with the quality and folder that Seerr uses for shows, and only those episodes are monitored.
@@ -202,6 +204,7 @@ Plex only knows about Plex. With OPNsense, a big upload somewhere else at home m
 
 - It lists every movie in Radarr and every show in Sonarr. You can change several at once, rename files and see the history.
 - The search looks in the library first. Below that come movies and shows with that name that you can add, whichever of the two you're looking at. Before a title is added, you choose its quality, its folder and, for a show, which episodes. The filters and **Select** are only for what's in the library.
+- **Select** several titles by pressing them. To take a whole stretch, press the first one, hold **Shift** and press the last one. It goes by the order and the filters you see.
 - The filters take more than one choice. **Missing** and **Not monitored** together show titles that are both. Several qualities, genres or years show any of them. You can sort by title, date, year and file size.
 - Admins have it, and the [owner](sign-in.md#the-owner) can give it to anyone else in **Settings > People**.
 - Deleting files is possible here and on a title's own page. It always asks first.
@@ -212,7 +215,7 @@ For admins, and for roles that manage movies or shows. Press **Manage** on a tit
 
 - **Seasons** open to their episodes, with names, dates, and what is there, missing or downloading. The bookmark turns Monitored on or off for a season or an episode. Open an episode for its file and everything else you can do with it.
 - **Monitor** sets what is monitored in one step: all, future or missing episodes, the latest season, or nothing.
-- **Select** works on several episodes at once: search, monitor or delete their files. A search takes 50 episodes at most, because Sonarr asks every indexer for each one.
+- **Select** works on several episodes at once: search, monitor or delete their files. **Shift** takes everything in between, within a season. A search takes 50 episodes at most, because Sonarr asks every indexer for each one.
 - **Search for missing** looks for everything that is monitored and out but not there.
 - **Fix a bad copy** deletes the file, rules that download out, and looks for another one. When a file holds two episodes, the other one is named before anything is deleted, here and with **Delete files**.
 - **Quality and language** corrects what Sonarr or Radarr thinks a file is. The file itself stays the same.

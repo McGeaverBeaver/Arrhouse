@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.73
+
+- The buttons under every poster are gone. Press a poster to request a title or to pick seasons and episodes.
+- What you can watch already has a small icon of your Plex or Jellyfin next to its name, instead of **Ready to watch** under it.
+- **On its way** sounded like something was being fetched. It now says **Added** while nothing is downloading yet, and **Downloading** only when it is. A title that isn't released yet says **Not out yet**. With Radarr connected, a movie can also say **In cinemas**.
+- New in the Library: press one title, hold **Shift** and press another to select everything in between. It works for movies and shows, and for the episodes of a season.
+- Fixed: on the full pages, a show's status filter and the message that it can't be looked up no longer get in the way when there is nothing to look up.
+
 ## 1.0.72
 
 - **Coming this week** shows the logo of the channel or streaming service instead of its name. The name is there when you point at the logo, and stays where there is no logo. The logos need Seerr.

@@ -33,7 +33,7 @@
 		{/if}
 		{#if data.active.length}
 			<section>
-				<h2>On the way <span class="soft">{data.activeCount}</span></h2>
+				<h2>Not here yet <span class="soft">{data.activeCount}</span></h2>
 				{#each data.active as r (r.id)}<RequestRow {r} who actions />{/each}
 				{#if data.active.length < data.activeCount}<div><a class="btn sec" href="/requests?every" data-sveltekit-noscroll>Show all {data.activeCount}</a></div>{/if}
 			</section>

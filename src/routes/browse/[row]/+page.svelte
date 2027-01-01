@@ -16,6 +16,7 @@
 	import Preview from '#lib/Preview.svelte';
 	import SaveFavorite from '#lib/SaveFavorite.svelte';
 	import Services from '#lib/Services.svelte';
+	import Ready from '#lib/Ready.svelte';
 	import Stand from '#lib/Stand.svelte';
 	import Toast from '#lib/Toast.svelte';
 	import type { Found, Run } from '#lib/types.ts';
@@ -131,11 +132,11 @@
 			<li>
 				<a href={c.href} aria-haspopup="dialog" data-sveltekit-preload-data="off" onclick={(e) => plain(e) && (pickedKey = c.key)}>
 					<Poster src={c.poster} title={c.title} />
-					<h3>{c.title}</h3>
+					<span class="title"><h3>{c.title}</h3>{#if stands}<Ready status={c.status} />{/if}</span>
 					{const run = $derived(stands ? runOf(c) : undefined)}
 					<span class="soft line"><span>{c.note && !stands ? c.note : c.meta.split(' · ').slice(f.kind === 'all' || f.q ? 0 : 1, 2).join(' · ')}</span>{#if run}<Running {run} small />{/if}</span>
+					{#if stands}<Stand status={c.status} />{/if}
 				</a>
-				{#if stands}<Stand card={c} pick={(key) => (pickedKey = key)} />{/if}
 			</li>
 		{/each}
 	</ul>
@@ -339,8 +340,14 @@
 		flex-wrap: wrap;
 		gap: 0 9px;
 	}
-	h3 {
+	.title {
+		display: flex;
+		align-items: start;
+		justify-content: space-between;
+		gap: 8px;
 		margin-top: 8px;
+	}
+	h3 {
 		font-size: 15px;
 		line-height: 1.3;
 		display: -webkit-box;

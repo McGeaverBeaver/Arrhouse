@@ -180,6 +180,18 @@ it.skipIf(!CHROME).for([1440, 390])('manages a show on its page, %i wide', async
 	await page.getByRole('button', { name: 'Select', exact: true }).click();
 	// The whole row reacts, not only the box.
 	await page.getByText('Salt and Smoke').click();
+	await page.getByText('Knives Out Back').click({ modifiers: ['Shift'] });
+	await page.getByText('2 selected').waitFor();
+	// On the box itself too, which then says the same.
+	const boxes = page.getByRole('checkbox', { name: /^Select episode/ });
+	await boxes.first().click();
+	await boxes.nth(2).click({ modifiers: ['Shift'] });
+	const on = await boxes.evaluateAll((all) => all.filter((b) => (b as HTMLInputElement).checked).length);
+	await page.getByText(`${on} selected`).waitFor();
+	expect(on).toBeGreaterThan(2);
+	await page.getByRole('button', { name: 'Stop', exact: true }).click();
+	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	await page.getByText('Salt and Smoke').click();
 	await page.getByText('Knives Out Back').click();
 	await page.getByText('2 selected').waitFor();
 	await page.getByRole('button', { name: 'Delete files' }).click();

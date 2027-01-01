@@ -110,7 +110,9 @@ it('keeps the pencil of a favorite on the screen, also with a long name', async 
 	}
 }, 30_000);
 
-it('keeps the filters at a second request too, in a browser without scripts', async () => {
-	const { html } = await friend.go('/browse/popular?/request&genre=28');
-	expect(html).toContain('action="?/request&amp;genre=28"');
+it('can still be used to request something in a browser without scripts', async () => {
+	// There the poster is a link to the title's own page, and that has a plain form.
+	const { html } = await friend.go('/browse/popular?genre=28');
+	const at = html.match(/href="(\/title\/movie-\d+)"/)![1];
+	expect((await friend.go(at)).html).toContain('action="?/request"');
 });

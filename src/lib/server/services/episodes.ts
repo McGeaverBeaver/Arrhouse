@@ -61,7 +61,7 @@ export async function episodesToAsk(tmdb: number, season: number, shared: boolea
 		const text = here?.hasFile ? (shared ? 'In the library' : 'Not shared with you')
 			: !date ? 'No date yet'
 			: notOutYet(date) ? `Comes out ${longDate(date)}`
-			: asked.has(number) || (here?.monitored && show?.monitored) ? 'On its way' : '';
+			: asked.has(number) || (here?.monitored && show?.monitored) ? 'Added' : '';
 		return { number, title, date, text, canRequest: text === '' };
 	});
 }
@@ -103,7 +103,7 @@ export async function askEpisodes(user: SessionUser, account: Account, tmdb: num
 	db.prepare("INSERT INTO episode_requests (user_id, who, tmdb, season, episodes, status, paid, made, changed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
 		.run(user.id, account.displayName || user.name, tmdb, season, JSON.stringify(left.map(({ number, date }) => ({ number, date }))), approved ? REQUEST.approved : REQUEST.pending, paid ?? 0, now, now);
 	await soon();
-	return { ok: true, approved, message: approved ? 'Requested. It’s on its way.' : 'Requested. It’s waiting for approval.' };
+	return { ok: true, approved, message: approved ? 'Requested and approved.' : 'Requested. It’s waiting for approval.' };
 }
 
 /** Those that are being cancelled. Nothing new is started for them. */

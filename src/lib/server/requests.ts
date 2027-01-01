@@ -103,7 +103,7 @@ export function joinSeasons(have: { number: number; name: string; episodes: numb
 			(elsewhere
 				? { state: 'elsewhere', step: 0, text: 'Not shared with you', percent: null }
 				: busy
-					? { state: 'approved', step: 2, text: 'On its way', percent: null }
+					? { state: 'approved', step: 2, text: 'Added', percent: null }
 					: { state: 'none', step: 0, text: s.airDate && notOutYet(s.airDate) ? 'Not out yet' : 'Not in the library', percent: null });
 		rows.push({ number: s.seasonNumber, name: `Season ${s.seasonNumber}`, episodes: s.episodeCount, url: '', status, canRequest: may && status.state === 'none', pick: single && status.state === 'none' });
 	}

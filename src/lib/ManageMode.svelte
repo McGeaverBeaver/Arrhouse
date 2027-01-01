@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { between, noMarking } from './between.ts';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount, tick, untrack } from 'svelte';
@@ -49,10 +50,19 @@
 	function select(on: boolean) {
 		selecting = on;
 		picked.clear();
+		last = null;
 		episode = null;
 		if (on && season === null && t?.seasons.length) open(t.seasons[0].number);
 	}
-	const flip = (id: number) => void (picked.has(id) ? picked.delete(id) : picked.add(id));
+	/** Where a press with Shift goes on from. */
+	let last: { id: number; on: boolean } | null = null;
+	const put = (id: number, on: boolean) => void (on ? picked.add(id) : picked.delete(id));
+	function flip(id: number, list: ManagedEpisode[], shift: boolean) {
+		const some = shift && last ? between(list, (e) => e.id === last!.id, (e) => e.id === id) : [];
+		if (some.length) return some.forEach((e) => put(e.id, last!.on));
+		last = { id, on: !picked.has(id) };
+		put(id, last.on);
+	}
 	async function many(what: 'search' | 'on' | 'off') {
 		if (await m.act(`many-${what}`, { do: 'many', episodes: [...picked], what })) select(false);
 	}
@@ -223,9 +233,9 @@
 											{const [tone, says] = $derived(stand(e))}
 											<li id="e{e.id}">
 												<div class="row">
-													{#if selecting}<input type="checkbox" aria-label="Select episode {e.number}" checked={picked.has(e.id)} onchange={() => flip(e.id)} />
+													{#if selecting}<input type="checkbox" aria-label="Select episode {e.number}" checked={picked.has(e.id)} onmousedown={noMarking} onclick={(x) => flip(e.id, list, x.shiftKey)} onchange={(x) => (x.currentTarget.checked = picked.has(e.id))} />
 													{:else}{@render mark(e.monitored, `episode ${e.number}`, (on) => m.act('set', { do: 'monitor', on, season: s.number, episode: e.id }))}{/if}
-													<button class="open" tabindex={selecting ? -1 : undefined} aria-expanded={selecting ? undefined : episode === e.id} onclick={() => (selecting ? flip(e.id) : (episode = episode === e.id ? null : e.id))}>
+													<button class="open" tabindex={selecting ? -1 : undefined} aria-expanded={selecting ? undefined : episode === e.id} onmousedown={selecting ? noMarking : undefined} onclick={(x) => (selecting ? flip(e.id, list, x.shiftKey) : (episode = episode === e.id ? null : e.id))}>
 														{#if !selecting}{@render chevron()}{/if}<span class="n">{e.number}</span>
 														<span class="name"><b>{e.title || 'No name yet'}</b><small><span class={tone}>{says}</span>{!e.hasFile && e.airs ? ` · ${day(e.airs)}` : ''}</small></span>
 														<span class="wide date">{day(e.airs)}</span><span class={['wide says', tone]}>{says}</span>

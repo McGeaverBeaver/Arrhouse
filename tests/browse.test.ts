@@ -305,9 +305,12 @@ it.skipIf(!CHROME)('reacts to a press on the words of a choice and on the line o
 		await page.getByRole('button', { name: 'Favorites: Friday' }).waitFor();
 		expect(await page.getByRole('button', { name: 'Save favorite' }).count()).toBe(0);
 		await has('?kind=movie&genre=28&sort=new&score=4-7');
-		// Neither does a request take the filters away.
-		await page.locator('.grid').getByRole('button', { name: /^Request/ }).first().click();
+		// Neither does a request in the preview take the filters away. Under the posters there are no buttons.
+		expect(await page.locator('.grid button, .grid form').count()).toBe(0);
+	await page.locator('.grid a').first().click();
+	await page.locator('dialog[open]').getByRole('button', { name: /^Request/ }).first().click();
 		await page.getByText('Waiting for approval').first().waitFor();
+		await page.keyboard.press('Escape');
 		await has('?kind=movie&genre=28&sort=new&score=4-7');
 		await words('Order:', 'Oldest first');
 		await has('?kind=movie&genre=28&sort=old&score=4-7');

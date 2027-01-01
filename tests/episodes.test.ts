@@ -132,7 +132,7 @@ it('gets only the episode that was asked for, once it is approved', async () => 
 	// Nobody has to ask twice, and the one that isn't out can't be asked for.
 	expect(said(await ask(family, '2-3'))).toContain('nothing left to request');
 	expect(said(await ask(family, '2-8'))).toContain('nothing left to request');
-	expect((await list(family, 2))[2]).toMatchObject({ text: 'On its way', canRequest: false });
+	expect((await list(family, 2))[2]).toMatchObject({ text: 'Added', canRequest: false });
 
 	const page = wordsOf((await owner.go('/requests')).html);
 	expect(page).toContain('Season 2, episode 3');
@@ -155,8 +155,8 @@ it('can be declined', async () => {
 
 it('counts one season for the first episode of it, and nothing for the others', async () => {
 	await rules('auto', '1');
-	expect(said(await ask(friend, '2-1'))).toContain('on its way');
-	expect(said(await ask(friend, '2-2', '2-3'))).toContain('on its way');
+	expect(said(await ask(friend, '2-1'))).toContain('Requested and approved.');
+	expect(said(await ask(friend, '2-2', '2-3'))).toContain('Requested and approved.');
 	// The limit is reached, for another season as for its episodes.
 	expect(said(await ask(friend, '3-1'))).toContain('waiting for approval');
 	expect(said(await friend.post(`/title/tv-${SHOW}?/request`, { title: `tv-${SHOW}`, season: '4' }))).toContain('waiting for approval');
@@ -181,7 +181,7 @@ it('has an admin look when Seerr has a limit for somebody', async () => {
 	await owner.post('/manage?/save', { id: 'seerr', url: s.seerr, key: KEYS.seerr });
 	expect(said(await ask(friend, '1-1'))).toContain('waiting for approval');
 	seerrState.limited = [];
-	expect(said(await ask(friend, '1-2'))).toContain('on its way');
+	expect(said(await ask(friend, '1-2'))).toContain('Requested and approved.');
 });
 
 it('is only for those who may ask for shows', async () => {
@@ -298,7 +298,7 @@ it('is picked in the preview, and on the page of the show', async () => {
 			await page.waitForTimeout(500);
 			await page.getByRole('button', { name: /of Season 2$/ }).click();
 			const list = page.getByRole('group', { name: 'Episodes of season 2' });
-			await list.getByText('On its way').first().waitFor();
+			await list.getByText('Added').first().waitFor();
 			expect(await list.getByRole('checkbox').count()).toBe(5);
 			await list.getByRole('checkbox').first().check();
 			await page.getByRole('button', { name: /^Request 1 episode/ }).click();

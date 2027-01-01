@@ -598,7 +598,7 @@ describe('requests', () => {
 		expect(seerrState.requests.length).toBe(count);
 		const admin = await as(PEOPLE.admin);
 		await admin.v.post('/manage/people', { id: 'u-family', account: '', seerr: '3' });
-		expect((await v.post('/title/movie-503?/request', { title: 'movie-503' })).html).toContain('It’s on its way');
+		expect((await v.post('/title/movie-503?/request', { title: 'movie-503' })).html).toContain('Requested and approved.');
 		expect(seerrState.requests.at(-1)).toMatchObject({ status: 2, requestedBy: { id: 3 } });
 	});
 
@@ -610,7 +610,7 @@ describe('requests', () => {
 		expect(all.html).toContain('Asked for by Dana');
 		expect(all.html).not.toMatch(/Waiting for you|>Approve<|>Decline<|Cancel request|aria-label="Quality/);
 		expect((await v.go('/requests?show=mine')).html).not.toContain('The Harp Maker');
-		// Looking for the same thing shows that it is on its way, without a button that would be refused.
+		// Looking for the same thing shows who asked for it, without a button that would be refused.
 		const found = await v.go('/title/movie-501');
 		expect(found.html).toContain('Requested by Dana');
 		expect(found.html).not.toContain('?/request');
@@ -644,7 +644,7 @@ describe('requests', () => {
 		const html = visible((await admin.go('/requests')).html);
 		expect(html.match(/<strong[^>]*>Harbourmouth/g)).toHaveLength(1);
 		expect(html).toContain('Asked for by Dana (seasons 1, 2 and 4) and Sam (season 3)');
-		expect(html).toContain('On the way');
+		expect(html).toContain('Not here yet');
 		// The one that needs a hand comes first, and can be tried again.
 		expect(html.indexOf('Hard Water')).toBeLessThan(html.indexOf('Harbourmouth'));
 		expect(html).toContain('Try Hard Water again');
@@ -799,7 +799,7 @@ describe('requests', () => {
 			await Promise.all([ask('1'), ask('2'), ask('3')]);
 			expect(seerrState.requests.filter((r) => r.type === 'tv').map((r) => r.status).sort()).toEqual([1, 2, 2]);
 			expect((await ask('4')).html).toContain('more than can be approved automatically');
-			expect((await family.post('/title/movie-503?/request', { title: 'movie-503' })).html).toContain('It’s on its way');
+			expect((await family.post('/title/movie-503?/request', { title: 'movie-503' })).html).toContain('Requested and approved.');
 			expect((await family.post('/title/movie-504?/request', { title: 'movie-504' })).html).toContain('more than can be approved automatically');
 			const people = (await admin.go('/manage/people?who=u-family')).html;
 			expect(people).toContain('1 of 1 movie and 2 of 2 seasons approved automatically in the last 7 days');

@@ -1,5 +1,5 @@
 import type { Found, SessionUser, Suggestion, Who } from '#lib/types.ts';
-import { SHORT } from '#lib/short.ts';
+import { shortOf } from '#lib/short.ts';
 import { fameOf } from './known.js';
 import { person, studio } from './people.js';
 import { askerFor, fromLibrary, fromTitle, type Asker } from './requests.js';
@@ -79,7 +79,7 @@ export async function find(user: SessionUser, q: string) {
 }
 
 const FEW = 8;
-const brief = (near: boolean) => (f: Found): Suggestion => ({ key: f.key, title: f.title, line: f.meta.split(' · ').slice(0, 2).join(' · '), poster: f.poster, href: f.href, state: f.status.state, status: SHORT[f.status.state] ?? '', near });
+const brief = (near: boolean) => (f: Found): Suggestion => ({ key: f.key, title: f.title, line: f.meta.split(' · ').slice(0, 2).join(' · '), poster: f.poster, href: f.href, state: f.status.state, status: shortOf(f.status), near });
 
 const toSuggestion = (w: Who, top: boolean): Suggestion => ({ key: w.href.slice(1).replace('/', '-'), title: w.name, line: w.role, poster: w.photo, href: w.href, state: 'none', status: '', near: false, who: w.studio ? 'studio' : 'person', top });
 

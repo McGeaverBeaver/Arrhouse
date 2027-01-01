@@ -10,6 +10,7 @@ import { libraryOn } from '#lib/server/services/library.ts';
 import { seerrReady } from '#lib/server/services/seerr.ts';
 import { menuFor, tilesFor } from '#lib/server/tiles.ts';
 import { getSetting } from '#lib/server/db.ts';
+import { markAddress } from '#lib/server/server-mark.ts';
 import { testOn } from '#lib/server/tester.ts';
 import { appearance } from '#lib/server/settings.ts';
 import type { LayoutServerLoad } from './$types';
@@ -29,7 +30,7 @@ export const load: LayoutServerLoad = ({ locals }) => {
 		tv: locals.rights.includes('tv') && connection('opendvr') !== null,
 		analytics: locals.rights.includes('analytics') && (on.movie || on.tv || historyReady()),
 		attention: activity ? attentionCount(locals) : 0,
-		streams: locals.user !== null && mediaReady(), server: serverName(), localLogin: admin && LOCAL_LOGIN, settingUp: admin && settingUp(),
+		streams: locals.user !== null && mediaReady(), server: serverName(), mark: locals.user ? markAddress() : '', localLogin: admin && LOCAL_LOGIN, settingUp: admin && settingUp(),
 		plexApp: mediaServer() === 'plex' && getSetting('plex_app') !== 'off', test: testOn(), demo: DEMO, example: EXAMPLE,
 		menu: locals.user ? menuFor(locals.user) : [],
 		// The bar on a phone holds six: Home, Apps and Settings, the Library for who manages it, and then the first of the person's own apps.

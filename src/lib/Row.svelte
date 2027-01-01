@@ -6,7 +6,7 @@
 	import { glide, step } from './glide.ts';
 	import { plain } from './plain.ts';
 	import Poster from './Poster.svelte';
-	let { title, cards, under, pick, wide = false, others = '', href = '', tile }: { title: string; /** The whole list. */ href?: string; /** Instead of a poster with the title under it. */ tile?: Snippet<[T]>; cards: T[] | null; under?: Snippet<[T]>; pick?: (card: T) => void; wide?: boolean; /** Which row to show others in, when there are any. */ others?: string } = $props();
+	let { title, cards, side, under, pick, wide = false, others = '', href = '', tile }: { title: string; /** The whole list. */ href?: string; /** Instead of a poster with the title under it. */ tile?: Snippet<[T]>; cards: T[] | null; /** To the right of the title. */ side?: Snippet<[T]>; /** In a line under it. */ under?: Snippet<[T]>; pick?: (card: T) => void; wide?: boolean; /** Which row to show others in, when there are any. */ others?: string } = $props();
 	let busy = $state(false);
 	const again = () => {
 		busy = true;
@@ -58,11 +58,11 @@
 			<a href={c.href ?? `/title/${c.key}`} onclick={(e) => pick && plain(e) && pick(c)} aria-haspopup={pick ? 'dialog' : undefined} {...c.href?.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {}} data-sveltekit-preload-data={tile || pick ? 'off' : undefined}>
 				{#if tile}<span class="pic">{@render tile(c)}</span>{:else}
 				<span class="pic"><Poster src={wide ? c.backdrop : c.poster} title={c.title} {wide} />{#if c.badge}<span class="badge">{c.badge}</span>{/if}</span>
-				<h3>{c.title}</h3>
+				<span class="title"><h3>{c.title}</h3>{@render side?.(c)}</span>
 				{#if c.note}<span class="note">{c.note}</span>{/if}
+				{@render under?.(c)}
 				{/if}
 			</a>
-			{#if under}<div class="under">{@render under(c)}</div>{/if}
 		</li>
 	{:else}
 		{#each { length: 10 }}<li aria-hidden="true"><span class={['blank', tile && 'low']}></span></li>{/each}
@@ -190,7 +190,11 @@
 		white-space: nowrap;
 		text-overflow: ellipsis;
 	}
-	h3 {
+	.title {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
 		margin-top: 10px;
 	}
 	.note {
@@ -198,15 +202,10 @@
 		font-size: 14px;
 		color: var(--soft);
 	}
-	.under {
-		display: flex;
-		align-items: center;
-		min-height: 44px;
-	}
 	.blank {
 		display: block;
 		aspect-ratio: 2 / 3;
-		margin-bottom: 78px;
+		margin-bottom: 52px;
 		border-radius: 8px;
 		background: var(--card);
 	}
