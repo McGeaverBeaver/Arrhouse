@@ -4,6 +4,7 @@
 	import { toneOf } from '#lib/genres.ts';
 	import { PAGES, SECTIONS } from '#lib/home.ts';
 	import { arrived, live } from '#lib/live.svelte.ts';
+	import { plain } from '#lib/plain.ts';
 	import NoLibrary from '#lib/NoLibrary.svelte';
 	import Play from '#lib/Play.svelte';
 	import Preview from '#lib/Preview.svelte';
@@ -29,7 +30,7 @@
 	let coming = $state.raw<Coming | null>(null);
 	/** Only the key is kept, so the preview follows along when a request goes in. */
 	let pickedKey = $state('');
-	const found = $derived([...data.movies, ...data.episodes, ...data.watched, ...(forYou.value?.cards ?? []), ...(popular.value?.cards ?? [])].find((c) => c.key === pickedKey));
+	const found = $derived([...(f ? [f] : []), ...data.movies, ...data.episodes, ...data.watched, ...(forYou.value?.cards ?? []), ...(popular.value?.cards ?? [])].find((c) => c.key === pickedKey));
 
 	const pick = (c: Found) => (pickedKey = c.key);
 
@@ -67,7 +68,7 @@
 				<div class="acts"><a class="btn pri" href="https://ca.unraid.net/apps/arrhouse-1qxsz3m0rir9o6" target="_blank" rel="noopener" data-out>Get it on Unraid</a><a class="btn sec" href="https://github.com/McGeaverBeaver/Arrhouse#install" target="_blank" rel="noopener" data-out>Other ways to install</a></div>
 			{:else}
 				<p class="text">{f.summary}</p>
-				<div class="acts"><Play href={f.play} /><a class="btn sec" href="/title/{f.key}">More about it</a></div>
+				<div class="acts"><Play href={f.play} /><a class="btn sec" href={f.href} aria-haspopup="dialog" data-sveltekit-preload-data="off" onclick={(e) => plain(e) && pick(f)}>More about it</a></div>
 			{/if}
 		</section>
 	</div>

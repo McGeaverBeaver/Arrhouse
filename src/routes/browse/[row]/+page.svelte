@@ -10,6 +10,7 @@
 	import { fromFound } from '#lib/found.ts';
 	import { arrived } from '#lib/live.svelte.ts';
 	import MoreFilters from '#lib/MoreFilters.svelte';
+	import { plain } from '#lib/plain.ts';
 	import Poster from '#lib/Poster.svelte';
 	import Preview from '#lib/Preview.svelte';
 	import SaveFavorite from '#lib/SaveFavorite.svelte';
@@ -114,12 +115,6 @@
 
 	let pickedKey = $state('');
 	const picked = $derived([...data.items, ...(others.value ?? [])].find((c) => c.key === pickedKey));
-	/** A plain click opens the preview. Opening in a new tab still goes to the page. */
-	function look(e: MouseEvent, c: Found) {
-		if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
-		e.preventDefault();
-		pickedKey = c.key;
-	}
 </script>
 
 <svelte:head><title>{data.title} – {page.data.site.name}</title></svelte:head>
@@ -128,7 +123,7 @@
 	<ul class="grid">
 		{#each list as c (c.key)}
 			<li>
-				<a href={c.href} aria-haspopup="dialog" data-sveltekit-preload-data="off" onclick={(e) => look(e, c)}>
+				<a href={c.href} aria-haspopup="dialog" data-sveltekit-preload-data="off" onclick={(e) => plain(e) && (pickedKey = c.key)}>
 					<Poster src={c.poster} title={c.title} />
 					<h3>{c.title}</h3>
 					<span class="soft">{c.note && !stands ? c.note : c.meta.split(' · ').slice(f.kind === 'all' || f.q ? 0 : 1, 2).join(' · ')}</span>

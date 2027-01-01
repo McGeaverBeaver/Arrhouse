@@ -1,13 +1,12 @@
 import { error, fail, type RequestEvent } from '@sveltejs/kit';
 import type { SectionId } from '#lib/home.ts';
-import { toCard } from '#lib/server/cards.ts';
 import { text } from '#lib/server/form.ts';
 import { forYou, popularNow, showOthers, type Shown } from '#lib/server/foryou.ts';
 import { homeOrder } from '#lib/server/home.ts';
 import { alertFor, closeReport, putAside } from '#lib/server/reports.ts';
 import { tvFor } from '#lib/server/rows.ts';
 import { calendarProblem, week } from '#lib/server/services/calendar.ts';
-import { mediaReady, newEpisodes, newest, playUrl, sectionsFor, sharesKnown } from '#lib/server/services/media.ts';
+import { mediaReady, newEpisodes, newest, sectionsFor, sharesKnown } from '#lib/server/services/media.ts';
 import { plural } from '#lib/server/text.ts';
 import { askerFor, cards, fromLibrary, fromTitle, own, requestActions } from '#lib/server/requests.ts';
 import { popularHere } from '#lib/server/services/history.ts';
@@ -34,7 +33,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		forYou: toAsk('forYou', forYou),
 		genres: off.includes('genres') || !seerrReady() ? Promise.resolve([]) : genrePictures().then((all) => all.map((g) => ({ key: String(g.id), title: g.name, backdrop: g.picture })), () => []),
 		connected: mediaReady(), known: sharesKnown(),
-		feature: top ? { ...toCard(top), play: playUrl(top.key) } : null,
+		feature: top ? fromLibrary(top) : null,
 		movies: movies.filter((m) => m !== top).slice(0, ROW).map((m) => fromLibrary(m)),
 		episodes: newEpisodes(sections, ROW).map((e) => ({ ...fromLibrary(e.item), note: plural(e.count, 'new episode') })),
 		watched: popularHere(sections, ROW).map((i) => fromLibrary(i)),

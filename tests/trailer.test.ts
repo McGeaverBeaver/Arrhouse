@@ -98,11 +98,23 @@ it.skipIf(!CHROME)('plays the trailer on the page, and stops when it is closed',
 	await context.close();
 }, 30_000);
 
-it.skipIf(!CHROME)('opens the preview from every row of posters on Home', async () => {
+it.skipIf(!CHROME)('opens the preview from the top of Home and every row of posters', async () => {
 	const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
 	await context.addCookies([...friend.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
 	const page = await context.newPage();
 	await page.goto(app.url);
+	// The big movie at the top, and in a new tab its own page.
+	const top = page.getByRole('link', { name: 'More about it' });
+	const [tab] = await Promise.all([context.waitForEvent('page'), top.click({ modifiers: ['ControlOrMeta'] })]);
+	expect(new URL(tab.url()).pathname).toBe(await top.getAttribute('href'));
+	await tab.close();
+	await top.click();
+	const big = page.locator('dialog[open]');
+	await big.getByRole('heading', { name: 'The Long Tide', exact: true }).waitFor();
+	expect(new URL(page.url()).pathname).toBe('/');
+	for (const word of ['Ready to watch', 'Play in', 'Go to the movie']) expect(await big.innerText()).toContain(word);
+	await page.keyboard.press('Escape');
+	await expect.poll(() => big.count()).toBe(0);
 	for (const [row, more] of [['New movies', 'Go to the movie'], ['New episodes', 'Go to the show']]) {
 		const card = page.locator('section', { has: page.getByRole('heading', { name: row, exact: true }) }).locator('li a').first();
 		const name = await card.locator('h3').innerText();

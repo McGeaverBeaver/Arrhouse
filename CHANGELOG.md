@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.65
+
+- **More about it**, on the big movie at the top of Home, opens the preview too.
+
 ## 1.0.64
 
 - New movies, New episodes and Popular here on Home open the same preview as the other rows, with Play, the trailer and a button to the title's own page. So does Ready to watch on the page of a person or studio.

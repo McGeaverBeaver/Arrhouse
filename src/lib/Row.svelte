@@ -4,6 +4,7 @@
 	import { fromAction } from 'svelte/attachments';
 	import type { Card } from './types.js';
 	import { glide, step } from './glide.ts';
+	import { plain } from './plain.ts';
 	import Poster from './Poster.svelte';
 	let { title, cards, under, pick, wide = false, others = '', href = '', tile }: { title: string; /** The whole list. */ href?: string; /** Instead of a poster with the title under it. */ tile?: Snippet<[T]>; cards: T[] | null; under?: Snippet<[T]>; pick?: (card: T) => void; wide?: boolean; /** Which row to show others in, when there are any. */ others?: string } = $props();
 	let busy = $state(false);
@@ -26,12 +27,6 @@
 		measure();
 	});
 
-	/** A plain click opens the preview. Opening in a new tab still goes to the page. */
-	function open(e: MouseEvent, card: T) {
-		if (!pick || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
-		e.preventDefault();
-		pick(card);
-	}
 </script>
 
 <svelte:window onresize={measure} />
@@ -60,7 +55,7 @@
 <ul bind:this={list} class={['row', wide && 'wide', !ends.start && 'before', !ends.end && 'after']} onscroll={measure} {@attach glide}>
 	{#each cards ?? [] as c (c.key)}
 		<li>
-			<a href={c.href ?? `/title/${c.key}`} onclick={(e) => open(e, c)} aria-haspopup={pick ? 'dialog' : undefined} {...c.href?.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {}} data-sveltekit-preload-data={tile || pick ? 'off' : undefined}>
+			<a href={c.href ?? `/title/${c.key}`} onclick={(e) => pick && plain(e) && pick(c)} aria-haspopup={pick ? 'dialog' : undefined} {...c.href?.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {}} data-sveltekit-preload-data={tile || pick ? 'off' : undefined}>
 				{#if tile}<span class="pic">{@render tile(c)}</span>{:else}
 				<span class="pic"><Poster src={wide ? c.backdrop : c.poster} title={c.title} {wide} />{#if c.badge}<span class="badge">{c.badge}</span>{/if}</span>
 				<h3>{c.title}</h3>

@@ -1,6 +1,6 @@
 {
 	"name": "arrhouse",
-	"version": "1.0.64",
+	"version": "1.0.65",
 	"license": "GPL-3.0-or-later",
 	"private": true,
 	"type": "module",
