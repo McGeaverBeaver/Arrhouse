@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
 	import { words, type Managing, type View } from './managing.svelte.ts';
-	import type { Choices, Part, Past, Release, Rename, Strays } from './types.js';
+	import type { Choices, Part, Past, Release, Rename, Sharing, Strays } from './types.js';
 	import Releases from './Releases.svelte';
 	import Toast from './Toast.svelte';
 	/** The popup of a title that is managed: one thing at a time. `home` is what it starts with and goes back to. */
@@ -113,6 +113,9 @@
 	});
 </script>
 
+{#snippet others(list: Sharing[] = [])}
+	{#if list.length}<p class="warn">The same {list.length === 1 ? 'file also holds' : 'files also hold'} {list.length > 6 ? `${list.length} other episodes` : list.map((e) => e.name).join(' and ')}. {list.length === 1 ? 'It loses its file' : 'They lose their files'} too.</p>{/if}
+{/snippet}
 {#snippet wait(says = 'One moment…')}
 	{#if problem}<p class="warn" role="alert">{problem}</p>{:else}<p class="wait" role="status"><span class="spin" aria-hidden="true"></span>{says}</p>{/if}
 {/snippet}
@@ -168,25 +171,28 @@
 			{:else if !past.length}<p>Nothing has happened yet.</p>
 			{:else}<ul class="lines">{#each past as p, i (i)}<li><span>{p.what}</span><small>{p.when}{p.name && ` · ${p.name}`}</small></li>{/each}</ul>{/if}
 		{:else if view.name === 'fix'}
-			{const { part, of } = $derived(view)}
+			{const { part, of, also } = $derived(view)}
 			<p>For a copy of <strong>{of}</strong> that won’t play, has the wrong sound or language, or is the wrong title.</p>
 			<p>The file is deleted, {title?.app} never uses that same download again, and it looks for another one. Until that arrives, nobody can watch it.</p>
+			{@render others(also)}
 			<div class="acts">
-				<button class="btn danger" disabled={busy !== ''} onclick={() => doing('fix', { do: 'fix', ...part })}>{busy === 'fix' ? 'One moment…' : 'Delete it and find another'}</button>
+				<button class="btn danger" disabled={busy !== ''} onclick={() => doing('fix', { do: 'fix', ...part, also: also?.map((e) => e.id) })}>{busy === 'fix' ? 'One moment…' : 'Delete it and find another'}</button>
 				<button class="btn sec" onclick={done}>Keep it</button>
 			</div>
 		{:else if view.name === 'files'}
-			{const { part, of, what } = $derived(view)}
+			{const { part, of, what, also } = $derived(view)}
 			<p>This deletes {what} of <strong>{of}</strong> from the server. It stays in {title?.app}, so if it is monitored it can be downloaded again.</p>
+			{@render others(also)}
 			<div class="acts">
-				<button class="btn danger" disabled={busy !== ''} onclick={() => doing('files', { do: 'files', ...part })}>{busy === 'files' ? 'Deleting…' : `Yes, delete ${what}`}</button>
+				<button class="btn danger" disabled={busy !== ''} onclick={() => doing('files', { do: 'files', ...part, also: also?.map((e) => e.id) })}>{busy === 'files' ? 'Deleting…' : `Yes, delete ${what}`}</button>
 				<button class="btn sec" onclick={done}>Keep {what.startsWith('the file') ? 'it' : 'them'}</button>
 			</div>
 		{:else if view.name === 'many'}
-			{const { episodes, files } = $derived(view)}
+			{const { episodes, files, also } = $derived(view)}
 			<p>This deletes the files of {files} {files === 1 ? 'episode' : 'episodes'} of <strong>{title?.title}</strong> from the server. What is monitored can be downloaded again.</p>
+			{@render others(also)}
 			<div class="acts">
-				<button class="btn danger" disabled={busy !== ''} onclick={() => doing('files', { do: 'many', episodes, what: 'files' })}>{busy === 'files' ? 'Deleting…' : 'Yes, delete them'}</button>
+				<button class="btn danger" disabled={busy !== ''} onclick={() => doing('files', { do: 'many', episodes, what: 'files', also: also.map((e) => e.id) })}>{busy === 'files' ? 'Deleting…' : 'Yes, delete them'}</button>
 				<button class="btn sec" onclick={done}>Keep them</button>
 			</div>
 		{:else if view.name === 'leave' && title}

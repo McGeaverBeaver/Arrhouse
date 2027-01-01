@@ -5,6 +5,7 @@
 - New: **Manage** on the page of a movie or show turns that page into a place to manage it, for admins and roles that manage movies or shows. Seasons open to their episodes by name, and nearly everything Sonarr and Radarr can do to one title is there. **Done** brings the normal page back.
 - New there: choose what to monitor in one step, search for everything that's missing, work on several episodes at once, add files that are already on the disk, correct a file's quality or language, and see the history of a season or an episode.
 - New settings for each title: folder, tags, type, season folders, new seasons, and when to start looking for a movie.
+- When a file holds two episodes, you're told that both lose it before you delete it or fix a bad copy.
 - The popup is now called **Quick manage**, and has only what you need most often.
 - When you request a show with a very long name, the Request button stays in sight.
 

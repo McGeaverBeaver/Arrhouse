@@ -26,10 +26,23 @@
 	/** The address says it, so it stays after a reload. What isn't in the library has only this. */
 	const managing = $derived(may && (data.only || page.url.searchParams.has('manage')));
 	let Mode = $state.raw<Component<{ at: string }>>();
+	let stuck = $state(false);
 	$effect(() => {
-		// Nobody else ever loads it. It only fails when the site was updated since this page was opened.
-		if (managing && !Mode) void import('#lib/ManageMode.svelte').then((m) => (Mode = m.default), () => location.reload());
+		// Nobody else ever loads it.
+		if (managing && !Mode) void import('#lib/ManageMode.svelte').then((m) => (Mode = m.default), again);
 	});
+	/** Mostly the site was updated since this page was opened, and a fresh page helps. Once, because anything else would go on without end. */
+	function again() {
+		try {
+			if (Date.now() - Number(sessionStorage.getItem('manage-again')) > 60_000) {
+				sessionStorage.setItem('manage-again', String(Date.now()));
+				return location.reload();
+			}
+		} catch {
+			// Nothing can be kept here, so it isn't tried by itself.
+		}
+		stuck = true;
+	}
 	/** The words IMDb asks for. */
 	const CREDIT = 'Information courtesy of IMDb (https://www.imdb.com). Used with permission.';
 	const episodes = (n: number) => `${n} ${n === 1 ? 'episode' : 'episodes'}`;
@@ -75,7 +88,9 @@
 		{#if data.reported && !managing}<p class="soft">You reported a problem. It’s being looked at.</p>{/if}
 	</div>
 	{#if managing}
-		{#if Mode}{#key page.params.key}<Mode at={page.params.key!} />{/key}{:else}<p class="pad soft" role="status">One moment…</p>{/if}
+		{#if Mode}{#key page.params.key}<Mode at={page.params.key!} />{/key}
+		{:else if stuck}<div class="pad stack stuck"><p class="warn" role="alert">This can’t be loaded right now.</p><div><button class="btn sec" onclick={() => location.reload()}>Try again</button></div></div>
+		{:else}<p class="pad soft" role="status">One moment…</p>{/if}
 	{:else}
 	{#if data.status.step > 0}
 		<section class="pad progress" aria-label="Progress">
@@ -127,6 +142,10 @@
 <Toast {form} />
 
 <style>
+	/* Above the picture behind the title. */
+	.stuck {
+		position: relative;
+	}
 	.art {
 		position: absolute;
 		inset: 0 0 auto;

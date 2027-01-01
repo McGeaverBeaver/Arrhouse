@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { onMount, untrack } from 'svelte';
-	import { Managing, type View } from './managing.svelte.ts';
+	import { Managing, sharing, type View } from './managing.svelte.ts';
 	import type { ManagedEpisode, Part } from './types.js';
 	import ManageGoing from './ManageGoing.svelte';
 	import ManageSheet from './ManageSheet.svelte';
@@ -23,7 +23,7 @@
 		if (!s || start.episode === undefined) return;
 		const list = await m.call<{ episodes: ManagedEpisode[] }>({ get: 'episodes', season: s.number }).then((a) => a.episodes, () => []);
 		const e = list.find((x) => x.number === start.episode);
-		if (e?.hasFile && !view) view = { name: 'fix', part: { season: s.number, episode: e.id }, of: `${t.title}, ${s.name.toLowerCase()}, episode ${e.number}` };
+		if (e?.hasFile && !view) view = { name: 'fix', part: { season: s.number, episode: e.id }, of: `${t.title}, ${s.name.toLowerCase()}, episode ${e.number}`, also: sharing(s.number, list, [e.id]) };
 	}
 	onMount(() => {
 		void m.load().then(begin);

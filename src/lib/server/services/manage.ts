@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { error } from '@sveltejs/kit';
-import { MONITORS, MOST_EPISODES, OPTIONS, type Change, type Choices, type Cleanup, type Managed, type ManagedEpisode, type ManagedFile, type Monitors, type Named, type Option, type Part, type Past, type Release, type Rename, type SessionUser, type Step, type Strays } from '#lib/types.ts';
+import { MONITORS, MOST_EPISODES, OPTIONS, type Change, type Choices, type Cleanup, type Managed, type ManagedEpisode, type ManagedFile, type Monitors, type Named, type Option, type Part, type Past, type Release, type Rename, type SessionUser, type Sharing, type Step, type Strays } from '#lib/types.ts';
 import { kindsOf, queueOf } from '#lib/rights.ts';
 import { ago, gigabytes, plural } from '../text.js';
 import { activityOf, changeDownload, fixProblem, importNow, type Done } from './activity.js';
@@ -240,7 +240,22 @@ export async function releases(key: string, part: Part, user: Manager): Promise<
 
 // ---- Changing things.
 
-async function deleteFiles(target: Target, part: Part): Promise<Done> {
+/** The other episodes of a show that are in the same files as these. They lose their file too. */
+async function sharers({ arr, work }: Target, ids: number[]): Promise<Sharing[]> {
+	if (arr === 'radarr' || !ids.length) return [];
+	const all = await everyEpisode(work.id);
+	const files = new Set(all.filter((e) => e.hasFile && ids.includes(e.id)).map((e) => e.episodeFileId));
+	return all.filter((e) => e.hasFile && files.has(e.episodeFileId) && !ids.includes(e.id)).map((e) => ({ id: e.id, name: `${seasonName(e.seasonNumber).toLowerCase()}, episode ${e.episodeNumber}` }));
+}
+/** Nothing goes that wasn't named before. */
+async function agreed(target: Target, ids: number[], also: number[] = []): Promise<Sharing[]> {
+	const others = await sharers(target, ids);
+	const unseen = others.filter((e) => !also.includes(e.id));
+	if (unseen.length) throw new ServiceError(`The same file also holds ${unseen.map((e) => e.name).join(' and ')}. Close this and open it again.`);
+	return others;
+}
+
+async function deleteFiles(target: Target, part: Part & { also?: number[] }): Promise<Done> {
 	const { arr, work, app } = target;
 	const { name, season, episode } = await partOf(target, part);
 	if (arr === 'radarr') {
@@ -250,6 +265,7 @@ async function deleteFiles(target: Target, part: Part): Promise<Done> {
 	}
 	if (!season) throw new ServiceError('Pick a season or an episode first.');
 	const files = await told(read<Copy[]>(arr, '/episodefile', { seriesId: String(work.id) }, 15_000));
+	if (episode) await agreed(target, [episode.id], part.also);
 	const ids = files.filter((f) => (episode ? f.id === episode.episodeFileId : f.seasonNumber === season.seasonNumber)).map((f) => f.id);
 	if (!ids.length) throw new ServiceError('There is no file to delete.');
 	await told(send(arr, 'DELETE', '/episodefile/bulk', {}, { episodeFileIds: ids }, 60_000));
@@ -259,15 +275,14 @@ async function deleteFiles(target: Target, part: Part): Promise<Done> {
 interface Event { id: number; eventType: string; downloadId?: string; date: string; episodeId?: number; data?: Record<string, string | undefined> }
 
 /** The file that is there now was a bad one: it goes, that same copy is never used again, and another is looked for. */
-async function fix(target: Target, part: Part): Promise<Done> {
+async function fix(target: Target, part: Part & { also?: number[] }): Promise<Done> {
 	const { arr, app, work } = target;
 	const { name, episode } = await partOf(target, part);
 	if (arr === 'sonarr' && !episode) throw new ServiceError('Pick an episode first.');
 	const file = arr === 'radarr' ? work.movieFile?.id : episode!.hasFile ? episode!.episodeFileId : 0;
 	if (!file) throw new ServiceError('There is no file to replace. Search for one instead.');
 	// One file can hold two episodes, and then both need a new one.
-	const same = arr === 'sonarr' ? (await episodesIn(work.id, episode!.seasonNumber)).filter((e) => e.episodeFileId === file) : [];
-	const ids = arr === 'radarr' ? [work.id] : same.map((e) => e.id);
+	const ids = arr === 'radarr' ? [work.id] : [episode!.id, ...(await agreed(target, [episode!.id], part.also)).map((e) => e.id)];
 
 	const past = (await told(read<Event[]>(arr, arr === 'radarr' ? '/history/movie' : '/history/series', arr === 'radarr' ? { movieId: String(work.id) } : { seriesId: String(work.id), seasonNumber: String(episode!.seasonNumber) }, 15_000)))
 		.filter((e) => arr === 'radarr' || ids.includes(e.episodeId ?? 0))
@@ -380,7 +395,7 @@ async function tagged(target: Target, ids: number[], add: string): Promise<Done>
 	const { arr, work } = target;
 	const known = await told(read<{ id: number; label: string }[]>(arr, '/tag'));
 	if (!ids.every((id) => known.some((t) => t.id === id))) throw new ServiceError('One of these tags isn’t there anymore. Close this and open it again.');
-	const label = add.toLowerCase().trim().replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '').slice(0, 40);
+	const label = add.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '').slice(0, 40);
 	if (add.trim() && !label) throw new ServiceError('Use letters and numbers for a new tag.');
 	const same = known.find((t) => t.label === label);
 	const made = label ? (same ?? ((await (await told(send(arr, 'POST', '/tag', {}, { label }))).json()) as { id: number; label: string })) : null;
@@ -407,7 +422,7 @@ async function describeFile(target: Target, c: Extract<Change, { do: 'details' }
 	return { message: `Saved: ${now}.`, log: `Changed a file of ${work.title} to ${now}` };
 }
 
-async function many(target: Target, ids: number[], what: Extract<Change, { do: 'many' }>['what']): Promise<Done> {
+async function many(target: Target, { episodes: ids, what, also }: Extract<Change, { do: 'many' }>): Promise<Done> {
 	showOnly(target);
 	const { arr, app, work } = target;
 	const some = (await everyEpisode(work.id)).filter((e) => ids.includes(e.id));
@@ -421,6 +436,7 @@ async function many(target: Target, ids: number[], what: Extract<Change, { do: '
 	if (what === 'files') {
 		const files = [...new Set(some.filter((e) => e.hasFile).map((e) => e.episodeFileId))];
 		if (!files.length) throw new ServiceError('There is no file to delete.');
+		await agreed(target, ids, also);
 		await told(send(arr, 'DELETE', '/episodefile/bulk', {}, { episodeFileIds: files }, 60_000));
 		return { message: `${plural(files.length, 'file')} of ${work.title} ${files.length === 1 ? 'was' : 'were'} deleted.`, log: `Deleted ${plural(files.length, 'file')} of ${work.title}` };
 	}
@@ -569,7 +585,7 @@ export async function change(key: string, c: Change, user: Manager): Promise<Don
 			case 'folder': return await moveTo(target, c.to, c.move);
 			case 'tags': return await tagged(target, c.tags, c.add);
 			case 'details': return await describeFile(target, c);
-			case 'many': return await many(target, c.episodes, c.what);
+			case 'many': return await many(target, c);
 			case 'add': return await addStrays(target, key, c);
 			case 'download': return await download(target, c.id, c.what, user);
 			case 'files': return await deleteFiles(target, c);

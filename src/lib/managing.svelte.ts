@@ -1,17 +1,23 @@
-import type { Change, Managed, Part, Step } from './types.js';
+import type { Change, Managed, ManagedEpisode, Part, Sharing, Step } from './types.js';
 
 /** What the popup shows instead of the title itself. */
 export type View =
 	| { name: 'pick'; part: Part; of: string }
-	| { name: 'files'; part: Part; of: string; what: string }
-	| { name: 'many'; episodes: number[]; files: number }
-	| { name: 'fix'; part: Part; of: string }
+	| { name: 'files'; part: Part; of: string; what: string; also?: Sharing[] }
+	| { name: 'many'; episodes: number[]; files: number; also: Sharing[] }
+	| { name: 'fix'; part: Part; of: string; also?: Sharing[] }
 	| { name: 'past'; part: Part; of: string }
 	| { name: 'names'; season?: number }
 	| { name: 'details'; of: string; id: number; quality: number; languages: number[] }
 	| { name: 'leave'; days: number }
 	| { name: 'remove' | 'folder' | 'tags' | 'add' }
 	| { name: 'gone'; message: string };
+
+/** The other episodes of a season that are in the same files as these. They lose their file too. */
+export function sharing(season: number, list: ManagedEpisode[], ids: number[]): Sharing[] {
+	const files = new Set(list.filter((e) => e.file && ids.includes(e.id)).map((e) => e.file!.id));
+	return list.filter((e) => e.file && files.has(e.file.id) && !ids.includes(e.id)).map((e) => ({ id: e.id, name: `${season ? `season ${season}` : 'specials'}, episode ${e.number}` }));
+}
 
 /** One title in Sonarr or Radarr: what is known about it, and everything that can be done to it. */
 export class Managing {

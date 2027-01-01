@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { chromium, type Browser } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { App, shows, Visitor, wordsOf } from './app.ts';
@@ -53,7 +53,7 @@ it('changes one setting at a time, and nothing else along with it', async () => 
 		['sonarr-12', { do: 'option', name: 'newSeasons', value: 'none' }], ['sonarr-12', { do: 'option', name: 'type', value: 'anime' }], ['sonarr-12', { do: 'option', name: 'seasonFolders', value: 'false' }],
 		['radarr-31', { do: 'option', name: 'from', value: 'inCinemas' }], ['sonarr-12', { do: 'monitors', how: 'future' }], ['sonarr-12', { do: 'monitors', how: 'none' }],
 		['sonarr-12', { do: 'folder', to: '/data/tv', move: true }], ['radarr-31', { do: 'folder', to: '/data/movies', move: false }],
-		['sonarr-12', { do: 'tags', tags: [2], add: '' }], ['radarr-31', { do: 'tags', tags: [], add: 'Movie Night!' }], ['radarr-31', { do: 'tags', tags: [1], add: 'KEEP' }],
+		['sonarr-12', { do: 'tags', tags: [2], add: '' }], ['radarr-31', { do: 'tags', tags: [], add: 'Movie Night!' }], ['radarr-31', { do: 'tags', tags: [1], add: 'KEEP' }], ['radarr-31', { do: 'tags', tags: [], add: 'Été' }],
 		['sonarr-12', { do: 'details', file: 502, quality: 7, languages: [2, 1] }], ['radarr-31', { do: 'details', file: 310, quality: 3, languages: [1] }]
 	] as [string, object][]) expect((await act(key, body)).status, JSON.stringify(body)).toBe(200);
 	const revision = '"revision":{"version":1,"real":0,"isRepack":false}';
@@ -63,7 +63,7 @@ it('changes one setting at a time, and nothing else along with it', async () => 
 		'sonarr POST /seasonpass {"series":[{"id":12,"monitored":true}],"monitoringOptions":{"monitor":"future"}}', 'sonarr POST /seasonpass {"series":[{"id":12,"monitored":false}],"monitoringOptions":{"monitor":"none"}}',
 		'sonarr PUT /series/editor {"seriesIds":[12],"rootFolderPath":"/data/tv","moveFiles":true}', 'radarr PUT /movie/editor {"movieIds":[31],"rootFolderPath":"/data/movies","moveFiles":false}',
 		'sonarr PUT /series/editor {"seriesIds":[12],"tags":[2],"applyTags":"replace"}', 'radarr POST /tag {"label":"movie-night"}', 'radarr PUT /movie/editor {"movieIds":[31],"tags":[3],"applyTags":"replace"}',
-		'radarr PUT /movie/editor {"movieIds":[31],"tags":[1,2],"applyTags":"replace"}',
+		'radarr PUT /movie/editor {"movieIds":[31],"tags":[1,2],"applyTags":"replace"}', 'radarr POST /tag {"label":"ete"}', 'radarr PUT /movie/editor {"movieIds":[31],"tags":[3],"applyTags":"replace"}',
 		`sonarr PUT /episodefile/editor {"episodeFileIds":[502],"languages":[{"id":1,"name":"English"},{"id":2,"name":"French"}],"quality":{"quality":{"id":7,"name":"Bluray-1080p"},${revision}}}`,
 		`radarr PUT /moviefile/editor {"movieFileIds":[310],"languages":[{"id":1,"name":"English"}],"quality":{"quality":{"id":3,"name":"WEBDL-1080p"},${revision}}}`
 	]);
@@ -80,6 +80,24 @@ it('works on several episodes, and renames and searches by season', async () => 
 	expect(work.commands).toEqual([{ name: 'MissingEpisodeSearch', seriesId: 12 }, { name: 'EpisodeSearch', episodeIds: [101, 201] }, { name: 'RenameFiles', seriesId: 12, files: [502, 503] }]);
 	expect(sent()).toEqual(['sonarr PUT /episode/monitor {"episodeIds":[101,201],"monitored":false}', 'sonarr DELETE /episodefile/bulk {"episodeFileIds":[501]}']);
 	expect((await see('sonarr-12?get=past&season=1&episode=102')).past).toHaveLength(2);
+});
+
+it('deletes no file with another episode in it before that one was named', async () => {
+	// Episodes 2 and 3 are one file.
+	shelf.episodes.find((e) => e.id === 103)!.episodeFileId = 502;
+	shelf.files = shelf.files.filter((f) => f.id !== 503);
+	for (const body of [{ do: 'many', episodes: [101, 102], what: 'files' }, { do: 'files', season: 1, episode: 102 }, { do: 'fix', season: 1, episode: 102 }, { do: 'fix', season: 1, episode: 102, also: [101] }]) {
+		const { status, message } = await act('sonarr-12', body);
+		expect([status, message], JSON.stringify(body)).toEqual([400, 'The same file also holds season 1, episode 3. Close this and open it again.']);
+	}
+	expect((await act('sonarr-12', { do: 'files', season: 1, episode: 102, also: 'x' })).status).toBe(400);
+	expect(sent()).toEqual([]);
+	// Both were picked, or the other one was named.
+	expect((await act('sonarr-12', { do: 'fix', season: 1, episode: 102, also: [103] })).status).toBe(200);
+	expect(work.commands).toEqual([{ name: 'EpisodeSearch', episodeIds: [102, 103] }]);
+	resetShelf();
+	shelf.episodes.find((e) => e.id === 103)!.episodeFileId = 502;
+	expect((await act('sonarr-12', { do: 'many', episodes: [102, 103], what: 'files' })).message).toBe('1 file of Kitchen Rivals was deleted.');
 });
 
 it('adds files that are on the disk already, only from the list it showed', async () => {
@@ -183,6 +201,43 @@ it.skipIf(!CHROME).for([1440, 390])('manages a show on its page, %i wide', async
 	await page.waitForURL('**/title/201');
 	await page.getByRole('link', { name: 'Manage Kitchen Rivals' }).waitFor();
 	expect(errors).toEqual([]);
+});
+
+it.skipIf(!CHROME)('names the other episode of a file before it goes', async () => {
+	shelf.episodes.find((e) => e.id === 103)!.episodeFileId = 502;
+	shelf.files = shelf.files.filter((f) => f.id !== 503);
+	await using t = await open(390, '/title/201?manage&season=1');
+	const { page, popup } = t;
+	const says = popup.getByText('The same file also holds season 1, episode 3. It loses its file too.');
+	await page.getByRole('button', { name: 'Salt and Smoke' }).click();
+	for (const name of ['Fix a bad copy', 'Delete file']) {
+		await page.getByRole('button', { name, exact: true }).click();
+		await says.waitFor();
+		await popup.getByRole('button', { name: 'Close' }).click();
+	}
+	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	await page.getByText('Salt and Smoke').click();
+	await page.getByRole('button', { name: 'Delete files' }).click();
+	await says.waitFor();
+	expect(sent()).toEqual([]);
+	await popup.getByRole('button', { name: 'Yes, delete them' }).click();
+	await expect.poll(sent).toEqual(['sonarr DELETE /episodefile/bulk {"episodeFileIds":[502]}']);
+});
+
+it.skipIf(!CHROME)('reloads once when its part can’t be loaded, and then says so', async () => {
+	const dir = 'build/client/_app/immutable/chunks';
+	const part = readdirSync(dir).find((f) => f.endsWith('.js') && readFileSync(`${dir}/${f}`, 'utf8').includes('What to do with the selected episodes'))!;
+	await using t = await open(1440, '/title/201');
+	const { page } = t;
+	let loads = 0;
+	page.on('request', (r) => void (r.isNavigationRequest() && loads++));
+	await page.route((u) => u.pathname.endsWith(part), (r) => r.fulfill({ status: 429 }));
+	await page.goto(`${app.url}/title/201?manage`);
+	await page.getByText('This can’t be loaded right now.').waitFor();
+	expect(loads).toBe(2);
+	await page.unrouteAll();
+	await page.getByRole('button', { name: 'Try again' }).click();
+	await page.getByRole('heading', { name: 'Settings' }).waitFor();
 });
 
 it.skipIf(!CHROME)('manages a movie on its page, and takes it out after asking', async () => {

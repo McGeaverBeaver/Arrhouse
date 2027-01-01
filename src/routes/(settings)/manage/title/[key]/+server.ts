@@ -30,13 +30,14 @@ function part(season: unknown, episode: unknown): Part | null {
 /** Only exactly these are let through, because some of them delete files. */
 function read(b: Record<string, unknown>): Change | null {
 	const p = part(b.season, b.episode);
-	if (!p) return null;
+	if (!p || !(b.also === undefined || wholes(b.also))) return null;
+	const also = (b.also as number[] | undefined) ?? [];
 	switch (b.do) {
 		case 'profile': return whole(b.profile) ? { do: 'profile', profile: b.profile } : null;
 		case 'monitor': return typeof b.on === 'boolean' ? { do: 'monitor', on: b.on, ...p } : null;
 		case 'search': return { do: 'search', ...p };
-		case 'files': return { do: 'files', ...p };
-		case 'fix': return { do: 'fix', ...p };
+		case 'files': return { do: 'files', ...p, also };
+		case 'fix': return { do: 'fix', ...p, also };
 		case 'download': return typeof b.id === 'string' && STEPS.includes(b.what as Step) ? { do: 'download', id: b.id, what: b.what as Step } : null;
 		case 'get': return typeof b.list === 'string' && whole(b.n) ? { do: 'get', list: b.list, n: b.n } : null;
 		case 'remove': return whole(b.id) && typeof b.files === 'boolean' ? { do: 'remove', id: b.id, files: b.files } : null;
@@ -50,7 +51,7 @@ function read(b: Record<string, unknown>): Change | null {
 		case 'folder': return typeof b.to === 'string' && typeof b.move === 'boolean' ? { do: 'folder', to: b.to, move: b.move } : null;
 		case 'tags': return wholes(b.tags, 200) && typeof b.add === 'string' && b.add.length <= 100 ? { do: 'tags', tags: b.tags, add: b.add } : null;
 		case 'details': return whole(b.file) && whole(b.quality) && wholes(b.languages, 50) ? { do: 'details', file: b.file, quality: b.quality, languages: b.languages } : null;
-		case 'many': return wholes(b.episodes) && (b.what === 'search' || b.what === 'on' || b.what === 'off' || b.what === 'files') ? { do: 'many', episodes: b.episodes, what: b.what } : null;
+		case 'many': return wholes(b.episodes) && (b.what === 'search' || b.what === 'on' || b.what === 'off' || b.what === 'files') ? { do: 'many', episodes: b.episodes, what: b.what, also } : null;
 		case 'add': {
 			const files = Array.isArray(b.files) && b.files.length > 0 && b.files.length <= 300 ? (b.files as Record<string, unknown>[]) : [];
 			const ok = files.filter((f): f is { n: number; episodes: number[] } => f !== null && typeof f === 'object' && whole(f.n) && wholes(f.episodes, 50)).map(({ n, episodes }) => ({ n, episodes }));

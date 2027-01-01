@@ -3,8 +3,8 @@
 	import { page } from '$app/state';
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { Managing, type View } from './managing.svelte.ts';
-	import { MONITORS, OPTIONS, WAITS, type Cleanup, type ManagedEpisode, type ManagedFile, type ManagedSeason, type Monitors, type Option } from './types.js';
+	import { Managing, sharing, type View } from './managing.svelte.ts';
+	import { MONITORS, OPTIONS, WAITS, type Cleanup, type ManagedEpisode, type ManagedFile, type ManagedSeason, type Monitors, type Option, type Sharing } from './types.js';
 	import ManageGoing from './ManageGoing.svelte';
 	import ManageSheet from './ManageSheet.svelte';
 	import More from './More.svelte';
@@ -153,10 +153,10 @@
 {#snippet chevron()}
 	<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
 {/snippet}
-{#snippet fileButtons(f: ManagedFile, part: { season?: number; episode?: number }, of: string, size: string)}
-	<button class="btn sec" disabled={off} onclick={() => (view = { name: 'fix', part, of })}>Fix a bad copy</button>
+{#snippet fileButtons(f: ManagedFile, part: { season?: number; episode?: number }, of: string, size: string, also: Sharing[] = [])}
+	<button class="btn sec" disabled={off} onclick={() => (view = { name: 'fix', part, of, also })}>Fix a bad copy</button>
 	<button class="btn sec" disabled={off} onclick={() => describe(f, of)}>Quality and language</button>
-	<button class="btn danger far" disabled={off} onclick={() => (view = { name: 'files', part, of, what: `the file${size && ` (${size})`}` })}>Delete file</button>
+	<button class="btn danger far" disabled={off} onclick={() => (view = { name: 'files', part, of, what: `the file${size && ` (${size})`}`, also })}>Delete file</button>
 {/snippet}
 
 <div class="pad mode">
@@ -244,7 +244,7 @@
 															<button class="btn sec" disabled={off} onclick={() => m.act('set', { do: 'search', ...part })}>Search</button>
 															<button class="btn sec" disabled={off} onclick={() => (view = { name: 'pick', part, of: nameOf(s, e) })}>Pick a download</button>
 															<button class="btn sec" disabled={off} onclick={() => (view = { name: 'past', part, of: nameOf(s, e) })}>History</button>
-															{#if e.file}{@render fileButtons(e.file, part, nameOf(s, e), '')}{/if}
+															{#if e.file}{@render fileButtons(e.file, part, nameOf(s, e), '', sharing(s.number, list, [e.id]))}{/if}
 														</div>
 													</div>
 												{/if}
@@ -303,7 +303,7 @@
 		<button class="btn sec" disabled={off || !picked.size} onclick={() => many('search')}>Search</button>
 		<button class="btn sec" disabled={off || !picked.size} onclick={() => many('on')}>Monitor</button>
 		<button class="btn sec" disabled={off || !picked.size} onclick={() => many('off')}>Don’t monitor</button>
-		<button class="btn danger" disabled={off || !chosen.some((e) => e.hasFile)} onclick={() => (view = { name: 'many', episodes: [...picked], files: chosen.filter((e) => e.hasFile).length })}>Delete files</button>
+		<button class="btn danger" disabled={off || !chosen.some((e) => e.hasFile)} onclick={() => (view = { name: 'many', episodes: [...picked], files: chosen.filter((e) => e.hasFile).length, also: Object.entries(lists).flatMap(([n, list]) => sharing(Number(n), list, [...picked])) })}>Delete files</button>
 	</div>
 {/if}
 {#if view}<ManageSheet {m} bind:view onclose={closed} />{:else}<Toast form={m.said} />{/if}

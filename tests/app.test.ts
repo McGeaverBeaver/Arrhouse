@@ -1650,7 +1650,7 @@ describe('managing a title', () => {
 		shelf.episodes[1].episodeFileId = 501;
 		expect((await act('201', { do: 'fix', season: 1 })).status).toBe(400);
 		expect((await act('201', { do: 'fix', season: 2, episode: 201 })).message).toContain('no file');
-		expect((await act('201', { do: 'fix', season: 1, episode: 101 })).status).toBe(200);
+		expect((await act('201', { do: 'fix', season: 1, episode: 101, also: [102] })).status).toBe(200);
 		expect(shelf.asked.map((a) => a.trim())).toEqual(['sonarr DELETE /episodefile/501', 'sonarr PUT /episode/monitor {"episodeIds":[101,102],"monitored":true}', expect.stringMatching(/^sonarr POST \/history\/failed\/91[01]$/)]);
 		expect(work.commands.at(-1)).toEqual({ name: 'EpisodeSearch', episodeIds: [101, 102] });
 	});

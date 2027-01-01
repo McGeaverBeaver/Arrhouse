@@ -282,12 +282,12 @@ export type Change =
 	| { do: 'profile'; profile: number }
 	| ({ do: 'monitor'; on: boolean } & Part)
 	| ({ do: 'search' } & Part)
-	/** Turns down the copy that is there now, and looks for another one. */
-	| ({ do: 'fix' } & Part)
+	/** Turns down the copy that is there now, and looks for another one. `also` are the other episodes in the same file, which were shown. */
+	| ({ do: 'fix'; also?: number[] } & Part)
 	| { do: 'download'; id: string; what: Step }
 	| { do: 'get'; list: string; n: number }
 	/** `files` deletes files and keeps the title. `remove` takes the title out, with or without its files. */
-	| ({ do: 'files' } & Part)
+	| ({ do: 'files'; also?: number[] } & Part)
 	| { do: 'remove'; id: number; files: boolean }
 	/** Gives the files the names that are set in the service. */
 	| { do: 'rename'; season?: number }
@@ -305,10 +305,12 @@ export type Change =
 	/** `add` is the name of one that isn't there yet. */
 	| { do: 'tags'; tags: number[]; add: string }
 	| { do: 'details'; file: number; quality: number; languages: number[] }
-	| { do: 'many'; episodes: number[]; what: 'search' | 'on' | 'off' | 'files' }
+	| { do: 'many'; episodes: number[]; what: 'search' | 'on' | 'off' | 'files'; also?: number[] }
 	/** Files from the list that the server keeps. */
 	| { do: 'add'; list: string; files: { n: number; episodes: number[] }[] };
 
+/** An episode that would lose its file along with another one, because one file holds both. */
+export interface Sharing { id: number; name: string }
 /** A file that gets another name, and something that happened to a title. */
 export interface Rename { from: string; to: string }
 export interface Past { what: string; when: string; name: string }

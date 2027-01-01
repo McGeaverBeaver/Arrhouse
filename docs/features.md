@@ -207,7 +207,7 @@ For admins, and for roles that manage movies or shows. Press **Manage** on a tit
 - **Monitor** sets what is monitored in one step: all, future or missing episodes, the latest season, or nothing.
 - **Select** works on several episodes at once: search, monitor or delete their files. A search takes 50 episodes at most, because Sonarr asks every indexer for each one.
 - **Search for missing** looks for everything that is monitored and out but not there.
-- **Fix a bad copy** deletes the file, rules that download out, and looks for another one.
+- **Fix a bad copy** deletes the file, rules that download out, and looks for another one. When a file holds two episodes, the other one is named before anything is deleted, here and with **Delete files**.
 - **Quality and language** corrects what Sonarr or Radarr thinks a file is. The file itself stays the same.
 - **Add files** finds files in the title's folder that Sonarr or Radarr doesn't know yet. You choose which episode each one is.
 - **Settings** has the quality, the folder and the tags of this title. Shows also have their type, season folders and what happens with new seasons. Movies have when to start looking for them. Changing the folder moves the files along, unless you turn that off.
