@@ -7,6 +7,9 @@
 - Searches, and deleting more than five files, from the page of a show are tasks too.
 - After a restart a task doesn't begin again by itself. It says how far it got.
 - **Recent changes** has one line for a whole task, instead of one for every 25 titles.
+- The buttons in the popup of a title are on one line on a computer, and fill their rows on a phone.
+- **Go to the movie** and **Go to the show** are in every popup, also for titles that aren't in the library.
+- The popup has **Find a trailer** too, for a title without one.
 
 ## 1.0.73
 

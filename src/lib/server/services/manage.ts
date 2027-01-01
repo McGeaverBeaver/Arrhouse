@@ -280,7 +280,8 @@ async function deleteAll(target: Target, files: number[], of: string, user: Mana
 	const parts: TaskPart[] = [];
 	for (let i = 0; i < files.length; i += AT_ONCE) {
 		const ids = files.slice(i, i + AT_ONCE);
-		parts.push({ size: ids.length, run: async () => {
+		parts.push({ size: ids.length, run: async (sent) => {
+			sent(ids.length);
 			await drop(ids);
 			if (i + AT_ONCE >= files.length) await then();
 		} });
@@ -360,9 +361,9 @@ const about = ({ arr, work }: Target) => `${arr}-${work.id}`;
 /** A search goes on in Sonarr for as long as the indexers take. This shows how far it is, and lets it be stopped. */
 const follow = (target: Target, name: string, user: Manager, commands: object[]) =>
 	startWithFirst(user, {
-		kind: target.arr === 'radarr' ? 'movie' : 'tv', name: `Search for ${name}`, about: about(target), total: commands.length, quiet: commands.length === 1, log: () => '',
+		kind: target.arr === 'radarr' ? 'movie' : 'tv', name: `Search for ${name}`, about: about(target), total: commands.length, quiet: commands.length === 1,
 		end: () => `${target.app} looked for ${name}. What it found shows up as a download.`,
-		parts: commands.map((c) => ({ size: 1, run: async () => numberOf(await told(send(target.arr, 'POST', '/command', {}, c))) }))
+		parts: commands.map((c) => ({ size: 1, run: async (sent) => (sent(1), numberOf(await told(send(target.arr, 'POST', '/command', {}, c)))) }))
 	});
 
 async function search(target: Target, part: Part, user: Manager): Promise<Done> {

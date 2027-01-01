@@ -70,7 +70,7 @@ export interface Peek extends Omit<Coming, 'time' | 'channel' | 'logo' | 'number
 }
 
 /** What the preview looks up once it's open. */
-export interface Extras { /** Keys of YouTube. */ trailers: string[]; run: Run | '' }
+export interface Extras { /** Keys of YouTube. */ trailers: string[]; run: Run | ''; /** For looking for a trailer, when there is none. */ year: string }
 
 /** Apps for phones that can be opened from a link. */
 export const NATIVES = ['plex', 'immich', 'nextcloud', 'homeassistant', 'bitwarden'] as const;

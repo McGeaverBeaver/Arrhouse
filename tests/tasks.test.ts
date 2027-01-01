@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+import { DatabaseSync } from 'node:sqlite';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { TaskLine } from '../src/lib/types.js';
 import { App, shows as has, Visitor } from './app.ts';
@@ -167,9 +168,42 @@ it('leaves alone what is gone by then, or what has another name now', async () =
 	await until(first, 'done');
 	// Radarr's list is read again after each task.
 	await until(id, 'done');
-	const gone = removed();
-	expect(gone).toContain(445);
-	if (!gone.includes(444)) expect((await one(id))!.note).toContain('weren’t there anymore');
+	// Each one is looked at again right before, so it doesn't matter how old the list is.
+	expect(removed()).toEqual([445, 446]);
+	expect((await one(id))!.note).toMatch(/^2 movies and their files were deleted\..* 2 others weren’t there anymore\.$/);
+});
+
+it('doesn’t say that files were deleted when the titles were gone already', async () => {
+	movies.slow = 100;
+	await start(owner, 'movie', range(421, 12), { do: 'remove', files: false });
+	const id = await start(owner, 'movie', range(421, 12), { do: 'remove', files: true });
+	await until(id, 'done');
+	expect((await one(id))!.note).toBe('All 12 weren’t there anymore, so nothing was done.');
+});
+
+it('goes on for somebody authentik can’t be asked about, and doesn’t end their sign-in', async () => {
+	control.offlineAccess = false;
+	await helper.post('/auth/logout', {});
+	const v = await as(PEOPLE.family);
+	control.offlineAccess = true;
+	movies.slow = 100;
+	await start(v, 'movie', range(56, 44), { do: 'monitor', on: false });
+	const id = await start(v, 'movie', range(56, 44), { do: 'monitor', on: true });
+	const db = new DatabaseSync(`${app.config}/home.db`);
+	db.prepare('UPDATE sessions SET checked_at = ? WHERE refresh_token IS NULL AND user_id = ?').run(Date.now() - 16 * 60_000, PEOPLE.family.sub);
+	db.close();
+	await until(id, 'done');
+	helper = await as(PEOPLE.family);
+});
+
+it('says that more may be gone when Radarr stops answering halfway', async () => {
+	await expect.poll(async () => (await owner.go('/library/ids')).status).toBe(200);
+	movies.drop = true;
+	const id = await start(owner, 'movie', range(251, 15), { do: 'remove', files: true });
+	await until(id, 'failed');
+	movies.drop = false;
+	expect((await one(id))!.note).toMatch(/^0 of 15 done\. Up to 10 may be done\. /);
+	expect(await log()).toContain('Delete 15 movies and their files, cut off. Up to 10 may be done.');
 });
 
 it('doesn’t use the numbers of one Radarr at another', async () => {
@@ -221,6 +255,24 @@ it('does the same from the page of a show: one episode at a time, and many files
 	await post(owner, '/tasks', { do: 'clear', id });
 });
 
+it.skipIf(!CHROME)('shows Stop on the page of a show right after the press', async () => {
+	shows.episodes = range(1, 12).map((n) => ({ id: 700 + n, seasonNumber: 1, episodeNumber: n, monitored: true, hasFile: true, episodeFileId: 900 + n, airDateUtc: '2024-01-01T00:00:00Z' }));
+	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+	try {
+		const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+		await context.addCookies([...owner.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
+		const page = await context.newPage();
+		await page.goto(`${app.url}/title/sonarr-12?manage`);
+		await page.waitForLoadState('networkidle');
+		shows.lasting = true;
+		await page.getByRole('button', { name: /^Search/ }).first().click();
+		await page.getByRole('button', { name: /^Stop: / }).click({ timeout: 4000 });
+		await page.getByText(/^(Stopped after|Sonarr was already)/).waitFor({ timeout: 4000 });
+	} finally {
+		await browser.close();
+	}
+}, 30_000);
+
 it.skipIf(!CHROME)('can be left and stopped from Activity, and seen in the Library', async () => {
 	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
 	try {
@@ -265,15 +317,18 @@ it('doesn’t begin again after a restart, and says how far it got', async () =>
 	const id = await start(owner, 'movie', range(541, 60), { do: 'remove', files: true });
 	const waiting = await start(owner, 'movie', range(541, 5), { do: 'search' });
 	await expect.poll(async () => (await one(id))!.done, { interval: 20 }).toBeGreaterThanOrEqual(10);
+	// Radarr is busy with a part.
+	await expect.poll(async () => removed().length - (await one(id))!.done, { interval: 20 }).toBe(10);
 	await app.stop();
 	const before = removed().length;
 	await app.start(SETTINGS);
 	const t = (await one(id))!;
-	expect(t).toMatchObject({ state: 'failed', note: `Arrhouse restarted after ${t.done} of 60. The rest wasn’t done.` });
+	expect(t).toMatchObject({ state: 'failed', note: `Arrhouse restarted after ${t.done} of 60. Up to 10 more may be done too.` });
 	expect(t.done).toBeGreaterThanOrEqual(10);
 	expect(before - t.done).toBeLessThanOrEqual(10);
-	expect((await one(waiting))!.note).toContain('after 0 of 5');
+	expect((await one(waiting))!.note).toBe('Arrhouse restarted after 0 of 5. The rest wasn’t done.');
 	await new Promise((r) => setTimeout(r, 600));
 	expect(removed()).toHaveLength(before);
 	expect(has(await log(), `Deleted ${t.done} movies`)).toBe(true);
+	expect(await log()).toContain('with their files. Up to 10 more may be done too.');
 }, 30_000);

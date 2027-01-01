@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { mayManage } from './rights.ts';
+	import { findTrailer } from './trailer.ts';
 	import type { Extras, Peek } from './types.js';
 	import Ask from './Ask.svelte';
 	import AskSeasons from './AskSeasons.svelte';
@@ -15,19 +16,26 @@
 		if (peek) dialog?.showModal();
 		else dialog?.close();
 	});
-	/** Looked up once the preview is open. Without one there's no button. */
+	/** Where more is looked up once the preview is open. */
 	const at = $derived(peek?.href.startsWith('/title/') ? peek.href : '');
-	/** It isn't in the library, so there is nothing to go to or to manage: only to ask for. Its name still leads to its page. */
+	/** It isn't in the library, so there is nothing to manage. Its name leads to its page too. */
 	const missing = $derived(/^\/title\/(movie|tv)-/.test(at));
-	const NOTHING: Extras = { trailers: [], run: '' };
+	const NOTHING: Extras = { trailers: [], run: '', year: '' };
 	let extras = $state.raw(NOTHING);
+	/** Until then nobody knows whether there is a trailer. */
+	let looked = $state(false);
 	const trailers = $derived(extras.trailers);
 	const run = $derived(peek?.kind === 'show' && (peek.run || extras.run));
 	$effect(() => {
 		extras = NOTHING;
+		looked = false;
 		if (!at) return;
 		const stop = new AbortController();
-		fetch(`${at}/extras`, { redirect: 'error', signal: stop.signal }).then((r) => (r.ok ? (r.json() as Promise<Extras>) : NOTHING)).then((got) => (extras = got), () => {});
+		fetch(`${at}/extras`, { redirect: 'error', signal: stop.signal }).then((r) => (r.ok ? (r.json() as Promise<Extras>) : NOTHING)).catch(() => NOTHING).then((got) => {
+			if (stop.signal.aborted) return;
+			extras = got;
+			looked = true;
+		});
 		return () => stop.abort();
 	});
 </script>
@@ -52,8 +60,9 @@
 					{#if peek.play}<Play href={peek.play} />{/if}
 					{#if peek.request}<Ask title={peek.request} name={peek.title} />{/if}
 					{#if peek.seasons}{#key peek.seasons}<AskSeasons title={peek.seasons} name={peek.title} />{/key}{/if}
-					{#if peek.href && !missing}<a class={['btn', peek.play ? 'sec' : 'pri']} href={peek.href}>{peek.more}</a>{/if}
-					{#if trailers.length}<Trailer keys={trailers} title={peek.title} />{/if}
+					{#if peek.href}<a class={['btn', peek.play || peek.request || peek.seasons ? 'sec' : 'pri']} href={peek.href}>{peek.more}</a>{/if}
+					{#if trailers.length}<Trailer keys={trailers} title={peek.title} />
+					{:else if looked}<a class="btn sec" href={findTrailer(peek.title, extras.year)} target="_blank" rel="noreferrer">Find a trailer</a>{/if}
 					{#if !missing && mayManage(page.data.rights, peek.kind === 'show' ? 'tv' : 'movie') && peek.href.startsWith('/title/')}<Manage at={peek.href.slice(7)} title={peek.title} />{/if}
 				</div>
 				{#if peek.play && peek.href.startsWith('/title/')}<a class="txt" href="{peek.href}#report">Report a problem</a>{/if}
@@ -147,9 +156,30 @@
 	}
 	.acts {
 		align-self: stretch;
+		gap: 10px;
 		margin-top: 10px;
 	}
+	.acts > :global(.btn) {
+		padding-inline: 16px;
+	}
+	/* They don't all fit next to each other on a phone, so each row is filled. */
+	@media (max-width: 699px) {
+		.acts > :global(:is(.btn, form)) {
+			flex: 1 1 auto;
+		}
+		.acts > :global(form > .btn) {
+			width: 100%;
+		}
+	}
+	/* Wide enough for all four on one line. */
 	@media (min-width: 700px) {
+		.sheet {
+			width: min(720px, calc(100vw - 32px));
+			max-width: none;
+		}
+		.art img {
+			aspect-ratio: 2 / 1;
+		}
 		.words {
 			padding-inline: 32px;
 			padding-bottom: 32px;

@@ -9,9 +9,9 @@ import { ServiceError } from '#lib/server/services/http.ts';
 import { managerOf, placeOf } from '#lib/server/services/manage.ts';
 import { inLibrary, seerrReady, titleStatus, tmdbId } from '#lib/server/services/seerr.ts';
 import { plural, runtime } from '#lib/server/text.ts';
+import { findTrailer } from '#lib/trailer.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-const findTrailer = (title: string, year: string | number) => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${title} ${year} trailer`)}`;
 const ready = { state: 'ready' as const, step: 0, text: 'Ready to watch', percent: null };
 
 /** What somebody manages, by its number in Radarr or Sonarr. It may not be in the library yet, and then it still gets a page. */

@@ -179,7 +179,8 @@ export const stillSignedIn = async (id: string): Promise<SessionUser | null> => 
 export async function stillMay(id: string, kind: 'movie' | 'tv'): Promise<boolean> {
 	const row = db.prepare('SELECT * FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY checked_at DESC LIMIT 1').get(id, Date.now()) as Row | undefined;
 	if (row) {
-		const user = await current(row);
+		// Without a refresh token there is nothing to ask authentik with. What it said last counts, as it does after signing out, and the sign-in itself ends at the next visit.
+		const user = row.kind === 'oidc' && !row.refresh_token ? toUser(row) : await current(row);
 		return user !== null && mayManage(accessOf(user).rights, kind);
 	}
 	if (id === 'local') return localOn();

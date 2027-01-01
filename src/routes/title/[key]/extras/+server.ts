@@ -10,7 +10,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	const slug = parseSlug(params.key);
 	if (slug) return json(await extrasFor(slug.kind, slug.id));
 	const item = getItem(params.key, (await sectionsFor(locals.user!)).sections);
-	if (!item) return json({ trailers: [], run: '' });
+	if (!item) return json({ trailers: [], run: '', year: '' });
 	const more = await extrasFor(item.type === 'movie' ? 'movie' : 'tv', tmdbId(item.guids));
-	return json({ ...more, run: more.run || runOfItem(item) });
+	return json({ ...more, run: more.run || runOfItem(item), year: String(item.year ?? '') });
 };

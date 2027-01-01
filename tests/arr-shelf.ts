@@ -12,7 +12,7 @@ const PROFILES = [{ id: 4, name: 'HD 1080p' }, { id: 6, name: 'Ultra HD 4K' }];
 export async function arrShelf(kind: 'movie' | 'tv', key: string, titles: Title[], fresh: object[]) {
 	const [name, ids] = kind === 'movie' ? ['movie', 'movieIds'] : ['series', 'seriesIds'];
 	const shelf = {
-		titles, url: '', refuse: '', slow: 0,
+		titles, url: '', refuse: '', slow: 0, /** Does what it's told, and hangs up without an answer. */ drop: false,
 		/** Commands answer with a number when this is set, and go on until they are in `over`. */
 		lasting: false, /** Of every show. */ episodes: [] as { id: number; seasonNumber: number; episodeNumber: number; monitored: boolean; hasFile: boolean; episodeFileId: number; airDateUtc: string }[], commands: 0, over: new Set<number>(), cancelled: [] as number[], started: new Set<number>(),
 		/** Everything that was asked to change, in order. */
@@ -55,6 +55,7 @@ export async function arrShelf(kind: 'movie' | 'tv', key: string, titles: Title[
 			const { [ids]: some, ...set } = sent as Record<string, unknown> & Record<string, number[]>;
 			if (req.method === 'DELETE') shelf.titles = shelf.titles.filter((t) => !some.includes(t.id));
 			else for (const t of shelf.titles) if (some.includes(t.id)) Object.assign(t, set);
+			if (shelf.drop) return void req.socket.destroy();
 			return say(req.method === 'DELETE' ? {} : shelf.titles.filter((t) => some.includes(t.id)), 202);
 		}
 		const one = shelf.titles.find((t) => path === `/${name}/${t.id}`);

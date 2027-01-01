@@ -7,6 +7,8 @@ class Tasks {
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#watching = new Set<(ended: TaskLine[]) => void>();
 	#turn = 0;
+	/** The last question had no answer, so it's asked again sooner. */
+	#missed = false;
 
 	readonly open = (t: TaskLine) => t.state === 'waiting' || t.state === 'running';
 
@@ -21,6 +23,7 @@ class Tasks {
 	async look(body?: { do: 'stop' | 'clear'; id: number }): Promise<boolean> {
 		const mine = ++this.#turn;
 		const r = await fetch('/tasks', { redirect: 'error', ...(body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) }).then(async (r) => (r.ok ? (await r.json()).tasks : null), () => null);
+		this.#missed = r === null;
 		// A newer question is on its way, and knows more.
 		if (r && mine === this.#turn) this.take(r);
 		else this.#next();
@@ -30,7 +33,7 @@ class Tasks {
 		clearTimeout(this.#timer);
 		if (!this.#watching.size) return;
 		const busy = this.list?.some(this.open);
-		this.#timer = setTimeout(() => (document.visibilityState === 'visible' ? void this.look() : this.#next()), busy ? 2000 : 30_000);
+		this.#timer = setTimeout(() => (document.visibilityState === 'visible' ? void this.look() : this.#next()), busy ? 2000 : this.#missed ? 10_000 : 30_000);
 	}
 	/** Keeps the list current as long as somebody looks at it. `tell` hears which ones have ended. */
 	watch(tell: (ended: TaskLine[]) => void): () => void {

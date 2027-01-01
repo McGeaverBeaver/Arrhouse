@@ -78,10 +78,10 @@ Titles in a library that isn't shared with someone never show up there. Someone 
 
 ## Trailers
 
-With Seerr connected, the preview of a movie or show has a **Trailer** button, and so does its own page. The trailer plays in a popup. Pressing **More about it** at the top of Home, or a poster on Home, on a full page or on the page of a person or studio opens that preview. For a title that isn't in the library, the preview only has Request and Trailer, and for a show you pick the seasons or episodes there. Press the name for the title's own page.
+With Seerr connected, the preview of a movie or show has a **Trailer** button, and so does its own page. The trailer plays in a popup. Pressing **More about it** at the top of Home, or a poster on Home, on a full page or on the page of a person or studio opens that preview. For a title that isn't in the library, the preview has Request, and for a show you pick the seasons or episodes there. **Go to the movie** or **Go to the show** opens the title's own page.
 
 - The video comes from YouTube, in YouTube's own player. Nothing is asked of YouTube before somebody presses the button. Then YouTube sees that person's IP address and the address of your site, which it requires. Arrhouse uses the player that YouTube calls privacy-enhanced (`youtube-nocookie.com`).
-- Seerr says which trailers there are. Without one, the preview has no button, and the page of the title has a link to look for one on YouTube.
+- Seerr says which trailers there are. Without one, **Find a trailer** looks for it on YouTube.
 - Some owners only let a trailer play on YouTube itself. Arrhouse then tries up to two others, and after that it says so. **Open on YouTube** is always there.
 - **A proxy with its own security header** has to allow the player in `frame-src`. With only `https://*.youtube.com` in there, Arrhouse uses YouTube's normal player. When neither is allowed, the trailer only opens on YouTube.
 
@@ -218,7 +218,7 @@ Changing many titles, searching for them or removing them can take long. That ru
 - You see how far each one is in **Activity**, and at the top of the Library. Searches, and deleting more than five files, from the page of a show are there too.
 - **Stop** works at any time. What is being done at that moment is still finished, which is ten titles at most when removing. What is removed doesn't come back.
 - Tasks for Radarr wait for each other, and so do tasks for Sonarr. A search goes on with the next titles when the last ones were looked up, so your indexers don't get everything at once.
-- **After a restart** a task doesn't go on by itself. It says how far it got, and you can select the rest again.
+- **After a restart** a task doesn't go on by itself. It says how far it got, and whether a few more may be done, and you can select the rest again.
 - A task stops when the person who started it may no longer manage those titles. Signing out doesn't stop it.
 - People who manage movies see the tasks for movies, and the same for shows. Admins see all of them, and who started each one.
 

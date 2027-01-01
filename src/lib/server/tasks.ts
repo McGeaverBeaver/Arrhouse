@@ -15,18 +15,21 @@ import { inTurn } from './turns.js';
  */
 type Kind = 'movie' | 'tv';
 type State = TaskLine['state'];
-/** `run` answers with the number of a command when the part is only over once that has ended. */
-export interface Part { size: number; run: () => Promise<number | void> }
+/**
+ * `run` answers with the number of a command when the part is only over once that has ended. It calls `sent` right before it
+ * changes something, with how many: when no answer comes, those may have been done.
+ */
+export interface Part { size: number; run: (sent: (count: number) => void) => Promise<number | void> }
 export interface Job {
 	kind: Kind; /** Such as "Delete 568 movies". */ name: string; total: number; parts: Part[];
 	/** What is said when all of it is done, such as how many there were. */ end: () => string;
-	/** For the record of changes, about what is done so far. Empty when there's nothing to tell, or when it's in there already. */ log: (done: number) => string;
+	/** For the record of changes, about what is done so far. Left out when it's in there already. */ log?: (done: number) => string;
 	/** Which title it's about, such as "sonarr-12". */ about?: string;
 	/** Waits for the ones before it of the same kind. */ queue?: boolean;
 	/** Nothing is said when it went well. */ quiet?: boolean;
 	after?: () => void;
 }
-interface Row { id: number; user_id: string; who: string; kind: Kind; about: string; name: string; total: number; done: number; state: State; note: string; log: string; at: number; ended: number }
+interface Row { id: number; user_id: string; who: string; kind: Kind; about: string; name: string; total: number; done: number; /** Asked for, and not answered yet. */ trying: number; state: State; note: string; log: string; at: number; ended: number }
 interface Running { stop: boolean; wake: () => void; command: number }
 
 const ARR: Record<Kind, Arr> = { movie: 'radarr', tv: 'sonarr' };
@@ -39,12 +42,20 @@ const going = new Map<number, Running>();
 const get = (id: number) => db.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as Row | undefined;
 const end = (id: number, state: State, note: string) => void db.prepare('UPDATE tasks SET state = ?, note = ?, ended = ? WHERE id = ?').run(state, note, Date.now(), id);
 const soFar = (t: Row) => `${t.done} of ${t.total}`;
+/** Nobody may think that those are still there. */
+const maybe = ({ done, trying }: Row) => `${trying > 1 ? `Up to ${trying}` : 'One'}${done ? ' more may be done too' : ' may be done'}.`;
+/** Whether it may have been done all the same. A refusal says no, and one that nobody listened to was never heard. */
+function unanswered(error: unknown) {
+	if (!(error instanceof ServiceError)) return true;
+	const code = String((error.cause as { cause?: { code?: unknown } } | undefined)?.cause?.code ?? '');
+	return !error.status && !['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'].includes(code);
+}
 
 /** After a start. Whatever was going on has ended with the last one. */
 export function endCutTasks() {
 	for (const t of db.prepare(`SELECT * FROM tasks WHERE state IN ${OPEN}`).all() as unknown as Row[]) {
-		end(t.id, 'failed', `Arrhouse restarted after ${soFar(t)}. The rest wasn’t done.`);
-		if (t.log) audit(t.who, t.log);
+		end(t.id, 'failed', `Arrhouse restarted after ${soFar(t)}. ${t.trying ? maybe(t) : 'The rest wasn’t done.'}`);
+		if (t.log) audit(t.who, t.trying ? `${t.log}. ${maybe(t)}` : t.log);
 	}
 }
 
@@ -69,22 +80,31 @@ async function work(id: number, job: Job, mine: Running, from: string) {
 	// It was stopped while it waited, and has ended already.
 	if (mine.stop) return job.after?.();
 	let t = get(id)!;
+	// The numbers belong to that one alone.
+	const same = () => {
+		if (connection(arr)?.url !== from) throw new ServiceError(`${APP[job.kind]} was connected anew.`);
+	};
+	const sent = (trying: number) => {
+		same();
+		t = { ...t, trying };
+		// What a restart would leave in the record. Before the first part is done there is only its name.
+		db.prepare('UPDATE tasks SET trying = ?, log = ? WHERE id = ?').run(trying, t.log || (job.log ? `${t.name}, cut off` : ''), id);
+	};
 	try {
 		db.prepare("UPDATE tasks SET state = 'running' WHERE id = ?").run(id);
 		let taken = false;
 		for (const part of job.parts) {
 			if (mine.stop) break;
 			if (!(await stillMay(t.user_id, job.kind))) throw new ServiceError(`${t.who} may not do this anymore.`);
-			// The numbers belong to that one alone.
-			if (connection(arr)?.url !== from) throw new ServiceError(`${APP[job.kind]} was connected anew.`);
+			same();
 			if (mine.stop) break;
-			mine.command = (await part.run()) || 0;
+			mine.command = (await part.run(sent)) || 0;
 			if (mine.command) await ended(arr, mine);
 			// One that still waits there can be taken back. One that is going on can't.
 			if (mine.stop && mine.command) taken = await send(arr, 'DELETE', `/command/${mine.command}`, {}).then(() => true, () => false);
 			if (taken) break;
-			t = { ...t, done: t.done + part.size, log: job.log(t.done + part.size) };
-			db.prepare('UPDATE tasks SET done = ?, log = ? WHERE id = ?').run(t.done, t.log, id);
+			t = { ...t, done: t.done + part.size, trying: 0, log: job.log?.(t.done + part.size) ?? '' };
+			db.prepare('UPDATE tasks SET done = ?, trying = 0, log = ? WHERE id = ?').run(t.done, t.log, id);
 		}
 		if (t.done < t.total) end(id, 'stopped', `Stopped after ${soFar(t)}.${mine.command && !taken ? ` ${APP[job.kind]} finishes what it’s on.` : ''}`);
 		else if (mine.stop && mine.command && !taken) end(id, 'stopped', `${APP[job.kind]} was already on the last part, and finishes it.`);
@@ -92,7 +112,9 @@ async function work(id: number, job: Job, mine: Running, from: string) {
 		else end(id, 'done', job.end());
 	} catch (error) {
 		if (!(error instanceof ServiceError)) console.error('A task failed:', error);
-		end(id, 'failed', `${soFar(t)} done. ${error instanceof ServiceError ? error.message : 'Then something went wrong.'}`);
+		const lost = t.trying > 0 && unanswered(error);
+		if (lost && job.log) t.log = `${t.log || `${t.name}, cut off`}. ${maybe(t)}`;
+		end(id, 'failed', `${soFar(t)} done. ${lost ? `${maybe(t)} ` : ''}${error instanceof ServiceError ? error.message : 'Then something went wrong.'}`);
 	} finally {
 		going.delete(id);
 		if (t.log) audit(t.who, t.log);
@@ -115,8 +137,8 @@ export function startTask(user: Pick<SessionUser, 'id' | 'name'>, job: Job): num
 }
 /** Does the first part right away, so a refusal is the answer to the press, and leaves the rest to a task. */
 export async function startWithFirst(user: Pick<SessionUser, 'id' | 'name'>, job: Job): Promise<number> {
-	const first = await job.parts[0].run();
-	return startTask(user, { ...job, parts: [{ ...job.parts[0], run: async () => first }, ...job.parts.slice(1)] });
+	const first = await job.parts[0].run(() => {});
+	return startTask(user, { ...job, parts: [{ ...job.parts[0], run: async (sent) => (sent(job.parts[0].size), first) }, ...job.parts.slice(1)] });
 }
 
 const may = ({ user, rights }: Pick<App.Locals, 'user' | 'rights'>, t: Row) => user!.role === 'admin' || mayManage(rights, t.kind);

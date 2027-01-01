@@ -218,10 +218,11 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 	const profile = c.do === 'profile' ? profiles.find((p) => p.id === c.profile) : undefined;
 	if (c.do === 'profile' && !profile) throw new ServiceError('That quality isn’t there anymore. Reload the page.');
 
-	const one = ids.length === 1;
-	const them = one ? titles[0] : plural(ids.length, movie ? 'movie' : 'show');
-	const [are, have, were, files] = one ? ['is', 'has', 'was', 'its files'] : ['are', 'have', 'were', 'their files'];
-	const words = (): { name: string; end: string; log: (which: string) => string } => {
+	// About all of them before it, and about the ones that were still there after it.
+	const words = (some: string[]): { name: string; end: string; log: (which: string) => string } => {
+		const one = some.length === 1;
+		const them = one ? some[0] : plural(some.length, movie ? 'movie' : 'show');
+		const [are, have, were, files] = one ? ['is', 'has', 'was', 'its files'] : ['are', 'have', 'were', 'their files'];
 		switch (c.do) {
 			case 'monitor': return c.on
 				? { name: `Monitor ${them}`, end: `${them} ${are} monitored now.`, log: (w) => `Started monitoring ${w}` }
@@ -236,13 +237,20 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 		}
 	};
 	const command = async (name: string, set: object) => numberOf(await told(send(arr, 'POST', '/command', {}, { name, ...set })));
+	const nameNow = (id: number) => read<{ title?: string }>(arr, `/${movie ? 'movie' : 'series'}/${id}`, {}, 15_000).then((t) => t.title, (error) => {
+		if (error instanceof ServiceError && error.status === 404) return undefined;
+		throw error;
+	});
 	let forgetting = Promise.resolve();
 	const reached: string[] = [];
-	const change = async (part: number[]): Promise<number | void> => {
+	const change = async (part: number[], sent: (count: number) => void): Promise<number | void> => {
 		const now = (await shelf(kind)).list;
 		// Somebody may have taken one away since this began, and its number may be another title's by now.
-		const some = part.flatMap((id) => { const t = now.get(id); return t && t.title === titles[at.get(id)!] ? [t] : []; });
+		const fits = part.flatMap((id) => { const t = now.get(id); return t && t.title === titles[at.get(id)!] ? [t] : []; });
+		// The list can be a minute old, which is too old for what can't be undone.
+		const some = c.do === 'remove' ? (await Promise.all(fits.map(async (t) => ((await nameNow(t.id)) === t.title ? [t] : [])))).flat() : fits;
 		if (!some.length) return;
+		sent(some.length);
 		const number = await apply(some);
 		reached.push(...some.map((t) => t.title));
 		return number;
@@ -277,12 +285,15 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 	const parts: Part[] = [];
 	for (let i = 0; i < ids.length; i += size) {
 		const part = ids.slice(i, i + size);
-		parts.push({ size: part.length, run: () => change(part) });
+		parts.push({ size: part.length, run: (sent) => change(part, sent) });
 	}
-	const { name, end, log } = words();
-	return startTask(user, { kind, name, total: ids.length, parts, queue: true,
-		end: () => (reached.length === ids.length ? end : `${end} ${ids.length - reached.length} of them weren’t there anymore.`),
-		log: () => (reached.length ? log(`${plural(reached.length, movie ? 'movie' : 'show')}: ${names(reached)}`) : ''), after: () => readAgain(kind) });
+	return startTask(user, { kind, name: words(titles).name, total: ids.length, parts, queue: true,
+		end: () => {
+			const gone = ids.length - reached.length;
+			if (!reached.length) return `${gone === 1 ? `${titles[0]} wasn’t` : `All ${gone} weren’t`} there anymore, so nothing was done.`;
+			return `${words(reached).end}${gone ? ` ${gone} ${gone === 1 ? 'other wasn’t' : 'others weren’t'} there anymore.` : ''}`;
+		},
+		log: () => (reached.length ? words(reached).log(`${plural(reached.length, movie ? 'movie' : 'show')}: ${names(reached)}`) : ''), after: () => readAgain(kind) });
 }
 
 // ---- Adding a title.

@@ -1,3 +1,4 @@
+import { tasks } from './tasks.svelte.ts';
 import type { Change, Managed, ManagedEpisode, Part, Sharing, Step } from './types.js';
 
 /** What the popup shows instead of the title itself. */
@@ -73,6 +74,8 @@ export class Managing {
 		} catch (e) {
 			this.said = { ok: false, message: words(e) };
 		}
+		// It may go on as a task, and the way to stop that has to show at once.
+		void tasks.look();
 		if (body.do !== 'remove' || !message) await Promise.all([this.load(), this.also()]);
 		this.busy = '';
 		return message;

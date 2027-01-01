@@ -136,8 +136,8 @@ const trailersOf = (d: Details | null): string[] => {
 };
 /** The same for the preview, which shows before somebody goes to the page. */
 export async function extrasFor(kind: Kind, id: number | null): Promise<Extras> {
-	const trailers = id && seerrReady() ? trailersOf(await titleDetails(kind, id).catch(() => null)) : [];
-	return { trailers, run: runFor(kind, id) };
+	const d = id && seerrReady() ? await titleDetails(kind, id).catch(() => null) : null;
+	return { trailers: trailersOf(d), run: runFor(kind, id), year: (d?.releaseDate || d?.firstAirDate || '').slice(0, 4) };
 }
 
 const pageOf = (id?: number) => (id ? `/person/${id}` : '');

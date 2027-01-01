@@ -28,8 +28,13 @@
 	let problem = $state('');
 	let task = $state<number | null>(null);
 	let stopping = $state(false);
-	/** How far it is. One that is off the list went well. */
+	/** How far it is. */
 	const now = $derived(task === null ? null : (tasks.list?.find((t) => t.id === task) ?? null));
+	/** One that is off the list went well. Before the first look it isn't known. */
+	let seen = $state(false);
+	$effect(() => {
+		if (now) seen = true;
+	});
 	let dialog = $state<HTMLDialogElement>();
 	let heading = $state<HTMLElement>();
 
@@ -106,6 +111,9 @@
 				<progress max={now.total} value={now.done} aria-label="Progress"></progress>
 				<p class="soft">You can close this. It goes on by itself.</p>
 				<div class="acts"><button class="btn pri" onclick={() => dialog?.close()}>Close</button><button class="btn sec" disabled={now.stopping || stopping} onclick={stop}>Stop</button></div>
+			{:else if !now && !seen}
+				<p role="status">It has begun. You can close this.</p>
+				<button class="btn pri" onclick={() => dialog?.close()}>Close</button>
 			{:else}
 				<p class={{ warn: now?.state === 'failed' }} role={now?.state === 'failed' ? 'alert' : 'status'}>{now?.note || 'Done.'}</p>
 				<button class="btn pri" onclick={() => dialog?.close()}>Done</button>

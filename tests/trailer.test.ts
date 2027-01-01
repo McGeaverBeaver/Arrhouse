@@ -98,6 +98,36 @@ it.skipIf(!CHROME)('plays the trailer on the page, and stops when it is closed',
 	await context.close();
 }, 30_000);
 
+it.skipIf(!CHROME)('has all buttons of the popup on one line, and a way to look for a trailer when there is none', async () => {
+	const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+	await context.addCookies([...friend.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
+	const page = await context.newPage();
+	let go = () => {};
+	const held = new Promise<void>((done) => (go = done));
+	await page.route(/\/extras$/, async (r) => (await held, r.fulfill({ json: { trailers: [], run: '', year: '2024' } })));
+	await page.goto(app.url);
+	await page.getByRole('link', { name: 'More about it' }).click();
+	const acts = page.locator('dialog[open] .acts');
+	await acts.getByRole('link', { name: 'Go to the movie' }).waitFor();
+	await page.waitForTimeout(300);
+	// Nobody knows yet, so it doesn't change from one into the other.
+	expect(await acts.innerText()).not.toMatch(/trailer/i);
+	go();
+	const find = acts.getByRole('link', { name: 'Find a trailer' });
+	expect(await find.getAttribute('href')).toBe('https://www.youtube.com/results?search_query=The%20Long%20Tide%202024%20trailer');
+	// The longest words there are, with what a library manager has.
+	const rows = await acts.evaluate((el) => {
+		const [play, , last] = [...el.querySelectorAll<HTMLElement>(':scope > .btn')];
+		play.lastChild!.textContent = 'Play in Jellyfin';
+		const more = last.cloneNode() as HTMLElement;
+		more.style.width = '172px';
+		el.append(more);
+		return new Set([...el.querySelectorAll<HTMLElement>(':scope > .btn')].map((b) => b.offsetTop)).size;
+	});
+	expect(rows).toBe(1);
+	await context.close();
+}, 30_000);
+
 it.skipIf(!CHROME)('opens the preview from the top of Home and every row of posters', async () => {
 	const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
 	await context.addCookies([...friend.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
@@ -199,7 +229,7 @@ it.skipIf(!CHROME)('darkens what scrolls behind the menu on the page of a title 
 	await context.close();
 });
 
-it.skipIf(!CHROME)('only offers Request and the trailer for what is not in the library', async () => {
+it.skipIf(!CHROME)('offers Request, its page and the trailer for what is not in the library', async () => {
 	for (const who of [friend, owner]) {
 		const context = await browser.newContext({ viewport: { width: 390, height: 800 }, serviceWorkers: 'block' });
 		await context.addCookies([...who.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
@@ -210,7 +240,7 @@ it.skipIf(!CHROME)('only offers Request and the trailer for what is not in the l
 		await page.waitForTimeout(500);
 		await page.locator('.grid a[href^="/title/movie-"]').last().click();
 		// The owner has no account in Seerr here.
-		await expect.poll(buttons).toEqual(who === owner ? ['Trailer'] : ['Request', 'Trailer']);
+		await expect.poll(buttons).toEqual(who === owner ? ['Go to the movie', 'Trailer'] : ['Request', 'Go to the movie', 'Trailer']);
 		expect(await popup.getByText('Report a problem').count()).toBe(0);
 		await page.keyboard.press('Escape');
 		if (who === owner) {
@@ -226,7 +256,7 @@ it.skipIf(!CHROME)('only offers Request and the trailer for what is not in the l
 		const show = page.locator('.grid a[href^="/title/tv-"]').last();
 		const id = Number((await show.getAttribute('href'))!.split('-')[1]);
 		await show.click();
-		await expect.poll(buttons).toEqual(['Request', 'Trailer']);
+		await expect.poll(buttons).toEqual(['Request', 'Go to the show', 'Trailer']);
 		await popup.getByRole('button', { name: /^Request / }).click();
 		await popup.getByRole('button', { name: /^Request all seasons/ }).waitFor();
 		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ask-390.png`, animations: 'disabled' });
@@ -238,7 +268,7 @@ it.skipIf(!CHROME)('only offers Request and the trailer for what is not in the l
 		await popup.getByRole('button', { name: /^Request 2 seasons/ }).click();
 		await expect.poll(() => seerrState.requests.find((r) => r.media.tmdbId === id)?.seasons.map((x) => x.seasonNumber)).toEqual([2, 4]);
 		// Where it stands takes the place of the button.
-		await expect.poll(buttons).toEqual(['Trailer']);
+		await expect.poll(buttons).toEqual(['Go to the show', 'Trailer']);
 		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/asked-390.png` });
 		await context.close();
 	}
