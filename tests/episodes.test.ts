@@ -236,6 +236,28 @@ it('goes on when somebody cancels the whole season', async () => {
 	expect(sonarr.queue.map((q) => q.episode.episodeNumber)).toEqual([2]);
 });
 
+it.for<[string, object, string]>([
+	['paused', { status: 'paused' }, 'Approved. Waiting to download'],
+	['one without a time', { status: 'downloading' }, 'Downloading'],
+	['one with a time nobody can mean', { status: 'downloading', timeleft: '999999999.00:00:00' }, 'Downloading'],
+	['something odd', { status: 7, timeleft: 7 }, 'Season 2, episode 3']
+])('keeps the list when Sonarr’s queue has %s', async ([, extra, says]) => {
+	await rules('auto');
+	await ask(friend, '2-3');
+	downloading(2, [3]);
+	Object.assign(sonarr.queue[0], extra);
+	await rules('seerr');
+	await ask(friend, '3-1');
+	const fresh = async () => {
+		await owner.post('/manage?/save', { id: 'sonarr', url: arrUrl, key: 'key' });
+		await owner.post('/manage?/save', { id: 'seerr', url: s.seerr, key: KEYS.seerr });
+		return wordsOf((await owner.go('/requests')).html);
+	};
+	await expect.poll(fresh, { timeout: 8000 }).toContain(says);
+	// What somebody else asks for meanwhile can still be approved.
+	expect(await fresh()).toContain('Season 3, episode 1');
+}, 20_000);
+
 it('can be asked for again after the show was deleted here', async () => {
 	await rules('auto');
 	await ask(friend, '1-1');

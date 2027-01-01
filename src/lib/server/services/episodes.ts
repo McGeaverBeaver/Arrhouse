@@ -350,6 +350,25 @@ async function soon(tries = 0): Promise<void> {
 
 // ---- As the other requests.
 
+/** Sonarr leaves the time out when it can't say, such as for a paused download. */
+function endOf(timeleft?: string): string | undefined {
+	const end = new Date(Date.now() + minutes(timeleft) * 60_000);
+	return Number.isNaN(end.getTime()) ? undefined : end.toISOString();
+}
+
+/** How the downloads of one request go. Something odd in Sonarr's queue costs only that, and never the request or the others. */
+function comingIn(r: Row, queue: Queued[]) {
+	try {
+		return [...new Map(downloadsOf(r, queue).map((q) => [q.downloadId ?? q.id, q])).values()].map((q) => ({
+			size: q.size ?? 0, sizeLeft: q.sizeleft ?? 0, estimatedCompletionTime: endOf(q.timeleft),
+			status: q.trackedDownloadStatus && q.trackedDownloadStatus !== 'ok' ? q.trackedDownloadStatus : (q.status ?? '')
+		}));
+	} catch (error) {
+		console.error('The download of an episode could not be read:', error instanceof Error ? error.message : error);
+		return [];
+	}
+}
+
 withRequests(async () => {
 	void advance();
 	const all = rows('1 = 1').filter((r, i) => i < 100 || isOpen({ status: r.status } as Request));
@@ -359,13 +378,12 @@ withRequests(async () => {
 	const accounts = new Map<string, number>();
 	for (const id of new Set(all.map((r) => r.user_id))) accounts.set(id, (people.has(id) && (await accountFor(people.get(id)!).catch(() => null))?.id) || 0);
 	return all.map((r): Request => {
-		const downloads = new Map(downloadsOf(r, queue).map((q) => [q.downloadId ?? q.id, q]));
 		return {
 			id: -r.id, status: r.status, type: 'tv', createdAt: new Date(r.made).toISOString(), updatedAt: new Date(r.changed).toISOString(),
 			seasons: [{ seasonNumber: r.season, status: r.status }], episodes: wantedIn(r).map((w) => w.number), requestedBy: { id: accounts.get(r.user_id)!, displayName: r.who },
 			media: {
 				tmdbId: r.tmdb, status: 0,
-				downloadStatus: r.status === REQUEST.approved ? [...downloads.values()].map((q) => ({ size: q.size ?? 0, sizeLeft: q.sizeleft ?? 0, status: q.trackedDownloadStatus && q.trackedDownloadStatus !== 'ok' ? q.trackedDownloadStatus : (q.status ?? ''), estimatedCompletionTime: new Date(Date.now() + minutes(q.timeleft) * 60_000).toISOString() })) : []
+				downloadStatus: r.status === REQUEST.approved ? comingIn(r, queue) : []
 			}
 		};
 	});

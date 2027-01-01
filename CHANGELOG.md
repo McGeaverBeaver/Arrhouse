@@ -6,6 +6,7 @@
 - What you can watch already has a small icon of your Plex or Jellyfin next to its name, instead of **Ready to watch** under it.
 - **On its way** sounded like something was being fetched. It now says **Added** while nothing is downloading yet, and **Downloading** only when it is. One that is queued or paused says **Added** too. A title that isn't released yet says **Not out yet**. With Radarr connected, a movie can also say **In cinemas**.
 - New in the Library: press one title, hold **Shift** and press another to select everything in between. It works for movies and shows, and for the episodes of a season.
+- Fixed: a paused download of a single episode could keep new requests for episodes off the list, so nobody could approve them.
 - Fixed: on the full pages, a show's status filter and the message that it can't be looked up no longer get in the way when there is nothing to look up.
 
 ## 1.0.72
