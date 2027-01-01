@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.74
+
+- New: **tasks**. Changing, searching for or removing many titles now runs on your server. You can close the window or the browser, and it goes on.
+- **Activity** shows each task and how far it is, and so does the top of the Library. You can **stop** it at any time, there and in the window where you started it.
+- Searches, and deleting more than five files, from the page of a show are tasks too.
+- After a restart a task doesn't begin again by itself. It says how far it got.
+- **Recent changes** has one line for a whole task, instead of one for every 25 titles.
+
 ## 1.0.73
 
 - The buttons under every poster are gone. Press a poster to request a title or to pick seasons and episodes.

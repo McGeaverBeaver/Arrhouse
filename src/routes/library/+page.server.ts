@@ -4,6 +4,7 @@ import { audit } from '#lib/server/db.ts';
 import { text } from '#lib/server/form.ts';
 import { ServiceError } from '#lib/server/services/http.ts';
 import { add, APP, EPISODES, libraryOn, look, readFilters, refuseKind } from '#lib/server/services/library.ts';
+import { tasksFor } from '#lib/server/tasks.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** hooks.server.ts lets only library managers through. Which kind of titles they manage is checked here. */
@@ -12,12 +13,13 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	const there = libraryOn();
 	const on = { movie: there.movie && may.includes('movie'), tv: there.tv && may.includes('tv') };
 	const filters = readFilters(url, may);
+	const tasks = tasksFor(locals);
 	const episodes = Object.entries(EPISODES).map(([id, name]) => ({ id, name }));
 	try {
-		return { on, filters, episodes, app: APP[filters.kind], problem: '', shown: on[filters.kind] ? await look(filters) : null };
+		return { on, filters, episodes, tasks, app: APP[filters.kind], problem: '', shown: on[filters.kind] ? await look(filters) : null };
 	} catch (error) {
 		if (!(error instanceof ServiceError)) throw error;
-		return { on, filters, episodes, app: APP[filters.kind], problem: `${APP[filters.kind]} can’t be read. ${error.message}`, shown: null };
+		return { on, filters, episodes, tasks, app: APP[filters.kind], problem: `${APP[filters.kind]} can’t be read. ${error.message}`, shown: null };
 	}
 };
 

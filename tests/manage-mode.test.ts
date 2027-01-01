@@ -73,12 +73,13 @@ it('changes one setting at a time, and nothing else along with it', async () => 
 it('works on several episodes, and renames and searches by season', async () => {
 	expect((await act('sonarr-12', { do: 'missing' })).message).toBe('Sonarr is looking for 1 missing episode.');
 	expect((await act('sonarr-12', { do: 'many', episodes: [101, 201], what: 'search' })).status).toBe(200);
+	await expect.poll(() => work.commands.length).toBe(3);
 	await act('sonarr-12', { do: 'many', episodes: [101, 201], what: 'off' });
 	expect((await act('sonarr-12', { do: 'many', episodes: [101, 201], what: 'files' })).message).toBe('1 file of Kitchen Rivals was deleted.');
 	expect((await see('sonarr-12?get=renames&season=1')).renames).toEqual([{ from: 'old-502.mkv', to: 'new-502.mkv' }, { from: 'old-503.mkv', to: 'new-503.mkv' }]);
 	await act('sonarr-12', { do: 'rename', season: 1 });
 	expect((await act('sonarr-12', { do: 'rename', season: 2 })).message).toContain('already has the right name');
-	expect(work.commands).toEqual([{ name: 'MissingEpisodeSearch', seriesId: 12 }, { name: 'EpisodeSearch', episodeIds: [101, 201] }, { name: 'RenameFiles', seriesId: 12, files: [502, 503] }]);
+	expect(work.commands).toEqual([{ name: 'MissingEpisodeSearch', seriesId: 12 }, { name: 'EpisodeSearch', episodeIds: [101] }, { name: 'EpisodeSearch', episodeIds: [201] }, { name: 'RenameFiles', seriesId: 12, files: [502, 503] }]);
 	expect(sent()).toEqual(['sonarr PUT /episode/monitor {"episodeIds":[101,201],"monitored":false}', 'sonarr DELETE /episodefile/bulk {"episodeFileIds":[501]}']);
 	expect((await see('sonarr-12?get=past&season=1&episode=102')).past).toHaveLength(2);
 });

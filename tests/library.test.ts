@@ -28,6 +28,8 @@ const as = async (person: Persona) => {
 const titles = (html: string) => [...html.matchAll(/<strong[^>]*>([^<]+)<\/strong> <span class="soft/g)].map((m) => m[1]);
 const list = async (query: string) => titles((await owner.go(`/library?${query}`)).html);
 const change = (v: Visitor, body: { kind: 'movie' | 'tv'; ids: unknown[]; [key: string]: unknown }) => v.go('/library/change', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ titles: (body.ids as number[]).map((id) => NAMES[body.kind](id)), ...body }) });
+/** Until every task has ended. */
+const settled = () => expect.poll(async () => (await owner.go('/tasks')).html).not.toMatch(/"state":"(waiting|running)"/);
 const NAMES = { movie: (id: number) => ['', 'The Long Tide'][id] ?? `Reel ${String(id - 100).padStart(4, '0')}`, tv: (id: number) => (id === 12 ? 'Kitchen Rivals' : 'Little Foxes') };
 const give = (id: string, on: boolean, more: Record<string, string> = {}) => owner.post('/manage/people', { id, giving: '1', givingLibrary: '1', ...(on && { library: 'on' }), ...more });
 const open = async (who: Visitor, path: string, viewport = { width: 1280, height: 800 }): Promise<Page> => {
@@ -152,7 +154,10 @@ it('changes many at once, and checks each call itself', async () => {
 	const { ids } = JSON.parse((await owner.go('/library/ids?genre=Archive')).html) as { ids: [number, { title: string; size: number }][] };
 	expect(ids).toHaveLength(MANY);
 	const some = ids.slice(0, 3).map(([id]) => id);
-	const ok = async (body: object) => expect((await change(owner, { kind: 'movie', ids: some, ...body })).html).toBe(`{"done":3}`);
+	const ok = async (body: object) => {
+		expect((await change(owner, { kind: 'movie', ids: some, ...body })).html).toMatch(/^\{"task":\d+\}$/);
+		await settled();
+	};
 	await ok({ do: 'monitor', on: false });
 	expect(await list('show=off')).toEqual(['Reel 0000', 'Reel 0001', 'Reel 0002', 'Saltwater Road']);
 	await ok({ do: 'profile', profile: 6 });
@@ -169,6 +174,7 @@ it('changes many at once, and checks each call itself', async () => {
 	expect((await change(owner, { kind: 'tv', ids: [12, 13], titles: undefined, do: 'remove', files: true })).status).toBe(400);
 	expect(shows.asked).toEqual([]);
 	await change(owner, { kind: 'tv', ids: [12, 13], do: 'search' });
+	await settled();
 	expect(shows.asked.map((a) => a.body)).toEqual([{ name: 'SeriesSearch', seriesId: 12 }, { name: 'SeriesSearch', seriesId: 13 }]);
 	const log = (await owner.go('/manage/changes')).html;
 	expect(log).toContain('Took 3 movies: Reel 0000, Reel 0001, Reel 0002 out of Radarr and kept their files');
@@ -178,12 +184,13 @@ it('changes many at once, and checks each call itself', async () => {
 	const rest = ids.slice(3).map(([id]) => id);
 	for (const bad of [
 		{ ids: some, do: 'search' }, { ids: [], do: 'search' }, { ids: [1, 1], do: 'search' }, { ids: ['1'], do: 'search' }, { ids: [1], do: 'explode' }, { ids: [1], do: 'remove' }, { ids: [1], do: 'profile', profile: 99 },
-		{ ids: rest.slice(0, 101), do: 'search' }, { ids: rest.slice(0, 26), do: 'remove', files: true }, { ids: rest.slice(0, 201), do: 'rename' }
+		{ ids: rest.slice(0, 101), do: 'search' }
 	]) expect((await change(owner, { kind: 'movie', ...bad })).status, JSON.stringify(bad).slice(0, 60)).toBe(400);
 	expect((await owner.go('/library/change', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ kind: 'movie', ids: [1], do: 'search' }) })).status).toBeGreaterThanOrEqual(400);
 	expect(movies.asked).toEqual([]);
 	movies.refuse = 'The disk is read only';
-	expect((await change(owner, { kind: 'movie', ids: [1], do: 'rename' })).html).toContain('The disk is read only');
+	await change(owner, { kind: 'movie', ids: [1], do: 'rename' });
+	await expect.poll(async () => (await owner.go('/tasks')).html).toContain('0 of 1 done. The disk is read only');
 });
 
 it('adds a movie or a show', async () => {
@@ -268,7 +275,7 @@ see('selects, asks with the number, and goes through a long list in parts', asyn
 	await popup.getByRole('checkbox', { name: `Yes, delete ${many} movies, ${many * 8} GB` }).check();
 	await go.click();
 	await popup.getByText(`${many} movies and their files were deleted.`).waitFor();
-	expect(movies.asked.map((a) => (a.body.movieIds as number[]).length)).toEqual([25, 25, 25, many - 75]);
+	expect(movies.asked.map((a) => (a.body.movieIds as number[]).length)).toEqual([...Array(Math.floor(many / 10)).fill(10), ...(many % 10 ? [many % 10] : [])]);
 	await popup.getByRole('button', { name: 'Done' }).click();
 	await page.getByText('0 selected').waitFor();
 	expect(movies.titles.filter((t) => t.genres?.[0] === 'Archive')).toHaveLength(left - many);

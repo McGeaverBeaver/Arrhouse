@@ -1598,7 +1598,8 @@ describe('managing a title', () => {
 		await act('201', { do: 'search' });
 		await act('201', { do: 'search', season: 2 });
 		await act('201', { do: 'search', season: 2, episode: 201 });
-		expect(work.commands).toEqual([{ name: 'SeriesSearch', seriesId: 12 }, { name: 'SeasonSearch', seriesId: 12, seasonNumber: 2 }, { name: 'EpisodeSearch', episodeIds: [201] }]);
+		// Only one season is monitored, and Sonarr looks season by season too.
+		expect(work.commands).toEqual([{ name: 'SeasonSearch', seriesId: 12, seasonNumber: 2 }, { name: 'SeasonSearch', seriesId: 12, seasonNumber: 2 }, { name: 'EpisodeSearch', episodeIds: [201] }]);
 		// Sonarr would take these and do nothing.
 		expect((await act('201', { do: 'search', season: 0 })).message).toContain('Nothing in this season is monitored');
 		expect((await act('201', { do: 'search', season: 2, episode: 101 })).status).toBe(400);

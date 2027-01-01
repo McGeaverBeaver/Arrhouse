@@ -181,6 +181,23 @@ CREATE TABLE IF NOT EXISTS storage (day TEXT NOT NULL, disk TEXT NOT NULL, used 
 -- Whether shows go on, by their number at TMDB. Only kept so it isn't asked again and again.
 CREATE TABLE IF NOT EXISTS shows (id INTEGER PRIMARY KEY, run TEXT NOT NULL, at INTEGER NOT NULL);
 
+-- Long jobs for Radarr and Sonarr, and how they ended.
+CREATE TABLE IF NOT EXISTS tasks (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id TEXT NOT NULL,
+	who TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	about TEXT NOT NULL,
+	name TEXT NOT NULL,
+	total INTEGER NOT NULL,
+	done INTEGER NOT NULL DEFAULT 0,
+	state TEXT NOT NULL,
+	note TEXT NOT NULL DEFAULT '',
+	log TEXT NOT NULL DEFAULT '',
+	at INTEGER NOT NULL,
+	ended INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS audit (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	at INTEGER NOT NULL,

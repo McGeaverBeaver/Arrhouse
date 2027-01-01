@@ -5,7 +5,7 @@ import { MONITORS, MOST_EPISODES, OPTIONS, type Change, type Choices, type Clean
 import { kindsOf, queueOf } from '#lib/rights.ts';
 import { ago, gigabytes, plural } from '../text.js';
 import { activityOf, changeDownload, fixProblem, importNow, type Done } from './activity.js';
-import { addFiles, lookAgain, queues, read, send, waits, works, type Arr, type Episode, type File, type Work } from './arr.js';
+import { addFiles, lookAgain, numberOf, queues, read, send, waits, works, type Arr, type Episode, type File, type Work } from './arr.js';
 import { connection, serverName } from './connections.js';
 import { isDownloader } from './downloaders.js';
 import { briefly, forgetAsked } from './gone.js';
@@ -16,6 +16,7 @@ import { tmdbId } from './seerr.js';
 import { lastWatched } from './history.js';
 import { readAgain } from './library.js';
 import { told } from './told.js';
+import { startTask, startWithFirst, type Part as TaskPart } from '../tasks.js';
 
 /**
  * Everything a library manager can do to one movie or show in Radarr or Sonarr.
@@ -264,7 +265,34 @@ const emptied = (work: Full, seasons: number[]) => briefly((async () => {
 	for (const season of new Set(seasons)) if (season) await forgetAsked('tv', work, { files: true, season });
 })());
 
-async function deleteFiles(target: Target, part: Part & { also?: number[] }): Promise<Done> {
+/** So many are deleted while somebody waits for the answer. More than that is a task. */
+const AT_ONCE = 5;
+/** Deletes files of a show. `then` runs once all of them are gone. */
+async function deleteAll(target: Target, files: number[], of: string, user: Manager, then: () => Promise<unknown>): Promise<Done> {
+	const { arr, app, work } = target;
+	const some = (n: number) => `${plural(n, 'file')} of ${of}`;
+	const drop = (ids: number[]) => told(send(arr, 'DELETE', '/episodefile/bulk', {}, { episodeFileIds: ids }, 60_000));
+	if (files.length <= AT_ONCE) {
+		await drop(files);
+		await then();
+		return { message: `${some(files.length)} ${files.length === 1 ? 'was' : 'were'} deleted.`, log: `Deleted ${some(files.length)}` };
+	}
+	const parts: TaskPart[] = [];
+	for (let i = 0; i < files.length; i += AT_ONCE) {
+		const ids = files.slice(i, i + AT_ONCE);
+		parts.push({ size: ids.length, run: async () => {
+			await drop(ids);
+			if (i + AT_ONCE >= files.length) await then();
+		} });
+	}
+	startTask(user, {
+		kind: 'tv', name: `Delete ${some(files.length)}`, about: about(target), total: files.length, parts, end: () => `${some(files.length)} were deleted.`, log: (done) => `Deleted ${some(done)}`,
+		after: () => (queues[arr].forget(), readAgain('tv'))
+	});
+	return { message: `${app} is deleting ${some(files.length)}.`, log: '' };
+}
+
+async function deleteFiles(target: Target, part: Part & { also?: number[] }, user: Manager): Promise<Done> {
 	const { arr, work, app } = target;
 	const { name, season, episode } = await partOf(target, part);
 	if (arr === 'radarr') {
@@ -278,9 +306,7 @@ async function deleteFiles(target: Target, part: Part & { also?: number[] }): Pr
 	if (episode) await agreed(target, [episode.id], part.also);
 	const ids = files.filter((f) => (episode ? f.id === episode.episodeFileId : f.seasonNumber === season.seasonNumber)).map((f) => f.id);
 	if (!ids.length) throw new ServiceError('There is no file to delete.');
-	await told(send(arr, 'DELETE', '/episodefile/bulk', {}, { episodeFileIds: ids }, 60_000));
-	if (!episode) await emptied(work, [season.seasonNumber]);
-	return { message: `${plural(ids.length, 'file')} of ${name} ${ids.length === 1 ? 'was' : 'were'} deleted.`, log: `Deleted ${plural(ids.length, 'file')} of ${name}` };
+	return deleteAll(target, ids, name, user, async () => episode || emptied(work, [season.seasonNumber]));
 }
 
 interface Event { id: number; eventType: string; downloadId?: string; date: string; episodeId?: number; data?: Record<string, string | undefined> }
@@ -330,7 +356,16 @@ async function monitor(target: Target, part: Part, on: boolean): Promise<Done> {
 	return { message: on ? `${name} is monitored.` : `${name} isn’t monitored anymore.`, log: `${on ? 'Started' : 'Stopped'} monitoring ${name}` };
 }
 
-async function search(target: Target, part: Part): Promise<Done> {
+const about = ({ arr, work }: Target) => `${arr}-${work.id}`;
+/** A search goes on in Sonarr for as long as the indexers take. This shows how far it is, and lets it be stopped. */
+const follow = (target: Target, name: string, user: Manager, commands: object[]) =>
+	startWithFirst(user, {
+		kind: target.arr === 'radarr' ? 'movie' : 'tv', name: `Search for ${name}`, about: about(target), total: commands.length, quiet: commands.length === 1, log: () => '',
+		end: () => `${target.app} looked for ${name}. What it found shows up as a download.`,
+		parts: commands.map((c) => ({ size: 1, run: async () => numberOf(await told(send(target.arr, 'POST', '/command', {}, c))) }))
+	});
+
+async function search(target: Target, part: Part, user: Manager): Promise<Done> {
 	const { arr, app, work } = target;
 	const { name, season, episode } = await partOf(target, part);
 	if (episode) await told(lookAgain(arr, [episode.id]));
@@ -339,7 +374,9 @@ async function search(target: Target, part: Part): Promise<Done> {
 		// Sonarr would accept it and then quietly do nothing.
 		const some = season ? await episodesIn(work.id, season.seasonNumber) : await told(read<FullEpisode[]>(arr, '/episode', { seriesId: String(work.id) }, 15_000));
 		if (!some.some((e) => e.monitored)) throw new ServiceError(`Nothing in this ${season ? 'season' : 'show'} is monitored, so a search would skip it. Turn on Monitored for ${season ? 'it' : 'a season'} first, or pick a download yourself.`);
-		await told(send(arr, 'POST', '/command', {}, season ? { name: 'SeasonSearch', seriesId: work.id, seasonNumber: season.seasonNumber } : { name: 'SeriesSearch', seriesId: work.id }));
+		// Sonarr searches a show season by season too. Without a monitored season it looks for the single episodes.
+		const all = season ? [season] : (work.seasons ?? []).filter((s) => s.monitored).sort((a, b) => a.seasonNumber - b.seasonNumber);
+		await follow(target, name, user, all.length ? all.map((s) => ({ name: 'SeasonSearch', seriesId: work.id, seasonNumber: s.seasonNumber })) : [{ name: 'SeriesSearch', seriesId: work.id }]);
 	}
 	return { message: `${app} is looking for ${name}. If it finds a good copy, it downloads by itself.`, log: `Searched for ${name}` };
 }
@@ -384,13 +421,13 @@ async function monitors(target: Target, how: Monitors): Promise<Done> {
 	return { message: `Monitored: ${MONITORS[how].toLowerCase()}.`, log: `Changed what is monitored of ${work.title} to ${MONITORS[how].toLowerCase()}` };
 }
 
-async function missing(target: Target): Promise<Done> {
+async function missing(target: Target, user: Manager): Promise<Done> {
 	const { arr, app, work } = target;
-	if (arr === 'radarr') return search(target, {});
+	if (arr === 'radarr') return search(target, {}, user);
 	if (!work.monitored) throw new ServiceError('This show isn’t monitored, so a search would skip it. Turn on Monitored first.');
 	const n = (await everyEpisode(work.id)).filter((e) => e.monitored && !e.hasFile && isOut(e)).length;
 	if (!n) throw new ServiceError('Nothing that is monitored is missing.');
-	await told(send(arr, 'POST', '/command', {}, { name: 'MissingEpisodeSearch', seriesId: work.id }));
+	await follow(target, `${plural(n, 'missing episode')} of ${work.title}`, user, [{ name: 'MissingEpisodeSearch', seriesId: work.id }]);
 	return { message: `${app} is looking for ${plural(n, 'missing episode')}.`, log: `Searched for ${plural(n, 'missing episode')} of ${work.title}` };
 }
 
@@ -438,7 +475,7 @@ async function describeFile(target: Target, c: Extract<Change, { do: 'details' }
 	return { message: `Saved: ${now}.`, log: `Changed a file of ${work.title} to ${now}` };
 }
 
-async function many(target: Target, { episodes: ids, what, also }: Extract<Change, { do: 'many' }>): Promise<Done> {
+async function many(target: Target, { episodes: ids, what, also }: Extract<Change, { do: 'many' }>, user: Manager): Promise<Done> {
 	showOnly(target);
 	const { arr, app, work } = target;
 	const every = await everyEpisode(work.id);
@@ -447,17 +484,16 @@ async function many(target: Target, { episodes: ids, what, also }: Extract<Chang
 	const name = `${plural(some.length, 'episode')} of ${work.title}`;
 	if (what === 'search') {
 		if (some.length > MOST_EPISODES) throw new ServiceError(`Choose ${MOST_EPISODES} episodes at most, or search for the season.`);
-		await told(lookAgain(arr, ids));
+		if (ids.length === 1) await told(lookAgain(arr, ids));
+		else await follow(target, name, user, ids.map((id) => ({ name: 'EpisodeSearch', episodeIds: [id] })));
 		return { message: `${app} is looking for ${name}.`, log: `Searched for ${name}` };
 	}
 	if (what === 'files') {
 		const files = [...new Set(some.filter((e) => e.hasFile).map((e) => e.episodeFileId))];
 		if (!files.length) throw new ServiceError('There is no file to delete.');
 		await agreed(target, ids, also);
-		await told(send(arr, 'DELETE', '/episodefile/bulk', {}, { episodeFileIds: files }, 60_000));
 		// Somebody who deletes one episode of a season wants the others.
-		await emptied(work, some.map((e) => e.seasonNumber).filter((n) => every.every((e) => e.seasonNumber !== n || ids.includes(e.id))));
-		return { message: `${plural(files.length, 'file')} of ${work.title} ${files.length === 1 ? 'was' : 'were'} deleted.`, log: `Deleted ${plural(files.length, 'file')} of ${work.title}` };
+		return deleteAll(target, files, work.title, user, () => emptied(work, some.map((e) => e.seasonNumber).filter((n) => every.every((e) => e.seasonNumber !== n || ids.includes(e.id)))));
 	}
 	await told(send(arr, 'PUT', '/episode/monitor', {}, { episodeIds: ids, monitored: what === 'on' }));
 	return { message: what === 'on' ? `${name} ${some.length === 1 ? 'is' : 'are'} monitored.` : `${name} ${some.length === 1 ? 'isn’t' : 'aren’t'} monitored anymore.`, log: `${what === 'on' ? 'Started' : 'Stopped'} monitoring ${name}` };
@@ -594,20 +630,20 @@ export async function change(key: string, c: Change, user: Manager): Promise<Don
 		switch (c.do) {
 			case 'protect': case 'leave': case 'stay': return await clean(target, key, c, user.name);
 			case 'monitor': return await monitor(target, c, c.on);
-			case 'search': return await search(target, c);
+			case 'search': return await search(target, c, user);
 			case 'fix': return await fix(target, c);
 			case 'rename': return await tidy(target, 'rename', c.season);
 			case 'rescan': return await tidy(target, 'rescan');
-			case 'missing': return await missing(target);
+			case 'missing': return await missing(target, user);
 			case 'monitors': return await monitors(target, c.how);
 			case 'option': return await option(target, c.name, c.value);
 			case 'folder': return await moveTo(target, c.to, c.move);
 			case 'tags': return await tagged(target, c.tags, c.add);
 			case 'details': return await describeFile(target, c);
-			case 'many': return await many(target, c);
+			case 'many': return await many(target, c, user);
 			case 'add': return await addStrays(target, key, c);
 			case 'download': return await download(target, c.id, c.what, user);
-			case 'files': return await deleteFiles(target, c);
+			case 'files': return await deleteFiles(target, c, user);
 			case 'profile': {
 				const profile = (await told(read<{ id: number; name: string }[]>(arr, '/qualityprofile'))).find((p) => p.id === c.profile);
 				if (!profile) throw new ServiceError('That quality isn’t there anymore. Close this and open it again.');

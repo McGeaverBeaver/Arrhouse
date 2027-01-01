@@ -9,6 +9,7 @@
 	import ManageGoing from './ManageGoing.svelte';
 	import ManageSheet from './ManageSheet.svelte';
 	import More from './More.svelte';
+	import Tasks from './Tasks.svelte';
 	import Toast from './Toast.svelte';
 	/** The page of a title while somebody manages it: everything that Sonarr or Radarr can do to one title. */
 	let { at }: { at: string } = $props();
@@ -181,6 +182,7 @@
 			<span class="phone"><More label="More for {t.title}" items={less ?? []} disabled={off} /></span>
 			<button class="btn danger far" disabled={off} onclick={() => (view = { name: 'remove' })}>Remove</button>
 		</div>
+		<Tasks about="{t.kind === 'movie' ? 'radarr' : 'sonarr'}-{t.id}" onend={() => void Promise.all([m.load(), m.also()])} />
 		<ManageGoing {m} />
 
 		<div class="cols">

@@ -13,6 +13,8 @@ export async function arrShelf(kind: 'movie' | 'tv', key: string, titles: Title[
 	const [name, ids] = kind === 'movie' ? ['movie', 'movieIds'] : ['series', 'seriesIds'];
 	const shelf = {
 		titles, url: '', refuse: '', slow: 0,
+		/** Commands answer with a number when this is set, and go on until they are in `over`. */
+		lasting: false, /** Of every show. */ episodes: [] as { id: number; seasonNumber: number; episodeNumber: number; monitored: boolean; hasFile: boolean; episodeFileId: number; airDateUtc: string }[], commands: 0, over: new Set<number>(), cancelled: [] as number[], started: new Set<number>(),
 		/** Everything that was asked to change, in order. */
 		asked: [] as { what: string; body: Record<string, unknown> }[],
 		picture: null as null | ((id: number) => Buffer | null),
@@ -70,8 +72,19 @@ export async function arrShelf(kind: 'movie' | 'tv', key: string, titles: Title[
 		if (path === '/queue') return say({ records: [] });
 		if (path === '/rename') return say([{ existingPath: 'old name.mkv', newPath: 'New Name (2024).mkv' }]);
 		if (path === `/history/${name}`) return say([{ id: 1, eventType: 'grabbed', date: '2024-02-01T00:00:00Z', sourceTitle: 'New.Name.2024.1080p' }, { id: 2, eventType: 'downloadFolderImported', date: '2024-02-02T00:00:00Z', sourceTitle: 'New.Name.2024.1080p', quality: { quality: { name: 'Bluray-1080p' } } }]);
-		if (path === '/command') return say({}, 201);
+		if (path === '/command') return say(shelf.lasting ? { id: ++shelf.commands, status: 'queued' } : {}, 201);
+		const command = Number(path.match(/^\/command\/(\d+)$/)?.[1]);
+		// Like the real one: only what still waits can be taken back.
+		if (command && req.method === 'DELETE') return shelf.started.has(command) ? say({ message: 'Unable to cancel task' }, 409) : (shelf.cancelled.push(command), shelf.over.add(command), say({}));
+		if (command) return say({ id: command, status: shelf.over.has(command) ? 'completed' : shelf.started.has(command) ? 'started' : 'queued' });
 		if (path === '/calendar') return say([]);
+		if (path === '/episodefile/bulk') {
+			const gone = sent.episodeFileIds as number[];
+			for (const e of shelf.episodes) if (gone.includes(e.episodeFileId)) Object.assign(e, { hasFile: false, episodeFileId: 0 });
+			return say({});
+		}
+		if (path === '/episode') return say(shelf.episodes);
+		if (path === '/episodefile') return say(shelf.episodes.filter((e) => e.hasFile).map((e) => ({ id: e.episodeFileId, seasonNumber: e.seasonNumber, size: GB })));
 		say([], path.startsWith('/episode') ? 200 : 404);
 	});
 	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));

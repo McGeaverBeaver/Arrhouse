@@ -1,6 +1,5 @@
 import { json } from '@sveltejs/kit';
 import { kindsOf } from '#lib/rights.ts';
-import { audit } from '#lib/server/db.ts';
 import { ServiceError } from '#lib/server/services/http.ts';
 import { changeSeveral, refuseKind } from '#lib/server/services/library.ts';
 import type { Bulk } from '#lib/types.ts';
@@ -17,7 +16,7 @@ function read(b: Record<string, unknown>): Bulk | null {
 	}
 }
 
-/** Changes some titles at once. A longer list comes in several calls. */
+/** Starts changing some titles at once. It goes on by itself, also when the page is closed. */
 export const POST: RequestHandler = async ({ request, locals }) => {
 	// Another site can't send this type without asking first, and it is never allowed.
 	const body = request.headers.get('content-type')?.startsWith('application/json') ? await request.json().catch(() => null) : null;
@@ -29,9 +28,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		return json({ message: 'That didn’t work. Reload the page and try again.' }, { status: 400 });
 	refuseKind(kindsOf(locals.rights), body.kind);
 	try {
-		const { done, log } = await changeSeveral(body.kind, ids, titles, change);
-		audit(locals.user!.name, log);
-		return json({ done });
+		return json({ task: await changeSeveral(body.kind, ids, titles, change, locals.user!) });
 	} catch (error) {
 		if (!(error instanceof ServiceError)) throw error;
 		return json({ message: error.message }, { status: 400 });

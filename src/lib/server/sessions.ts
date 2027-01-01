@@ -1,11 +1,12 @@
 import type { Cookies } from '@sveltejs/kit';
+import { mayManage } from '#lib/rights.ts';
 import type { Role, SessionUser } from '#lib/types.ts';
 import { decrypt, encrypt, hash, token } from './crypto.js';
 import { audit, db } from './db.js';
 import { lastWay, rememberWay } from './device.js';
 import { finishSetup, localOn, settingUp } from './first.js';
 import { recheck, type Person } from './oidc.js';
-import { isOwner, meetOwner } from './owner.js';
+import { accessOf, isOwner, meetOwner } from './owner.js';
 import { setServerRole, stillWelcome, welcome, type ServerPerson } from './server-login.js';
 import { isServerOnly, roleFor } from './roles.js';
 import { serverName } from './services/connections.js';
@@ -59,6 +60,7 @@ export function createSession(
 		finishSetup(user);
 		if (!localOn()) endLocalSessions();
 	}
+	refused.delete(user.id);
 	const value = token();
 	const life = user.kind === 'local' ? LOCAL_LIFETIME : LIFETIME;
 	db.prepare(
@@ -100,6 +102,12 @@ export function endSession(cookies: Cookies, secure: boolean) {
 
 const find = (id: string) => db.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as Row | undefined;
 const drop = (id: string) => void db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
+/** Whoever isn't welcome anymore, until they get in again. Signing out is something else. */
+const refused = new Set<string>();
+function turnAway(row: Row) {
+	refused.add(row.user_id);
+	drop(row.id);
+}
 const toUser = (row: Row): SessionUser => ({ id: row.user_id, name: row.name, email: row.email, role: row.role, kind: row.kind, groups: JSON.parse(row.groups) });
 
 // Refresh tokens can only be used once, so simultaneous requests share one check.
@@ -111,7 +119,7 @@ async function checkServer(row: Row): Promise<SessionUser | null> {
 	try {
 		const user = await stillWelcome(row.user_id);
 		if (user) db.prepare('UPDATE sessions SET name = ?, email = ?, role = ?, checked_at = ? WHERE id = ?').run(user.name, user.email, user.role, Date.now(), row.id);
-		else drop(row.id);
+		else turnAway(row);
 		return user;
 	} catch (error) {
 		console.error(`Could not recheck a session with ${serverName()}:`, error instanceof Error ? error.message : error);
@@ -135,7 +143,7 @@ async function check(row: Row): Promise<SessionUser | null> {
 		silent = -Infinity;
 		const role = fresh && roleOf(fresh);
 		if (!fresh || !role) {
-			drop(row.id);
+			turnAway(row);
 			return null;
 		}
 		db.prepare('UPDATE sessions SET name = ?, email = ?, role = ?, groups = ?, checked_at = ? WHERE id = ?').run(
@@ -166,6 +174,18 @@ export const stillSignedIn = async (id: string): Promise<SessionUser | null> => 
 	const row = find(id);
 	return row ? current(row) : null;
 };
+
+/** Whether someone may manage this kind of title right now, for a task that goes on without them. They may have signed out since. */
+export async function stillMay(id: string, kind: 'movie' | 'tv'): Promise<boolean> {
+	const row = db.prepare('SELECT * FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY checked_at DESC LIMIT 1').get(id, Date.now()) as Row | undefined;
+	if (row) {
+		const user = await current(row);
+		return user !== null && mayManage(accessOf(user).rights, kind);
+	}
+	if (id === 'local') return localOn();
+	const known = refused.has(id) ? undefined : (db.prepare('SELECT name, email, role FROM users WHERE id = ?').get(id) as Pick<Row, 'name' | 'email' | 'role'> | undefined);
+	return known !== undefined && mayManage(accessOf({ ...known, id, kind: 'oidc', groups: [] }).rights, kind);
+}
 
 export async function readSession(cookies: Cookies, secure: boolean): Promise<SessionUser | null> {
 	const value = cookies.get(cookieName(secure));

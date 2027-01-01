@@ -14,6 +14,7 @@ How things behave, for when you want to know exactly.
 - [Activity](#activity)
 - [Capacity](#capacity)
 - [The Library](#the-library)
+- [Tasks](#tasks)
 - [Managing a movie or show](#managing-a-movie-or-show)
 - [Streaming test](#streaming-test)
 - [What admins can see](#what-admins-can-see)
@@ -203,11 +204,23 @@ Plex only knows about Plex. With OPNsense, a big upload somewhere else at home m
 ## The Library
 
 - It lists every movie in Radarr and every show in Sonarr. You can change several at once, rename files and see the history.
+- Long jobs run on the server, as [tasks](#tasks).
 - The search looks in the library first. Below that come movies and shows with that name that you can add, whichever of the two you're looking at. Before a title is added, you choose its quality, its folder and, for a show, which episodes. The filters and **Select** are only for what's in the library.
 - **Select** several titles by pressing them. To take a whole stretch, press the first one, hold **Shift** and press the last one. It goes by the order and the filters you see.
 - The filters take more than one choice. **Missing** and **Not monitored** together show titles that are both. Several qualities, genres or years show any of them. You can sort by title, date, year and file size.
 - Admins have it, and the [owner](sign-in.md#the-owner) can give it to anyone else in **Settings > People**.
 - Deleting files is possible here and on a title's own page. It always asks first.
+
+## Tasks
+
+Changing many titles, searching for them or removing them can take long. That runs on your server, so you can close the window, go somewhere else or turn off your phone.
+
+- You see how far each one is in **Activity**, and at the top of the Library. Searches, and deleting more than five files, from the page of a show are there too.
+- **Stop** works at any time. What is being done at that moment is still finished, which is ten titles at most when removing. What is removed doesn't come back.
+- Tasks for Radarr wait for each other, and so do tasks for Sonarr. A search goes on with the next titles when the last ones were looked up, so your indexers don't get everything at once.
+- **After a restart** a task doesn't go on by itself. It says how far it got, and you can select the rest again.
+- A task stops when the person who started it may no longer manage those titles. Signing out doesn't stop it.
+- People who manage movies see the tasks for movies, and the same for shows. Admins see all of them, and who started each one.
 
 ## Managing a movie or show
 

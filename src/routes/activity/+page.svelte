@@ -11,6 +11,7 @@
 	import Remove from '#lib/Remove.svelte';
 	import Fuel from '#lib/Fuel.svelte';
 	import StreamRow from '#lib/StreamRow.svelte';
+	import Tasks from '#lib/Tasks.svelte';
 	import Toast from '#lib/Toast.svelte';
 	import type { LeavingSoon } from '#lib/types.ts';
 	import Why from '#lib/Why.svelte';
@@ -59,7 +60,9 @@
 	</section>
 {/if}
 
-{#if !data.admin && !a.connected.downloads && !data.waiting && !data.reports.length}<p class="soft none">Nothing needs you right now.</p>{/if}
+<div class="tasks"><Tasks start={data.tasks} heading onend={() => void refreshAll()} /></div>
+
+{#if !data.admin && !a.connected.downloads && !data.tasks.length && !data.waiting && !data.reports.length}<p class="soft none">Nothing needs you right now.</p>{/if}
 
 {#if data.waiting}
 	<section>
@@ -208,6 +211,9 @@
 		gap: 14px;
 		margin-bottom: 48px;
 		scroll-margin-top: calc(var(--head) + 12px);
+	}
+	.tasks:not(:empty) {
+		margin-bottom: 48px;
 	}
 	.asks,
 	.top,

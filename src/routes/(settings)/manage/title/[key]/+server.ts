@@ -88,7 +88,8 @@ export const POST = async ({ params, request, locals }: RequestEvent<{ key: stri
 	if (!c) return no('That didn’t work. Reload the page and try again.');
 	return answer(async () => {
 		const done = await change(params.key, c, managerOf(locals));
-		audit(locals.user!.name, done.log);
+		// A task writes down by itself how far it got.
+		if (done.log) audit(locals.user!.name, done.log);
 		return { message: done.message };
 	});
 };

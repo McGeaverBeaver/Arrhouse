@@ -8,6 +8,7 @@
 	import { live } from '#lib/live.svelte.ts';
 	import NewTitles from '#lib/NewTitles.svelte';
 	import Poster from '#lib/Poster.svelte';
+	import Tasks from '#lib/Tasks.svelte';
 	import Toast from '#lib/Toast.svelte';
 	import type { LibraryItem, Picked } from '#lib/types.ts';
 	let { data } = $props();
@@ -150,8 +151,11 @@
 		selecting = false;
 		picked = new Map();
 	}
-	function done(ids: number[], removed: boolean) {
-		if (removed) picked = new Map([...picked].filter(([id]) => !ids.includes(id)));
+	/** What is being removed can't be changed anymore. */
+	function begun(removes: boolean) {
+		if (!removes) return;
+		last = null;
+		picked = new Map();
 	}
 	live(() => !open && !changing);
 </script>
@@ -173,6 +177,8 @@
 		{/if}
 	</div>
 
+	<Tasks start={data.tasks} onend={() => void refreshAll()} />
+
 	{#if !data.on.movie && !data.on.tv}
 		<p class="panel">Movies and shows appear here once Radarr or Sonarr is connected.{#if data.manages.includes('connections')} <a class="txt" href="/manage">Connections</a>{/if}</p>
 	{:else if data.problem}
@@ -192,7 +198,7 @@
 				<Choose name="year" label="Year" any="Any year" many="years" options={shown.years.map((y) => ({ value: String(y), label: String(y) }))} picked={f.year.map(String)} />
 				<Choose name="sort" label="Order" any="By title" options={options(SORT)} picked={[f.sort]} single />
 			</div>
-			{#if shown.total}<button type="button" class="btn sec small select" aria-label={selecting ? 'Stop selecting' : 'Select'} onclick={() => (selecting ? stop() : (selecting = true))}>{selecting ? 'Stop' : 'Select'}</button>{/if}
+			{#if shown.total}<button type="button" class="btn sec small select" aria-label={selecting ? 'Done, stop selecting' : 'Select'} onclick={() => (selecting ? stop() : (selecting = true))}>{selecting ? 'Done' : 'Select'}</button>{/if}
 		</form>
 
 		<div class="count">
@@ -244,7 +250,7 @@
 		<button class="btn pri" disabled={!picked.size || checking || navigating.to !== null} onclick={() => (changing = true)}>Change {picked.size === 1 ? 'it' : 'them'}</button>
 	</div>
 {/if}
-{#if changing && shown}<BulkPanel kind={f.kind} app={data.app} {picked} profiles={shown.profiles} ondone={done} onclose={() => { changing = false; void refreshAll(); }} />{/if}
+{#if changing && shown}<BulkPanel kind={f.kind} app={data.app} {picked} profiles={shown.profiles} onbegin={begun} onclose={() => { changing = false; void refreshAll(); }} />{/if}
 {#if open && Panel}<Panel at={open.at} onclose={() => (open = null)} />{/if}
 <Toast form={said} />
 

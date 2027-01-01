@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { page } from '$app/state';
 	import { gigabytes } from './size.js';
-	import { chunkFor, MOST_SEARCHES, type Bulk, type Picked } from './types.js';
+	import { tasks } from './tasks.svelte.ts';
+	import { MOST_SEARCHES, type Bulk, type Picked } from './types.js';
 	/** Changes everything that is selected in the Library. Always says how many titles, and asks before it begins. */
-	let { kind, app, picked, profiles, ondone, onclose }: {
+	let { kind, app, picked, profiles, onbegin, onclose }: {
 		kind: 'movie' | 'tv'; app: string; /** By their numbers. */ picked: ReadonlyMap<number, Picked>; profiles: { id: number; name: string }[];
-		/** What is finished by now. */ ondone: (ids: number[], removed: boolean) => void; onclose: () => void;
+		/** It has begun. */ onbegin: (removes: boolean) => void; onclose: () => void;
 	} = $props();
 
 	type What = 'on' | 'off' | 'search' | 'profile' | 'rename' | 'rescan' | 'remove';
@@ -25,9 +25,11 @@
 	let files = $state<boolean | null>(null);
 	let sure = $state(false);
 	let busy = $state(false);
-	let done = $state(0);
-	let result = $state.raw<{ ok: boolean; message: string } | null>(null);
-	let stopped = false;
+	let problem = $state('');
+	let task = $state<number | null>(null);
+	let stopping = $state(false);
+	/** How far it is. One that is off the list went well. */
+	const now = $derived(task === null ? null : (tasks.list?.find((t) => t.id === task) ?? null));
 	let dialog = $state<HTMLDialogElement>();
 	let heading = $state<HTMLElement>();
 
@@ -44,12 +46,6 @@
 		on: `Monitor ${them}`, off: `Stop monitoring ${them}`, search: `Search for ${them}`, profile: `Change the quality of ${them}`, rename: `Rename the files of ${them}`, rescan: `Look again at ${them}`,
 		remove: files ? `Delete ${them} and their files` : `Take ${them} out of ${app}`
 	});
-	const ends: Record<What, (n: string) => string> = {
-		on: (n) => `${n} are monitored now.`, off: (n) => `${n} aren’t monitored anymore.`, search: (n) => `${app} is searching for ${n}. What it finds shows up as a download.`, profile: (n) => `${n} have another quality now.`,
-		rename: (n) => `${app} is renaming the files of ${n}. That can take a while.`, rescan: (n) => `${app} is looking at ${n} again. That can take a while.`,
-		remove: (n) => (files ? `${n} and their files were deleted. They leave this site once ${page.data.server} notices.` : `${n} were taken out of ${app}. Their files are still there.`)
-	};
-	const one = (s: string) => (all.length === 1 ? s.replace(/^(1 \w+(?: and their files)?) (are|aren’t|have|were)/, (_, n: string, v: string) => `${n} ${{ are: 'is', 'aren’t': 'isn’t', have: 'has', were: 'was' }[v]}`).replaceAll('their', 'its').replace('Their', 'Its').replace('They leave', 'It leaves') : s);
 	const ready = $derived(!busy && (what !== 'remove' || (files !== null && (!files || sure))));
 
 	function choose(to: What | null) {
@@ -58,54 +54,64 @@
 		sure = false;
 		heading?.focus();
 	}
+	/** The server does it from here, so this can be closed. */
 	async function begin() {
 		if (!what || !ready) return;
 		const change: Bulk = what === 'on' || what === 'off' ? { do: 'monitor', on: what === 'on' } : what === 'profile' ? { do: 'profile', profile: Number(profile) } : what === 'remove' ? { do: 'remove', files: files! } : { do: what };
 		busy = true;
-		const size = chunkFor(kind, change.do);
-		// One call after another, so a long list can't run into a time limit.
+		problem = '';
 		try {
-			for (let i = 0; i < all.length && !stopped; i += size) {
-				const some = all.slice(i, i + size);
-				const ids = some.map(([id]) => id);
-				const r = await fetch('/library/change', { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...change, kind, ids, titles: some.map(([, t]) => t.title) }) });
-				const answer = await r.json().catch(() => null);
-				if (!r.ok) throw new Error(answer?.message);
-				done += ids.length;
-				ondone(ids, change.do === 'remove');
-			}
-			result = { ok: true, message: stopped && done < all.length ? `Stopped after ${done} of ${them}.` : one(ends[what](them)) };
+			const r = await fetch('/library/change', { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...change, kind, ids: all.map(([id]) => id), titles: all.map(([, t]) => t.title) }) });
+			const answer = await r.json().catch(() => null);
+			if (!r.ok) throw new Error(answer?.message);
+			await tasks.look();
+			task = answer.task;
+			onbegin(change.do === 'remove');
 		} catch (e) {
 			// A failed connection says nothing useful, a refusal does.
-			const why = e instanceof TypeError || !(e instanceof Error) || !e.message ? 'The site didn’t answer. Reload the page to see how far it got.' : e.message;
-			result = { ok: false, message: `${done ? `${done} of ${them} are done. ` : ''}${why}` };
+			problem = e instanceof TypeError || !(e instanceof Error) || !e.message ? 'The site didn’t answer. Look in the Library whether it has begun before you try again.' : e.message;
 		}
 		busy = false;
 		heading?.focus();
 	}
+	/** How it went was read here, so it doesn't have to stay on the list. */
+	function close() {
+		if (now && !tasks.open(now)) void tasks.look({ do: 'clear', id: now.id });
+		onclose();
+	}
+	async function stop() {
+		stopping = true;
+		await tasks.look({ do: 'stop', id: task! });
+		stopping = false;
+	}
 	onMount(() => {
 		dialog?.showModal();
-		return () => (stopped = true);
+		return tasks.watch(() => {});
 	});
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog class="sheet" bind:this={dialog} aria-labelledby="bulk" onclose={onclose} oncancel={(e) => busy && e.preventDefault()} onclick={(e) => e.target === dialog && !busy && dialog.close()}>
+<dialog class="sheet" bind:this={dialog} aria-labelledby="bulk" onclose={close} oncancel={(e) => busy && e.preventDefault()} onclick={(e) => e.target === dialog && !busy && dialog.close()}>
 	<div class="all">
 		<div class="top">
-			{#if what && !busy && !result}
+			{#if what && !busy && task === null}
 				<button class="round" aria-label="Back" onclick={() => choose(null)}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
 			{/if}
 			<h2 id="bulk" bind:this={heading} tabindex="-1">{what ? choices.find((c) => c.what === what)?.name : `Change ${them}`}</h2>
 			{#if !busy}<button class="round" aria-label="Close" onclick={() => dialog?.close()}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>{/if}
 		</div>
-		{#if result}
-			<p class={{ warn: !result.ok }} role={result.ok ? 'status' : 'alert'}>{result.message}</p>
-			<button class="btn pri" onclick={() => dialog?.close()}>Done</button>
+		{#if task !== null}
+			{#if now && tasks.open(now)}
+				<p role="status">{now.note}</p>
+				<progress max={now.total} value={now.done} aria-label="Progress"></progress>
+				<p class="soft">You can close this. It goes on by itself.</p>
+				<div class="acts"><button class="btn pri" onclick={() => dialog?.close()}>Close</button><button class="btn sec" disabled={now.stopping || stopping} onclick={stop}>Stop</button></div>
+			{:else}
+				<p class={{ warn: now?.state === 'failed' }} role={now?.state === 'failed' ? 'alert' : 'status'}>{now?.note || 'Done.'}</p>
+				<button class="btn pri" onclick={() => dialog?.close()}>Done</button>
+			{/if}
 		{:else if busy}
-			<p role="status">{done} of {them} done…</p>
-			<progress max={all.length} value={done} aria-label="Progress"></progress>
-			{#if all.length > chunkFor(kind, what === 'remove' || what === 'search' ? what : 'rescan')}<button class="btn sec" onclick={() => (stopped = true)}>Stop after this part</button>{/if}
+			<p role="status">One moment…</p>
 		{:else if !what}
 			<ul>
 				{#each choices as c (c.what)}
@@ -127,6 +133,7 @@
 				<label class="field">Quality for {them}<select bind:value={profile}>{#each profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select></label>
 			{:else if what === 'rename'}<p>The files of <strong>{them}</strong> get the names that are set in {app}. Nothing is deleted, but the old names don’t come back.</p>
 			{:else}<p>{choices.find((c) => c.what === what)?.about}</p>{/if}
+			{#if problem}<p class="warn" role="alert">{problem}</p>{/if}
 			<div class="acts">
 				<button class={['btn', what === 'remove' ? 'danger' : 'pri']} disabled={!ready} onclick={begin}>{asks[what]}</button>
 				<button class="btn sec" onclick={() => choose(null)}>Cancel</button>

@@ -277,6 +277,9 @@ const sessionOf = (s: Stream) => {
 	};
 };
 
+/** When each command of Radarr and Sonarr has ended. */
+const commands: number[] = [];
+
 const plex: Service = ({ path, q }) => {
 	const box = (value: object) => json({ MediaContainer: value });
 	if (path === '/identity') return box({ machineIdentifier: 'demo' });
@@ -534,8 +537,12 @@ const arr = (kind: 'movie' | 'tv'): Service => (a) => {
 			if (!d && k?.stray) k.files.set(0, fileFor(k, Date.now()));
 			if (d && k) arrive(Object.assign(d, { k, parts: f.episodeIds ?? [0] }));
 		}
-		return json({}, 201);
+		// Each one takes a few seconds, so there is something to see in Activity.
+		commands.push(Date.now() + 4000);
+		return json({ id: commands.length }, 201);
 	}
+	const command = Number(path.match(/^\/command\/(\d+)$/)?.[1]);
+	if (command) return method === 'DELETE' ? json({}, 409) : json({ id: command, status: (commands[command - 1] ?? 0) > Date.now() ? 'started' : 'completed' });
 };
 
 // ---- SABnzbd.

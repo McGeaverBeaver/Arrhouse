@@ -97,6 +97,9 @@ export const disks = { sonarr: recent(() => loadDisks('sonarr'), () => DISKS_FOR
 export const drop = (id: Arr, queueId: number, never: boolean) =>
 	send(id, 'DELETE', `/queue/${queueId}`, { removeFromClient: 'true', blocklist: String(never), skipRedownload: 'true' });
 
+/** The number of the command that was just given, or nothing when it didn't say. */
+export const numberOf = async (answer: Response) => ((await answer.json().catch(() => null)) as { id?: number } | null)?.id ?? 0;
+
 /** Looks for a copy right away. */
 export const lookAgain = (id: Arr, ids: number[]) =>
 	send(id, 'POST', '/command', {}, id === 'sonarr' ? { name: 'EpisodeSearch', episodeIds: ids } : { name: 'MoviesSearch', movieIds: ids });
@@ -119,5 +122,5 @@ export const addFiles = async (id: Arr, downloadId: string, picks: Pick[]): Prom
 			...(id === 'sonarr' ? { seriesId: work, episodeIds: episodes, releaseType: f.releaseType } : { movieId: work })
 		}))
 	});
-	return ((await answer.json().catch(() => null)) as { id?: number } | null)?.id ?? 0;
+	return numberOf(answer);
 };

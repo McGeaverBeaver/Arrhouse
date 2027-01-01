@@ -340,8 +340,8 @@ export interface LibraryItem { id: number; /** For the Manage panel. */ at: stri
 /** A title that is selected in the Library. The name goes along with a change, so the server can see that it is about the same title. */
 export interface Picked { title: string; /** In bytes. */ size: number }
 export type Bulk = { do: 'monitor'; on: boolean } | { do: 'profile'; profile: number } | { do: 'search' } | { do: 'rename' } | { do: 'rescan' } | { do: 'remove'; files: boolean };
-/** How many titles go in one call. Deleting takes long, and Cloudflare gives up after 100 seconds. */
-export const chunkFor = (kind: 'movie' | 'tv', c: Bulk['do']) => (c === 'remove' || (c === 'search' && kind === 'tv') ? 25 : 200);
+/** A long job for Radarr or Sonarr, which goes on without anyone looking. `who` is only there for admins, and when it isn't their own. */
+export interface TaskLine { id: number; name: string; about: string; state: 'waiting' | 'running' | 'done' | 'stopped' | 'failed'; done: number; total: number; note: string; stopping: boolean; who: string }
 /** A search asks every indexer for each title, and those shut people out who ask too much. */
 export const MOST_SEARCHES = 100;
 /** A title that can be added. `at` is set when it is there already. */

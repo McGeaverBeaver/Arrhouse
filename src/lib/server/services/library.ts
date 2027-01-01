@@ -1,9 +1,10 @@
 import { error } from '@sveltejs/kit';
-import { chunkFor, MOST_SEARCHES, type Added, type Bulk, type Folders, type LibraryItem, type NewTitle, type NewTitles, type Picked } from '#lib/types.ts';
+import { MOST_SEARCHES, type Added, type Bulk, type Folders, type LibraryItem, type NewTitle, type NewTitles, type Picked, type SessionUser } from '#lib/types.ts';
+import { startTask, type Part } from '../tasks.js';
 import { gigabytes, normalise, plural } from '../text.js';
 import { distance } from '../typos.js';
-import { read, send, type Arr } from './arr.js';
-import { connection } from './connections.js';
+import { numberOf, read, send, type Arr } from './arr.js';
+import { connection, serverName } from './connections.js';
 import { forgetAsked } from './gone.js';
 import { ServiceError } from './http.js';
 import { told } from './told.js';
@@ -199,61 +200,89 @@ export const idsOf = async (f: Filters) => matching((await shelf(f.kind)).list.v
 
 // ---- Changing several at once.
 
-const names = (list: Kept[]) => (list.length < 4 ? list.map((t) => t.title).join(', ') : `${list.slice(0, 3).map((t) => t.title).join(', ')} and ${list.length - 3} more`);
+const names = (list: string[]) => (list.length < 4 ? list.join(', ') : `${list.slice(0, 3).join(', ')} and ${list.length - 3} more`);
 
-export async function changeSeveral(kind: Kind, ids: number[], titles: string[], c: Bulk): Promise<{ done: number; log: string }> {
-	if (!ids.length || ids.length > chunkFor(kind, c.do) || (c.do === 'search' && ids.length > MOST_SEARCHES)) throw new ServiceError('That is too much at once.');
+/** How many go in one part. Between two parts it can be stopped. Each title is searched for at every indexer, so those go a few at a time. */
+const PART: Record<Bulk['do'], number> = { monitor: 100, profile: 100, rename: 20, rescan: 20, search: 5, remove: 10 };
+
+/** Starts changing what was selected, and answers with the number of the task. */
+export async function changeSeveral(kind: Kind, ids: number[], titles: string[], c: Bulk, user: Pick<SessionUser, 'id' | 'name'>): Promise<number> {
+	if (!ids.length) throw new ServiceError('Select something first.');
+	if (c.do === 'search' && ids.length > MOST_SEARCHES) throw new ServiceError(`At most ${MOST_SEARCHES} at once. Select fewer first.`);
 	const { list, profiles } = await shelf(kind);
-	const some = ids.flatMap((id) => list.get(id) ?? []);
 	// Nothing is done to a part of them without saying so.
-	if (some.length !== ids.length) throw new ServiceError('Some of these titles are gone by now. Reload the page and select them again.');
+	if (ids.some((id) => !list.has(id))) throw new ServiceError('Some of these titles are gone by now. Reload the page and select them again.');
 	// A movie and a show can have the same number, so the name has to fit too.
-	if (some.some((t, i) => t.title !== titles[i])) throw new ServiceError('These titles aren’t what they were when you selected them. Reload the page and select them again.');
+	if (ids.some((id, i) => list.get(id)!.title !== titles[i])) throw new ServiceError('These titles aren’t what they were when you selected them. Reload the page and select them again.');
 	const [arr, app, movie] = [ARR[kind], APP[kind], kind === 'movie'];
-	const what = plural(ids.length, kind === 'movie' ? 'movie' : 'show');
-	const which = `${what}: ${names(some)}`;
-	const set = { [movie ? 'movieIds' : 'seriesIds']: ids };
-	// The list may have been read again in the meantime.
-	const patch = (work: (t: Kept, now: Map<number, Kept>) => unknown) => {
-		const now = shelves[kind].kept?.list ?? list;
-		for (const id of ids) if (now.has(id)) work(now.get(id)!, now);
+	const profile = c.do === 'profile' ? profiles.find((p) => p.id === c.profile) : undefined;
+	if (c.do === 'profile' && !profile) throw new ServiceError('That quality isn’t there anymore. Reload the page.');
+
+	const one = ids.length === 1;
+	const them = one ? titles[0] : plural(ids.length, movie ? 'movie' : 'show');
+	const [are, have, were, files] = one ? ['is', 'has', 'was', 'its files'] : ['are', 'have', 'were', 'their files'];
+	const words = (): { name: string; end: string; log: (which: string) => string } => {
+		switch (c.do) {
+			case 'monitor': return c.on
+				? { name: `Monitor ${them}`, end: `${them} ${are} monitored now.`, log: (w) => `Started monitoring ${w}` }
+				: { name: `Stop monitoring ${them}`, end: `${them} ${are}n’t monitored anymore.`, log: (w) => `Stopped monitoring ${w}` };
+			case 'profile': return { name: `Change the quality of ${them}`, end: `${them} ${have} another quality now.`, log: (w) => `Changed the quality to ${profile!.name} for ${w}` };
+			case 'search': return { name: `Search for ${them}`, end: `${app} looked for ${them}. What it found shows up as a download.`, log: (w) => `Searched for ${w}` };
+			case 'rescan': return { name: `Look again at ${them}`, end: `${app} looked at ${them} again.`, log: (w) => `Looked at the disk again for ${w}` };
+			case 'rename': return { name: `Rename the files of ${them}`, end: `The files of ${them} have the names that are set in ${app}.`, log: (w) => `Renamed the files of ${w}` };
+			case 'remove': return c.files
+				? { name: `Delete ${them} and ${files}`, end: `${them} and ${files} were deleted. ${one ? 'It leaves' : 'They leave'} this site once ${serverName()} notices.`, log: (w) => `Deleted ${w}, with their files` }
+				: { name: `Take ${them} out of ${app}`, end: `${them} ${were} taken out of ${app}. ${one ? 'Its' : 'Their'} files are still there.`, log: (w) => `Took ${w} out of ${app} and kept their files` };
+		}
 	};
-	const command = (name: string) => told(send(arr, 'POST', '/command', {}, { name, ...set }));
-	try {
+	const command = async (name: string, set: object) => numberOf(await told(send(arr, 'POST', '/command', {}, { name, ...set })));
+	let forgetting = Promise.resolve();
+	const reached: string[] = [];
+	const change = async (part: number[]): Promise<number | void> => {
+		const now = (await shelf(kind)).list;
+		// Somebody may have taken one away since this began, and its number may be another title's by now.
+		const some = part.flatMap((id) => { const t = now.get(id); return t && t.title === titles[at.get(id)!] ? [t] : []; });
+		if (!some.length) return;
+		const number = await apply(some);
+		reached.push(...some.map((t) => t.title));
+		return number;
+	};
+	const apply = async (some: Kept[]): Promise<number | void> => {
+		const set = { [movie ? 'movieIds' : 'seriesIds']: some.map((t) => t.id) };
+		// The list may have been read again in the meantime.
+		const patch = (work: (t: Kept, now: Map<number, Kept>) => unknown) => {
+			const now = shelves[kind].kept!.list;
+			for (const { id } of some) if (now.has(id)) work(now.get(id)!, now);
+		};
+		const edit = (method: string, what: object, timeout: number) => told(send(arr, method, movie ? '/movie/editor' : '/series/editor', {}, { ...set, ...what }, timeout));
 		switch (c.do) {
 			case 'monitor':
-				await told(send(arr, 'PUT', movie ? '/movie/editor' : '/series/editor', {}, { ...set, monitored: c.on }, 60_000));
-				patch((t) => (t.monitored = c.on));
-				return { done: ids.length, log: `${c.on ? 'Started' : 'Stopped'} monitoring ${which}` };
-			case 'profile': {
-				const profile = profiles.find((p) => p.id === c.profile);
-				if (!profile) throw new ServiceError('That quality isn’t there anymore. Reload the page.');
-				await told(send(arr, 'PUT', movie ? '/movie/editor' : '/series/editor', {}, { ...set, qualityProfileId: profile.id }, 60_000));
-				patch((t) => (t.profile = profile.id));
-				return { done: ids.length, log: `Changed the quality to ${profile.name} for ${which}` };
-			}
-			case 'search':
-				if (movie) await command('MoviesSearch');
-				else for (const id of ids) await told(send(arr, 'POST', '/command', {}, { name: 'SeriesSearch', seriesId: id }));
-				return { done: ids.length, log: `Searched for ${which}` };
-			case 'rescan':
-				await command(movie ? 'RefreshMovie' : 'RefreshSeries');
-				return { done: ids.length, log: `Looked at the disk again for ${which}` };
-			case 'rename':
-				await command(movie ? 'RenameMovie' : 'RenameSeries');
-				return { done: ids.length, log: `Renamed the files of ${which}` };
+				await edit('PUT', { monitored: c.on }, 60_000);
+				return patch((t) => (t.monitored = c.on));
+			case 'profile':
+				await edit('PUT', { qualityProfileId: profile!.id }, 60_000);
+				return patch((t) => (t.profile = profile!.id));
+			case 'search': return movie ? command('MoviesSearch', set) : command('SeriesSearch', { seriesId: some[0].id });
+			case 'rescan': return command(movie ? 'RefreshMovie' : 'RefreshSeries', set);
+			case 'rename': return command(movie ? 'RenameMovie' : 'RenameSeries', set);
 			case 'remove':
-				await told(send(arr, 'DELETE', movie ? '/movie/editor' : '/series/editor', {}, { ...set, deleteFiles: c.files, [movie ? 'addImportExclusion' : 'addImportListExclusion']: false }, 90_000));
+				await edit('DELETE', { deleteFiles: c.files, [movie ? 'addImportExclusion' : 'addImportListExclusion']: false }, 90_000);
 				patch((t, now) => now.delete(t.id));
-				// One after the other, and nobody waits for it.
-				void (async () => {
-					for (const t of some) await forgetAsked(kind, { id: t.id, tmdbId: t.tmdb, tvdbId: movie ? 0 : t.ids }, { files: c.files });
-				})();
-				return { done: ids.length, log: c.files ? `Deleted ${which}, with their files` : `Took ${which} out of ${app} and kept their files` };
+				// One after the other, and nothing waits for it.
+				for (const t of some) forgetting = forgetting.then(() => forgetAsked(kind, { id: t.id, tmdbId: t.tmdb, tvdbId: movie ? 0 : t.ids }, { files: c.files }));
 		}
-	} finally {
-		readAgain(kind);
+	};
+	const at = new Map(ids.map((id, i) => [id, i]));
+	const size = c.do === 'search' && !movie ? 1 : PART[c.do];
+	const parts: Part[] = [];
+	for (let i = 0; i < ids.length; i += size) {
+		const part = ids.slice(i, i + size);
+		parts.push({ size: part.length, run: () => change(part) });
 	}
+	const { name, end, log } = words();
+	return startTask(user, { kind, name, total: ids.length, parts, queue: true,
+		end: () => (reached.length === ids.length ? end : `${end} ${ids.length - reached.length} of them weren’t there anymore.`),
+		log: () => (reached.length ? log(`${plural(reached.length, movie ? 'movie' : 'show')}: ${names(reached)}`) : ''), after: () => readAgain(kind) });
 }
 
 // ---- Adding a title.

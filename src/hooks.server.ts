@@ -9,6 +9,7 @@ import { DEMO } from '#lib/server/env.ts';
 import { oidcOrigins } from '#lib/server/oidc.ts';
 import { announceLocalLogin } from '#lib/server/local-login.ts';
 import { oidcOn, serverOn } from '#lib/server/server-login.ts';
+import { endCutTasks } from '#lib/server/tasks.ts';
 import { reaches } from '#lib/server/tester.ts';
 import type { SessionUser, SitePart } from '#lib/types.ts';
 import { endLocalSessions, readSession } from '#lib/server/sessions.ts';
@@ -25,6 +26,7 @@ export const init: ServerInit = () => {
 	if (!localOn()) endLocalSessions();
 	announceLocalLogin();
 	settleOwner();
+	endCutTasks();
 	startJobs();
 };
 
@@ -85,7 +87,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.user = url.pathname === '/health' ? null : await readSession(cookies, secure);
 
 	// A page that is only open asks for these by itself.
-	if (event.locals.user && !page.startsWith('/streams')) someoneIsHere();
+	if (event.locals.user && !page.startsWith('/streams') && page !== '/tasks') someoneIsHere();
 	Object.assign(event.locals, accessOf(event.locals.user));
 
 	if (request.body && !(event.locals.owner && TAKES_BACKUP.includes(page))) Object.assign(event, { request: await notTooBig(request) });
@@ -112,6 +114,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 		if (!event.locals.manages.length) error(403, 'This page is for admins.');
 	} else if (LIBRARY.test(page)) {
 		if (!kindsOf(event.locals.rights).length) error(403, 'This is for library managers. The owner of this site can make you one.');
+	} else if (page === '/tasks') {
+		if (event.locals.user?.role !== 'admin' && !kindsOf(event.locals.rights).length) error(403, 'This is for library managers. The owner of this site can make you one.');
 	} else if (/^\/activity(\/|$)/.test(page)) {
 		if (!mayActivity(page, event.locals.user, event.locals)) error(403, 'This page is for admins.');
 	} else if (/^\/manage(\/|$)/.test(page) && event.locals.user?.role !== 'admin') error(403, 'This page is for admins.');

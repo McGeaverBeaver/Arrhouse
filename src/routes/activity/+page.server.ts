@@ -4,6 +4,7 @@ import { waitingCount } from '#lib/server/attention.ts';
 import { backupFailed, lastBackup } from '#lib/server/backups.ts';
 import { audit } from '#lib/server/db.ts';
 import { text } from '#lib/server/form.ts';
+import { tasksFor } from '#lib/server/tasks.ts';
 import { closeReport, reports } from '#lib/server/reports.ts';
 import { activity, queueFor, changeDownload, clearStuck, fixProblem, forgetActivity, importNow, keepTitle, setPaused, type Done } from '#lib/server/services/activity.ts';
 import { ServiceError } from '#lib/server/services/http.ts';
@@ -17,6 +18,7 @@ const whose = (locals: App.Locals) => queueOf(isAdmin(locals), locals.rights);
 
 export const load: PageServerLoad = async ({ locals, url }) => ({
 	activity: await (isAdmin(locals) ? activity(locals.user!) : queueFor(locals.user!, whose(locals))), added: url.searchParams.has('added'),
+	tasks: tasksFor(locals),
 	waiting: locals.rights.includes('requests') ? waitingCount() : 0,
 	backup: isAdmin(locals) && backupFailed() ? { why: lastBackup().error, mine: locals.owner } : null,
 	reports: locals.rights.includes('reports') ? reports((await sectionsFor(locals.user!)).sections) : []
