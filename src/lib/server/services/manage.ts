@@ -7,6 +7,7 @@ import { activityOf, changeDownload, fixProblem, importNow, type Done } from './
 import { addFiles, lookAgain, queues, read, send, works, type Arr, type Episode, type File, type Work } from './arr.js';
 import { connection, serverName } from './connections.js';
 import { isDownloader } from './downloaders.js';
+import { forgetAsked } from './gone.js';
 import { ServiceError } from './http.js';
 import { entryOf, leaving, letGo, letStay, protect } from './prunerrxt.js';
 import { findByGuid, getItem, sectionsFor } from './media.js';
@@ -96,7 +97,7 @@ async function find(key: string, user: Manager): Promise<Target> {
 		if (tvdb) work = (await told(read<Full[]>(arr, '/series', { tvdbId: tvdb }))).find((w) => w.tvdbId === Number(tvdb));
 		if (!work && tmdb) work = ((await told(works(arr))) as Full[]).find((w) => w.tmdbId === tmdb);
 	}
-	if (!work) throw new ServiceError(`This title isn’t in ${app}, so there is nothing to manage. It came into the library another way.`);
+	if (!work) throw new ServiceError(`This title isn’t in ${app}, so there is nothing to manage.${item ? ' It came into the library another way.' : ''}`);
 	return { arr, app, work };
 }
 
@@ -255,12 +256,19 @@ async function agreed(target: Target, ids: number[], also: number[] = []): Promi
 	return others;
 }
 
+/** A season without any file left is as good as deleted, so it can be asked for again. */
+async function emptied(work: Full, before: Copy[], deleted: number[]) {
+	const left = new Set(before.filter((f) => !deleted.includes(f.id)).map((f) => f.seasonNumber));
+	for (const season of new Set(before.filter((f) => deleted.includes(f.id)).map((f) => f.seasonNumber))) if (season && !left.has(season)) await forgetAsked('tv', work, { files: true, season });
+}
+
 async function deleteFiles(target: Target, part: Part & { also?: number[] }): Promise<Done> {
 	const { arr, work, app } = target;
 	const { name, season, episode } = await partOf(target, part);
 	if (arr === 'radarr') {
 		if (!work.movieFile) throw new ServiceError('There is no file to delete.');
 		await told(send(arr, 'DELETE', `/moviefile/${work.movieFile.id}`, {}, undefined, 60_000));
+		await forgetAsked('movie', work, { files: true });
 		return { message: `The file of ${name} was deleted. It’s still in ${app}.`, log: `Deleted the file of ${name}` };
 	}
 	if (!season) throw new ServiceError('Pick a season or an episode first.');
@@ -269,6 +277,7 @@ async function deleteFiles(target: Target, part: Part & { also?: number[] }): Pr
 	const ids = files.filter((f) => (episode ? f.id === episode.episodeFileId : f.seasonNumber === season.seasonNumber)).map((f) => f.id);
 	if (!ids.length) throw new ServiceError('There is no file to delete.');
 	await told(send(arr, 'DELETE', '/episodefile/bulk', {}, { episodeFileIds: ids }, 60_000));
+	await emptied(work, files, ids);
 	return { message: `${plural(ids.length, 'file')} of ${name} ${ids.length === 1 ? 'was' : 'were'} deleted.`, log: `Deleted ${plural(ids.length, 'file')} of ${name}` };
 }
 
@@ -391,11 +400,14 @@ async function moveTo(target: Target, to: string, move: boolean): Promise<Done> 
 		: { message: `${app} now looks for ${work.title} in ${to}.`, log: `Changed the folder of ${work.title} to ${to}, without moving its files` };
 }
 
+/** Letters that are not a plain one with an accent. */
+const LETTERS: Record<string, string> = { ł: 'l', ø: 'o', đ: 'd', ð: 'd', ı: 'i', ß: 'ss', æ: 'ae', œ: 'oe', þ: 'th' };
+
 async function tagged(target: Target, ids: number[], add: string): Promise<Done> {
 	const { arr, work } = target;
 	const known = await told(read<{ id: number; label: string }[]>(arr, '/tag'));
 	if (!ids.every((id) => known.some((t) => t.id === id))) throw new ServiceError('One of these tags isn’t there anymore. Close this and open it again.');
-	const label = add.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '').slice(0, 40);
+	const label = add.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[łøđðıßæœþ]/g, (c) => LETTERS[c]!).trim().replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '').slice(0, 40);
 	if (add.trim() && !label) throw new ServiceError('Use letters and numbers for a new tag.');
 	const same = known.find((t) => t.label === label);
 	const made = label ? (same ?? ((await (await told(send(arr, 'POST', '/tag', {}, { label }))).json()) as { id: number; label: string })) : null;
@@ -437,7 +449,9 @@ async function many(target: Target, { episodes: ids, what, also }: Extract<Chang
 		const files = [...new Set(some.filter((e) => e.hasFile).map((e) => e.episodeFileId))];
 		if (!files.length) throw new ServiceError('There is no file to delete.');
 		await agreed(target, ids, also);
+		const before = await told(read<Copy[]>(arr, '/episodefile', { seriesId: String(work.id) }, 15_000));
 		await told(send(arr, 'DELETE', '/episodefile/bulk', {}, { episodeFileIds: files }, 60_000));
+		await emptied(work, before, files);
 		return { message: `${plural(files.length, 'file')} of ${work.title} ${files.length === 1 ? 'was' : 'were'} deleted.`, log: `Deleted ${plural(files.length, 'file')} of ${work.title}` };
 	}
 	await told(send(arr, 'PUT', '/episode/monitor', {}, { episodeIds: ids, monitored: what === 'on' }));
@@ -606,6 +620,7 @@ export async function change(key: string, c: Change, user: Manager): Promise<Don
 				// The panel says which title it asked about. If that changed in between, nothing is removed.
 				if (c.id !== work.id) throw new ServiceError('This title changed in the meantime. Close this and open it again.');
 				await told(send(arr, 'DELETE', `/${arr === 'radarr' ? 'movie' : 'series'}/${work.id}`, { deleteFiles: String(c.files) }, undefined, 60_000));
+				await forgetAsked(arr === 'radarr' ? 'movie' : 'tv', work, { files: c.files });
 				return c.files
 					? { message: `${work.title} and its files were deleted. It leaves this site once ${serverName()} notices.`, log: `Deleted ${work.title} from ${app}, with its files` }
 					: { message: `${work.title} was taken out of ${app}. Its files are still there.`, log: `Took ${work.title} out of ${app} and kept its files` };

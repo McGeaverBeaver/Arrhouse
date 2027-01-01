@@ -1,7 +1,7 @@
 import type { SessionUser } from '#lib/types.ts';
 import { db } from './db.js';
 import { copies, episodesOf, mediaReady, sectionsFor } from './services/media.js';
-import { accountFor, allRequests, isReady, type Request } from './services/seerr.js';
+import { accountFor, allRequests, isGone, isReady, type Request } from './services/seerr.js';
 import { finishedBy, historyReady } from './services/history.js';
 
 /**
@@ -15,7 +15,7 @@ let seen = new Set<number>();
 let said = '';
 
 /** Something finished stays on Home for two days, or until the person who asked has watched it. */
-export const isCurrent = (r: Request) => (isReady(r) ? Date.now() - Date.parse(r.updatedAt) < SHOWN && !seen.has(r.id) : r.status !== 3);
+export const isCurrent = (r: Request) => (isGone(r) ? false : isReady(r) ? Date.now() - Date.parse(r.updatedAt) < SHOWN && !seen.has(r.id) : r.status !== 3);
 
 /** A movie to its end, by the limit set in Tautulli or Jellyfin. For a show, every episode of the seasons that were asked for. */
 async function finished(user: SessionUser, r: Request, sections: string[]): Promise<boolean> {

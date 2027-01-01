@@ -192,10 +192,10 @@ function mediaOf(t: Known) {
 		return status ? [{ seasonNumber: i + 1, status }] : [];
 	});
 	const here = t.kind === 'movie' ? k?.files.size : seasons.some((s) => s.status > 3);
-	const status = here ? (t.kind === 'movie' || (seasons.length === t.seasons.length && seasons.every((s) => s.status === 5)) ? 5 : 4) : open.some((r) => r.status === 2) || k ? 3 : open.length ? 2 : 0;
+	const status = here ? (t.kind === 'movie' || (seasons.length === t.seasons.length && seasons.every((s) => s.status === 5)) ? 5 : 4) : open.some((r) => r.status === 2) || (k?.monitored && wantedOf(k).length) ? 3 : open.length ? 2 : 0;
 	const ahead = (d: Download) => downloads.slice(0, downloads.indexOf(d) + 1).filter((x) => !x.trouble).reduce((n, x) => n + x.left, 0);
 	return status ? {
-		id: t.n + 1, tmdbId: t.tmdb, mediaType: t.kind, status, seasons,
+		id: t.n + 1, tmdbId: t.tmdb, tvdbId: t.tvdb, mediaType: t.kind, status, seasons,
 		downloadStatus: downloads.filter((d) => d.k.t === t).map((d) => ({ size: d.size, sizeLeft: d.left, status: d.trouble === 'failed' ? 'failed' : 'downloading', estimatedCompletionTime: iso(Date.now() + (ahead(d) / SPEED) * 1000) }))
 	} : undefined;
 }
@@ -624,6 +624,10 @@ const seerr: Service = (a) => {
 		if (method === 'POST') may.set(Number(limits[1]), (parsed(a) as { permissions: number }).permissions);
 		return json({ permissions: may.get(Number(limits[1])) ?? 0 });
 	}
+	if (/^\/user\/\d+\/quota$/.test(path)) return json({ movie: {}, tv: {} });
+	if (path === '/settings/jobs/availability-sync/run') return json({});
+	const about = path.match(/^\/media\/(\d+)(?:\/unknown)?$/);
+	if (about) return (requests = requests.filter((r) => method !== 'DELETE' || r.t.n + 1 !== Number(about[1]))), json({});
 	const service = path.match(/^\/service\/(?:radarr|sonarr)(\/\d+)?$/);
 	const server = { id: 0, name: 'Main', is4k: false, isDefault: true, activeProfileId: 4 };
 	if (service) return json(service[1] ? { server, profiles: PROFILES } : [server]);

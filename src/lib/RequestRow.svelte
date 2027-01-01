@@ -2,6 +2,7 @@
 	import type { RequestCard } from './types.js';
 	import { keep } from './keep.ts';
 	import Poster from './Poster.svelte';
+	import Remove from './Remove.svelte';
 	import StatusLine from './StatusLine.svelte';
 	let { r, who = false, actions = false }: { r: RequestCard; who?: boolean; actions?: boolean } = $props();
 </script>
@@ -34,7 +35,8 @@
 	{:else if actions && r.canCancel}
 		<form method="POST" action="/requests?/cancel" {@attach keep}>
 			<input type="hidden" name="id" value={r.id} />
-			<button class="txt" aria-label="Cancel the request for {r.title}">Cancel request</button>
+			{#if r.started}<Remove title={r.title} what="Cancel request" ask="Stop and cancel" words />
+			{:else}<button class="txt" aria-label="Cancel the request for {r.title}">Cancel request</button>{/if}
 		</form>
 	{/if}
 </article>

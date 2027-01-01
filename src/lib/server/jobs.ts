@@ -9,6 +9,7 @@ import { tellAboutRequests } from './request-news.js';
 import { agreeWithSeerr } from './rules.js';
 import { prepareLibrary } from './services/library.js';
 import { refreshRecordings } from './services/opendvr.js';
+import { clearLeftBehind } from './services/gone.js';
 import { syncLibrary } from './services/media.js';
 import { afterReading, refreshRequests } from './services/seerr.js';
 import { refreshSeasons } from './services/seasons.js';
@@ -50,6 +51,10 @@ export function startJobs() {
 		await prepareForYou().catch((error) => console.error('Suggestions could not be prepared:', error instanceof Error ? error.message : error));
 	}, 15);
 	every(1, () => backUpWhenDue().catch((error) => console.error('Backups could not be checked:', error instanceof Error ? error.message : error)));
+	every(10, async () => {
+		await refreshRequests();
+		await clearLeftBehind();
+	});
 	every(10, refreshCalendar);
 	every(10, () => checkUpdateWhenDue().catch((error) => console.error('Updates could not be checked:', error instanceof Error ? error.message : error)));
 	every(10, () => refreshSeasons().catch((error) => console.error('The seasons could not be counted:', error instanceof Error ? error.message : error)));

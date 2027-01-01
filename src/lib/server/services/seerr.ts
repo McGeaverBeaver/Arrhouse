@@ -19,11 +19,25 @@ import { nearest } from '../typos.js';
 export type Kind = 'movie' | 'tv';
 
 // What Seerr sends, as far as it is used here. The numbers are its own status codes.
-const REQUEST = { pending: 1, approved: 2, declined: 3, failed: 4, completed: 5 } as const;
-const MEDIA = { pending: 2, processing: 3, partial: 4, available: 5, blocked: 6 } as const;
+export const REQUEST = { pending: 1, approved: 2, declined: 3, failed: 4, completed: 5 } as const;
+const MEDIA = { unknown: 1, pending: 2, processing: 3, partial: 4, available: 5, blocked: 6, deleted: 7 } as const;
 
 interface Download { size: number; sizeLeft: number; status?: string; estimatedCompletionTime?: string }
-interface Media { tmdbId: number; status: number; seasons?: { seasonNumber: number; status: number }[]; downloadStatus?: Download[] }
+interface Media {
+	id?: number;
+	tmdbId: number;
+	tvdbId?: number | null;
+	status: number;
+	/** For a second copy in 4K, which this site leaves alone. */
+	status4k?: number;
+	/** Which Radarr or Sonarr it was sent to, and its number there. */
+	serviceId?: number | null;
+	externalServiceId?: number | null;
+	/** Only with the details of a title. */
+	requests?: Pick<Request, 'id' | 'status' | 'is4k' | 'seasons'>[];
+	seasons?: { seasonNumber: number; status: number }[];
+	downloadStatus?: Download[];
+}
 export interface Request {
 	id: number;
 	status: number;
@@ -329,6 +343,11 @@ function seasonsReady(r: Request): boolean {
 	return r.seasons.every((s) => r.media.seasons?.find((m) => m.seasonNumber === s.seasonNumber)?.status === MEDIA.available);
 }
 export const isReady = (r: Request) => r.status === REQUEST.completed || (r.status === REQUEST.approved && (r.media.status === MEDIA.available || seasonsReady(r)));
+/** It was here once, and has been deleted since. */
+export const isGone = (r: Request) => {
+	const was = (status?: number) => status === MEDIA.deleted || status === MEDIA.unknown;
+	return r.status === REQUEST.completed && (was(r.media.status) || (r.type === 'tv' && Boolean(r.seasons?.length) && r.seasons!.every((s) => was(r.media.seasons?.find((m) => m.seasonNumber === s.seasonNumber)?.status))));
+};
 export const isPending = (r: Request) => r.status === REQUEST.pending;
 export const isDeclined = (r: Request) => r.status === REQUEST.declined;
 
@@ -349,6 +368,7 @@ export const notOutYet = (date: string) => date !== '' && date.slice(0, 10) > ne
 
 /** Where one request stands, in words anyone can follow. */
 export function describe(r: Request, date = ''): Status {
+	if (isGone(r)) return { state: 'none', step: 0, text: 'Not in the library anymore', percent: null };
 	if (isReady(r)) return { state: 'ready', step: 4, text: 'Ready to watch', percent: null };
 	if (r.status === REQUEST.pending) return { state: 'waiting', step: 1, text: 'Waiting for approval', percent: null };
 	if (r.status === REQUEST.declined) return { state: 'declined', step: 0, text: 'This request was declined', percent: null };
@@ -669,6 +689,60 @@ export async function takeBack(account: Account, requestId: number): Promise<Out
 	if (!r || r.requestedBy.id !== account.id || !isPending(r)) return { ok: false, message: 'That request can’t be cancelled any more.' };
 	return change(() => call(`/request/${r.id}`, {}, { method: 'DELETE', as: account.id }), 'Request cancelled.');
 }
+
+/** Takes requests away for good, whoever asked. The caller checks that this is right. */
+export async function removeRequests(ids: number[]) {
+	try {
+		for (const id of ids) await call(`/request/${id}`, {}, { method: 'DELETE', timeout: 20_000 });
+	} finally {
+		detailsKept.clear();
+		await refreshAfterChange();
+	}
+}
+
+/**
+ * Makes a title that was deleted, or a season of it, free to be asked for again. What still waits for approval stays.
+ * True when Seerr has to look at the library itself to see the rest.
+ */
+export async function resetTitle(kind: Kind, tmdb: number, { files, season }: { files: boolean; season?: number }): Promise<boolean> {
+	const media = (await call<Details>(`/${kind}/${tmdb}`, {}, { timeout: 20_000 })).mediaInfo;
+	if (!media?.id) return false;
+	let changed = false;
+	const change = (path: string, method: string, body?: object) => ((changed = true), call(path, {}, { method, body, timeout: 20_000 }));
+	try {
+		const requests = media.requests ?? [];
+		const over = requests.filter((r) => !r.is4k && (r.status === REQUEST.approved || r.status === REQUEST.failed) && (season === undefined || (r.seasons?.length && r.seasons.every((s) => s.seasonNumber === season))));
+		for (const r of over) await change(`/request/${r.id}`, 'DELETE');
+		const was = (status?: number) => status === MEDIA.partial || status === MEDIA.available;
+		if (!files) return false;
+		if (kind === 'movie') {
+			if (was(media.status)) await change(`/media/${media.id}/unknown`, 'POST', { is4k: false });
+			return false;
+		}
+		const here = media.seasons?.filter((s) => was(s.status)) ?? [];
+		if (season !== undefined) return here.some((s) => s.seasonNumber === season);
+		if (!was(media.status) && !here.length) return false;
+		// Seerr can only forget all of it, with every request.
+		if (requests.some((r) => r.is4k || r.status === REQUEST.pending) || (media.status4k ?? MEDIA.unknown) !== MEDIA.unknown) return true;
+		await change(`/media/${media.id}`, 'DELETE');
+		return false;
+	} finally {
+		if (changed) {
+			detailsKept.clear();
+			await refreshAfterChange();
+		}
+	}
+}
+
+/** Seerr compares everything with the library once a night. After something was deleted it does that sooner, once Plex or Jellyfin has noticed. */
+let checking: ReturnType<typeof setTimeout> | undefined;
+export function checkLibrarySoon() {
+	clearTimeout(checking);
+	checking = setTimeout(() => void call('/settings/jobs/availability-sync/run', {}, { method: 'POST' }).catch((error) => console.error('Seerr could not check the library:', error instanceof Error ? error.message : error)), 10 * 60_000).unref();
+}
+
+/** Whether somebody may only ask for so many seasons in Seerr. */
+export const hasShowLimit = async (account: number) => Boolean((await call<{ tv?: { limit?: number } }>(`/user/${account}/quota`)).tv?.limit);
 
 interface Server { id: number; is4k: boolean; isDefault: boolean; activeProfileId: number }
 export interface Qualities { server: number; usual: number; list: { id: number; name: string }[] }

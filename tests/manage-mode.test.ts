@@ -53,7 +53,7 @@ it('changes one setting at a time, and nothing else along with it', async () => 
 		['sonarr-12', { do: 'option', name: 'newSeasons', value: 'none' }], ['sonarr-12', { do: 'option', name: 'type', value: 'anime' }], ['sonarr-12', { do: 'option', name: 'seasonFolders', value: 'false' }],
 		['radarr-31', { do: 'option', name: 'from', value: 'inCinemas' }], ['sonarr-12', { do: 'monitors', how: 'future' }], ['sonarr-12', { do: 'monitors', how: 'none' }],
 		['sonarr-12', { do: 'folder', to: '/data/tv', move: true }], ['radarr-31', { do: 'folder', to: '/data/movies', move: false }],
-		['sonarr-12', { do: 'tags', tags: [2], add: '' }], ['radarr-31', { do: 'tags', tags: [], add: 'Movie Night!' }], ['radarr-31', { do: 'tags', tags: [1], add: 'KEEP' }], ['radarr-31', { do: 'tags', tags: [], add: 'Été' }],
+		['sonarr-12', { do: 'tags', tags: [2], add: '' }], ['radarr-31', { do: 'tags', tags: [], add: 'Movie Night!' }], ['radarr-31', { do: 'tags', tags: [1], add: 'KEEP' }], ['radarr-31', { do: 'tags', tags: [], add: 'Été à Łódź' }],
 		['sonarr-12', { do: 'details', file: 502, quality: 7, languages: [2, 1] }], ['radarr-31', { do: 'details', file: 310, quality: 3, languages: [1] }]
 	] as [string, object][]) expect((await act(key, body)).status, JSON.stringify(body)).toBe(200);
 	const revision = '"revision":{"version":1,"real":0,"isRepack":false}';
@@ -63,7 +63,7 @@ it('changes one setting at a time, and nothing else along with it', async () => 
 		'sonarr POST /seasonpass {"series":[{"id":12,"monitored":true}],"monitoringOptions":{"monitor":"future"}}', 'sonarr POST /seasonpass {"series":[{"id":12,"monitored":false}],"monitoringOptions":{"monitor":"none"}}',
 		'sonarr PUT /series/editor {"seriesIds":[12],"rootFolderPath":"/data/tv","moveFiles":true}', 'radarr PUT /movie/editor {"movieIds":[31],"rootFolderPath":"/data/movies","moveFiles":false}',
 		'sonarr PUT /series/editor {"seriesIds":[12],"tags":[2],"applyTags":"replace"}', 'radarr POST /tag {"label":"movie-night"}', 'radarr PUT /movie/editor {"movieIds":[31],"tags":[3],"applyTags":"replace"}',
-		'radarr PUT /movie/editor {"movieIds":[31],"tags":[1,2],"applyTags":"replace"}', 'radarr POST /tag {"label":"ete"}', 'radarr PUT /movie/editor {"movieIds":[31],"tags":[3],"applyTags":"replace"}',
+		'radarr PUT /movie/editor {"movieIds":[31],"tags":[1,2],"applyTags":"replace"}', 'radarr POST /tag {"label":"ete-a-lodz"}', 'radarr PUT /movie/editor {"movieIds":[31],"tags":[3],"applyTags":"replace"}',
 		`sonarr PUT /episodefile/editor {"episodeFileIds":[502],"languages":[{"id":1,"name":"English"},{"id":2,"name":"French"}],"quality":{"quality":{"id":7,"name":"Bluray-1080p"},${revision}}}`,
 		`radarr PUT /moviefile/editor {"movieFileIds":[310],"languages":[{"id":1,"name":"English"}],"quality":{"quality":{"id":3,"name":"WEBDL-1080p"},${revision}}}`
 	]);
@@ -247,6 +247,7 @@ it.skipIf(!CHROME)('manages a movie on its page, and takes it out after asking',
 	await popup.getByText('keep', { exact: true }).click();
 	await popup.getByRole('button', { name: 'Save' }).click();
 	await expect.poll(sent).toEqual(['radarr PUT /movie/editor {"movieIds":[31],"tags":[2],"applyTags":"replace"}']);
+	await popup.waitFor({ state: 'hidden' });
 	await page.getByText('keep', { exact: true }).waitFor();
 	await page.getByRole('button', { name: 'Remove', exact: true }).click();
 	const yes = popup.locator('.danger');

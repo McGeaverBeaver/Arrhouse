@@ -143,6 +143,9 @@ export interface Found extends Card {
 /** A season to ask for. `text` says where it stands. */
 export interface AskSeason { number: number; name: string; episodes: number; text: string; canRequest: boolean }
 
+/** An own request that can be cancelled. `part` is only there when there is more than one. */
+export interface Cancel { id: number; part: string; started: boolean }
+
 export interface RequestCard {
 	id: number;
 	href: string;
@@ -153,6 +156,8 @@ export interface RequestCard {
 	who: string;
 	status: Status;
 	canCancel: boolean;
+	/** It was approved already, so cancelling stops something. */
+	started: boolean;
 	canDecide: boolean;
 	canRetry: boolean;
 	/** For approving with another quality. Empty when nothing can be picked. */

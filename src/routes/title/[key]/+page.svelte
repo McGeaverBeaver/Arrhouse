@@ -8,6 +8,7 @@
 	import { arrived, live } from '#lib/live.svelte.ts';
 	import { mayManage } from '#lib/rights.ts';
 	import Play from '#lib/Play.svelte';
+	import Remove from '#lib/Remove.svelte';
 	import StatusLine from '#lib/StatusLine.svelte';
 	import Steps from '#lib/Steps.svelte';
 	import Tell from '#lib/Tell.svelte';
@@ -50,6 +51,16 @@
 
 {#snippet tick()}<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7.500" /></svg>{/snippet}
 {#snippet sliders()}<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.600" /><circle cx="8" cy="17" r="2.600" /></svg>{/snippet}
+
+{#snippet cancels()}
+	{#each data.cancel as c (c.id)}
+		{const what = $derived(c.part ? `Cancel ${c.part.toLowerCase()}` : 'Cancel request')}
+		<form method="POST" action="?/cancel" {@attach keep}>
+			<input type="hidden" name="id" value={c.id} />
+			{#if c.started}<Remove title={t.title} {what} ask="Stop and cancel" words />{:else}<button class="txt">{what}</button>{/if}
+		</form>
+	{/each}
+{/snippet}
 
 <svelte:head><title>{t.title} – {data.site.name}</title></svelte:head>
 
@@ -98,9 +109,7 @@
 				<Steps status={data.status} />
 				<div class="where">
 					<div class="stack-s"><StatusLine status={data.status} />{#if data.asked}<span class="soft">Requested by {data.asked}</span>{/if}</div>
-					{#if data.cancel}
-						<form method="POST" action="?/cancel" {@attach keep}><input type="hidden" name="id" value={data.cancel} /><button class="txt">Cancel request</button></form>
-					{/if}
+					{@render cancels()}
 				</div>
 			</div>
 		</section>
@@ -110,7 +119,7 @@
 				{#if more.seasons.length}
 					<section>
 						<h2>Seasons</h2>
-						{#if more.asked && data.status.step === 0}<p class="soft">Requested by {more.asked}</p>{/if}
+						{#if more.asked && data.status.step === 0}<div class="where"><p class="soft">Requested by {more.asked}</p>{@render cancels()}</div>{/if}
 						{#each more.seasons as s (s.number + s.url)}
 							<div class="sea">
 								<div class="stack-s">

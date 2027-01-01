@@ -4,6 +4,7 @@ import { gigabytes, normalise, plural } from '../text.js';
 import { distance } from '../typos.js';
 import { read, send, type Arr } from './arr.js';
 import { connection } from './connections.js';
+import { forgetAsked } from './gone.js';
 import { ServiceError } from './http.js';
 import { told } from './told.js';
 import { fromTmdb, nearTitles, seerrReady } from './seerr.js';
@@ -44,7 +45,7 @@ interface Raw {
 	titleSlug?: string;
 }
 export interface Kept {
-	id: number; title: string; sort: string; words: string; year: number; ids: number; monitored: boolean; profile: number; genres: string[]; added: number;
+	id: number; title: string; sort: string; words: string; year: number; /** At TMDB for a movie, at TheTVDB for a show. */ ids: number; tmdb: number; monitored: boolean; profile: number; genres: string[]; added: number;
 	size: number; have: number; want: number; missing: boolean; copy: string; picture: string;
 }
 
@@ -57,7 +58,7 @@ function shorten(kind: Kind, r: Raw): Kept {
 	const quality = r.movieFile?.quality?.quality?.name ?? '';
 	const state = movie ? (have ? quality : missing ? 'Missing' : 'Not out yet') : missing ? `${have} of ${plural(want, 'episode')}` : have ? plural(have, 'episode') : 'No episodes yet';
 	return {
-		id: r.id, title: r.title, sort: r.sortTitle || r.title.toLowerCase(), words: normalise(r.title), year: r.year ?? 0, ids: (movie ? r.tmdbId : r.tvdbId) ?? 0,
+		id: r.id, title: r.title, sort: r.sortTitle || r.title.toLowerCase(), words: normalise(r.title), year: r.year ?? 0, ids: (movie ? r.tmdbId : r.tvdbId) ?? 0, tmdb: r.tmdbId ?? 0,
 		monitored: r.monitored, profile: r.qualityProfileId, genres: r.genres ?? [], added: Date.parse(r.added ?? '') || 0, size, have, want, missing,
 		copy: [state, size ? gigabytes(size) : ''].filter(Boolean).join(' · '),
 		// Changes when the service gets another poster, so an old one isn't kept.
@@ -244,6 +245,10 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 			case 'remove':
 				await told(send(arr, 'DELETE', movie ? '/movie/editor' : '/series/editor', {}, { ...set, deleteFiles: c.files, [movie ? 'addImportExclusion' : 'addImportListExclusion']: false }, 90_000));
 				patch((t, now) => now.delete(t.id));
+				// One after the other, and nobody waits for it.
+				void (async () => {
+					for (const t of some) await forgetAsked(kind, { tmdbId: t.tmdb, tvdbId: movie ? 0 : t.ids }, { files: c.files });
+				})();
 				return { done: ids.length, log: c.files ? `Deleted ${which}, with their files` : `Took ${which} out of ${app} and kept their files` };
 		}
 	} finally {

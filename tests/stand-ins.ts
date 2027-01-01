@@ -55,7 +55,7 @@ export const control = {
 	oidcDelay: 0,
 	/** People authentik has switched off. */
 	disabled: new Set<string>(),
-	down: { plex: false, prefs: false, oidc: false, sonarr: false, tv: false, seerr: false, sabnzbd: false, nzbget: false, prunerrxt: false, opendvr: false, tautulli: false },
+	down: { plex: false, prefs: false, oidc: false, sonarr: false, radarr: false, tv: false, seerr: false, sabnzbd: false, nzbget: false, prunerrxt: false, opendvr: false, tautulli: false },
 	/** The port Sonarr says SABnzbd is on, and Radarr NZBGet. */
 	downloadClient: 0,
 	nzbgetClient: 0,
@@ -657,6 +657,7 @@ const sonarr: Handler = (req, res, url, body) => {
 	json(res, [ep(0, 'Maple Street', 8204), ep(0, 'Maple Street', 8204, { episodeNumber: 5 }), ep(3, 'Kitchen Rivals', 8201, { finaleType: 'season' }), ep(4, 'Hidden Show', 1), ep(5, 'Little Foxes', 8202, { episodeNumber: 1, seasonNumber: 3 })]);
 };
 const radarr: Handler = (req, res, url, body) => {
+	if (control.down.radarr) return void res.writeHead(500).end();
 	if (url.pathname === '/ping') return void json(res, { status: 'OK' });
 	if (req.headers['x-api-key'] !== KEYS.radarr) return void res.writeHead(401).end();
 	if (url.pathname === '/api/v3/system/status') return void json(res, { appName: 'Radarr', version: '5.0' });
@@ -668,7 +669,7 @@ const radarr: Handler = (req, res, url, body) => {
 // ---- Seerr. Like the real one, it acts as its owner when no person is named.
 
 export interface SeerrUser { id: number; email: string; plexUsername: string; displayName: string; username?: string; plexId?: number | null; jellyfinUserId?: string; permissions: number; left: number }
-interface Media { id: number; tmdbId: number; mediaType: string; status: number; seasons: { seasonNumber: number; status: number }[]; downloadStatus: object[] }
+interface Media { id: number; tmdbId: number; mediaType: string; status: number; seasons: { seasonNumber: number; status: number }[]; downloadStatus: object[]; tvdbId?: number; serviceId?: number; externalServiceId?: number }
 interface Ask { id: number; status: number; type: string; is4k: boolean; createdAt: string; updatedAt: string; media: Media; seasons: { seasonNumber: number; status: number }[]; requestedBy: SeerrUser; changed?: object }
 const soon = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 const title = (id: number, mediaType: 'movie' | 'tv', name: string, art: string, extra: object = {}) => ({
@@ -687,7 +688,7 @@ export const ALIKE: Record<string, number[]> = { 'movie-9101': [602, 9102, 601, 
 /** Titles for tests about languages: those out in the world, and what the library's own were made in. */
 export const world = { titles: [] as (typeof OUTSIDE)[number][], library: {} as Record<string, string>, asked: [] as string[], /** What somebody browsed for, with everything it was asked with. */ videos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }] as { site: string; type: string; key: string; name?: string }[], browsed: [] as string[] };
 export const worldTitle = (id: number, mediaType: 'movie' | 'tv', originalLanguage: string) => title(id, mediaType, `Title ${id}`, 'x', { originalLanguage });
-export const seerrState = { /** By Rotten Tomatoes, and which ones were asked for. */ scores: {} as Record<string, object>, scored: [] as string[], /** A fifth season of every show that hasn't begun. */ announced: false, jellyfin: null as null | { serverId: string }, sonarr: [] as object[], radarr: [] as object[], session: '', users: [] as SeerrUser[], media: [] as Media[], requests: [] as Ask[], next: 1, alike: [] as string[], searches: [] as string[] };
+export const seerrState = { /** Accounts with a limit of their own there, and how often it was told to look at the library. */ limited: [] as number[], checks: 0, /** By Rotten Tomatoes, and which ones were asked for. */ scores: {} as Record<string, object>, scored: [] as string[], /** A fifth season of every show that hasn't begun. */ announced: false, jellyfin: null as null | { serverId: string }, sonarr: [] as object[], radarr: [] as object[], session: '', users: [] as SeerrUser[], media: [] as Media[], requests: [] as Ask[], next: 1, alike: [] as string[], searches: [] as string[] };
 export function resetSeerr() {
 	seerrState.users = [
 		{ id: 1, email: 'owner@example.com', plexUsername: 'owner', displayName: 'Owner', permissions: 2, left: 99 },
@@ -726,7 +727,7 @@ const seerr: Handler = (req, res, url, body) => {
 	const boss = (me.permissions & 2) !== 0;
 	const path = url.pathname.replace('/api/v1', '');
 	const info = (t: { id: number; mediaType: string }) => s.media.find((m) => m.tmdbId === t.id && m.mediaType === t.mediaType);
-	const withInfo = (t: (typeof OUTSIDE)[number]) => ({ ...t, mediaInfo: info(t) });
+	const withInfo = (t: (typeof OUTSIDE)[number]) => ({ ...t, mediaInfo: info(t) && { ...info(t), requests: s.requests.filter((r) => r.media === info(t)).map(({ media: _, ...r }) => r) } });
 	if (path === '/auth/me') return void json(res, me);
 	if (path === '/user') return void json(res, { results: s.users });
 	if (path === '/search/company') {
@@ -830,6 +831,17 @@ const seerr: Handler = (req, res, url, body) => {
 		}
 		return void json(res, { permissions: who.permissions });
 	}
+	const quota = path.match(/^\/user\/(\d+)\/quota$/);
+	if (quota) return void json(res, { movie: {}, tv: { limit: s.limited.includes(Number(quota[1])) ? 3 : 0, restricted: false } });
+	if (path === '/settings/jobs/availability-sync/run') return void (s.checks++, json(res, {}));
+	const media = path.match(/^\/media\/(\d+)(\/unknown)?$/);
+	if (media) {
+		if (!boss) return void no(403, 'You do not have permission to access this endpoint');
+		const m = s.media.find((x) => x.id === Number(media[1]));
+		if (media[2] && m) m.status = 1;
+		else [s.media, s.requests] = [s.media.filter((x) => x !== m), s.requests.filter((r) => r.media !== m)];
+		return void (media[2] ? json(res, m) : res.writeHead(204).end());
+	}
 	const service = path.match(/^\/service\/(radarr|sonarr)(?:\/(\d))?$/);
 	if (service) {
 		const servers = [{ id: 0, name: '4K', is4k: true, isDefault: true, activeProfileId: 9 }, { id: 1, name: 'Main', is4k: false, isDefault: true, activeProfileId: 4 }];
@@ -841,6 +853,10 @@ const seerr: Handler = (req, res, url, body) => {
 	if (req.method === 'DELETE') {
 		if (!boss && (r.requestedBy.id !== me.id || r.status !== 1)) return void no(401, 'You do not have permission to delete this request.');
 		s.requests = s.requests.filter((x) => x !== r);
+		// The real one frees the title and its seasons, unless they are there or somebody else asked for them.
+		const on = s.requests.filter((x) => x.media === r.media && x.status !== 3 && x.status !== 5);
+		if (!on.length && r.media.status < 4) r.media.status = 1;
+		for (const x of r.media.seasons) if (x.status < 4 && r.seasons.some((q) => q.seasonNumber === x.seasonNumber) && !on.some((o) => o.seasons.some((q) => q.seasonNumber === x.seasonNumber))) x.status = 1;
 		return void res.writeHead(204).end();
 	}
 	if (!boss) return void no(403, 'You do not have permission to access this endpoint');

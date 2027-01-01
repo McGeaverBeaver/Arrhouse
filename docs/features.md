@@ -53,6 +53,9 @@ To change someone's libraries later, or to remove them, use Plex or Jellyfin its
 - Accounts are matched by email, or by Jellyfin account. You can also pick one by hand. Someone without a Seerr account can't request. Arrhouse never uses the owner's account instead.
 - **Your requests** on Home shows how far each one is. A finished one leaves once that person has watched it, or after two days. With Plex, knowing what they watched needs Tautulli.
 - Everyone can see the full list in **Settings > Requests**. Only admins approve, decline or retry.
+- You can **cancel your own request**, on the title's page or in **Settings > Requests > Yours**. One that was approved already is stopped first: Sonarr or Radarr no longer looks for it, and its download ends. The title stays there, not monitored. Files that are there already are never deleted, and seasons that somebody else also asked for go on. Something you get approved automatically still counts against your limit after you cancel it. With a limit in Seerr, a show can't be cancelled anymore once a part of it has arrived.
+- **When a title is deleted**, its request goes too, so it can be requested again. That holds for a movie, a whole show, and a season that has no files left. Requests that still wait for approval stay. A season can take until Seerr has looked at the library again, about ten minutes later.
+- A title that was deleted in Sonarr or Radarr itself is noticed after 10 to 20 minutes. Arrhouse only takes a request away when it's sure: Sonarr or Radarr has to answer, still have other requested titles, and miss this one twice.
 
 ## People and studios
 

@@ -21,7 +21,7 @@ async function toManage(key: string, locals: App.Locals, search: string) {
 	if ('at' in t) redirect(303, `/title/${t.at}${search}`);
 	return {
 		item: { key, title: t.title, note: '', summary: t.summary, poster: `/img/library/${t.kind}/${t.id}`, backdrop: '', meta: [t.kind === 'movie' ? 'Movie' : 'Show', t.year].filter(Boolean).join(' · ') },
-		play: '', trailer: findTrailer(t.title, t.year ?? ''), status: { state: 'none' as const, step: 0, text: 'Not in the library', percent: null }, asked: '', show: t.kind === 'tv', canReport: false, reported: false, request: '', cancel: 0, note: '',
+		play: '', trailer: findTrailer(t.title, t.year ?? ''), status: { state: 'none' as const, step: 0, text: 'Not in the library', percent: null }, asked: '', show: t.kind === 'tv', canReport: false, reported: false, request: '', cancel: [], note: '',
 		more: Promise.resolve(null), imdb: [], rotten: Promise.resolve([]), only: true
 	};
 }
@@ -37,7 +37,7 @@ export const load: PageServerLoad = async ({ params, locals, url, untrack }) => 
 		const [kind, id, imdb] = [item.type === 'movie' ? 'movie' as const : 'tv' as const, tmdbId(item.guids), imdbId(item.guids)];
 		const rotten = byRotten(kind, id);
 		return {
-			item: toCard(item), play: playUrl(item.key), trailer: findTrailer(item.title, item.year ?? ''), status: ready, asked: '', show: item.type === 'show', canReport: true, reported: reportedBy(user.id, item.key), request: '', cancel: 0, note: '',
+			item: toCard(item), play: playUrl(item.key), trailer: findTrailer(item.title, item.year ?? ''), status: ready, asked: '', show: item.type === 'show', canReport: true, reported: reportedBy(user.id, item.key), request: '', cancel: cancellable(kind, id, asker), note: '',
 			// Arrives after the page itself, so a slow Plex doesn't hold it up.
 			more: moreAbout(item, asker), only: false, imdb: byImdb(imdb), rotten: imdb ? rotten : Promise.all([byImdbLater(kind, id), rotten]).then((both) => both.flat())
 		};

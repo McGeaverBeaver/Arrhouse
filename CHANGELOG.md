@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.68
+
+- When you delete a movie, a show or a whole season, its request is reset, and it can be requested again. Until now the page kept saying "Approved. Looking for episodes".
+- The same goes for titles deleted in Sonarr or Radarr, and for requests that were left behind before this version. Those go by themselves within about 20 minutes.
+- New: cancel your own request after it was approved too. That stops the search and the download. Files that are there already stay.
+- A finished request for a title that was deleted since says so, instead of "Ready to watch".
+- A new tag keeps letters such as ł, ø and ß, written as l, o and ss.
+
 ## 1.0.67
 
 - New: **Manage** on the page of a movie or show turns that page into a place to manage it, for admins and roles that manage movies or shows. Seasons open to their episodes by name, and nearly everything Sonarr and Radarr can do to one title is there. **Done** brings the normal page back.

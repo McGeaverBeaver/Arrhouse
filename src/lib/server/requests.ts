@@ -1,5 +1,5 @@
 import { error, fail, type RequestEvent } from '@sveltejs/kit';
-import type { Found, Rating, RequestCard, SessionUser, Status, Who } from '#lib/types.ts';
+import type { Cancel, Found, Rating, RequestCard, SessionUser, Status, Who } from '#lib/types.ts';
 import { toCard } from './cards.js';
 import { audit } from './db.js';
 import { agreeWithSeerr, rulesFor, takeRoom } from './rules.js';
@@ -9,9 +9,11 @@ import { faceAddress } from './images.js';
 import { fameOf, imdbRating } from './known.js';
 import { normalise, plural } from './text.js';
 import {
-	accountFor, accountName, allRequests, ask, decide, describe, furthest, inLibrary, isOpen, isPending, isReady, mayRequest, qualitiesFor, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
+	accountFor, accountName, allRequests, ask, decide, describe, furthest, inLibrary, isGone, isOpen, isPending, isReady, mayRequest, qualitiesFor, removeRequests, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
 	type Account, type Company, type Details, type Kind, type Request, type Title
 } from './services/seerr.js';
+import { ServiceError } from './services/http.js';
+import { canStop, stop } from './services/gone.js';
 import { learnSeasons } from './services/seasons.js';
 import { details, playUrl, sectionsFor, type Item } from './services/media.js';
 
@@ -217,8 +219,8 @@ export async function cards(list: Request[], asker: Asker, sections: string[], d
 				id: r.id, href: `/title/${item?.key ?? `${r.type}-${t.id}`}`, title: t.title, poster: t.poster, part: part(seasonsOf([r])),
 				who: r.requestedBy.id === asker.account?.id ? 'you' : nameOf(r),
 				// It may be in a part of the library that isn't shared with this person.
-				status: isReady(r) && !item && r.requestedBy.id !== asker.account?.id ? { ...describe(r), text: 'In the library' } : describe(r, t.date),
-				canCancel: isPending(r) && r.requestedBy.id === asker.account?.id,
+				status: isReady(r) && !isGone(r) && !item && r.requestedBy.id !== asker.account?.id ? { ...describe(r), text: 'In the library' } : describe(r, t.date),
+				canCancel: r.requestedBy.id === asker.account?.id && canStop(r), started: !isPending(r),
 				canDecide: deciding, qualities: q?.list ?? [], usual: q?.list.find((x) => x.id === (r.profileId || q.usual))?.name ?? '',
 				canRetry: decides && r.status === 4
 			};
@@ -294,7 +296,8 @@ export const requestActions = {
 	cancel: async ({ request, locals }: RequestEvent) => {
 		const id = Number(text(await request.formData(), 'id'));
 		const { account } = await askerFor(locals.user!);
-		const result = account ? await takeBack(account, id) : { ok: false, message: 'Requests aren’t working right now.' };
+		const r = allRequests().find((x) => x.id === id && x.requestedBy.id === account?.id);
+		const result = !account ? { ok: false, message: 'Requests aren’t working right now.' } : r && !isPending(r) && canStop(r) ? await cancelStarted(r, locals.user!) : await takeBack(account, id);
 		return result.ok ? { slug: String(id), ...result } : fail(400, { slug: String(id), ...result });
 	},
 	decide: async ({ request, locals }: RequestEvent) => {
@@ -318,6 +321,23 @@ export const requestActions = {
 	}
 };
 
-/** The person's own waiting request for a title, which they may still cancel. */
-export const cancellable = (kind: Kind, id: number, asker: Asker) => requestsFor(kind, id).find((r) => isPending(r) && r.requestedBy.id === asker.account?.id)?.id ?? 0;
+/** The person's own requests for a title that they may still cancel. */
+export const cancellable = (kind: Kind, id: number | null, asker: Asker): Cancel[] => {
+	const mine = id && asker.account ? requestsFor(kind, id).filter((r) => r.requestedBy.id === asker.account!.id && canStop(r)) : [];
+	return mine.map((r) => ({ id: r.id, part: mine.length > 1 ? partOf(r) : '', started: !isPending(r) }));
+};
+
+/** Only after it was stopped is the request taken away. */
+async function cancelStarted(r: Request, user: SessionUser): Promise<{ ok: boolean; message: string }> {
+	try {
+		await stop(r);
+		await removeRequests([r.id]);
+	} catch (e) {
+		console.error('A request could not be cancelled:', e instanceof Error ? e.message : e);
+		return { ok: false, message: e instanceof ServiceError && /^(This is|It has|A part)/.test(e.message) ? e.message : 'That didn’t work. Please try again in a few minutes.' };
+	}
+	const d = await titleDetails(r.type, r.media.tmdbId).catch(() => null);
+	audit(user.name, `Cancelled their request for ${d?.title ?? d?.name ?? 'a title'}`);
+	return { ok: true, message: 'Request cancelled.' };
+}
 
