@@ -28,7 +28,7 @@ async function finished(user: SessionUser, r: Request, sections: string[]): Prom
 	if (!asked.length) return false;
 	const there = (await Promise.all(keys.map((key) => episodesOf(key).catch(() => [])))).flat();
 	return asked.every((n) => {
-		const episodes = there.filter((e) => e.season === n);
+		const episodes = there.filter((e) => e.season === n && (!r.episodes || r.episodes.includes(e.number)));
 		return episodes.length > 0 && episodes.every((e) => done.has(`${e.season}x${e.number}`));
 	});
 }

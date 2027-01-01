@@ -35,7 +35,7 @@ beforeAll(async () => {
 	connections.saveConnection('sonarr', await serve((_, path) => (path.endsWith('/system/status') ? { startTime: started } : shows)), 'key');
 	connections.saveConnection('seerr', await serve((method, path) => {
 		if (method === 'DELETE') return (deleted.push(path), (asks = asks.filter((r) => !path.endsWith(`/${(r as { id: number }).id}`))), {});
-		return path.endsWith('/request') ? { results: asks } : { name: 'Ferry Lane' };
+		return path.endsWith('/request') ? { results: asks } : { name: 'Ferry Lane', externalIds: { tvdbId: 400 + Number(path.split('/').at(-1)) } };
 	}), 'key');
 });
 afterAll(() => {
@@ -137,4 +137,30 @@ it('needs something newer there, once Sonarr was restarted', async () => {
 	expect(await look()).toEqual([]);
 	shows = [show(11, 901), show(14, 77)];
 	expect(await look()).toEqual(['/api/v1/request/2']);
+});
+
+it('goes by the same rules for single episodes', async () => {
+	const { db } = await import('../src/lib/server/db.ts');
+	const at = Date.parse('2026-01-01T00:00:00Z');
+	/** Show 2 is number 12 in Sonarr. */
+	const make = (status: number) => void db.prepare("INSERT INTO episode_requests (user_id, who, tmdb, season, episodes, status, series, ids, made, changed) VALUES ('u', 'Dana', 502, 1, '[{\"number\":1,\"date\":\"\"}]', ?, 12, '[1201]', ?, ?)").run(status, at, at);
+	const left = () => db.prepare('SELECT status FROM episode_requests ORDER BY id').all().map((r) => r.status);
+	asks = [ask(1, 11)];
+	for (const status of [1, 2, 4, 5]) make(status);
+	for (const [now, since] of [
+		['down', ''], [[], ''], [[show(70, 1), show(71, 2)], ''], [[show(11, 1)], ''], [[show(11, 901), show(40, 902)], ''],
+		// An older backup was put back.
+		[[show(11, 901)], '2026-02-01T00:00:00Z']
+	] as [typeof shows, string][]) {
+		shows = now;
+		started = since || '2025-12-01T00:00:00Z';
+		await look();
+		expect(left(), JSON.stringify(now)).toEqual([1, 2, 4, 5]);
+	}
+	shows = [show(11, 901), show(13, 77)];
+	await look(3, 60_000);
+	expect(left()).toEqual([1, 2, 4, 5]);
+	// What waits for approval stays, and so does what was there once.
+	await look();
+	expect(left()).toEqual([1, 5]);
 });

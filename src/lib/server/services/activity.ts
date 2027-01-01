@@ -95,8 +95,7 @@ async function lookOfJob({ arr, first }: Job, sections: string[]): Promise<Look>
 function askedBy({ arr, first, all }: Job): { who: string; when: string } | null {
 	const work = first.series ?? first.movie;
 	if (!work?.tmdbId) return null;
-	const seasons = all.map((q) => q.episode?.seasonNumber);
-	const r = requestsFor(arr === 'sonarr' ? 'tv' : 'movie', work.tmdbId).find((r) => r.type === 'movie' || !r.seasons?.length || r.seasons.some((s) => seasons.includes(s.seasonNumber)));
+	const r = requestsFor(arr === 'sonarr' ? 'tv' : 'movie', work.tmdbId).find((r) => r.type === 'movie' || !r.seasons?.length || r.seasons.some((s) => all.some((q) => q.episode?.seasonNumber === s.seasonNumber && (r.episodes?.includes(q.episode.episodeNumber) ?? true))));
 	if (!r?.requestedBy.displayName) return null;
 	const days = Math.floor((Date.now() - Date.parse(r.createdAt)) / 864e5);
 	return { who: r.requestedBy.displayName, when: days < 1 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago` };

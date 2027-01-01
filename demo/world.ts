@@ -407,13 +407,13 @@ const arr = (kind: 'movie' | 'tv'): Service => (a) => {
 		return json(ALL.filter((t) => t.kind === kind && (id ? (movie ? t.tmdb : t.tvdb) === id : has(t.title, term))).map((t) => arrTitle(shelf.get(t.n + 1) ?? { t, monitored: false, profile: 4, added: 0, files: new Map(), off: new Set(), renamed: true, ...fresh(t) })).map((t) => ({ ...t, id: get(t.id) ? t.id : 0 })));
 	}
 	if (path === `/${own}` && method === 'POST') {
-		const sent = parsed(a) as { tmdbId: number; tvdbId?: number; qualityProfileId: number; monitored: boolean; addOptions?: { searchForMovie?: boolean; searchForMissingEpisodes?: boolean; monitor?: string } };
+		const sent = parsed(a) as { tmdbId: number; tvdbId?: number; qualityProfileId: number; monitored: boolean; seasons?: { seasonNumber: number; monitored: boolean }[]; addOptions?: { searchForMovie?: boolean; searchForMissingEpisodes?: boolean; monitor?: string } };
 		const t = ALL.find((t) => t.kind === kind && (movie ? t.tmdb === sent.tmdbId : t.tvdb === sent.tvdbId));
 		if (!t) return json({ message: 'Not found' }, 400);
 		const k = keep(t, Date.now(), sent.qualityProfileId);
 		k.monitored = sent.monitored;
 		const want = sent.addOptions?.monitor ?? 'all';
-		for (const e of episodes(t)) if (want === 'none' || (want === 'future' && aired(e)) || (want === 'firstSeason' && e.season !== 1) || (want === 'lastSeason' && e.season !== t.seasons.length)) k.off.add(e.id);
+		for (const e of episodes(t)) if (want === 'none' || (want === 'skip' && !sent.seasons?.find((s) => s.seasonNumber === e.season)?.monitored) || (want === 'future' && aired(e)) || (want === 'firstSeason' && e.season !== 1) || (want === 'lastSeason' && e.season !== t.seasons.length)) k.off.add(e.id);
 		if (sent.addOptions?.searchForMovie || sent.addOptions?.searchForMissingEpisodes) lookFor(k, wantedOf(k));
 		return json(arrTitle(k), 201);
 	}
@@ -618,10 +618,13 @@ const seerr: Service = (a) => {
 	if (t && more === '/ratings') return json({ title: t.title, criticsScore: Math.round(t.rating * 10 + (t.n % 11)), audienceScore: Math.round(t.rating * 10 - (t.n % 7)) });
 	if (t && more) return list(alike(t));
 	if (t) return json({
-		...result(t), imdbId: `tt${t.tmdb}`, externalIds: { imdbId: `tt${t.tmdb}` }, genres: t.genres.map((name) => ({ name })), credits: { cast: castOf(t.n).map((c) => ({ id: c.id, name: c.name, character: c.role, profilePath: photoOf(c, true) })), crew: crewOf(t.n).map((c) => ({ id: c.id, name: c.name, job: c.job, profilePath: photoOf(c, true) })) },
+		...result(t), imdbId: `tt${t.tmdb}`, externalIds: { imdbId: `tt${t.tmdb}`, ...(t.kind === 'tv' ? { tvdbId: t.tvdb } : {}) }, genres: t.genres.map((name) => ({ name })), credits: { cast: castOf(t.n).map((c) => ({ id: c.id, name: c.name, character: c.role, profilePath: photoOf(c, true) })), crew: crewOf(t.n).map((c) => ({ id: c.id, name: c.name, job: c.job, profilePath: photoOf(c, true) })) },
 		...(t.kind === 'tv' ? { networks: [company(studioOf(t.n))] } : { productionCompanies: [company(studioOf(t.n))] }),
 		...(t.kind === 'movie' ? { runtime: t.minutes } : { status: statusOf(t), numberOfSeasons: t.seasons.length, seasons: t.seasons.map((episodeCount, i) => ({ seasonNumber: i + 1, name: `Season ${i + 1}`, episodeCount, airDate: day(episodes(t).find((e) => e.season === i + 1)!.at) })) })
 	});
+	const [, tv, season] = path.match(/^\/tv\/(\d+)\/season\/(\d+)$/) ?? [];
+	const show = tv && ALL.find((t) => t.kind === 'tv' && t.tmdb === Number(tv));
+	if (show) return json({ episodes: episodes(show).filter((e) => e.season === Number(season)).map((e) => ({ episodeNumber: e.number, name: e.title, airDate: iso(e.at).slice(0, 10) })) });
 	const limits = path.match(/^\/user\/(\d+)\/settings\/permissions$/);
 	if (limits) {
 		if (method === 'POST') may.set(Number(limits[1]), (parsed(a) as { permissions: number }).permissions);

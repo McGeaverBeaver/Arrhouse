@@ -20,6 +20,9 @@ const MINE = WHATS.reduce((all, w) => all | BITS[w].all | BITS[w].movie | BITS[w
 /** Admins and people who manage requests are always approved by Seerr itself, so nothing here can hold them back. */
 export const isAboveRules = (permissions: number) => (permissions & (2 | 16)) !== 0;
 
+/** Whether Seerr lets through what this account asks for. */
+export const approvesItself = (permissions: number, kind: Kind) => isAboveRules(permissions) || has(permissions, 'auto', kind);
+
 const has = (permissions: number, what: What, kind: Kind) => (permissions & (BITS[what].all | BITS[what][kind])) !== 0;
 
 export const ruleOf = (rules: Rules, kind: Kind): { leave: Leave; most: number } => (kind === 'movie' ? { leave: rules.movies, most: rules.movieMax } : { leave: rules.shows, most: rules.seasonMax });

@@ -141,6 +141,22 @@ CREATE TABLE IF NOT EXISTS approvals (
 	at INTEGER NOT NULL
 );
 
+-- Requests for single episodes, which Seerr can't take. paid is when one counted against the limit, and ids are the episodes in Sonarr.
+CREATE TABLE IF NOT EXISTS episode_requests (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id TEXT NOT NULL,
+	who TEXT NOT NULL,
+	tmdb INTEGER NOT NULL,
+	season INTEGER NOT NULL,
+	episodes TEXT NOT NULL,
+	status INTEGER NOT NULL,
+	paid INTEGER NOT NULL DEFAULT 0,
+	series INTEGER NOT NULL DEFAULT 0,
+	ids TEXT NOT NULL DEFAULT '[]',
+	made INTEGER NOT NULL,
+	changed INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS seerr_before (account INTEGER PRIMARY KEY, permissions INTEGER NOT NULL);
 
 -- How the streaming test went, for admins. The newest few hundred.

@@ -11,9 +11,10 @@ import { normalise, plural } from './text.js';
 import { inTurn } from './turns.js';
 import {
 	accountFor, accountName, allRequests, ask, decide, describe, furthest, inLibrary, isGone, isOpen, isPending, isReady, mayRequest, qualitiesFor, refreshAfterChange, removeRequests, requestsStatus, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
-	type Account, type Company, type Details, type Kind, type Request, type Title
+	type Account, type Company, type Details, type Kind, type Outcome, type Request, type Title
 } from './services/seerr.js';
 import { ServiceError } from './services/http.js';
+import { askEpisodes, decideEpisodes, episodesReady, episodesToAsk, takeBackEpisodes } from './services/episodes.js';
 import { canStop, stop } from './services/gone.js';
 import { runOf } from './services/running.js';
 import { learnSeasons, runOfItem } from './services/seasons.js';
@@ -50,9 +51,9 @@ export const nameOf = (r: Request) => (r.requestedBy.displayName ?? '').split('@
 /** "Dana (season 1) and you (season 3)". Whoever asked first comes first. */
 function whoAsked(all: Request[], asker: Asker, always = false): string {
 	const people = new Map<number, Request[]>();
-	for (const r of [...all].sort((a, b) => a.id - b.id)) people.set(r.requestedBy.id, [...(people.get(r.requestedBy.id) ?? []), r]);
+	for (const r of [...all].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id - b.id)) people.set(r.requestedBy.id, [...(people.get(r.requestedBy.id) ?? []), r]);
 	const names = [...people].map(([id, theirs]) => {
-		const which = part(seasonsOf(theirs)).toLowerCase();
+		const which = part(theirs).toLowerCase();
 		return `${id === asker.account?.id ? 'you' : nameOf(theirs[0])}${(always || people.size > 1) && which ? ` (${which})` : ''}`;
 	});
 	return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
@@ -83,12 +84,15 @@ export interface SeasonRow {
 	url: string;
 	status: Status | null;
 	canRequest: boolean;
+	/** Whether some of its episodes can be asked for. */
+	pick: boolean;
 }
 
 /** What Plex has, joined with what exists and what is on its way. */
 export function joinSeasons(have: { number: number; name: string; episodes: number; url: string }[], known: Details | null, onTheWay: Map<number, Status>, may: boolean): SeasonRow[] {
 	const states = new Map(known?.mediaInfo?.seasons?.map((s) => [s.seasonNumber, s.status]));
-	const rows: SeasonRow[] = have.map((s) => ({ ...s, status: null, canRequest: false }));
+	const single = may && episodesReady();
+	const rows: SeasonRow[] = have.map((s) => ({ ...s, status: null, canRequest: false, pick: single && s.number > 0 && (known?.seasons?.find((k) => k.seasonNumber === s.number)?.episodeCount ?? 0) > s.episodes }));
 	for (const s of known?.seasons ?? []) {
 		if (s.seasonNumber < 1 || s.episodeCount < 1 || have.some((h) => h.number === s.seasonNumber)) continue;
 		const coming = onTheWay.get(s.seasonNumber);
@@ -101,7 +105,7 @@ export function joinSeasons(have: { number: number; name: string; episodes: numb
 				: busy
 					? { state: 'approved', step: 2, text: 'On its way', percent: null }
 					: { state: 'none', step: 0, text: s.airDate && notOutYet(s.airDate) ? 'Not out yet' : 'Not in the library', percent: null });
-		rows.push({ number: s.seasonNumber, name: `Season ${s.seasonNumber}`, episodes: s.episodeCount, url: '', status, canRequest: may && status.state === 'none' });
+		rows.push({ number: s.seasonNumber, name: `Season ${s.seasonNumber}`, episodes: s.episodeCount, url: '', status, canRequest: may && status.state === 'none', pick: single && status.state === 'none' });
 	}
 	return rows.sort((a, b) => (a.number < 1 ? 1e6 : a.number) - (b.number < 1 ? 1e6 : b.number));
 }
@@ -120,6 +124,8 @@ export interface More {
 	run: Run | '';
 	/** The number to request more seasons with, empty when that isn't possible. */
 	request: string;
+	/** The same for single episodes. */
+	single: string;
 }
 
 /** What YouTube calls the trailers, the likeliest first. Some can't be played on other sites, so there are a few to try. */
@@ -176,7 +182,7 @@ export async function moreAbout(item: Item, asker: Asker): Promise<More> {
 	// Without Plex's own list every season would look missing, so nothing is offered then.
 	const seasons = kind === 'tv' && own ? joinSeasons(own.seasons, known, id ? seasonsRequested(id) : new Map(), asker.may.tv) : [];
 	if (kind === 'tv' && id && known) learnSeasons(id, known);
-	return { meta: toCard(item).meta, asked: askedBy(kind, id, asker), cast, made: madeBy(known, kind), seasons, trailers: trailersOf(known), run: runOfItem(item), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '' };
+	return { meta: toCard(item).meta, asked: askedBy(kind, id, asker), cast, made: madeBy(known, kind), seasons, trailers: trailersOf(known), run: runOfItem(item), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '', single: seasons.some((s) => s.pick) ? `tv-${id}` : '' };
 }
 
 /** By IMDb, which is known right away. */
@@ -199,19 +205,25 @@ export async function outside(kind: Kind, id: number, asker: Asker): Promise<{ t
 		more: {
 			meta: '', asked: askedBy(kind, id, asker),
 			cast: (d.credits?.cast ?? []).slice(0, 8).map((c) => ({ name: c.name, role: c.character ?? '', photo: picture('face', c.profilePath), fame: fameOf(c.id), href: pageOf(c.id) })), made: madeBy(d, kind),
-			seasons, trailers: trailersOf(d), run: runFor(kind, id), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : ''
+			seasons, trailers: trailersOf(d), run: runFor(kind, id), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '', single: seasons.some((s) => s.pick) ? `tv-${id}` : ''
 		}
 	};
 }
 
 // ---- Request cards.
 
-const seasonsOf = (list: Request[]) => [...new Set(list.flatMap((r) => (r.seasons ?? []).map((s) => s.seasonNumber)))].sort((a, b) => a - b);
-/** "Seasons 1 and 2". */
-export const partOf = (r: Request) => part(seasonsOf([r]));
-function part(n: number[]): string {
-	if (!n.length) return '';
-	return n.length === 1 ? `Season ${n[0]}` : n.length < 4 ? `Seasons ${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : `${n.length} seasons`;
+const few = (one: string, n: number[]) => (n.length === 1 ? `${one} ${n[0]}` : n.length < 4 ? `${one}s ${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : `${n.length} ${one.toLowerCase()}s`);
+const once = (list: number[]) => [...new Set(list)].sort((a, b) => a - b);
+/** "Seasons 1 and 2", or "Season 1, episode 3". */
+export const partOf = (r: Request) => part([r]);
+function part(list: Request[]): string {
+	const seasonsIn = (some: Request[]) => once(some.flatMap((r) => (r.seasons ?? []).map((s) => s.seasonNumber)));
+	const whole = seasonsIn(list.filter((r) => !r.episodes));
+	const some = list.filter((r) => r.episodes);
+	return [
+		...(whole.length ? [few('Season', whole)] : []),
+		...seasonsIn(some).map((n) => `Season ${n}, ${few('episode', once(some.filter((r) => r.seasons![0].seasonNumber === n).flatMap((r) => r.episodes!)))}`)
+	].join(' · ');
 }
 
 export async function cards(list: Request[], asker: Asker, sections: string[], decides: boolean): Promise<RequestCard[]> {
@@ -222,9 +234,10 @@ export async function cards(list: Request[], asker: Asker, sections: string[], d
 			const t = toTitle(d, r.type);
 			const item = inLibrary(r.type, t.id, sections);
 			const deciding = decides && isPending(r);
-			const q = deciding ? await qualitiesFor(r).catch(() => null) : null;
+			// For single episodes the quality is that of the show.
+			const q = deciding && !r.episodes ? await qualitiesFor(r).catch(() => null) : null;
 			return {
-				id: r.id, href: `/title/${item?.key ?? `${r.type}-${t.id}`}`, title: t.title, poster: t.poster, part: part(seasonsOf([r])),
+				id: r.id, href: `/title/${item?.key ?? `${r.type}-${t.id}`}`, title: t.title, poster: t.poster, part: partOf(r),
 				who: r.requestedBy.id === asker.account?.id ? 'you' : nameOf(r),
 				// It may be in a part of the library that isn't shared with this person.
 				status: isReady(r) && !isGone(r) && !item && r.requestedBy.id !== asker.account?.id ? { ...describe(r), text: 'In the library' } : describe(r, t.date),
@@ -247,12 +260,12 @@ export async function activeCards(asker: Asker, sections: string[], admin: boole
 		// Those are right above, with their buttons.
 		.filter((all) => !admin || !all.every(isPending))
 		.map((all) => all.map((r) => ({ r, status: describe(r) })).sort((a, b) => furthest(a.status, b.status)))
-		.sort((a, b) => furthest(a[0].status, b[0].status) || b[0].r.id - a[0].r.id);
+		.sort((a, b) => furthest(a[0].status, b[0].status) || Date.parse(b[0].r.createdAt) - Date.parse(a[0].r.createdAt) || b[0].r.id - a[0].r.id);
 	const made = await cards(groups.slice(0, most).map((g) => g[0].r), asker, sections, admin);
 	const list = made.map((card) => {
 		const all = groups.find((g) => g[0].r.id === card.id)!.map((g) => g.r);
 		const alone = new Set(all.map((r) => r.requestedBy.id)).size === 1;
-		return { ...card, part: alone ? part(seasonsOf(all)) : '', who: whoAsked(all, asker), canCancel: false, canDecide: false };
+		return { ...card, part: alone ? part(all) : '', who: whoAsked(all, asker), canCancel: false, canDecide: false };
 	});
 	return { list, total: groups.length };
 }
@@ -266,6 +279,29 @@ const readTitle = (value: string): { kind: Kind; id: number } | null => {
 	return m ? { kind: m[1] as Kind, id: Number(m[2]) } : null;
 };
 export const parseSlug = readTitle;
+
+/** Asks for episodes, by season and number. What may be asked for is worked out again, as for seasons. */
+async function requestEpisodes(user: SessionUser, asker: Asker, id: number, picked: [season: number, episode: number][]): Promise<Outcome> {
+	const { sections } = await sectionsFor(user);
+	const item = inLibrary('tv', id, sections);
+	const rows = (item ? await moreAbout(item, asker) : (await outside('tv', id, asker)).more).seasons;
+	const done: (Outcome & { approved: boolean })[] = [];
+	try {
+		for (const season of new Set(picked.map(([s]) => s))) {
+			if (!rows.find((s) => s.number === season)?.pick) continue;
+			const open = (await episodesToAsk(id, season, Boolean(item))).filter((e) => e.canRequest && picked.some(([s, n]) => s === season && n === e.number));
+			if (!open.length) continue;
+			const result = await askEpisodes(user, asker.account!, id, season, open);
+			if (result.approved) audit(user.name, `Got ${plural(open.length, 'episode')} approved automatically`);
+			done.push(result);
+		}
+	} catch (e) {
+		console.error('A request for episodes failed:', e instanceof Error ? e.message : e);
+		if (!done.length) return { ok: false, message: e instanceof ServiceError && /limit/.test(e.message) ? e.message : 'Requests aren’t working right now. Please try again in a few minutes.' };
+	}
+	// What waits is what somebody has to know.
+	return done.find((r) => r.ok && !r.approved) ?? done.find((r) => r.ok) ?? done[0] ?? { ok: false, message: 'There’s nothing left to request here.' };
+}
 
 /** Who approved or declined a request here. */
 export const decidedBy = new Map<number, string>();
@@ -281,6 +317,12 @@ export const requestActions = {
 		if (!asker.account) return no(asker.problem === 'unmatched' ? 'Requests aren’t set up for your account yet.' : 'Requests aren’t working right now. Please try again in a few minutes.');
 		if (!asker.may[t.kind]) return no(`Your account isn’t allowed to request ${t.kind === 'movie' ? 'movies' : 'shows'}.`);
 		let seasons: number[] = [];
+		const single = data.getAll('episode').map((e) => String(e).match(/^(\d{1,4})-(\d{1,5})$/));
+		if (single.length) {
+			if (t.kind !== 'tv' || single.length > 2000 || single.includes(null)) return no('That didn’t work. Reload the page and try again.');
+			const result = await requestEpisodes(locals.user!, asker, t.id, single.map((m) => [Number(m![1]), Number(m![2])]));
+			if (!result.ok || !data.has('season')) return result.ok ? { slug, ...result } : fail(400, { slug, ...result });
+		}
 		if (t.kind === 'tv') {
 			// Worked out here again, so a stale page can't ask for seasons that are already here.
 			const { sections } = await sectionsFor(locals.user!);
@@ -318,7 +360,7 @@ export const requestActions = {
 		if (!Number.isInteger(profile) || profile < 0) return fail(400, { slug: '', ok: false, message: 'That didn’t work.' });
 		// Nobody has to be told what they just did themselves.
 		decidedBy.set(id, locals.user.id);
-		const result = await decide(id, choice, profile);
+		const result = id < 0 ? await decideEpisodes(id, choice) : await decide(id, choice, profile);
 		if (!result.ok) decidedBy.delete(id);
 		if (result.ok) {
 			const d = r && (await titleDetails(r.type, r.media.tmdbId).catch(() => null));
@@ -345,14 +387,19 @@ function cancel(account: Account, id: number, user: SessionUser): Promise<{ ok: 
 		const r = own();
 		if (requestsStatus().error) return { ok: false, message: TRY_LATER };
 		if (shown && !r) return { ok: true, message: 'Request cancelled.' };
-		return r && !isPending(r) && canStop(r) ? cancelStarted(r, user) : takeBack(account, id);
+		return r && canStop(r) && (r.episodes || !isPending(r)) ? cancelStarted(r, user) : takeBack(account, id);
 	});
 }
 /** Only after it was stopped is the request taken away. */
 async function cancelStarted(r: Request, user: SessionUser): Promise<{ ok: boolean; message: string }> {
 	try {
-		await stop(r);
-		await removeRequests([r.id]);
+		if (r.episodes) {
+			const result = await takeBackEpisodes(r.id);
+			if (!result.ok || isPending(r)) return result;
+		} else {
+			await stop(r);
+			await removeRequests([r.id]);
+		}
 	} catch (e) {
 		console.error('A request could not be cancelled:', e instanceof Error ? e.message : e);
 		return { ok: false, message: e instanceof ServiceError && /^(This (is|was)|It has|A part)/.test(e.message) ? e.message : TRY_LATER };

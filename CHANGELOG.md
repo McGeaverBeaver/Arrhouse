@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.70
+
+- New: request **single episodes**. Press Request on a show, open a season with its number of episodes, and tick the ones you want. On a show's page every season opens the same way, also one of which only a part is in the library.
+- Single episodes need Sonarr in Arrhouse, and go through the same approval as other requests. With a limit for shows, the first episode counts as one season, and more episodes of that season are free.
+
 ## 1.0.69
 
 - **For you** and **Popular right now** on Home no longer suggest shows that have ended or were cancelled. Their full pages still have them.

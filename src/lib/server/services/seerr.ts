@@ -48,6 +48,8 @@ export interface Request {
 	is4k?: boolean;
 	media: Media;
 	seasons?: { seasonNumber: number; status: number }[];
+	/** Only for single episodes, which are asked for here and not in Seerr. Those requests have a number below zero. */
+	episodes?: number[];
 	requestedBy: { id: number; displayName?: string };
 	/** Only filled in when someone chose something other than usual. */
 	serverId?: number | null;
@@ -89,7 +91,8 @@ export interface Details extends Result {
 	networks?: Company[];
 	productionCompanies?: Company[];
 	imdbId?: string | null;
-	externalIds?: { imdbId?: string | null };
+	externalIds?: { imdbId?: string | null; tvdbId?: number | null };
+	keywords?: { id: number }[];
 	relatedVideos?: { site?: string; type?: string; key?: string; name?: string }[];
 }
 export interface Title {
@@ -172,6 +175,7 @@ const detailsKept = remembered<Details>(10);
 const searchesKept = remembered<{ titles: Title[]; people: Hit[] }>(5);
 const companiesKept = remembered<Hit[]>(60);
 const qualitiesKept = remembered<Qualities>(5);
+const episodesKept = remembered<{ number: number; title: string; date: string }[]>(10);
 /** Home asks for these on every look, so while TMDB or Seerr is down they wait. */
 const PAUSE = 5;
 const trendingKept = remembered<Title[]>(60, 1, PAUSE);
@@ -193,13 +197,14 @@ const wordsKept = remembered<{ id: number; name: string }[]>(60, 200);
 export const seerrReady = () => connection('seerr') !== null;
 
 export function forgetSeerr() {
-	for (const kept of [accountsKept, detailsKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, companiesKept, qualitiesKept, peopleKept, studiosKept, foundKept, genresKept, sliderKept, servicesKept, placesKept, countryKept, wordsKept]) kept.clear();
+	for (const kept of [accountsKept, detailsKept, episodesKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, companiesKept, qualitiesKept, peopleKept, studiosKept, foundKept, genresKept, sliderKept, servicesKept, placesKept, countryKept, wordsKept]) kept.clear();
 	snapshot = { at: 0, from: '', list: [], error: '' };
 	latest = { at: -Infinity, open: '', list: [] };
 	lastAccounts = null;
 	slow.at = silent = -Infinity;
 	rests.clear();
 	noAnswer.clear();
+	noRun.clear();
 }
 
 // ---- When TMDB or Seerr is down.
@@ -284,6 +289,21 @@ export const requestsStatus = () => ({ at: snapshot.at, error: snapshot.error, c
 let latest: { at: number; open: string; list: Request[] } = { at: -Infinity, open: '', list: [] };
 const LATEST_FOR = 15 * 60_000;
 
+/** The ones that are kept here instead of in Seerr. */
+let others: { load: () => Promise<Request[]>; list: Request[] } = { load: async () => [], list: [] };
+export const withRequests = (load: () => Promise<Request[]>) => void (others.load = load);
+async function loadOthers() {
+	others.list = await others.load().catch((error) => {
+		console.error('Requests for episodes could not be read:', error instanceof Error ? error.message : error);
+		return others.list;
+	});
+}
+/** After a change to one of those. Seerr has nothing new to say then. */
+export async function reread() {
+	await loadOthers();
+	if (!asking) heard();
+}
+
 /** What happens after each reading, for the notifications. */
 let heard = () => {};
 export const afterReading = (work: () => void) => void (heard = work);
@@ -321,6 +341,7 @@ async function load(): Promise<void> {
 		// What is open was read last, so that counts.
 		const list = [...new Map([...latest.list, ...open].map((r) => [r.id, r])).values()].filter((r) => r.media && !r.is4k);
 		snapshot = { at: Date.now(), from, list: list.sort((a, b) => b.id - a.id), error: '' };
+		await loadOthers();
 		if (!asking) heard();
 	} catch (error) {
 		if (address() !== from) return load();
@@ -336,8 +357,8 @@ export async function refreshAfterChange() {
 	await refreshRequests();
 }
 
-export const allRequests = () => snapshot.list;
-export const requestsFor = (kind: Kind, id: number) => snapshot.list.filter((r) => r.type === kind && r.media.tmdbId === id);
+export const allRequests = () => (others.list.length ? [...snapshot.list, ...others.list].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)) : snapshot.list);
+export const requestsFor = (kind: Kind, id: number) => allRequests().filter((r) => r.type === kind && r.media.tmdbId === id);
 
 export const isOpen = (r: Request) => r.status === REQUEST.pending || r.status === REQUEST.approved || r.status === REQUEST.failed;
 
@@ -386,7 +407,7 @@ export function describe(r: Request, date = ''): Status {
 		return { state: 'downloading', step: 3, text: `Downloading${left((end - Date.now()) / 60_000)}`, percent };
 	}
 	if (notOutYet(date)) return { state: 'approved', step: 2, text: `Approved. It comes out ${longDate(date)}`, percent: null };
-	return { state: 'approved', step: 2, text: `Approved. Looking for ${r.type === 'tv' ? 'episodes' : 'a copy'}`, percent: null };
+	return { state: 'approved', step: 2, text: `Approved. Looking for ${r.episodes?.length === 1 ? 'the episode' : r.type === 'tv' ? 'episodes' : 'a copy'}`, percent: null };
 }
 
 const ORDER = ['stuck', 'downloading', 'approved', 'waiting'];
@@ -408,7 +429,7 @@ export function titleStatus(t: Title): Status {
 /** Season numbers that are already on their way, from any person's request. */
 export function seasonsRequested(id: number): Map<number, Status> {
 	const map = new Map<number, Status>();
-	for (const r of requestsFor('tv', id).filter((r) => isOpen(r) && !isReady(r))) for (const s of r.seasons ?? []) map.set(s.seasonNumber, describe(r));
+	for (const r of requestsFor('tv', id).filter((r) => isOpen(r) && !isReady(r) && !r.episodes)) for (const s of r.seasons ?? []) map.set(s.seasonNumber, describe(r));
 	return map;
 }
 
@@ -604,11 +625,13 @@ export const titleDetails = (kind: Kind, id: number) => detailsKept.get(`${kind}
 /** Shows to look up, a few at a time. Lists of titles don't say whether a show goes on. */
 const toLook = new Map<number, { done: Promise<void>; finish: () => void }>();
 const queue: number[] = [];
+/** Until when nobody asks again about one that had no answer. */
+const noRun = new Map<number, number>();
 let looking = 0;
 async function lookUp() {
 	looking++;
 	for (let id; (id = queue.shift()); ) {
-		if (!resting('runs')) await gently('runs', async () => learnRun(id!, (await call<Details>(`/tv/${id}`)).status)).catch(() => noAnswer.set(`tv-${id}`, Date.now() + 3_600_000));
+		if (!resting('runs')) await gently('runs', async () => learnRun(id!, (await call<Details>(`/tv/${id}`)).status)).catch(() => noRun.set(id!, Date.now() + 3_600_000));
 		toLook.get(id)?.finish();
 		toLook.delete(id);
 	}
@@ -616,7 +639,7 @@ async function lookUp() {
 }
 /** Finds out which of these shows go on. Waits for those that nobody knows anything about, but not for long. */
 export async function knowRuns(ids: number[], wait: number): Promise<void> {
-	const due = ids.filter((id) => isStale(id) && !isPassedOver('tv', id));
+	const due = ids.filter((id) => isStale(id) && (noRun.get(id) ?? 0) < Date.now());
 	if (!due.length || !seerrReady() || resting('runs')) return;
 	for (const id of due) {
 		if (toLook.has(id)) continue;
@@ -632,6 +655,11 @@ export async function knowRuns(ids: number[], wait: number): Promise<void> {
 	await Promise.race([Promise.all(unknown), new Promise((go) => (timer = setTimeout(go, wait)))]);
 	clearTimeout(timer);
 }
+
+/** Every episode of a season, by TMDB or TVDB, whichever Seerr goes by. */
+export const seasonEpisodes = (id: number, season: number) => episodesKept.get(`${id}-${season}`, async () =>
+	((await call<{ episodes?: { episodeNumber: number; name?: string; airDate?: string | null }[] }>(`/tv/${id}/season/${season}`, {}, { timeout: 20_000 })).episodes ?? [])
+		.filter((e) => e.episodeNumber > 0).map((e) => ({ number: e.episodeNumber, title: e.name ?? '', date: e.airDate ?? '' })));
 
 /** What critics and the audience think by Rotten Tomatoes, as far as Seerr finds the title there. */
 export const rottenTomatoes = (kind: Kind, id: number): Promise<Rating[]> =>
@@ -785,7 +813,11 @@ export function checkLibrarySoon() {
 /** Whether somebody may only ask for so many seasons in Seerr. */
 export const hasShowLimit = async (account: number) => Boolean((await call<{ tv?: { limit?: number } }>(`/user/${account}/quota`)).tv?.limit);
 
-interface Server { id: number; is4k: boolean; isDefault: boolean; activeProfileId: number }
+interface Server { id: number; is4k: boolean; isDefault: boolean; activeProfileId: number; activeDirectory?: string; activeAnimeProfileId?: number | null; activeAnimeDirectory?: string | null }
+/** Where Seerr puts shows, and in which quality. */
+export const usualSonarr = async () => (await call<Server[]>('/service/sonarr')).find((s) => s.isDefault && !s.is4k) ?? null;
+/** How many seasons somebody may ask for in Seerr. Without a limit there is no number. */
+export const showQuota = async (account: number) => (await call<{ tv?: { limit?: number; restricted?: boolean } }>(`/user/${account}/quota`)).tv ?? {};
 export interface Qualities { server: number; usual: number; list: { id: number; name: string }[] }
 
 /** The qualities a waiting request can get, from the server that will download it. */

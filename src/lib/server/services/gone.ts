@@ -1,6 +1,7 @@
 import { audit } from '../db.js';
 import { inTurn } from '../turns.js';
 import { connection } from './connections.js';
+import { clearEpisodes, episodesWaiting, forgetEpisodes, showWith } from './episodes.js';
 import { drop, queues, read, send, works, type Arr, type Queued, type Work } from './arr.js';
 import { ServiceError } from './http.js';
 import { allRequests, checkLibrarySoon, hasShowLimit, isOpen, isPending, isReady, removeRequests, REQUEST, resetTitle, titleDetails, type Kind, type Request } from './seerr.js';
@@ -34,11 +35,12 @@ export const briefly = (work: Promise<void>): Promise<void> => {
 };
 /** What was deleted can be asked for again. A failure is only logged, because the title is gone either way. */
 export async function forgetAsked(kind: Kind, work: Numbers, what: { files: boolean; season?: number }): Promise<void> {
-	if (!connection('seerr')) return;
 	// An older Sonarr knows a show only by its number at TVDB.
-	const tmdb = work.tmdbId || allRequests().find((r) => r.type === kind && same(kind, r.media, work))?.media.tmdbId;
+	const tmdb = work.tmdbId || allRequests().find((r) => r.type === kind && same(kind, r.media, work))?.media.tmdbId || (kind === 'tv' && work.id ? showWith(work.id) : 0);
 	if (!tmdb) return;
 	try {
+		if (kind === 'tv') await forgetEpisodes(tmdb, what);
+		if (!connection('seerr')) return;
 		if (await resetTitle(kind, tmdb, { ...what, here: work.id })) checkLibrarySoon();
 	} catch (error) {
 		console.error('The requests for a deleted title could not be reset:', error instanceof Error ? error.message : error);
@@ -89,6 +91,7 @@ export async function clearLeftBehind(sure = SURE): Promise<void> {
 			console.error(`The requests could not be compared with ${APP[arr]}:`, error instanceof Error ? error.message : error);
 		}
 	}
+	await clearEpisodes(sure, CLOCKS);
 }
 
 // ---- Cancelling.
@@ -120,9 +123,10 @@ export async function stop(r: Request): Promise<void> {
 	}
 	const here = (w: Full) => (movie ? w.hasFile : w.seasons?.some((x) => seasons.has(x.seasonNumber) && x.statistics?.episodeFileCount));
 	// What somebody else asked for goes on.
-	const theirs = new Set(allRequests().filter((o) => o.id !== r.id && o.type === 'tv' && o.media.tmdbId === r.media.tmdbId && isOpen(o) && !isReady(o)).flatMap((o) => o.seasons?.map((s) => s.seasonNumber) ?? []));
+	const theirs = new Set(allRequests().filter((o) => o.id !== r.id && o.type === 'tv' && !o.episodes && o.media.tmdbId === r.media.tmdbId && isOpen(o) && !isReady(o)).flatMap((o) => o.seasons?.map((s) => s.seasonNumber) ?? []));
 	const own = (r.seasons ?? []).map((s) => s.seasonNumber);
 	const seasons = new Set(own.filter((n) => !theirs.has(n)));
+	const single = new Set(movie ? [] : episodesWaiting(r.media.tmdbId));
 	// Cancelling gives room back in a limit, so then nothing of it may arrive anymore.
 	const limited = !movie && (await hasShowLimit(r.requestedBy.id));
 	const arrived = (w: Full) => {
@@ -140,7 +144,7 @@ export async function stop(r: Request): Promise<void> {
 		if (queue.error) throw new ServiceError(queue.error);
 		const all = new Map<string | number, Queued[]>();
 		for (const q of queue.value ?? []) if ((movie ? q.movieId : q.seriesId) === work.id) all.set(q.downloadId ?? q.id, [...(all.get(q.downloadId ?? q.id) ?? []), q]);
-		const mine = (q: Queued) => movie || (q.episode !== undefined && seasons.has(q.episode.seasonNumber));
+		const mine = (q: Queued) => movie || (q.episode !== undefined && seasons.has(q.episode.seasonNumber) && !single.has(q.episode.id));
 		const some = [...all.values()].filter((rows) => rows.some(mine));
 		if (some.flat().some((q) => /^import(ing|ed)$/i.test(q.trackedDownloadState ?? ''))) throw new ServiceError('It has already been downloaded, so it can’t be cancelled anymore.');
 		const whole = some.filter((rows) => rows.every(mine));
@@ -156,6 +160,7 @@ export async function stop(r: Request): Promise<void> {
 		await inTurn(`sonarr ${work.id}`, async () => {
 			const full = await now();
 			await told(send(arr, 'PUT', `/series/${work.id}`, {}, { ...full, seasons: full.seasons?.map((s) => (seasons.has(s.seasonNumber) ? { ...s, monitored: was(s.seasonNumber) } : s)) }));
+			if (!on && single.size) await told(send(arr, 'PUT', '/episode/monitor', {}, { episodeIds: [...single], monitored: true }));
 		});
 	};
 	await monitor(false);

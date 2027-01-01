@@ -2,11 +2,13 @@
 	import type { Component } from 'svelte';
 	import { out } from '#lib/phone.svelte.ts';
 	import Ask from '#lib/Ask.svelte';
+	import AskEpisodes from '#lib/AskEpisodes.svelte';
 	import Back from '#lib/Back.svelte';
 	import { page } from '$app/state';
 	import { keep } from '#lib/keep.ts';
 	import { arrived, live } from '#lib/live.svelte.ts';
 	import { mayManage } from '#lib/rights.ts';
+	import Few from '#lib/Few.svelte';
 	import Play from '#lib/Play.svelte';
 	import Remove from '#lib/Remove.svelte';
 	import Running from '#lib/Running.svelte';
@@ -48,6 +50,11 @@
 	}
 	/** The words IMDb asks for. */
 	const CREDIT = 'Information courtesy of IMDb (https://www.imdb.com). Used with permission.';
+	/** The season whose episodes show. */
+	let shown = $state(-1);
+	$effect(() => {
+		if (form?.ok) shown = -1;
+	});
 	const episodes = (n: number) => `${n} ${n === 1 ? 'episode' : 'episodes'}`;
 </script>
 
@@ -125,11 +132,14 @@
 						{#each more.seasons as s (s.number + s.url)}
 							<div class="sea">
 								<div class="stack-s">
-									<h3>{s.name}</h3><span class="soft">{episodes(s.episodes)}</span>
+									<h3>{s.name}</h3>
+									{#if s.pick}<Few n={s.episodes} of={s.name} open={shown === s.number} press={() => (shown = shown === s.number ? -1 : s.number)} />
+									{:else}<span class="soft">{episodes(s.episodes)}</span>{/if}
 									{#if s.status}<StatusLine status={s.status} />{/if}
 								</div>
 								{#if s.url}<a class="btn sec" {...out(data.plexApp ? 'plex' : '', s.url)} aria-label="Open {s.name} in {data.server}">Open in {data.server}</a>
 								{:else if s.canRequest}<Ask title={more.request} name={`${t.title}, ${s.name}`} season={s.number} kind="sec" />{/if}
+								{#if s.pick && shown === s.number}<AskEpisodes title={more.single} name={`${t.title}, ${s.name}`} season={s.number} done={s.canRequest} />{/if}
 							</div>
 						{/each}
 					</section>
@@ -247,6 +257,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
+		flex-wrap: wrap;
 		min-height: 72px;
 		padding: 12px 0;
 	}

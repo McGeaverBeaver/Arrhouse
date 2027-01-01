@@ -688,7 +688,7 @@ export const ALIKE: Record<string, number[]> = { 'movie-9101': [602, 9102, 601, 
 /** Titles for tests about languages: those out in the world, and what the library's own were made in. */
 export const world = { /** What TMDB says of a show. The others go on. */ runs: {} as Record<number, string>, titles: [] as (typeof OUTSIDE)[number][], library: {} as Record<string, string>, asked: [] as string[], /** What somebody browsed for, with everything it was asked with. */ videos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }] as { site: string; type: string; key: string; name?: string }[], browsed: [] as string[] };
 export const worldTitle = (id: number, mediaType: 'movie' | 'tv', originalLanguage: string) => title(id, mediaType, `Title ${id}`, 'x', { originalLanguage });
-export const seerrState = { /** Accounts with a limit of their own there, and how often it was told to look at the library. */ limited: [] as number[], checks: 0, /** By Rotten Tomatoes, and which ones were asked for. */ scores: {} as Record<string, object>, scored: [] as string[], /** A fifth season of every show that hasn't begun. */ announced: false, jellyfin: null as null | { serverId: string }, sonarr: [] as object[], radarr: [] as object[], session: '', users: [] as SeerrUser[], media: [] as Media[], requests: [] as Ask[], next: 1, alike: [] as string[], searches: [] as string[] };
+export const seerrState = { /** Accounts with a limit of their own there, and how often it was told to look at the library. */ limited: [] as number[], checks: 0, /** Shows that TVDB knows. */ tvdb: {} as Record<number, number>, /** By Rotten Tomatoes, and which ones were asked for. */ scores: {} as Record<string, object>, scored: [] as string[], /** A fifth season of every show that hasn't begun. */ announced: false, jellyfin: null as null | { serverId: string }, sonarr: [] as object[], radarr: [] as object[], session: '', users: [] as SeerrUser[], media: [] as Media[], requests: [] as Ask[], next: 1, alike: [] as string[], searches: [] as string[] };
 export function resetSeerr() {
 	seerrState.users = [
 		{ id: 1, email: 'owner@example.com', plexUsername: 'owner', displayName: 'Owner', permissions: 2, left: 99 },
@@ -787,6 +787,9 @@ const seerr: Handler = (req, res, url, body) => {
 		if (found && 'broken' in found) return void no(500, 'Unable to retrieve series ratings.');
 		return void (found ? json(res, found) : no(404, 'Rotten Tomatoes ratings not found.'));
 	}
+	const part = path.match(/^\/tv\/(\d+)\/season\/(\d+)$/);
+	// The last one isn't out yet.
+	if (part) return void json(res, { episodes: Array.from({ length: 8 }, (_, i) => ({ episodeNumber: i + 1, name: `Part ${i + 1}`, airDate: i === 7 ? '2099-01-01' : `2024-0${Number(part[2])}-0${i + 1}` })) });
 	const one = path.match(/^\/(movie|tv)\/(\d+)$/);
 	if (one) {
 		const status = one[1] === 'tv' ? { status: world.runs[Number(one[2])] ?? 'Returning Series' } : {};
@@ -798,7 +801,7 @@ const seerr: Handler = (req, res, url, body) => {
 		if (!t) return void no(500, 'Unable to retrieve');
 		return void json(res, {
 			...withInfo(t), ...status, runtime: 104, genres: [{ name: 'Drama' }], credits: { cast: [{ id: 71, name: 'Ruth Hallam', character: 'Ada', profilePath: '/ruth.jpg' }, { id: 72, name: 'Mara Ellison', character: 'Captain', profilePath: '/mara.jpg' }, { id: 73, name: 'Priya Nair', profilePath: null }], crew: [{ id: 74, name: 'Hanne Beck', job: 'Producer', profilePath: '/hanne.jpg' }, { id: 74, name: 'Hanne Beck', job: 'Director', profilePath: '/hanne.jpg' }, { id: 75, name: 'Oskar Varga', job: 'Editor' }, { id: 76, name: 'Wren Ito', job: 'Producer' }] },
-			productionCompanies: [{ id: 420, name: 'Tidewater Films', logoPath: '/tidewater.png' }], ...(t.mediaType === 'tv' ? { createdBy: [{ id: 77, name: 'Joon Santos', profile_path: '/joon.jpg' }], networks: [{ id: 49, name: 'Harbour TV', logoPath: null }] } : {}), ...(t.mediaType === 'tv' ? { externalIds: { imdbId: `tt${t.id}` } } : { imdbId: `tt${t.id}` }), relatedVideos: world.videos,
+			productionCompanies: [{ id: 420, name: 'Tidewater Films', logoPath: '/tidewater.png' }], ...(t.mediaType === 'tv' ? { createdBy: [{ id: 77, name: 'Joon Santos', profile_path: '/joon.jpg' }], networks: [{ id: 49, name: 'Harbour TV', logoPath: null }] } : {}), ...(t.mediaType === 'tv' ? { externalIds: { imdbId: `tt${t.id}`, ...(s.tvdb[t.id] ? { tvdbId: s.tvdb[t.id] } : {}) } } : { imdbId: `tt${t.id}` }), relatedVideos: world.videos,
 			...(t.mediaType === 'tv' ? { numberOfSeasons: s.announced ? 5 : 4, seasons: [0, 1, 2, 3, 4, ...(s.announced ? [5] : [])].map((n) => ({ seasonNumber: n, name: `Season ${n}`, episodeCount: 8, airDate: n === 5 ? '2099-01-01' : '2024-01-01' })) } : {})
 		});
 	}

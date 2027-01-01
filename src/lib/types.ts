@@ -150,7 +150,8 @@ export interface Found extends Card {
 }
 
 /** A season to ask for. `text` says where it stands. */
-export interface AskSeason { number: number; name: string; episodes: number; text: string; canRequest: boolean }
+export interface AskSeason { number: number; name: string; episodes: number; text: string; canRequest: boolean; /** Whether its episodes can be asked for one by one. */ pick: boolean }
+export interface AskEpisode { number: number; title: string; /** Why it can't be asked for. Empty when it can. */ text: string; canRequest: boolean }
 
 /** An own request that can be cancelled. `part` is only there when there is more than one. */
 export interface Cancel { id: number; part: string; started: boolean }
