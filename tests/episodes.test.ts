@@ -239,6 +239,7 @@ it('goes on when somebody cancels the whole season', async () => {
 it.for<[string, object, string]>([
 	['paused', { status: 'paused' }, 'Approved. Waiting to download'],
 	['one without a time', { status: 'downloading' }, 'Downloading'],
+	['one whose time is nothing', { status: 'downloading', timeleft: null }, 'Downloading'],
 	['one with a time nobody can mean', { status: 'downloading', timeleft: '999999999.00:00:00' }, 'Downloading'],
 	['something odd', { status: 7, timeleft: 7 }, 'Season 2, episode 3']
 ])('keeps the list when Sonarr’s queue has %s', { timeout: 20_000 }, async ([, extra, says]) => {

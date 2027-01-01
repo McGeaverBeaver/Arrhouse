@@ -351,8 +351,8 @@ async function soon(tries = 0): Promise<void> {
 // ---- As the other requests.
 
 /** Sonarr leaves the time out when it can't say, such as for a paused download. */
-function endOf(timeleft?: string): string | undefined {
-	const end = new Date(Date.now() + minutes(timeleft) * 60_000);
+function endOf(timeleft?: string | null): string | undefined {
+	const end = new Date(Date.now() + minutes(timeleft ?? '') * 60_000);
 	return Number.isNaN(end.getTime()) ? undefined : end.toISOString();
 }
 
