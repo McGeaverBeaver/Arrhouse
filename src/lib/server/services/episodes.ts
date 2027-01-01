@@ -1,3 +1,4 @@
+import { SHORT } from '#lib/short.ts';
 import type { AskEpisode, SessionUser } from '#lib/types.ts';
 import { audit, db } from '../db.js';
 import { rulesFor, takeRoom } from '../rules.js';
@@ -55,13 +56,14 @@ function same({ number, date }: Wanted, season: number, all: Known[]): Known | u
 export async function episodesToAsk(tmdb: number, season: number, shared: boolean): Promise<(AskEpisode & Wanted)[]> {
 	const [list, show] = await Promise.all([seasonEpisodes(tmdb, season), showIn(tmdb)]);
 	const all = show ? await episodesIn(show.id) : [];
-	const asked = new Set(rows(`tmdb = ? AND season = ? AND ${OPEN}`, tmdb, season).flatMap((r) => wantedIn(r).map((w) => w.number)));
+	const says: Record<number, string> = { [REQUEST.pending]: SHORT.waiting!, [REQUEST.approved]: SHORT.approved!, [REQUEST.failed]: SHORT.stuck! };
+	const asked = new Map(rows(`tmdb = ? AND season = ? AND ${OPEN}`, tmdb, season).flatMap((r) => wantedIn(r).map((w) => [w.number, says[r.status]] as const)));
 	return list.map(({ number, title, date }) => {
 		const here = same({ number, date }, season, all);
 		const text = here?.hasFile ? (shared ? 'In the library' : 'Not shared with you')
 			: !date ? 'No date yet'
 			: notOutYet(date) ? `Comes out ${longDate(date)}`
-			: asked.has(number) || (here?.monitored && show?.monitored) ? 'Added' : '';
+			: here?.monitored && show?.monitored ? SHORT.approved! : (asked.get(number) ?? '');
 		return { number, title, date, text, canRequest: text === '' };
 	});
 }
@@ -363,7 +365,7 @@ withRequests(async () => {
 			seasons: [{ seasonNumber: r.season, status: r.status }], episodes: wantedIn(r).map((w) => w.number), requestedBy: { id: accounts.get(r.user_id)!, displayName: r.who },
 			media: {
 				tmdbId: r.tmdb, status: 0,
-				downloadStatus: r.status === REQUEST.approved ? [...downloads.values()].map((q) => ({ size: q.size ?? 0, sizeLeft: q.sizeleft ?? 0, status: q.trackedDownloadStatus === 'ok' ? '' : (q.trackedDownloadStatus ?? ''), estimatedCompletionTime: new Date(Date.now() + minutes(q.timeleft) * 60_000).toISOString() })) : []
+				downloadStatus: r.status === REQUEST.approved ? [...downloads.values()].map((q) => ({ size: q.size ?? 0, sizeLeft: q.sizeleft ?? 0, status: q.trackedDownloadStatus && q.trackedDownloadStatus !== 'ok' ? q.trackedDownloadStatus : (q.status ?? ''), estimatedCompletionTime: new Date(Date.now() + minutes(q.timeleft) * 60_000).toISOString() })) : []
 			}
 		};
 	});

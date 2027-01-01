@@ -87,3 +87,16 @@ it('says what really happens, and has no buttons under the posters', async () =>
 	// Looking often doesn't ask Radarr often.
 	expect(lists).toBe(1);
 });
+
+it.for(['queued', 'paused', 'delay', 'downloadClientUnavailable'])('doesn’t say Downloading while Radarr’s queue says %s', async (status) => {
+	const media = seerrState.media.find((m) => m.tmdbId === 603)!;
+	const say = async (list: object[]) => {
+		(media as { downloadStatus: object[] }).downloadStatus = list;
+		await connect('seerr');
+		return wordsOf(card((await owner.go('/browse/popular?kind=movie')).html, 603));
+	};
+	expect(await say([{ size: 100, sizeLeft: 100, status }])).toContain('Added');
+	expect(wordsOf((await owner.go('/requests')).html)).toContain('Approved. Waiting to download');
+	// As soon as one part of it comes in, it does.
+	expect(await say([{ size: 100, sizeLeft: 100, status }, { size: 100, sizeLeft: 60, status: 'downloading' }])).toContain('Downloading');
+});

@@ -132,7 +132,7 @@ it('gets only the episode that was asked for, once it is approved', async () => 
 	// Nobody has to ask twice, and the one that isn't out can't be asked for.
 	expect(said(await ask(family, '2-3'))).toContain('nothing left to request');
 	expect(said(await ask(family, '2-8'))).toContain('nothing left to request');
-	expect((await list(family, 2))[2]).toMatchObject({ text: 'Added', canRequest: false });
+	expect((await list(family, 2))[2]).toMatchObject({ text: 'Waiting for approval', canRequest: false });
 
 	const page = wordsOf((await owner.go('/requests')).html);
 	expect(page).toContain('Season 2, episode 3');
@@ -298,7 +298,7 @@ it('is picked in the preview, and on the page of the show', async () => {
 			await page.waitForTimeout(500);
 			await page.getByRole('button', { name: /of Season 2$/ }).click();
 			const list = page.getByRole('group', { name: 'Episodes of season 2' });
-			await list.getByText('Added').first().waitFor();
+			await list.getByText('Waiting for approval').first().waitFor();
 			expect(await list.getByRole('checkbox').count()).toBe(5);
 			await list.getByRole('checkbox').first().check();
 			await page.getByRole('button', { name: /^Request 1 episode/ }).click();

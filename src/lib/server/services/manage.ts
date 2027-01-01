@@ -5,7 +5,7 @@ import { MONITORS, MOST_EPISODES, OPTIONS, type Change, type Choices, type Clean
 import { kindsOf, queueOf } from '#lib/rights.ts';
 import { ago, gigabytes, plural } from '../text.js';
 import { activityOf, changeDownload, fixProblem, importNow, type Done } from './activity.js';
-import { addFiles, lookAgain, queues, read, send, works, type Arr, type Episode, type File, type Work } from './arr.js';
+import { addFiles, lookAgain, queues, read, send, waits, works, type Arr, type Episode, type File, type Work } from './arr.js';
 import { connection, serverName } from './connections.js';
 import { isDownloader } from './downloaders.js';
 import { briefly, forgetAsked } from './gone.js';
@@ -178,11 +178,13 @@ export async function episodes(key: string, season: number, user: Manager): Prom
 	const target = await find(key, user);
 	await partOf(target, { season });
 	const [list, queue] = await Promise.all([episodesIn(target.work.id, season), queues.sonarr.get()]);
-	const coming = new Map((queue.value ?? []).filter((q) => q.seriesId === target.work.id && q.episode && q.size).map((q) => [q.episode!.id, Math.round(100 - (100 * (q.sizeleft ?? 0)) / q.size!)]));
+	const mine = (queue.value ?? []).filter((q) => q.seriesId === target.work.id && q.episode && q.size);
+	const waiting = new Set(mine.filter((q) => q.sizeleft && waits(q.status)).map((q) => q.episode!.id));
+	const coming = new Map(mine.filter((q) => !waiting.has(q.episode!.id)).map((q) => [q.episode!.id, Math.round(100 - (100 * (q.sizeleft ?? 0)) / q.size!)]));
 	return list.map((e) => ({
 		id: e.id, number: e.episodeNumber, title: e.title ?? '', monitored: e.monitored, hasFile: e.hasFile, airs: e.airDateUtc ?? '', percent: coming.get(e.id) ?? null, file: e.hasFile ? fileOf(e.episodeFile) : null,
 		note: e.hasFile ? [qualityOf(e.episodeFile), e.episodeFile?.size ? gigabytes(e.episodeFile.size) : ''].filter(Boolean).join(' · ') || 'In the library'
-			: isOut(e) ? 'Missing' : 'Not out yet'
+			: waiting.has(e.id) ? 'Waiting to download' : isOut(e) ? 'Missing' : 'Not out yet'
 	}));
 }
 

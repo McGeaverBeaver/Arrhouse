@@ -28,6 +28,8 @@ export interface Queued {
 	errorMessage?: string;
 	downloadId?: string;
 }
+/** In the queue, but nothing comes in: it waits for its turn, was paused, or its download app can't be reached. */
+export const waits = (status = '') => /^(queued|paused|delay|downloadClientUnavailable)$/i.test(status);
 export interface Disk { path: string; freeSpace: number; totalSpace: number }
 export interface File {
 	path: string;

@@ -45,7 +45,8 @@ it('knows what is set for a title', async () => {
 	expect(choices).toMatchObject({ tags: [{ id: 1, name: 'family' }, { id: 2, name: 'keep' }], qualities: [{ id: 7, name: 'Bluray-1080p' }, { id: 3, name: 'WEBDL-1080p' }], languages: [{ id: 1, name: 'English' }, { id: 2, name: 'French' }] });
 	expect(choices.folders[0].path).toBe('/data/tv');
 	const going = (await see('sonarr-12?get=episodes&season=2')).episodes.filter((e: { percent: number | null }) => e.percent !== null);
-	expect(going).toHaveLength(2);
+	// The other one is in the queue, but only waits for its turn.
+	expect(going).toHaveLength(1);
 });
 
 it('changes one setting at a time, and nothing else along with it', async () => {

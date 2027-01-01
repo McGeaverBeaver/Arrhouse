@@ -97,12 +97,12 @@ export function joinSeasons(have: { number: number; name: string; episodes: numb
 		if (s.seasonNumber < 1 || s.episodeCount < 1 || have.some((h) => h.number === s.seasonNumber)) continue;
 		const coming = onTheWay.get(s.seasonNumber);
 		const elsewhere = states.get(s.seasonNumber) === 5 || states.get(s.seasonNumber) === 4;
-		const busy = states.get(s.seasonNumber) === 3 || states.get(s.seasonNumber) === 2;
 		const status: Status =
 			coming ??
 			(elsewhere
 				? { state: 'elsewhere', step: 0, text: 'Not shared with you', percent: null }
-				: busy
+				: states.get(s.seasonNumber) === 2 ? { state: 'waiting', step: 1, text: 'Waiting for approval', percent: null }
+				: states.get(s.seasonNumber) === 3
 					? { state: 'approved', step: 2, text: 'Added', percent: null }
 					: { state: 'none', step: 0, text: s.airDate && notOutYet(s.airDate) ? 'Not out yet' : 'Not in the library', percent: null });
 		rows.push({ number: s.seasonNumber, name: `Season ${s.seasonNumber}`, episodes: s.episodeCount, url: '', status, canRequest: may && status.state === 'none', pick: single && status.state === 'none' });
