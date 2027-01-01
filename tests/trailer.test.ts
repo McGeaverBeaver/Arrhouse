@@ -34,7 +34,7 @@ afterAll(async () => {
 	await app?.stop();
 	s?.close();
 });
-const trailers = async (key: string) => JSON.parse((await friend.go(`/title/${key}/trailers`)).html) as string[];
+const trailers = async (key: string) => (JSON.parse((await friend.go(`/title/${key}/extras`)).html) as { trailers: string[] }).trailers;
 
 it('names the trailers of a title, the likeliest first, and never anything odd', async () => {
 	const video = (type: string, key: string, name = '', site = 'YouTube') => ({ site, type, key, name });
@@ -50,7 +50,7 @@ it('names the trailers of a title, the likeliest first, and never anything odd',
 	expect(shows((await friend.go('/title/movie-20003')).html, 'Find a trailer')).toBe(true);
 	// A title in a library that isn't shared, and one that doesn't exist.
 	expect(await trailers('99999')).toEqual([]);
-	expect((await fetch(`${app.url}/title/movie-20001/trailers`, { redirect: 'manual' })).status).toBe(303);
+	expect((await fetch(`${app.url}/title/movie-20001/extras`, { redirect: 'manual' })).status).toBe(303);
 });
 
 /** What came to YouTube: the address and the site it says it's on. */

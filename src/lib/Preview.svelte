@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { mayManage } from './rights.ts';
-	import type { Peek } from './types.js';
+	import type { Extras, Peek } from './types.js';
 	import Ask from './Ask.svelte';
 	import AskSeasons from './AskSeasons.svelte';
 	import Manage from './Manage.svelte';
 	import Play from './Play.svelte';
+	import Running from './Running.svelte';
 	import StatusLine from './StatusLine.svelte';
 	import Trailer from './Trailer.svelte';
 	let { peek = $bindable() }: { peek: Peek | null } = $props();
@@ -18,12 +19,15 @@
 	const at = $derived(peek?.href.startsWith('/title/') ? peek.href : '');
 	/** It isn't in the library, so there is nothing to go to or to manage: only to ask for. Its name still leads to its page. */
 	const missing = $derived(/^\/title\/(movie|tv)-/.test(at));
-	let trailers = $state.raw<string[]>([]);
+	const NOTHING: Extras = { trailers: [], run: '' };
+	let extras = $state.raw(NOTHING);
+	const trailers = $derived(extras.trailers);
+	const run = $derived(peek?.kind === 'show' && (peek.run || extras.run));
 	$effect(() => {
-		trailers = [];
+		extras = NOTHING;
 		if (!at) return;
 		const stop = new AbortController();
-		fetch(`${at}/trailers`, { redirect: 'error', signal: stop.signal }).then((r) => (r.ok ? (r.json() as Promise<string[]>) : [])).then((keys) => (trailers = keys), () => {});
+		fetch(`${at}/extras`, { redirect: 'error', signal: stop.signal }).then((r) => (r.ok ? (r.json() as Promise<Extras>) : NOTHING)).then((got) => (extras = got), () => {});
 		return () => stop.abort();
 	});
 </script>
@@ -40,7 +44,7 @@
 			<div class={['words', !peek.backdrop && 'bare']}>
 				{#if peek.poster && !peek.backdrop}<img class="poster" src={peek.poster} alt="" width="110" height="165" />{/if}
 				<h2 id="peek">{#if missing}<a href={peek.href}>{peek.title}</a>{:else}{peek.title}{/if}</h2>
-				<p class="soft">{peek.line}</p>
+				<div class="line"><p class="soft">{peek.line}</p>{#if run}<Running {run} />{/if}</div>
 				{#if peek.status}<StatusLine status={peek.status} />{/if}
 				{#if peek.episode}<h3>{peek.episode}</h3>{/if}
 				<p class="text">{peek.text || 'There’s no description yet.'}</p>
@@ -127,6 +131,12 @@
 			text-decoration-thickness: 2px;
 			text-underline-offset: 6px;
 		}
+	}
+	.line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 12px;
 	}
 	h3 {
 		margin-top: 6px;

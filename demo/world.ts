@@ -333,7 +333,7 @@ const arrTitle = (k: Kept) => {
 		const have = list.filter((e) => k.files.has(e.id));
 		return { episodeFileCount: have.length, episodeCount: list.filter((e) => k.files.has(e.id) || (aired(e) && !k.off.has(e.id))).length, totalEpisodeCount: list.length, sizeOnDisk: have.reduce((n, e) => n + k.files.get(e.id)!.size, 0) };
 	};
-	return { ...base, network: AIRING[t.art]?.[3] ?? 'Harbour TV', statistics: count(episodes(t)), seasons: t.seasons.map((_, i) => { const all = episodes(t).filter((e) => e.season === i + 1); return { seasonNumber: i + 1, monitored: all.some((e) => !k.off.has(e.id)), statistics: count(all) }; }) };
+	return { ...base, status: statusOf(t) === 'Returning Series' ? 'continuing' : 'ended', network: AIRING[t.art]?.[3] ?? 'Harbour TV', statistics: count(episodes(t)), seasons: t.seasons.map((_, i) => { const all = episodes(t).filter((e) => e.season === i + 1); return { seasonNumber: i + 1, monitored: all.some((e) => !k.off.has(e.id)), statistics: count(all) }; }) };
 };
 const copyOf = (t: Known, part: number, f: Copy) => ({
 	id: f.id, size: f.size, relativePath: `${fileName(t, part, f.quality)}.mkv`, languages: f.languages ?? [LANGUAGES[0]], mediaInfo: { audioCodec: 'EAC3', audioChannels: 5.1, videoCodec: 'x265' },
@@ -579,6 +579,7 @@ function browse(q: URLSearchParams, kind: string): Known[] {
 	const order = by.includes('date') ? (a: Known, b: Known) => a.date - b.date : by.includes('vote') ? (a: Known, b: Known) => a.rating - b.rating : by.includes('original') ? (a: Known, b: Known) => a.title.localeCompare(b.title) : null;
 	return order ? some.toSorted((a, b) => order(a, b) * (way === 'asc' ? 1 : -1)) : some;
 }
+const statusOf = (t: Known) => (AIRING[t.art] || t.soon || t.seasons.length < 2 || t.n % 3 === 0 ? 'Returning Series' : t.n % 3 === 1 ? 'Ended' : 'Canceled');
 const alike = (t: Known) => ALL.filter((o) => o !== t).map((o) => ({ o, score: o.genres.filter((g) => t.genres.includes(g)).length * 10 + o.rating })).filter((x) => x.score > 10).sort((a, b) => b.score - a.score).slice(0, 40).map((x) => x.o);
 /** Only one of them has a photo that is more than a face. */
 const photoOf = (p: { photo: string }, small = false) => (p.photo ? `/${p.photo}${small && p.photo === 'ruth' ? '-face' : ''}.jpg` : null);
@@ -619,7 +620,7 @@ const seerr: Service = (a) => {
 	if (t) return json({
 		...result(t), imdbId: `tt${t.tmdb}`, externalIds: { imdbId: `tt${t.tmdb}` }, genres: t.genres.map((name) => ({ name })), credits: { cast: castOf(t.n).map((c) => ({ id: c.id, name: c.name, character: c.role, profilePath: photoOf(c, true) })), crew: crewOf(t.n).map((c) => ({ id: c.id, name: c.name, job: c.job, profilePath: photoOf(c, true) })) },
 		...(t.kind === 'tv' ? { networks: [company(studioOf(t.n))] } : { productionCompanies: [company(studioOf(t.n))] }),
-		...(t.kind === 'movie' ? { runtime: t.minutes } : { numberOfSeasons: t.seasons.length, seasons: t.seasons.map((episodeCount, i) => ({ seasonNumber: i + 1, name: `Season ${i + 1}`, episodeCount, airDate: day(episodes(t).find((e) => e.season === i + 1)!.at) })) })
+		...(t.kind === 'movie' ? { runtime: t.minutes } : { status: statusOf(t), numberOfSeasons: t.seasons.length, seasons: t.seasons.map((episodeCount, i) => ({ seasonNumber: i + 1, name: `Season ${i + 1}`, episodeCount, airDate: day(episodes(t).find((e) => e.season === i + 1)!.at) })) })
 	});
 	const limits = path.match(/^\/user\/(\d+)\/settings\/permissions$/);
 	if (limits) {

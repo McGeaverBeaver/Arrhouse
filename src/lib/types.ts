@@ -64,7 +64,11 @@ export interface Peek extends Omit<Coming, 'time' | 'channel' | 'number'> {
 	request?: string;
 	/** A show that can be requested, by season. */
 	seasons?: string;
+	run?: Run | '';
 }
+
+/** What the preview looks up once it's open. */
+export interface Extras { /** Keys of YouTube. */ trailers: string[]; run: Run | '' }
 
 /** Apps for phones that can be opened from a link. */
 export const NATIVES = ['plex', 'immich', 'nextcloud', 'homeassistant', 'bitwarden'] as const;
@@ -126,6 +130,9 @@ export interface Suggestion {
 	near: boolean;
 }
 
+/** Whether a show goes on. */
+export type Run = 'running' | 'ended' | 'cancelled';
+
 /** A title from the library or from outside it, ready to show in a list. */
 export interface Found extends Card {
 	href: string;
@@ -138,6 +145,8 @@ export interface Found extends Card {
 	seasons?: string;
 	/** Who asked for it, while it is on its way. */
 	asked?: string;
+	/** Only for shows. Empty as long as that isn't known. */
+	run?: Run | '';
 }
 
 /** A season to ask for. `text` says where it stands. */

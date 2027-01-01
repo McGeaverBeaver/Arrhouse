@@ -9,6 +9,7 @@
 	import { mayManage } from '#lib/rights.ts';
 	import Play from '#lib/Play.svelte';
 	import Remove from '#lib/Remove.svelte';
+	import Running from '#lib/Running.svelte';
 	import StatusLine from '#lib/StatusLine.svelte';
 	import Steps from '#lib/Steps.svelte';
 	import Tell from '#lib/Tell.svelte';
@@ -23,6 +24,7 @@
 	const moving = (step: number) => step > 0 && step < 4;
 	live(() => moving(data.status.step) || (more?.seasons.some((s) => moving(s.status?.step ?? 0)) ?? false));
 	const t = $derived(data.item);
+	const run = $derived(more?.run || data.run);
 	const may = $derived(mayManage(data.rights, data.show ? 'tv' : 'movie') && !data.request);
 	/** The address says it, so it stays after a reload. What isn't in the library has only this. */
 	const managing = $derived(may && (data.only || page.url.searchParams.has('manage')));
@@ -70,7 +72,7 @@
 	<Back />
 	<div class={['pad about', t.backdrop && 'low', managing && 'managed']}>
 		<h1>{t.title}</h1>
-		<p class="soft">{more?.meta || t.meta}</p>
+		<div class="line"><p class="soft">{more?.meta || t.meta}</p>{#if run}<Running {run} />{/if}</div>
 		{#if !managing}
 		{#if ratings.length}
 			<p class="ratings">
@@ -198,6 +200,12 @@
 		line-height: 1;
 		max-width: 100%;
 		overflow-wrap: anywhere;
+	}
+	.line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 14px;
 	}
 	.long {
 		font-size: 18px;

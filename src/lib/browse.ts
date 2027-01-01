@@ -4,7 +4,7 @@ export type BrowseKind = keyof typeof KINDS;
 
 export const AGES = ['G', 'PG', 'PG-13', 'R', 'NC-17', 'NR'];
 /** Seerr's numbers for where a show stands. */
-export const STATES = { 0: 'Still running', 2: 'In production', 1: 'Planned', 3: 'Ended', 4: 'Canceled', 5: 'Pilot' };
+export const STATES = { 0: 'Running', 2: 'In production', 1: 'Planned', 3: 'Ended', 4: 'Cancelled', 5: 'Pilot' };
 /** From the first to the last means that it doesn't matter. */
 export const LIMITS = { length: [0, 300], score: [0, 10], votes: [0, 1000] } as const;
 export type Limit = keyof typeof LIMITS;

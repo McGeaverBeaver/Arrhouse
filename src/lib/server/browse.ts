@@ -1,11 +1,11 @@
-import type { Found, SessionUser } from '#lib/types.ts';
+import type { Found, Run, SessionUser } from '#lib/types.ts';
 import { AGES, KINDS, LIMITS, setBehind, STATES, type BrowseFilters, type BrowseKind, type Limit, type Named, type Option } from '#lib/browse.ts';
 import { SECTIONS, type PagedRow } from '#lib/home.ts';
 import { allForYou, allPopular, spokenBy } from './foryou.js';
-import { fromLibrary, fromTitle, type Asker } from './requests.js';
+import { fromLibrary, fromTitle, runFor, type Asker } from './requests.js';
 import { popularHere } from './services/history.js';
 import { allMovies, findNumbers, newEpisodes, type Item } from './services/media.js';
-import { discover, genresOf, homeCountry, searchTitles, seerrReady, type Kind, type Title } from './services/seerr.js';
+import { discover, genresOf, homeCountry, knowRuns, searchTitles, seerrReady, type Kind, type Title } from './services/seerr.js';
 import { normalise, plural } from './text.js';
 
 /**
@@ -172,27 +172,37 @@ const IN_ORDER: Record<string, (a: Entry, b: Entry) => number> = { new: (a, b) =
 
 export interface Browse {
 	row: PagedRow; title: string; filters: BrowseFilters; kinds: BrowseKind[]; items: Found[]; found: number; pages: number;
-	genres: Option[]; years: Option[]; sorts: Option[]; country: string; /** What else has the name that was typed. */ others: Promise<Found[]> | null; problem: string;
+	genres: Option[]; years: Option[]; sorts: Option[]; country: string; /** What else has the name that was typed. */ others: Promise<Found[]> | null; /** Whether shows go on, for those of which that isn't known yet. */ runs: Promise<Record<string, Run>> | null; problem: string;
 }
 const TROUBLE = 'We can’t look that up right now. Please try again in a few minutes.';
 const options = (all: Record<string, string>): Option[] => Object.entries(all).map(([value, label]) => ({ value, label }));
+
+/** Looked up after the page, so it doesn't wait for that. */
+function runsLater(shows: { key: string; id: number }[]): Browse['runs'] {
+	const some = shows.filter((s) => !runFor('tv', s.id));
+	return some.length ? knowRuns(some.map((s) => s.id), 20_000).then(() => Object.fromEntries(some.flatMap(({ key, id }) => { const run = runFor('tv', id); return run ? [[key, run]] : []; }))) : null;
+}
+/** With the number of each show at TMDB. What is in the library goes by another key. */
+const marked = (titles: Title[], items: Found[]) => runsLater(titles.flatMap((t, i) => (t.kind === 'tv' ? [{ key: items[i].key, id: t.id }] : [])));
 
 /** Titles by name, wherever they are. */
 const search = async (q: string, asker: Asker, sections: string[], without: Set<string>) => toFound(await searchTitles(q), asker, sections).filter((t) => !without.has(t.key));
 
 export async function browse(row: PagedRow, f: BrowseFilters, user: SessionUser, asker: Asker, sections: string[]): Promise<Browse> {
-	const page = { row, title: SECTIONS[row] as string, filters: f, kinds: [] as BrowseKind[], items: [] as Found[], found: 0, pages: 1, genres: [] as Option[], years: [] as Option[], sorts: options(ORDER[row]), country: '', others: null, problem: '' };
+	const page = { row, title: SECTIONS[row] as string, filters: f, kinds: [] as BrowseKind[], items: [] as Found[], found: 0, pages: 1, genres: [] as Option[], years: [] as Option[], sorts: options(ORDER[row]), country: '', others: null, runs: null, problem: '' };
 	if (row === 'popular') {
 		page.kinds = ['movie', 'tv'];
 		try {
 			if (f.q) {
-				page.items = await search(f.q, asker, sections, new Set());
-				return { ...page, found: page.items.length };
+				const titles = await searchTitles(f.q);
+				page.items = toFound(titles, asker, sections);
+				return { ...page, found: page.items.length, runs: marked(titles, page.items) };
 			}
 			const [genres, { titles, total, page: at }] = await Promise.all([genresOf(f.kind === 'tv' ? 'tv' : 'movie').catch(() => []), popular(user, asker, f)]);
 			const only = f.genre.length === 1 && genres.find((g) => String(g.id) === f.genre[0]);
 			if (only) page.title = f.kind === 'tv' ? `${only.name} shows` : / movie$/i.test(only.name) ? `${only.name}s` : `${only.name} movies`;
-			return { ...page, filters: { ...f, page: at }, items: toFound(titles, asker, sections), found: total, pages: Math.max(1, Math.ceil(total / PAGE)), genres: genres.map((g) => ({ value: String(g.id), label: g.name })), years: decades() };
+			const items = toFound(titles, asker, sections);
+			return { ...page, filters: { ...f, page: at }, items, runs: marked(titles, items), found: total, pages: Math.max(1, Math.ceil(total / PAGE)), genres: genres.map((g) => ({ value: String(g.id), label: g.name })), years: decades() };
 		} catch (error) {
 			console.error('Titles could not be looked up:', error instanceof Error ? error.message : error);
 			return { ...page, problem: TROUBLE };
@@ -214,6 +224,7 @@ export async function browse(row: PagedRow, f: BrowseFilters, user: SessionUser,
 		genres: [...new Set(some.flatMap((e) => e.genres))].sort((a, b) => a.localeCompare(b)).map((g) => ({ value: g, label: g })),
 		years: [...new Set(some.map((e) => e.date.slice(0, 4)).filter(Boolean))].sort().reverse().map((y) => ({ value: y, label: y })),
 		// Arrives after the page itself.
+		runs: row === 'forYou' ? runsLater(items.filter((i) => i.key.startsWith('tv-')).map(({ key }) => ({ key, id: Number(key.slice(3)) }))) : null,
 		others: f.q.length > 1 && seerrReady() ? search(f.q, asker, sections, names).catch(() => []) : null
 	};
 }

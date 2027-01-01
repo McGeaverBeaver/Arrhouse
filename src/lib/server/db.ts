@@ -162,6 +162,9 @@ CREATE TABLE IF NOT EXISTS tests (
 -- How full each disk was, once a day, to tell how fast it fills up.
 CREATE TABLE IF NOT EXISTS storage (day TEXT NOT NULL, disk TEXT NOT NULL, used INTEGER NOT NULL, PRIMARY KEY (day, disk)) WITHOUT ROWID;
 
+-- Whether shows go on, by their number at TMDB. Only kept so it isn't asked again and again.
+CREATE TABLE IF NOT EXISTS shows (id INTEGER PRIMARY KEY, run TEXT NOT NULL, at INTEGER NOT NULL);
+
 CREATE TABLE IF NOT EXISTS audit (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	at INTEGER NOT NULL,

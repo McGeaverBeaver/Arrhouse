@@ -10,6 +10,7 @@ import { findByGuid, onServer, accountNames } from './media.js';
 import { normalise } from '../text.js';
 import type { Outside } from '../images.js';
 import { nearest } from '../typos.js';
+import { isStale, learnRun, runOf } from './running.js';
 
 /*
  * Left out on purpose: requesting from someone's Plex Watchlist. Seerr can do that by itself, but its sync asks for
@@ -77,6 +78,8 @@ interface Result {
 export interface Company { id: number; name: string; logoPath?: string | null; headquarters?: string }
 export interface Details extends Result {
 	runtime?: number;
+	/** Of a show, such as "Returning Series" or "Ended". */
+	status?: string;
 	numberOfSeasons?: number;
 	genres?: { name: string }[];
 	seasons?: { seasonNumber: number; name: string; episodeCount: number; airDate?: string | null }[];
@@ -202,7 +205,7 @@ export function forgetSeerr() {
 // ---- When TMDB or Seerr is down.
 
 /** After a few failures in a row nothing of that sort is asked for a while, for anyone, and longer each time. */
-type Sort = 'languages' | 'lists' | 'alike';
+type Sort = 'languages' | 'lists' | 'alike' | 'runs';
 const rests = new Map<Sort, { until: number; minutes: number; failures: number }>();
 export const FAILURES = 3;
 export const resting = (sort: Sort) => (rests.get(sort)?.until ?? 0) > Date.now();
@@ -592,7 +595,43 @@ export async function nearTitles(q: string): Promise<Title[]> {
 	return near((await Promise.all(tries.map((t) => searchTitles(t).catch(() => [])))).flat(), 5);
 }
 
-export const titleDetails = (kind: Kind, id: number) => detailsKept.get(`${kind}-${id}`, () => call<Details>(`/${kind}/${id}`));
+export const titleDetails = (kind: Kind, id: number) => detailsKept.get(`${kind}-${id}`, async () => {
+	const d = await call<Details>(`/${kind}/${id}`);
+	if (kind === 'tv') learnRun(id, d.status);
+	return d;
+});
+
+/** Shows to look up, a few at a time. Lists of titles don't say whether a show goes on. */
+const toLook = new Map<number, { done: Promise<void>; finish: () => void }>();
+const queue: number[] = [];
+let looking = 0;
+async function lookUp() {
+	looking++;
+	for (let id; (id = queue.shift()); ) {
+		if (!resting('runs')) await gently('runs', async () => learnRun(id!, (await call<Details>(`/tv/${id}`)).status)).catch(() => noAnswer.set(`tv-${id}`, Date.now() + 3_600_000));
+		toLook.get(id)?.finish();
+		toLook.delete(id);
+	}
+	looking--;
+}
+/** Finds out which of these shows go on. Waits for those that nobody knows anything about, but not for long. */
+export async function knowRuns(ids: number[], wait: number): Promise<void> {
+	const due = ids.filter((id) => isStale(id) && !isPassedOver('tv', id));
+	if (!due.length || !seerrReady() || resting('runs')) return;
+	for (const id of due) {
+		if (toLook.has(id)) continue;
+		let finish = () => {};
+		const done = new Promise<void>((go) => (finish = go));
+		toLook.set(id, { done, finish });
+		queue.push(id);
+	}
+	const unknown = due.filter((id) => runOf(id) === undefined).map((id) => toLook.get(id)!.done);
+	while (looking < 4 && queue.length) void lookUp();
+	if (!unknown.length) return;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	await Promise.race([Promise.all(unknown), new Promise((go) => (timer = setTimeout(go, wait)))]);
+	clearTimeout(timer);
+}
 
 /** What critics and the audience think by Rotten Tomatoes, as far as Seerr finds the title there. */
 export const rottenTomatoes = (kind: Kind, id: number): Promise<Rating[]> =>

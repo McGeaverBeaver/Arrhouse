@@ -12,12 +12,13 @@
 	import MoreFilters from '#lib/MoreFilters.svelte';
 	import { plain } from '#lib/plain.ts';
 	import Poster from '#lib/Poster.svelte';
+	import Running from '#lib/Running.svelte';
 	import Preview from '#lib/Preview.svelte';
 	import SaveFavorite from '#lib/SaveFavorite.svelte';
 	import Services from '#lib/Services.svelte';
 	import Stand from '#lib/Stand.svelte';
 	import Toast from '#lib/Toast.svelte';
-	import type { Found } from '#lib/types.ts';
+	import type { Found, Run } from '#lib/types.ts';
 	let { data, form: answer } = $props();
 	const f = $derived(data.filters);
 	const popular = $derived(data.row === 'popular');
@@ -29,6 +30,10 @@
 	const set = $derived(behind + [f.genre, f.year, f.service].filter((x) => x.length).length);
 	const word = $derived(f.kind === 'all' || (popular && f.q) ? 'title' : f.kind === 'tv' ? 'show' : 'movie');
 	const others = arrived(() => data.others ?? Promise.resolve<Found[]>([]), () => `${page.url.pathname} ${f.q}`);
+
+	/** Which shows go on, for those that weren't known with the page. */
+	const runs = arrived(() => data.runs ?? Promise.resolve<Record<string, Run>>({}), () => page.url.href);
+	const runOf = (c: Found) => c.run || runs.value?.[c.key];
 
 	/** What is on, and the saved filters that are the same, or that it began with. */
 	const query = $derived(written(f));
@@ -126,7 +131,8 @@
 				<a href={c.href} aria-haspopup="dialog" data-sveltekit-preload-data="off" onclick={(e) => plain(e) && (pickedKey = c.key)}>
 					<Poster src={c.poster} title={c.title} />
 					<h3>{c.title}</h3>
-					<span class="soft">{c.note && !stands ? c.note : c.meta.split(' · ').slice(f.kind === 'all' || f.q ? 0 : 1, 2).join(' · ')}</span>
+					{const run = $derived(stands ? runOf(c) : undefined)}
+					<span class="soft line"><span>{c.note && !stands ? c.note : c.meta.split(' · ').slice(f.kind === 'all' || f.q ? 0 : 1, 2).join(' · ')}</span>{#if run}<Running {run} small />{/if}</span>
 				</a>
 				{#if stands}<Stand card={c} pick={(key) => (pickedKey = key)} />{/if}
 			</li>
@@ -204,7 +210,7 @@
 	{/if}
 </main>
 
-<Preview bind:peek={() => (picked ? fromFound(picked) : null), () => (pickedKey = '')} />
+<Preview bind:peek={() => (picked ? fromFound({ ...picked, run: runOf(picked) }) : null), () => (pickedKey = '')} />
 {#if saving}<SaveFavorite edit={saving.edit} from={active} {query} onclose={() => (saving = null)} />{/if}
 <Toast form={answer} />
 
@@ -325,6 +331,11 @@
 		border-radius: 8px;
 		font-size: 14px;
 		line-height: 1.35;
+	}
+	.line {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 9px;
 	}
 	h3 {
 		margin-top: 8px;

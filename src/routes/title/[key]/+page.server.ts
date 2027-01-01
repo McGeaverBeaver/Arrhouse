@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { kindsOf } from '#lib/rights.ts';
 import { toCard } from '#lib/server/cards.ts';
-import { seasonsOf } from '#lib/server/services/seasons.ts';
+import { runOfItem, seasonsOf } from '#lib/server/services/seasons.ts';
 import { askerFor, byImdb, byImdbLater, byRotten, cancellable, imdbId, moreAbout, outside, parseSlug, requestActions } from '#lib/server/requests.ts';
 import { report, reportedBy } from '#lib/server/reports.ts';
 import { getItem, playUrl, sectionsFor } from '#lib/server/services/media.ts';
@@ -22,7 +22,7 @@ async function toManage(key: string, locals: App.Locals, search: string) {
 	return {
 		item: { key, title: t.title, note: '', summary: t.summary, poster: `/img/library/${t.kind}/${t.id}`, backdrop: '', meta: [t.kind === 'movie' ? 'Movie' : 'Show', t.year].filter(Boolean).join(' · ') },
 		play: '', trailer: findTrailer(t.title, t.year ?? ''), status: { state: 'none' as const, step: 0, text: 'Not in the library', percent: null }, asked: '', show: t.kind === 'tv', canReport: false, reported: false, request: '', cancel: [], note: '',
-		more: Promise.resolve(null), imdb: [], rotten: Promise.resolve([]), only: true
+		more: Promise.resolve(null), run: '' as const, imdb: [], rotten: Promise.resolve([]), only: true
 	};
 }
 
@@ -39,7 +39,7 @@ export const load: PageServerLoad = async ({ params, locals, url, untrack }) => 
 		return {
 			item: toCard(item), play: playUrl(item.key), trailer: findTrailer(item.title, item.year ?? ''), status: ready, asked: '', show: item.type === 'show', canReport: true, reported: reportedBy(user.id, item.key), request: '', cancel: cancellable(kind, id, asker), note: '',
 			// Arrives after the page itself, so a slow Plex doesn't hold it up.
-			more: moreAbout(item, asker), only: false, imdb: byImdb(imdb), rotten: imdb ? rotten : Promise.all([byImdbLater(kind, id), rotten]).then((both) => both.flat())
+			more: moreAbout(item, asker), run: runOfItem(item), only: false, imdb: byImdb(imdb), rotten: imdb ? rotten : Promise.all([byImdbLater(kind, id), rotten]).then((both) => both.flat())
 		};
 	}
 	if (!seerrReady()) error(404, 'We couldn’t find that title. It may have been removed.');
@@ -58,7 +58,7 @@ export const load: PageServerLoad = async ({ params, locals, url, untrack }) => 
 		asked: more.asked, show: slug.kind === 'tv', canReport: false, reported: false,
 		cancel: cancellable(slug.kind, slug.id, asker),
 		note: status.state !== 'none' ? '' : asker.problem === 'unmatched' ? 'Requests aren’t set up for your account yet. Ask the person who runs this site to link it.' : asker.problem === 'down' ? 'Requests aren’t working right now. Please try again in a few minutes.' : asker.may[slug.kind] ? '' : 'Your account isn’t allowed to request this.',
-		more: Promise.resolve(more), only: false, imdb: byImdb((slug.kind === 'movie' ? d.imdbId : d.externalIds?.imdbId) ?? ''), rotten: byRotten(slug.kind, slug.id)
+		more: Promise.resolve(more), run: more.run, only: false, imdb: byImdb((slug.kind === 'movie' ? d.imdbId : d.externalIds?.imdbId) ?? ''), rotten: byRotten(slug.kind, slug.id)
 	};
 };
 

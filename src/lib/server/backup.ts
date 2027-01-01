@@ -95,7 +95,7 @@ export const TABLES: Record<string, Record<string, Check>> = {
 	audit: { id, at: whole, who: text(), action: text() }
 };
 /** Left out on purpose: who is signed in where, their devices, how their connections were, how full the disks were, and the copy of the library. */
-export const LEFT_OUT = ['sessions', 'pushes', 'items', 'sees', 'settings', 'tests', 'languages', 'storage'];
+export const LEFT_OUT = ['sessions', 'pushes', 'items', 'sees', 'settings', 'tests', 'languages', 'storage', 'shows'];
 /** Pictures the site found by itself are found again. */
 const ONLY: Record<string, string> = { icons: 'WHERE uploaded = 1 AND bytes IS NOT NULL' };
 

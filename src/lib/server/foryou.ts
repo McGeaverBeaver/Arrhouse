@@ -3,7 +3,8 @@ import { db } from './db.js';
 import { forgetFailures, knownAs, mainLanguage, tasteOf, type Known, type Taste } from './languages.js';
 import { askerFor, own, type Asker } from './requests.js';
 import { getItem, mediaReady, newest, sectionsFor } from './services/media.js';
-import { isHere, isPassedOver, isUnclaimed, popularIn, resting, seerrReady, titlesLike, trending, type Title } from './services/seerr.js';
+import { runOf } from './services/running.js';
+import { isHere, isPassedOver, isUnclaimed, knowRuns, popularIn, resting, seerrReady, titlesLike, trending, type Title } from './services/seerr.js';
 import { normalise } from './text.js';
 
 /**
@@ -99,7 +100,9 @@ async function workOut(user: SessionUser, asker: Asker): Promise<{ titles: Title
 	const now = new Date().getFullYear();
 	/** Something of this year counts double against something six years old. */
 	const modern = (t: Title) => 1 / (1 + Math.max(0, now - Number(t.year)) / 6);
-	return { titles: [...scores.values()].sort((a, b) => b.score * modern(b.t) - a.score * modern(a.t)).slice(0, KEEP).map((s) => s.t), sure };
+	const titles = [...scores.values()].sort((a, b) => b.score * modern(b.t) - a.score * modern(a.t)).slice(0, KEEP).map((s) => s.t);
+	void knowRuns(showsIn(titles), 0);
+	return { titles, sure };
 }
 
 /** Whether something is in a language that this person watches. */
@@ -108,6 +111,15 @@ export async function fitsThem(user: SessionUser, asker: Asker): Promise<(t: Tit
 	return (t) => fits(t, languages);
 }
 const fits = (t: Title, languages: Map<string, number>) => t.language === '' || languages.has(t.language);
+
+/** How long Home waits for what isn't known about shows. Later it is. */
+const PATIENCE = 4000;
+export const showsIn = (titles: Title[]) => titles.filter((t) => t.kind === 'tv').map((t) => t.id);
+/** Home suggests no show that is over, nor one that nobody could look up. The full pages have them all. */
+async function goingOn(titles: Title[]): Promise<Title[]> {
+	await knowRuns(showsIn(titles), PATIENCE);
+	return titles.filter((t) => t.kind === 'movie' || runOf(t.id) === 'running' || runOf(t.id) === '');
+}
 
 // ---- Going through them.
 
@@ -137,7 +149,7 @@ export const allForYou = async (user: SessionUser, asker: Asker): Promise<Title[
 /** The newest of the best matches, newest first. What the server got or somebody asked for in the meantime is left out. */
 export async function forYou(user: SessionUser, asker: Asker, most: number): Promise<Shown> {
 	const rows: Title[][] = [];
-	let rest = await allForYou(user, asker);
+	let rest = await goingOn(await allForYou(user, asker));
 	const size = evenly(rest.length, most);
 	while (rest.length) {
 		const row = rest.slice(0, size * BEST).sort((a, b) => b.date.localeCompare(a.date)).slice(0, size);
@@ -172,7 +184,7 @@ export async function allPopular(user: SessionUser, asker: Asker): Promise<Title
 	return mixed;
 }
 export async function popularNow(user: SessionUser, asker: Asker, most: number): Promise<Shown> {
-	const mixed = await allPopular(user, asker);
+	const mixed = await goingOn(await allPopular(user, asker));
 	const size = evenly(mixed.length, most);
 	return choose(user, 'popular', Array.from({ length: Math.ceil(mixed.length / size) || 0 }, (_, i) => mixed.slice(i * size, (i + 1) * size)));
 }

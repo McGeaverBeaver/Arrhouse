@@ -1,5 +1,5 @@
 import { error, fail, type RequestEvent } from '@sveltejs/kit';
-import type { Cancel, Found, Rating, RequestCard, SessionUser, Status, Who } from '#lib/types.ts';
+import type { Cancel, Extras, Found, Rating, RequestCard, Run, SessionUser, Status, Who } from '#lib/types.ts';
 import { toCard } from './cards.js';
 import { audit } from './db.js';
 import { agreeWithSeerr, rulesFor, takeRoom } from './rules.js';
@@ -15,7 +15,8 @@ import {
 } from './services/seerr.js';
 import { ServiceError } from './services/http.js';
 import { canStop, stop } from './services/gone.js';
-import { learnSeasons } from './services/seasons.js';
+import { runOf } from './services/running.js';
+import { learnSeasons, runOfItem } from './services/seasons.js';
 import { details, playUrl, sectionsFor, type Item } from './services/media.js';
 
 /** Who a person is to Seerr, and why not when they can't request. */
@@ -37,9 +38,11 @@ export async function askerFor(user: SessionUser): Promise<Asker> {
 	}
 }
 
+/** Whether a show goes on, when that is known. */
+export const runFor = (kind: Kind, id: number | null): Run | '' => (kind === 'tv' && runOf(id)) || '';
 const READY: Status = { state: 'ready', step: 4, text: 'Ready to watch', percent: null };
 
-export const fromLibrary = (item: Item): Found => ({ ...toCard(item), href: `/title/${item.key}`, status: READY, play: playUrl(item.key), request: '' });
+export const fromLibrary = (item: Item): Found => ({ ...toCard(item), href: `/title/${item.key}`, status: READY, play: playUrl(item.key), request: '', run: runOfItem(item) });
 
 /** Seerr falls back to an email address for whoever has no name there, and that is not for everyone to see. */
 export const nameOf = (r: Request) => (r.requestedBy.displayName ?? '').split('@')[0] || 'someone';
@@ -67,7 +70,7 @@ export function fromTitle(t: Title, asker: Asker, sections: string[], item: Item
 		href: `/title/${slug}`, status, play: '',
 		request: t.kind === 'movie' && status.state === 'none' && asker.may.movie ? slug : '',
 		seasons: t.kind === 'tv' && status.state === 'none' && asker.may.tv ? slug : '',
-		asked: askedBy(t.kind, t.id, asker)
+		asked: askedBy(t.kind, t.id, asker), run: runFor(t.kind, t.id)
 	};
 }
 
@@ -114,6 +117,7 @@ export interface More {
 	seasons: SeasonRow[];
 	/** Keys of YouTube. */
 	trailers: string[];
+	run: Run | '';
 	/** The number to request more seasons with, empty when that isn't possible. */
 	request: string;
 }
@@ -125,7 +129,10 @@ const trailersOf = (d: Details | null): string[] => {
 	return [...new Set(all.toSorted((a, b) => rank(a) - rank(b)).map((v) => v.key!))].slice(0, 3);
 };
 /** The same for the preview, which shows before somebody goes to the page. */
-export const trailersFor = async (kind: Kind, id: number | null) => (id && seerrReady() ? trailersOf(await titleDetails(kind, id).catch(() => null)) : []);
+export async function extrasFor(kind: Kind, id: number | null): Promise<Extras> {
+	const trailers = id && seerrReady() ? trailersOf(await titleDetails(kind, id).catch(() => null)) : [];
+	return { trailers, run: runFor(kind, id) };
+}
 
 const pageOf = (id?: number) => (id ? `/person/${id}` : '');
 /** "Director and producer". */
@@ -169,7 +176,7 @@ export async function moreAbout(item: Item, asker: Asker): Promise<More> {
 	// Without Plex's own list every season would look missing, so nothing is offered then.
 	const seasons = kind === 'tv' && own ? joinSeasons(own.seasons, known, id ? seasonsRequested(id) : new Map(), asker.may.tv) : [];
 	if (kind === 'tv' && id && known) learnSeasons(id, known);
-	return { meta: toCard(item).meta, asked: askedBy(kind, id, asker), cast, made: madeBy(known, kind), seasons, trailers: trailersOf(known), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '' };
+	return { meta: toCard(item).meta, asked: askedBy(kind, id, asker), cast, made: madeBy(known, kind), seasons, trailers: trailersOf(known), run: runOfItem(item), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '' };
 }
 
 /** By IMDb, which is known right away. */
@@ -192,7 +199,7 @@ export async function outside(kind: Kind, id: number, asker: Asker): Promise<{ t
 		more: {
 			meta: '', asked: askedBy(kind, id, asker),
 			cast: (d.credits?.cast ?? []).slice(0, 8).map((c) => ({ name: c.name, role: c.character ?? '', photo: picture('face', c.profilePath), fame: fameOf(c.id), href: pageOf(c.id) })), made: madeBy(d, kind),
-			seasons, trailers: trailersOf(d), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : ''
+			seasons, trailers: trailersOf(d), run: runFor(kind, id), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : ''
 		}
 	};
 }

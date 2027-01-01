@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.69
+
+- **For you** and **Popular right now** on Home no longer suggest shows that have ended or were cancelled. Their full pages still have them.
+- On those full pages each show says whether it's **Running**, **Ended** or **Cancelled**.
+- The same stands out in the preview of a show and on its own page.
+
 ## 1.0.68
 
 - When you delete a movie, a show or a whole season, its request is reset, and it can be requested again. Until now the page kept saying "Approved. Looking for episodes".
