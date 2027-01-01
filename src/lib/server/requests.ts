@@ -62,8 +62,8 @@ export function fromTitle(t: Title, asker: Asker, sections: string[], item: Item
 		key: slug, title: t.title, note: '', summary: t.summary, poster: t.poster, backdrop: t.backdrop,
 		meta: [t.kind === 'movie' ? 'Movie' : 'Show', t.year].filter(Boolean).join(' · '),
 		href: `/title/${slug}`, status, play: '',
-		// Shows go to their own page, where seasons can be picked.
 		request: t.kind === 'movie' && status.state === 'none' && asker.may.movie ? slug : '',
+		seasons: t.kind === 'tv' && status.state === 'none' && asker.may.tv ? slug : '',
 		asked: askedBy(t.kind, t.id, asker)
 	};
 }

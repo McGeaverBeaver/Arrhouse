@@ -3,6 +3,7 @@
 	import { mayManage } from './rights.ts';
 	import type { Peek } from './types.js';
 	import Ask from './Ask.svelte';
+	import AskSeasons from './AskSeasons.svelte';
 	import Manage from './Manage.svelte';
 	import Play from './Play.svelte';
 	import StatusLine from './StatusLine.svelte';
@@ -15,6 +16,8 @@
 	});
 	/** Looked up once the preview is open. Without one there's no button. */
 	const at = $derived(peek?.href.startsWith('/title/') ? peek.href : '');
+	/** It isn't in the library, so there is nothing to go to or to manage: only to ask for. Its name still leads to its page. */
+	const missing = $derived(/^\/title\/(movie|tv)-/.test(at));
 	let trailers = $state.raw<string[]>([]);
 	$effect(() => {
 		trailers = [];
@@ -36,7 +39,7 @@
 			{#if peek.backdrop}<div class="art"><img src={peek.backdrop} alt="" /></div>{/if}
 			<div class={['words', !peek.backdrop && 'bare']}>
 				{#if peek.poster && !peek.backdrop}<img class="poster" src={peek.poster} alt="" width="110" height="165" />{/if}
-				<h2 id="peek">{peek.title}</h2>
+				<h2 id="peek">{#if missing}<a href={peek.href}>{peek.title}</a>{:else}{peek.title}{/if}</h2>
 				<p class="soft">{peek.line}</p>
 				{#if peek.status}<StatusLine status={peek.status} />{/if}
 				{#if peek.episode}<h3>{peek.episode}</h3>{/if}
@@ -44,9 +47,10 @@
 				<div class="acts">
 					{#if peek.play}<Play href={peek.play} />{/if}
 					{#if peek.request}<Ask title={peek.request} name={peek.title} />{/if}
-					{#if peek.href}<a class={['btn', peek.play || peek.request ? 'sec' : 'pri']} href={peek.href}>{peek.more}</a>{/if}
+					{#if peek.seasons}{#key peek.seasons}<AskSeasons title={peek.seasons} name={peek.title} />{/key}{/if}
+					{#if peek.href && !missing}<a class={['btn', peek.play ? 'sec' : 'pri']} href={peek.href}>{peek.more}</a>{/if}
 					{#if trailers.length}<Trailer keys={trailers} title={peek.title} />{/if}
-					{#if mayManage(page.data.rights, peek.kind === 'show' ? 'tv' : 'movie') && !peek.request && peek.href.startsWith('/title/')}<Manage at={peek.href.slice(7)} title={peek.title} />{/if}
+					{#if !missing && mayManage(page.data.rights, peek.kind === 'show' ? 'tv' : 'movie') && peek.href.startsWith('/title/')}<Manage at={peek.href.slice(7)} title={peek.title} />{/if}
 				</div>
 				{#if peek.play && peek.href.startsWith('/title/')}<a class="txt" href="{peek.href}#report">Report a problem</a>{/if}
 			</div>
@@ -109,6 +113,13 @@
 	.bare h2 {
 		padding-right: 48px;
 	}
+	@media (hover: hover) {
+		h2 a:hover {
+			text-decoration: underline;
+			text-decoration-thickness: 2px;
+			text-underline-offset: 6px;
+		}
+	}
 	h3 {
 		margin-top: 6px;
 	}
@@ -117,6 +128,7 @@
 		line-height: 1.55;
 	}
 	.acts {
+		align-self: stretch;
 		margin-top: 10px;
 	}
 	@media (min-width: 700px) {

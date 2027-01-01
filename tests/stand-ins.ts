@@ -783,7 +783,7 @@ const seerr: Handler = (req, res, url, body) => {
 		const made = world.library[path];
 		// Two of the library are gone from TMDB, the others that a test doesn't name have no language.
 		const gone = ['/movie/9106', '/tv/9202'].includes(path);
-		if (made || (world.titles.length && !t && !gone)) return void json(res, { ...title(Number(one[2]), one[1] as 'movie', 'In the library', 'x'), originalLanguage: made, relatedVideos: world.videos });
+		if (made || (world.titles.length && !t && !gone)) return void json(res, { ...title(Number(one[2]), one[1] as 'movie', 'In the library', 'x'), originalLanguage: made, relatedVideos: world.videos, ...(one[1] === 'tv' && !made ? { seasons: [1, 2, 3, 4].map((n) => ({ seasonNumber: n, name: `Season ${n}`, episodeCount: 8, airDate: '2024-01-01' })) } : {}) });
 		if (!t) return void no(500, 'Unable to retrieve');
 		return void json(res, {
 			...withInfo(t), runtime: 104, genres: [{ name: 'Drama' }], credits: { cast: [{ id: 71, name: 'Ruth Hallam', character: 'Ada', profilePath: '/ruth.jpg' }, { id: 72, name: 'Mara Ellison', character: 'Captain', profilePath: '/mara.jpg' }, { id: 73, name: 'Priya Nair', profilePath: null }], crew: [{ id: 74, name: 'Hanne Beck', job: 'Producer', profilePath: '/hanne.jpg' }, { id: 74, name: 'Hanne Beck', job: 'Director', profilePath: '/hanne.jpg' }, { id: 75, name: 'Oskar Varga', job: 'Editor' }, { id: 76, name: 'Wren Ito', job: 'Producer' }] },

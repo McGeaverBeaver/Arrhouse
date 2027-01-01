@@ -62,6 +62,8 @@ export interface Peek extends Omit<Coming, 'time' | 'channel' | 'number'> {
 	more: string;
 	status?: Status;
 	request?: string;
+	/** A show that can be requested, by season. */
+	seasons?: string;
 }
 
 /** Apps for phones that can be opened from a link. */
@@ -132,9 +134,14 @@ export interface Found extends Card {
 	play: string;
 	/** Set when a movie can be requested straight from the list. */
 	request: string;
+	/** Set when it's a show that can be requested, by season. */
+	seasons?: string;
 	/** Who asked for it, while it is on its way. */
 	asked?: string;
 }
+
+/** A season to ask for. `text` says where it stands. */
+export interface AskSeason { number: number; name: string; episodes: number; text: string; canRequest: boolean }
 
 export interface RequestCard {
 	id: number;

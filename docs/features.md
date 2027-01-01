@@ -68,7 +68,7 @@ Titles in a library that isn't shared with someone never show up there. Someone 
 
 ## Trailers
 
-With Seerr connected, the preview of a movie or show has a **Trailer** button, and so does its own page. The trailer plays in a popup. Pressing **More about it** at the top of Home, or a poster on Home, on a full page or on the page of a person or studio opens that preview.
+With Seerr connected, the preview of a movie or show has a **Trailer** button, and so does its own page. The trailer plays in a popup. Pressing **More about it** at the top of Home, or a poster on Home, on a full page or on the page of a person or studio opens that preview. For a title that isn't in the library, the preview only has Request and Trailer, and for a show you pick the seasons there. Press the name for the title's own page.
 
 - The video comes from YouTube, in YouTube's own player. Nothing is asked of YouTube before somebody presses the button. Then YouTube sees that person's IP address and the address of your site, which it requires. Arrhouse uses the player that YouTube calls privacy-enhanced (`youtube-nocookie.com`).
 - Seerr says which trailers there are. Without one, the preview has no button, and the page of the title has a link to look for one on YouTube.

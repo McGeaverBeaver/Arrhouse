@@ -5,5 +5,5 @@ export const goTo = (kind: string) => (kind === 'show' ? 'Go to the show' : 'Go 
 /** What the preview shows of a title in a row. */
 export const fromFound = (c: Found): Peek => ({
 	kind: kindOf(c), title: c.title, line: c.meta, episode: '', text: c.summary, poster: c.poster, backdrop: c.backdrop,
-	href: c.href, more: goTo(kindOf(c)), status: c.status, play: c.play, request: c.request
+	href: c.href, more: goTo(kindOf(c)), status: c.status, play: c.play, request: c.request, seasons: c.seasons
 });

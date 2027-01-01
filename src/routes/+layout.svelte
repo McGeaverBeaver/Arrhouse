@@ -343,7 +343,8 @@
 			height: var(--head);
 			padding-top: var(--top);
 		}
-		header:not(.alone)::before {
+		header:not(.alone)::before,
+		.title:not(.alone)::before {
 			--fade: 72px;
 			display: block;
 		}

@@ -10,13 +10,14 @@ const usual = world.videos;
 let s: Awaited<ReturnType<typeof startStandIns>>;
 let app: App;
 let friend: Visitor;
+let owner: Visitor;
 let browser: Browser;
 beforeAll(async () => {
 	s = await startStandIns();
 	seerrState.requests = [];
 	world.titles = Array.from({ length: 20 }, (_, n) => worldTitle(20_000 + n, n % 2 ? 'movie' : 'tv', 'en'));
 	app = await new App({ PLEX_TV_URL: s.tv, TMDB_IMAGE_URL: s.seerr }).start({ LOCAL_LOGIN: 'true' });
-	const v = new Visitor(app.url);
+	const v = (owner = new Visitor(app.url));
 	await v.post('/auth/local', { code: app.code() });
 	await v.post('/manage/sign-in?/save', { issuer: `${s.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc });
 	await v.post('/manage?/save', { id: 'plex', url: s.plex, key: KEYS.plex });
@@ -91,8 +92,7 @@ it.skipIf(!CHROME)('plays the trailer on the page, and stops when it is closed',
 	await page.getByRole('button', { name: 'Close' }).last().click();
 	await expect.poll(() => frame.count()).toBe(0);
 	// Back in the preview.
-	expect(await page.getByRole('link', { name: 'Go to the movie' }).isVisible()).toBe(true);
-	await page.getByRole('link', { name: 'Go to the movie' }).click();
+	await page.locator('dialog[open]').getByRole('heading').getByRole('link').click();
 	await page.getByRole('button', { name: /^Watch the trailer/ }).click();
 	await expect.poll(() => page.frameLocator('iframe').locator('body').innerText()).toBe('Playing');
 	await context.close();
@@ -186,3 +186,59 @@ it.skipIf(!CHROME)('fits on every screen', async () => {
 		await context.close();
 	}
 }, 30_000);
+
+it.skipIf(!CHROME)('darkens what scrolls behind the menu on the page of a title too', async () => {
+	const context = await browser.newContext({ viewport: { width: 1280, height: 500 }, serviceWorkers: 'block' });
+	await context.addCookies([...friend.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
+	const page = await context.newPage();
+	await page.goto(`${app.url}/title/movie-20001`);
+	await page.evaluate(() => scrollTo(0, 200));
+	const behind = () => page.evaluate(() => { const s = getComputedStyle(document.querySelector('header')!, '::before'); return [s.display, s.opacity]; });
+	await expect.poll(behind).toEqual(['block', '1']);
+	await context.close();
+});
+
+it.skipIf(!CHROME)('only offers Request and the trailer for what is not in the library', async () => {
+	for (const who of [friend, owner]) {
+		const context = await browser.newContext({ viewport: { width: 390, height: 800 }, serviceWorkers: 'block' });
+		await context.addCookies([...who.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
+		const page = await context.newPage();
+		const popup = page.locator('dialog[open]');
+		const buttons = async () => (await popup.locator('.acts').locator('button, a').allInnerTexts()).map((t) => t.trim());
+		await page.goto(`${app.url}/browse/popular?kind=movie`);
+		await page.waitForTimeout(500);
+		await page.locator('.grid a[href^="/title/movie-"]').last().click();
+		// The owner has no account in Seerr here.
+		await expect.poll(buttons).toEqual(who === owner ? ['Trailer'] : ['Request', 'Trailer']);
+		expect(await popup.getByText('Report a problem').count()).toBe(0);
+		await page.keyboard.press('Escape');
+		if (who === owner) {
+			await page.goto(`${app.url}/browse/new-movies`);
+			await page.waitForTimeout(500);
+			await page.locator('.grid a').first().click();
+			await expect.poll(async () => (await buttons()).includes('Manage')).toBe(true);
+			await context.close();
+			continue;
+		}
+		await page.goto(`${app.url}/browse/popular?kind=tv`);
+		await page.waitForTimeout(500);
+		const show = page.locator('.grid a[href^="/title/tv-"]').last();
+		const id = Number((await show.getAttribute('href'))!.split('-')[1]);
+		await show.click();
+		await expect.poll(buttons).toEqual(['Request', 'Trailer']);
+		await popup.getByRole('button', { name: /^Request / }).click();
+		await popup.getByRole('button', { name: /^Request all seasons/ }).waitFor();
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ask-390.png`, animations: 'disabled' });
+		const all = popup.getByRole('checkbox', { name: 'All seasons' });
+		await all.click();
+		expect(await popup.getByRole('button', { name: /^Request / }).isDisabled()).toBe(true);
+		await popup.getByText('Season 2', { exact: true }).click();
+		await popup.getByText('Season 4', { exact: true }).click();
+		await popup.getByRole('button', { name: /^Request 2 seasons/ }).click();
+		await expect.poll(() => seerrState.requests.find((r) => r.media.tmdbId === id)?.seasons.map((x) => x.seasonNumber)).toEqual([2, 4]);
+		// Where it stands takes the place of the button.
+		await expect.poll(buttons).toEqual(['Trailer']);
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/asked-390.png` });
+		await context.close();
+	}
+}, 40_000);

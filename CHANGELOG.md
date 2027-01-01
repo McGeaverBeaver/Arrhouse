@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.66
+
+- The preview of a title that isn't in the library only has **Request** and **Trailer**. For a show, Request lets you pick the seasons right there. Press the name to open the title's own page.
+- On a computer, the text of a title's page no longer shows through behind the menu when you scroll.
+
 ## 1.0.65
 
 - **More about it**, on the big movie at the top of Home, opens the preview too.
