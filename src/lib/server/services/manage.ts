@@ -7,7 +7,7 @@ import { activityOf, changeDownload, fixProblem, importNow, type Done } from './
 import { addFiles, lookAgain, queues, read, send, works, type Arr, type Episode, type File, type Work } from './arr.js';
 import { connection, serverName } from './connections.js';
 import { isDownloader } from './downloaders.js';
-import { forgetAsked } from './gone.js';
+import { briefly, forgetAsked } from './gone.js';
 import { ServiceError } from './http.js';
 import { entryOf, leaving, letGo, letStay, protect } from './prunerrxt.js';
 import { findByGuid, getItem, sectionsFor } from './media.js';
@@ -256,11 +256,10 @@ async function agreed(target: Target, ids: number[], also: number[] = []): Promi
 	return others;
 }
 
-/** A season without any file left is as good as deleted, so it can be asked for again. */
-async function emptied(work: Full, before: Copy[], deleted: number[]) {
-	const left = new Set(before.filter((f) => !deleted.includes(f.id)).map((f) => f.seasonNumber));
-	for (const season of new Set(before.filter((f) => deleted.includes(f.id)).map((f) => f.seasonNumber))) if (season && !left.has(season)) await forgetAsked('tv', work, { files: true, season });
-}
+/** A season of which all files were deleted can be asked for again. */
+const emptied = (work: Full, seasons: number[]) => briefly((async () => {
+	for (const season of new Set(seasons)) if (season) await forgetAsked('tv', work, { files: true, season });
+})());
 
 async function deleteFiles(target: Target, part: Part & { also?: number[] }): Promise<Done> {
 	const { arr, work, app } = target;
@@ -268,7 +267,7 @@ async function deleteFiles(target: Target, part: Part & { also?: number[] }): Pr
 	if (arr === 'radarr') {
 		if (!work.movieFile) throw new ServiceError('There is no file to delete.');
 		await told(send(arr, 'DELETE', `/moviefile/${work.movieFile.id}`, {}, undefined, 60_000));
-		await forgetAsked('movie', work, { files: true });
+		await briefly(forgetAsked('movie', work, { files: true }));
 		return { message: `The file of ${name} was deleted. It’s still in ${app}.`, log: `Deleted the file of ${name}` };
 	}
 	if (!season) throw new ServiceError('Pick a season or an episode first.');
@@ -277,7 +276,7 @@ async function deleteFiles(target: Target, part: Part & { also?: number[] }): Pr
 	const ids = files.filter((f) => (episode ? f.id === episode.episodeFileId : f.seasonNumber === season.seasonNumber)).map((f) => f.id);
 	if (!ids.length) throw new ServiceError('There is no file to delete.');
 	await told(send(arr, 'DELETE', '/episodefile/bulk', {}, { episodeFileIds: ids }, 60_000));
-	await emptied(work, files, ids);
+	if (!episode) await emptied(work, [season.seasonNumber]);
 	return { message: `${plural(ids.length, 'file')} of ${name} ${ids.length === 1 ? 'was' : 'were'} deleted.`, log: `Deleted ${plural(ids.length, 'file')} of ${name}` };
 }
 
@@ -437,7 +436,8 @@ async function describeFile(target: Target, c: Extract<Change, { do: 'details' }
 async function many(target: Target, { episodes: ids, what, also }: Extract<Change, { do: 'many' }>): Promise<Done> {
 	showOnly(target);
 	const { arr, app, work } = target;
-	const some = (await everyEpisode(work.id)).filter((e) => ids.includes(e.id));
+	const every = await everyEpisode(work.id);
+	const some = every.filter((e) => ids.includes(e.id));
 	if (!some.length || some.length !== ids.length) throw new ServiceError('Some of these episodes aren’t there anymore. Reload the page and try again.');
 	const name = `${plural(some.length, 'episode')} of ${work.title}`;
 	if (what === 'search') {
@@ -449,9 +449,9 @@ async function many(target: Target, { episodes: ids, what, also }: Extract<Chang
 		const files = [...new Set(some.filter((e) => e.hasFile).map((e) => e.episodeFileId))];
 		if (!files.length) throw new ServiceError('There is no file to delete.');
 		await agreed(target, ids, also);
-		const before = await told(read<Copy[]>(arr, '/episodefile', { seriesId: String(work.id) }, 15_000));
 		await told(send(arr, 'DELETE', '/episodefile/bulk', {}, { episodeFileIds: files }, 60_000));
-		await emptied(work, before, files);
+		// Somebody who deletes one episode of a season wants the others.
+		await emptied(work, some.map((e) => e.seasonNumber).filter((n) => every.every((e) => e.seasonNumber !== n || ids.includes(e.id))));
 		return { message: `${plural(files.length, 'file')} of ${work.title} ${files.length === 1 ? 'was' : 'were'} deleted.`, log: `Deleted ${plural(files.length, 'file')} of ${work.title}` };
 	}
 	await told(send(arr, 'PUT', '/episode/monitor', {}, { episodeIds: ids, monitored: what === 'on' }));
@@ -620,7 +620,7 @@ export async function change(key: string, c: Change, user: Manager): Promise<Don
 				// The panel says which title it asked about. If that changed in between, nothing is removed.
 				if (c.id !== work.id) throw new ServiceError('This title changed in the meantime. Close this and open it again.');
 				await told(send(arr, 'DELETE', `/${arr === 'radarr' ? 'movie' : 'series'}/${work.id}`, { deleteFiles: String(c.files) }, undefined, 60_000));
-				await forgetAsked(arr === 'radarr' ? 'movie' : 'tv', work, { files: c.files });
+				await briefly(forgetAsked(arr === 'radarr' ? 'movie' : 'tv', work, { files: c.files }));
 				return c.files
 					? { message: `${work.title} and its files were deleted. It leaves this site once ${serverName()} notices.`, log: `Deleted ${work.title} from ${app}, with its files` }
 					: { message: `${work.title} was taken out of ${app}. Its files are still there.`, log: `Took ${work.title} out of ${app} and kept its files` };

@@ -704,9 +704,11 @@ export async function removeRequests(ids: number[]) {
  * Makes a title that was deleted, or a season of it, free to be asked for again. What still waits for approval stays.
  * True when Seerr has to look at the library itself to see the rest.
  */
-export async function resetTitle(kind: Kind, tmdb: number, { files, season }: { files: boolean; season?: number }): Promise<boolean> {
+export async function resetTitle(kind: Kind, tmdb: number, { files, season, here }: { files: boolean; season?: number; /** Its number in the Sonarr or Radarr it was deleted from. */ here?: number }): Promise<boolean> {
 	const media = (await call<Details>(`/${kind}/${tmdb}`, {}, { timeout: 20_000 })).mediaInfo;
 	if (!media?.id) return false;
+	// Seerr sent it to another Sonarr or Radarr than the one it was deleted from, and that one goes on with it.
+	if (media.externalServiceId && here && media.externalServiceId !== here) return files;
 	let changed = false;
 	const change = (path: string, method: string, body?: object) => ((changed = true), call(path, {}, { method, body, timeout: 20_000 }));
 	try {

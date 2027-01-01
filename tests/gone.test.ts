@@ -86,7 +86,9 @@ it('resets a movie and a season of which the files are deleted, and nothing else
 	// One episode is not a season.
 	await act('sonarr-12', { do: 'files', season: 1, episode: 101 });
 	expect(left()).toContain(one.id);
-	await act('sonarr-12', { do: 'many', episodes: [102, 103], what: 'files' });
+	await act('sonarr-12', { do: 'many', episodes: [102], what: 'files' });
+	expect(left()).toContain(one.id);
+	await act('sonarr-12', { do: 'many', episodes: [101, 102, 103], what: 'files' });
 	expect(left()).toEqual([film.id, both.id]);
 });
 
@@ -163,8 +165,66 @@ it('doesn’t give room back in a limit for what is partly here', async () => {
 });
 
 it('cancels what was left behind after its title was deleted', async () => {
-	const r = asked('tv', 502, 2, 2, [1], { tvdbId: 4444, externalServiceId: 77 });
+	const r = asked('tv', 502, 2, 2, [1], { tvdbId: 4444, serviceId: 0, externalServiceId: 77 });
 	await reload();
+	// Nothing says that this is the Sonarr it was sent to.
+	expect((await friend.post('/requests?/cancel', { id: String(r.id) })).html).toContain('looked after somewhere else');
+	expect(left()).toEqual([r.id]);
+	const other = asked('tv', 9201, 1, 5, [1], { tvdbId: 8201, serviceId: 0, externalServiceId: 12 });
 	expect((await friend.post('/requests?/cancel', { id: String(r.id) })).status).toBe(200);
-	expect([left(), sent()]).toEqual([[], []]);
+	expect([left(), sent()]).toEqual([[other.id], []]);
+});
+
+it('leaves a request alone when another Sonarr has it', async () => {
+	const r = asked('tv', 9201, 2, 2, [1], { tvdbId: 8201, serviceId: 1, externalServiceId: 40 });
+	await reload();
+	expect((await act('201', { do: 'remove', id: 12, files: true })).status).toBe(200);
+	expect(left()).toEqual([r.id]);
+});
+
+const film = () => Object.assign(shelf.movie, { tmdbId: 501, hasFile: false, movieFile: undefined });
+
+it('keeps the request while the movie is being put in the library', async () => {
+	film();
+	// Downloaded. Radarr is copying it to its folder, which can take minutes, and no file is known yet.
+	Object.assign(work.rows.radarr[0], { movieId: 31, trackedDownloadState: 'importing', status: 'completed', sizeleft: 0 });
+	const r = asked('movie', 501, 2, 2);
+	await reload();
+	await friend.post('/requests?/cancel', { id: String(r.id) });
+	expect(left()).toEqual([r.id]);
+});
+
+it('keeps the request when the movie arrives right after the first look', async () => {
+	film();
+	Object.defineProperty(shelf.movie, 'hasFile', { enumerable: true, configurable: true, get: () => shelf.asked.some((a) => a.includes('PUT /movie/editor')), set() {} });
+	work.rows.radarr = work.rows.radarr.filter((x) => x.movieId !== 31);
+	const r = asked('movie', 501, 2, 2);
+	await reload();
+	await friend.post('/requests?/cancel', { id: String(r.id) });
+	expect(shelf.movie.hasFile).toBe(true);
+	expect(left()).toEqual([r.id]);
+});
+
+it('keeps the request with a limit when its season still comes along in somebody else’s download', async () => {
+	seerrState.media[0].seasons = [];
+	const r = asked('tv', 9201, 2, 2, [2], { tvdbId: 8201 });
+	asked('tv', 9201, 3, 2, [3]);
+	// One download with a season of each.
+	const [a, b] = work.rows.sonarr.filter((x) => x.seriesId === 12) as { downloadId?: string; episode?: object }[];
+	Object.assign(b, { downloadId: a.downloadId, episode: { ...b.episode, seasonNumber: 3 } });
+	await reload();
+	seerrState.limited = [2];
+	await friend.post('/title/201?/cancel', { id: String(r.id) });
+	expect(work.rows.sonarr.filter((x) => x.seriesId === 12)).toHaveLength(2);
+	expect(left()).toContain(r.id);
+});
+
+it('goes on looking when it was too late to cancel', async () => {
+	film();
+	Object.defineProperty(shelf.movie, 'hasFile', { enumerable: true, configurable: true, get: () => shelf.asked.some((a) => a.includes('PUT /movie/editor')), set() {} });
+	work.rows.radarr = work.rows.radarr.filter((x) => x.movieId !== 31);
+	const r = asked('movie', 501, 2, 2);
+	await reload();
+	expect((await friend.post('/requests?/cancel', { id: String(r.id) })).html).toContain('already been downloaded');
+	expect(sent()).toEqual([false, true].map((on) => `radarr PUT /movie/editor {"movieIds":[31],"monitored":${on}}`));
 });

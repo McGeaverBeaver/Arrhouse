@@ -9,7 +9,7 @@ import { faceAddress } from './images.js';
 import { fameOf, imdbRating } from './known.js';
 import { normalise, plural } from './text.js';
 import {
-	accountFor, accountName, allRequests, ask, decide, describe, furthest, inLibrary, isGone, isOpen, isPending, isReady, mayRequest, qualitiesFor, removeRequests, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
+	accountFor, accountName, allRequests, ask, decide, describe, furthest, inLibrary, isGone, isOpen, isPending, isReady, mayRequest, qualitiesFor, refreshAfterChange, removeRequests, requestsStatus, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
 	type Account, type Company, type Details, type Kind, type Request, type Title
 } from './services/seerr.js';
 import { ServiceError } from './services/http.js';
@@ -296,8 +296,10 @@ export const requestActions = {
 	cancel: async ({ request, locals }: RequestEvent) => {
 		const id = Number(text(await request.formData(), 'id'));
 		const { account } = await askerFor(locals.user!);
+		// Where it stands may have changed since the page was made.
+		if (account) await refreshAfterChange();
 		const r = allRequests().find((x) => x.id === id && x.requestedBy.id === account?.id);
-		const result = !account ? { ok: false, message: 'Requests aren’t working right now.' } : r && !isPending(r) && canStop(r) ? await cancelStarted(r, locals.user!) : await takeBack(account, id);
+		const result = !account ? { ok: false, message: 'Requests aren’t working right now.' } : r && !isPending(r) && canStop(r) ? requestsStatus().error ? { ok: false, message: TRY_LATER } : await cancelStarted(r, locals.user!) : await takeBack(account, id);
 		return result.ok ? { slug: String(id), ...result } : fail(400, { slug: String(id), ...result });
 	},
 	decide: async ({ request, locals }: RequestEvent) => {
@@ -327,6 +329,7 @@ export const cancellable = (kind: Kind, id: number | null, asker: Asker): Cancel
 	return mine.map((r) => ({ id: r.id, part: mine.length > 1 ? partOf(r) : '', started: !isPending(r) }));
 };
 
+const TRY_LATER = 'That didn’t work. Please try again in a few minutes.';
 /** Only after it was stopped is the request taken away. */
 async function cancelStarted(r: Request, user: SessionUser): Promise<{ ok: boolean; message: string }> {
 	try {
@@ -334,7 +337,7 @@ async function cancelStarted(r: Request, user: SessionUser): Promise<{ ok: boole
 		await removeRequests([r.id]);
 	} catch (e) {
 		console.error('A request could not be cancelled:', e instanceof Error ? e.message : e);
-		return { ok: false, message: e instanceof ServiceError && /^(This is|It has|A part)/.test(e.message) ? e.message : 'That didn’t work. Please try again in a few minutes.' };
+		return { ok: false, message: e instanceof ServiceError && /^(This (is|was)|It has|A part)/.test(e.message) ? e.message : TRY_LATER };
 	}
 	const d = await titleDetails(r.type, r.media.tmdbId).catch(() => null);
 	audit(user.name, `Cancelled their request for ${d?.title ?? d?.name ?? 'a title'}`);

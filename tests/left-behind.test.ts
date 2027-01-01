@@ -14,6 +14,8 @@ let seerr: typeof Seerr;
 let gone: typeof Gone;
 let servers: Server[] = [];
 let shows: { id: number; title: string; tvdbId: number }[] | 'down' = [];
+/** When Sonarr was last restarted. The requests are from the first of January 2026. */
+let started = '';
 let asks: object[] = [];
 let deleted: string[] = [];
 const serve = async (answer: (method: string, path: string) => unknown) => {
@@ -30,7 +32,7 @@ beforeAll(async () => {
 	const connections: typeof Connections = await import('../src/lib/server/services/connections.ts');
 	seerr = await import('../src/lib/server/services/seerr.ts');
 	gone = await import('../src/lib/server/services/gone.ts');
-	connections.saveConnection('sonarr', await serve(() => shows), 'key');
+	connections.saveConnection('sonarr', await serve((_, path) => (path.endsWith('/system/status') ? { startTime: started } : shows)), 'key');
 	connections.saveConnection('seerr', await serve((method, path) => {
 		if (method === 'DELETE') return (deleted.push(path), (asks = asks.filter((r) => !path.endsWith(`/${(r as { id: number }).id}`))), {});
 		return path.endsWith('/request') ? { results: asks } : { name: 'Ferry Lane' };
@@ -46,7 +48,7 @@ const ask = (id: number, there: number | null, more: object = {}) => ({
 	media: { id, tmdbId: 500 + id, tvdbId: 900 + id, status: 3, serviceId: 0, externalServiceId: there }, ...more
 });
 const show = (id: number, tvdb: number) => ({ id, title: `Show ${id}`, tvdbId: tvdb });
-beforeEach(() => void (deleted = []));
+beforeEach(() => void ((deleted = []), (started = '2025-12-01T00:00:00Z')));
 /** As the minutes go by. */
 async function look(times = 2, sure = 0) {
 	await seerr.refreshAfterChange();
@@ -85,4 +87,54 @@ it('starts over when a title is back in between', async () => {
 	shows = [show(11, 901)];
 	asks = [ask(1, 11), ask(2, 12, { updatedAt: new Date().toISOString() })];
 	expect(await look(3, 60_000)).toEqual([]);
+});
+
+it('leaves a request that went to a second Sonarr alone', async () => {
+	const second = ask(3, 40);
+	second.media.serviceId = 1;
+	// Number 4 was really deleted in the first Sonarr. Number 3 is still being looked for by the second one.
+	asks = [ask(1, 11), ask(2, 12), second, ask(4, 13)];
+	shows = [show(11, 901), show(12, 902)];
+	expect(await look()).toEqual(['/api/v1/request/4']);
+});
+it('doesn’t cancel what a second Sonarr is looking for', async () => {
+	const second = ask(3, 40);
+	second.media.serviceId = 1;
+	asks = [ask(1, 11), second];
+	shows = [show(11, 901)];
+	await seerr.refreshAfterChange();
+	await expect(gone.stop(seerr.allRequests().find((r) => r.id === 3)!)).rejects.toThrow();
+});
+it('cancels only what it can prove to have stopped', async () => {
+	const other = { media: { id: 2, tmdbId: 502, tvdbId: 902, status: 3, serviceId: 1, externalServiceId: 60 } };
+	// Approved just now, so Seerr may still be sending it.
+	asks = [ask(1, 11), ask(2, 12), ask(5, null, { updatedAt: new Date().toISOString() }), ask(6, null), ask(7, 12, other)];
+	shows = [show(11, 901), show(13, 902)];
+	await seerr.refreshAfterChange();
+	const stop = (id: number) => gone.stop(seerr.allRequests().find((r) => r.id === id)!);
+	// It was deleted there, and the other one that is still there says that this is the same Sonarr.
+	asks = [ask(1, 11), ask(8, 18)];
+	await expect(stop(5)).rejects.toThrow('just now');
+	await expect(stop(6)).resolves.toBeUndefined();
+	// The same show is here, and the request went to the second Sonarr.
+	await expect(stop(7)).rejects.toThrow('somewhere else');
+	await seerr.refreshAfterChange();
+	await expect(stop(8)).resolves.toBeUndefined();
+});
+
+it('leaves the newest requests when an older backup of Sonarr is put back', async () => {
+	// Shows 1 to 3 are in the backup. 4 to 6 were approved after it was made, and nobody deleted them.
+	started = '2026-02-01T00:00:00Z';
+	asks = [...[1, 2, 3].map((n) => ask(n, 10 + n, { status: 5 })), ...[4, 5, 6].map((n) => ask(n, 10 + n))];
+	shows = [1, 2, 3].map((n) => show(10 + n, 900 + n));
+	expect(await look()).toEqual([]);
+});
+
+it('needs something newer there, once Sonarr was restarted', async () => {
+	started = '2026-02-01T00:00:00Z';
+	asks = [ask(1, 11), ask(2, 12)];
+	shows = [show(11, 901)];
+	expect(await look()).toEqual([]);
+	shows = [show(11, 901), show(14, 77)];
+	expect(await look()).toEqual(['/api/v1/request/2']);
 });

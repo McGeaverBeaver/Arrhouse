@@ -247,7 +247,7 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 				patch((t, now) => now.delete(t.id));
 				// One after the other, and nobody waits for it.
 				void (async () => {
-					for (const t of some) await forgetAsked(kind, { tmdbId: t.tmdb, tvdbId: movie ? 0 : t.ids }, { files: c.files });
+					for (const t of some) await forgetAsked(kind, { id: t.id, tmdbId: t.tmdb, tvdbId: movie ? 0 : t.ids }, { files: c.files });
 				})();
 				return { done: ids.length, log: c.files ? `Deleted ${which}, with their files` : `Took ${which} out of ${app} and kept their files` };
 		}
