@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.63
+
+- New: a **Trailer** button in the preview of a movie or show. The trailer plays in a popup, without leaving the page. The button on a title's own page does the same now.
+
 ## 1.0.62
 
 - New: save filters as a favorite on the full pages behind the rows of Home. Choose some filters, press **Save favorite** and give them a name. After that they're one press away under **Favorites**, where the pencil changes the name or removes one. They're yours alone.

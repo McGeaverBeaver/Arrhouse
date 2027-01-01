@@ -6,11 +6,22 @@
 	import Manage from './Manage.svelte';
 	import Play from './Play.svelte';
 	import StatusLine from './StatusLine.svelte';
+	import Trailer from './Trailer.svelte';
 	let { peek = $bindable() }: { peek: Peek | null } = $props();
 	let dialog = $state<HTMLDialogElement>();
 	$effect(() => {
 		if (peek) dialog?.showModal();
 		else dialog?.close();
+	});
+	/** Looked up once the preview is open. Without one there's no button. */
+	const at = $derived(peek?.href.startsWith('/title/') ? peek.href : '');
+	let trailers = $state.raw<string[]>([]);
+	$effect(() => {
+		trailers = [];
+		if (!at) return;
+		const stop = new AbortController();
+		fetch(`${at}/trailers`, { redirect: 'error', signal: stop.signal }).then((r) => (r.ok ? (r.json() as Promise<string[]>) : [])).then((keys) => (trailers = keys), () => {});
+		return () => stop.abort();
 	});
 </script>
 
@@ -34,6 +45,7 @@
 					{#if peek.play}<Play href={peek.play} />{/if}
 					{#if peek.request}<Ask title={peek.request} name={peek.title} />{/if}
 					{#if peek.href}<a class={['btn', peek.play || peek.request ? 'sec' : 'pri']} href={peek.href}>{peek.more}</a>{/if}
+					{#if trailers.length}<Trailer keys={trailers} title={peek.title} />{/if}
 					{#if mayManage(page.data.rights, peek.kind === 'show' ? 'tv' : 'movie') && !peek.request && peek.href.startsWith('/title/')}<Manage at={peek.href.slice(7)} title={peek.title} />{/if}
 				</div>
 				{#if peek.play && peek.href.startsWith('/title/')}<a class="txt" href="{peek.href}#report">Report a problem</a>{/if}

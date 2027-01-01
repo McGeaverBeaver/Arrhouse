@@ -21,6 +21,8 @@ export default defineConfig({
 					'img-src': ['self', 'data:'],
 					'font-src': ['self'],
 					'connect-src': ['self'],
+					// Trailers, and the pages that Appearance shows in a frame.
+					'frame-src': ['self', 'https://www.youtube-nocookie.com', 'https://www.youtube.com'],
 					'object-src': ['none'],
 					'base-uri': ['none'],
 					'frame-ancestors': ['none']

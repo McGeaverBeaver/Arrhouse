@@ -73,7 +73,7 @@ export interface Details extends Result {
 	productionCompanies?: Company[];
 	imdbId?: string | null;
 	externalIds?: { imdbId?: string | null };
-	relatedVideos?: { site?: string; type?: string; key?: string }[];
+	relatedVideos?: { site?: string; type?: string; key?: string; name?: string }[];
 }
 export interface Title {
 	kind: Kind;

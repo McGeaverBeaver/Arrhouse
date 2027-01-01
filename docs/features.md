@@ -66,6 +66,15 @@ With Seerr connected, the page of a title also says who made it: the director an
 
 Titles in a library that isn't shared with someone never show up there. Someone in the cast that TMDB doesn't know by the same name has no page. The answers are kept for an hour, so opening a page again asks Seerr nothing.
 
+## Trailers
+
+With Seerr connected, the preview of a movie or show has a **Trailer** button, and so does its own page. The trailer plays in a popup.
+
+- The video comes from YouTube, in YouTube's own player. Nothing is asked of YouTube before somebody presses the button. Then YouTube sees that person's IP address and the address of your site, which it requires. Arrhouse uses the player that YouTube calls privacy-enhanced (`youtube-nocookie.com`).
+- Seerr says which trailers there are. Without one, the preview has no button, and the page of the title has a link to look for one on YouTube.
+- Some owners only let a trailer play on YouTube itself. Arrhouse then tries up to two others, and after that it says so. **Open on YouTube** is always there.
+- **A proxy with its own security header** has to allow the player in `frame-src`. With only `https://*.youtube.com` in there, Arrhouse uses YouTube's normal player. When neither is allowed, the trailer only opens on YouTube.
+
 ## Ratings, and stars in the cast
 
 Under a title are its ratings, as far as they are known:

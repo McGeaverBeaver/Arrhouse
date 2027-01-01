@@ -676,7 +676,7 @@ export const OUTSIDE = [
 /** What TMDB suggests to people who like a title. 605 is on the server under its name only. */
 export const ALIKE: Record<string, number[]> = { 'movie-9101': [602, 9102, 601, 604, 504, 605, 501, 603], 'tv-9201': [611, 9201, 610] };
 /** Titles for tests about languages: those out in the world, and what the library's own were made in. */
-export const world = { titles: [] as (typeof OUTSIDE)[number][], library: {} as Record<string, string>, asked: [] as string[], /** What somebody browsed for, with everything it was asked with. */ browsed: [] as string[] };
+export const world = { titles: [] as (typeof OUTSIDE)[number][], library: {} as Record<string, string>, asked: [] as string[], /** What somebody browsed for, with everything it was asked with. */ videos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }] as { site: string; type: string; key: string; name?: string }[], browsed: [] as string[] };
 export const worldTitle = (id: number, mediaType: 'movie' | 'tv', originalLanguage: string) => title(id, mediaType, `Title ${id}`, 'x', { originalLanguage });
 export const seerrState = { /** By Rotten Tomatoes, and which ones were asked for. */ scores: {} as Record<string, object>, scored: [] as string[], /** A fifth season of every show that hasn't begun. */ announced: false, jellyfin: null as null | { serverId: string }, sonarr: [] as object[], radarr: [] as object[], session: '', users: [] as SeerrUser[], media: [] as Media[], requests: [] as Ask[], next: 1, alike: [] as string[], searches: [] as string[] };
 export function resetSeerr() {
@@ -783,11 +783,11 @@ const seerr: Handler = (req, res, url, body) => {
 		const made = world.library[path];
 		// Two of the library are gone from TMDB, the others that a test doesn't name have no language.
 		const gone = ['/movie/9106', '/tv/9202'].includes(path);
-		if (made || (world.titles.length && !t && !gone)) return void json(res, { ...title(Number(one[2]), one[1] as 'movie', 'In the library', 'x'), originalLanguage: made });
+		if (made || (world.titles.length && !t && !gone)) return void json(res, { ...title(Number(one[2]), one[1] as 'movie', 'In the library', 'x'), originalLanguage: made, relatedVideos: world.videos });
 		if (!t) return void no(500, 'Unable to retrieve');
 		return void json(res, {
 			...withInfo(t), runtime: 104, genres: [{ name: 'Drama' }], credits: { cast: [{ id: 71, name: 'Ruth Hallam', character: 'Ada', profilePath: '/ruth.jpg' }, { id: 72, name: 'Mara Ellison', character: 'Captain', profilePath: '/mara.jpg' }, { id: 73, name: 'Priya Nair', profilePath: null }], crew: [{ id: 74, name: 'Hanne Beck', job: 'Producer', profilePath: '/hanne.jpg' }, { id: 74, name: 'Hanne Beck', job: 'Director', profilePath: '/hanne.jpg' }, { id: 75, name: 'Oskar Varga', job: 'Editor' }, { id: 76, name: 'Wren Ito', job: 'Producer' }] },
-			productionCompanies: [{ id: 420, name: 'Tidewater Films', logoPath: '/tidewater.png' }], ...(t.mediaType === 'tv' ? { createdBy: [{ id: 77, name: 'Joon Santos', profile_path: '/joon.jpg' }], networks: [{ id: 49, name: 'Harbour TV', logoPath: null }] } : {}), ...(t.mediaType === 'tv' ? { externalIds: { imdbId: `tt${t.id}` } } : { imdbId: `tt${t.id}` }), relatedVideos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }],
+			productionCompanies: [{ id: 420, name: 'Tidewater Films', logoPath: '/tidewater.png' }], ...(t.mediaType === 'tv' ? { createdBy: [{ id: 77, name: 'Joon Santos', profile_path: '/joon.jpg' }], networks: [{ id: 49, name: 'Harbour TV', logoPath: null }] } : {}), ...(t.mediaType === 'tv' ? { externalIds: { imdbId: `tt${t.id}` } } : { imdbId: `tt${t.id}` }), relatedVideos: world.videos,
 			...(t.mediaType === 'tv' ? { numberOfSeasons: s.announced ? 5 : 4, seasons: [0, 1, 2, 3, 4, ...(s.announced ? [5] : [])].map((n) => ({ seasonNumber: n, name: `Season ${n}`, episodeCount: 8, airDate: n === 5 ? '2099-01-01' : '2024-01-01' })) } : {})
 		});
 	}

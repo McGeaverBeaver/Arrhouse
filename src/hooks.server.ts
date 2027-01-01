@@ -122,7 +122,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const response = await resolve(event);
 	// The sign-in page asks authentik in a frame whether someone is signed in there.
 	const policy = response.headers.get('content-security-policy');
-	if (policy && page === '/auth/choose') response.headers.set('content-security-policy', `${policy}; frame-src 'self' ${oidcOrigins().join(' ')}`);
+	if (policy && page === '/auth/choose') response.headers.set('content-security-policy', policy.replace(/frame-src [^;]*/, `frame-src 'self' ${oidcOrigins().join(' ')}`.trim()));
 	// Appearance shows this one in a frame.
 	if (policy && page === '/manage/appearance/preview') response.headers.set('content-security-policy', policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
 	// The streaming test asks the services themselves whether they answer.

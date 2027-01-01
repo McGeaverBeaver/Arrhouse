@@ -109,15 +109,20 @@ export interface More {
 	/** The director, the producer and the studio, or what a show has instead. */
 	made: Who[];
 	seasons: SeasonRow[];
-	trailer: string;
+	/** Keys of YouTube. */
+	trailers: string[];
 	/** The number to request more seasons with, empty when that isn't possible. */
 	request: string;
 }
 
-const trailerOf = (d: Details | null) => {
-	const v = d?.relatedVideos?.find((v) => v.site === 'YouTube' && v.type === 'Trailer' && /^[\w-]+$/.test(v.key ?? ''));
-	return v ? `https://www.youtube.com/watch?v=${v.key}` : '';
+/** What YouTube calls the trailers, the likeliest first. Some can't be played on other sites, so there are a few to try. */
+const trailersOf = (d: Details | null): string[] => {
+	const rank = (v: { type?: string; name?: string }) => (v.type === 'Trailer' ? 0 : 10) + (/audio descri|sign language|\bASL\b/i.test(v.name ?? '') ? 5 : 0) + (/official/i.test(v.name ?? '') ? 0 : 1);
+	const all = (d?.relatedVideos ?? []).filter((v) => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser') && /^[\w-]{1,20}$/.test(v.key ?? ''));
+	return [...new Set(all.toSorted((a, b) => rank(a) - rank(b)).map((v) => v.key!))].slice(0, 3);
 };
+/** The same for the preview, which shows before somebody goes to the page. */
+export const trailersFor = async (kind: Kind, id: number | null) => (id && seerrReady() ? trailersOf(await titleDetails(kind, id).catch(() => null)) : []);
 
 const pageOf = (id?: number) => (id ? `/person/${id}` : '');
 /** "Director and producer". */
@@ -161,7 +166,7 @@ export async function moreAbout(item: Item, asker: Asker): Promise<More> {
 	// Without Plex's own list every season would look missing, so nothing is offered then.
 	const seasons = kind === 'tv' && own ? joinSeasons(own.seasons, known, id ? seasonsRequested(id) : new Map(), asker.may.tv) : [];
 	if (kind === 'tv' && id && known) learnSeasons(id, known);
-	return { meta: toCard(item).meta, asked: askedBy(kind, id, asker), cast, made: madeBy(known, kind), seasons, trailer: trailerOf(known), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '' };
+	return { meta: toCard(item).meta, asked: askedBy(kind, id, asker), cast, made: madeBy(known, kind), seasons, trailers: trailersOf(known), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '' };
 }
 
 /** By IMDb, which is known right away. */
@@ -184,7 +189,7 @@ export async function outside(kind: Kind, id: number, asker: Asker): Promise<{ t
 		more: {
 			meta: '', asked: askedBy(kind, id, asker),
 			cast: (d.credits?.cast ?? []).slice(0, 8).map((c) => ({ name: c.name, role: c.character ?? '', photo: picture('face', c.profilePath), fame: fameOf(c.id), href: pageOf(c.id) })), made: madeBy(d, kind),
-			seasons, trailer: trailerOf(d), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : ''
+			seasons, trailers: trailersOf(d), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : ''
 		}
 	};
 }
