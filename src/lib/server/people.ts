@@ -1,8 +1,7 @@
 import { error } from '@sveltejs/kit';
-import type { Card, Found, SessionUser } from '#lib/types.ts';
-import { toCard } from './cards.js';
+import type { Found, SessionUser } from '#lib/types.ts';
 import { fitsThem } from './foryou.js';
-import { fromTitle, together, type Asker } from './requests.js';
+import { fromLibrary, fromTitle, together, type Asker } from './requests.js';
 import { byStudio, findNumbers, type Item } from './services/media.js';
 import { isHere, personOf, seerrReady, studioOf, titlesLike, type Credit, type Kind, type Title } from './services/seerr.js';
 
@@ -12,7 +11,7 @@ const MOST_HERE = 60;
 
 /** The keys of titles that somebody made, and isn't in. */
 type By = Set<string>;
-export interface About { name: string; line: string; bio: string; photo: string; ready: Card[]; popular: Found[]; by: By; /** Asks for more, so only for a page that shows it. */ like: () => Promise<Found[]> }
+export interface About { name: string; line: string; bio: string; photo: string; ready: Found[]; popular: Found[]; by: By; /** Asks for more, so only for a page that shows it. */ like: () => Promise<Found[]> }
 
 const later = () => error(502, 'We can’t look that up right now. Please try again in a few minutes.');
 const slug = (t: Title) => `${t.kind}-${t.id}`;
@@ -77,7 +76,7 @@ export async function person(user: SessionUser, asker: Asker, sections: string[]
 		line: [whatTheyDo(p.field, p.credits), born && died ? `${born} to ${died}` : born && `Born ${born}`].filter(Boolean).join(' · '),
 		ready: p.credits.filter((c) => own.has(slug(c.title)))
 			.sort((a, b) => Number(a.guest) - Number(b.guest) || b.title.date.localeCompare(a.title.date))
-			.slice(0, MOST_HERE).map((c) => toCard(own.get(slug(c.title))!, role(c))),
+			.slice(0, MOST_HERE).map((c) => ({ ...fromLibrary(own.get(slug(c.title))!), note: role(c) })),
 		popular: missing(best, own, asker, sections), by,
 		like: () => alike(user, asker, sections, best, new Set(titles.map(slug))).catch(() => [])
 	};
@@ -94,7 +93,7 @@ export async function studio(user: SessionUser, asker: Asker, sections: string[]
 	return {
 		name: s.name, bio: '', photo: s.logo,
 		line: [kind === 'tv' ? 'Network' : 'Studio', s.place].filter(Boolean).join(' · '),
-		ready: [...items.values()].sort((a, b) => (b.year ?? 0) - (a.year ?? 0)).slice(0, MOST_HERE).map((i) => toCard(i)),
+		ready: [...items.values()].sort((a, b) => (b.year ?? 0) - (a.year ?? 0)).slice(0, MOST_HERE).map((i) => fromLibrary(i)),
 		popular: missing(s.titles, own, asker, sections), by: new Set(),
 		like: () => alike(user, asker, sections, s.titles, new Set(s.titles.map(slug))).catch(() => [])
 	};

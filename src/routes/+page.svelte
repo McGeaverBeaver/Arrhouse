@@ -29,7 +29,9 @@
 	let coming = $state.raw<Coming | null>(null);
 	/** Only the key is kept, so the preview follows along when a request goes in. */
 	let pickedKey = $state('');
-	const found = $derived([...(forYou.value?.cards ?? []), ...(popular.value?.cards ?? [])].find((c) => c.key === pickedKey));
+	const found = $derived([...data.movies, ...data.episodes, ...data.watched, ...(forYou.value?.cards ?? []), ...(popular.value?.cards ?? [])].find((c) => c.key === pickedKey));
+
+	const pick = (c: Found) => (pickedKey = c.key);
 
 	/** A phone shows one day of the week at a time: the one picked, or else the first with something on it. */
 	const FEW = 5;
@@ -85,11 +87,11 @@
 				<div class="asked">{#each data.asked as r (r.id)}<RequestRow {r} />{/each}</div>
 			</section>
 		{:else if id === 'movies' && data.movies.length}
-			<section><Row title="New movies" href="/browse/{PAGES.movies}" cards={data.movies} /></section>
+			<section><Row title="New movies" href="/browse/{PAGES.movies}" cards={data.movies} {pick} /></section>
 		{:else if id === 'episodes' && data.episodes.length}
-			<section><Row title="New episodes" href="/browse/{PAGES.episodes}" cards={data.episodes} /></section>
+			<section><Row title="New episodes" href="/browse/{PAGES.episodes}" cards={data.episodes} {pick} /></section>
 		{:else if id === 'watched' && data.watched.length > 2}
-			<section><Row title="Popular here" href="/browse/{PAGES.watched}" cards={data.watched} /></section>
+			<section><Row title="Popular here" href="/browse/{PAGES.watched}" cards={data.watched} {pick} /></section>
 		{:else if id === 'tv' && data.tv.length}
 			<section>
 				<Row title="Recorded from TV" cards={data.tv} wide />

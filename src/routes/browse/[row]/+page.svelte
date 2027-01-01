@@ -128,7 +128,7 @@
 	<ul class="grid">
 		{#each list as c (c.key)}
 			<li>
-				<a href={c.href} aria-haspopup="dialog" onclick={(e) => look(e, c)}>
+				<a href={c.href} aria-haspopup="dialog" data-sveltekit-preload-data="off" onclick={(e) => look(e, c)}>
 					<Poster src={c.poster} title={c.title} />
 					<h3>{c.title}</h3>
 					<span class="soft">{c.note && !stands ? c.note : c.meta.split(' · ').slice(f.kind === 'all' || f.q ? 0 : 1, 2).join(' · ')}</span>

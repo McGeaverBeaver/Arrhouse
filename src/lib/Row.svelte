@@ -60,7 +60,7 @@
 <ul bind:this={list} class={['row', wide && 'wide', !ends.start && 'before', !ends.end && 'after']} onscroll={measure} {@attach glide}>
 	{#each cards ?? [] as c (c.key)}
 		<li>
-			<a href={c.href ?? `/title/${c.key}`} onclick={(e) => open(e, c)} aria-haspopup={pick ? 'dialog' : undefined} {...c.href?.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {}} data-sveltekit-preload-data={tile ? 'off' : undefined}>
+			<a href={c.href ?? `/title/${c.key}`} onclick={(e) => open(e, c)} aria-haspopup={pick ? 'dialog' : undefined} {...c.href?.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {}} data-sveltekit-preload-data={tile || pick ? 'off' : undefined}>
 				{#if tile}<span class="pic">{@render tile(c)}</span>{:else}
 				<span class="pic"><Poster src={wide ? c.backdrop : c.poster} title={c.title} {wide} />{#if c.badge}<span class="badge">{c.badge}</span>{/if}</span>
 				<h3>{c.title}</h3>

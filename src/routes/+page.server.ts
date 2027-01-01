@@ -9,7 +9,7 @@ import { tvFor } from '#lib/server/rows.ts';
 import { calendarProblem, week } from '#lib/server/services/calendar.ts';
 import { mediaReady, newEpisodes, newest, playUrl, sectionsFor, sharesKnown } from '#lib/server/services/media.ts';
 import { plural } from '#lib/server/text.ts';
-import { askerFor, cards, fromTitle, own, requestActions } from '#lib/server/requests.ts';
+import { askerFor, cards, fromLibrary, fromTitle, own, requestActions } from '#lib/server/requests.ts';
 import { popularHere } from '#lib/server/services/history.ts';
 import { genrePictures, seerrReady } from '#lib/server/services/seerr.ts';
 import { isCurrent } from '#lib/server/watched.ts';
@@ -35,9 +35,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 		genres: off.includes('genres') || !seerrReady() ? Promise.resolve([]) : genrePictures().then((all) => all.map((g) => ({ key: String(g.id), title: g.name, backdrop: g.picture })), () => []),
 		connected: mediaReady(), known: sharesKnown(),
 		feature: top ? { ...toCard(top), play: playUrl(top.key) } : null,
-		movies: movies.filter((m) => m !== top).slice(0, ROW).map((m) => toCard(m)),
-		episodes: newEpisodes(sections, ROW).map((e) => toCard(e.item, plural(e.count, 'new episode'))),
-		watched: popularHere(sections, ROW).map((i) => toCard(i)),
+		movies: movies.filter((m) => m !== top).slice(0, ROW).map((m) => fromLibrary(m)),
+		episodes: newEpisodes(sections, ROW).map((e) => ({ ...fromLibrary(e.item), note: plural(e.count, 'new episode') })),
+		watched: popularHere(sections, ROW).map((i) => fromLibrary(i)),
 		tv: tvFor(locals.user!),
 		week: week(sections, movies.length > 0),
 		weekProblem: locals.user!.role === 'admin' ? calendarProblem() : ''

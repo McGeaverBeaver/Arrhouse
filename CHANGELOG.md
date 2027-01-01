@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.64
+
+- New movies, New episodes and Popular here on Home open the same preview as the other rows, with Play, the trailer and a button to the title's own page. So does Ready to watch on the page of a person or studio.
+
 ## 1.0.63
 
 - New: a **Trailer** button in the preview of a movie or show. The trailer plays in a popup, without leaving the page. The button on a title's own page does the same now.

@@ -1,7 +1,6 @@
 import type { Found, SessionUser } from '#lib/types.ts';
 import { AGES, KINDS, LIMITS, setBehind, STATES, type BrowseFilters, type BrowseKind, type Limit, type Named, type Option } from '#lib/browse.ts';
 import { SECTIONS, type PagedRow } from '#lib/home.ts';
-import { toCard } from './cards.js';
 import { allForYou, allPopular, spokenBy } from './foryou.js';
 import { fromLibrary, fromTitle, type Asker } from './requests.js';
 import { popularHere } from './services/history.js';
@@ -156,7 +155,7 @@ function decades(): Option[] {
 interface Entry { kind: Kind; title: string; date: string; genres: string[]; score: number; /** As in the address of its page. */ key: string; show: () => Found }
 const entry = (item: Item, note = ''): Entry => ({
 	kind: item.type === 'movie' ? 'movie' : 'tv', title: item.title, date: String(item.year ?? ''), genres: item.genres.split('|').filter(Boolean), score: 0, key: item.key,
-	show: () => ({ ...fromLibrary(item), ...toCard(item, note || String(item.year ?? '')) })
+	show: () => ({ ...fromLibrary(item), note: note || String(item.year ?? '') })
 });
 async function ours(row: PagedRow, user: SessionUser, asker: Asker, sections: string[]): Promise<Entry[]> {
 	if (row === 'movies') return allMovies(sections).map((i) => entry(i));

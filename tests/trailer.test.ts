@@ -98,6 +98,30 @@ it.skipIf(!CHROME)('plays the trailer on the page, and stops when it is closed',
 	await context.close();
 }, 30_000);
 
+it.skipIf(!CHROME)('opens the preview from every row of posters on Home', async () => {
+	const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+	await context.addCookies([...friend.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
+	const page = await context.newPage();
+	await page.goto(app.url);
+	for (const [row, more] of [['New movies', 'Go to the movie'], ['New episodes', 'Go to the show']]) {
+		const card = page.locator('section', { has: page.getByRole('heading', { name: row, exact: true }) }).locator('li a').first();
+		const name = await card.locator('h3').innerText();
+		await card.click();
+		const popup = page.locator('dialog[open]');
+		await popup.getByRole('heading', { name, exact: true }).waitFor();
+		expect(new URL(page.url()).pathname).toBe('/');
+		const words = await popup.innerText();
+		for (const word of ['Ready to watch', 'Play in', more]) expect(words).toContain(word);
+		expect(words).not.toContain('Request');
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/home-${row.slice(4)}.png` });
+		const to = await card.getAttribute('href');
+		await popup.getByRole('link', { name: more }).click();
+		await expect.poll(() => new URL(page.url()).pathname).toBe(to);
+		await page.goBack();
+	}
+	await context.close();
+}, 30_000);
+
 it.skipIf(!CHROME)('tries another trailer when one only plays on YouTube, and says so when none does', async () => {
 	world.videos = ['one', 'two'].map((key) => ({ site: 'YouTube', type: 'Trailer', key }));
 	for (const fails of [['one'], ['one', 'two']]) {

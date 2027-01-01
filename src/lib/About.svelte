@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import type { Card, Found } from '#lib/types.ts';
+	import type { Found } from '#lib/types.ts';
 	import Back from './Back.svelte';
 	import { fromFound } from './found.ts';
 	import { initials } from './initials.ts';
@@ -10,10 +10,10 @@
 	import Toast from './Toast.svelte';
 	import ToAsk from './ToAsk.svelte';
 	/** A person or a studio, with what the server has of them and what else there is. */
-	let { about: a, later, join, form }: { about: { name: string; line: string; bio: string; photo: string; ready: Card[]; popular: Found[] }; later: Promise<Found[]>; join: 'with' | 'from'; form: { ok: boolean; message: string } | null } = $props();
+	let { about: a, later, join, form }: { about: { name: string; line: string; bio: string; photo: string; ready: Found[]; popular: Found[] }; later: Promise<Found[]>; join: 'with' | 'from'; form: { ok: boolean; message: string } | null } = $props();
 	const like = arrived(() => later, () => page.url.pathname);
 	let pickedKey = $state('');
-	const picked = $derived([...a.popular, ...(like.value ?? [])].find((c) => c.key === pickedKey));
+	const picked = $derived([...a.ready, ...a.popular, ...(like.value ?? [])].find((c) => c.key === pickedKey));
 	const studio = $derived(join === 'from');
 
 	/** The words are cut after some lines when there are more. */
@@ -52,7 +52,7 @@
 		{/if}
 	</div>
 	<div class="shelves">
-		{#if a.ready.length}<section><Row title="Ready to watch" cards={a.ready} /></section>{/if}
+		{#if a.ready.length}<section><Row title="Ready to watch" cards={a.ready} pick={(c) => (pickedKey = c.key)} /></section>{/if}
 		{#if a.popular.length}<section><ToAsk title="Popular {join} {a.name}" cards={a.popular} pick={(key) => (pickedKey = key)} /></section>{/if}
 		{#if !like.value || like.value.length}<section><ToAsk title="You may also like" cards={like.value} pick={(key) => (pickedKey = key)} /></section>{/if}
 	</div>
