@@ -24,8 +24,11 @@
 		if (!open.length) problem = 'There’s nothing left to request here.';
 		await tick();
 		// Nothing to choose.
-		if (got.length === 1 && open.length) box?.querySelector('form')?.requestSubmit();
-		else box?.querySelector('input')?.focus();
+		if (got.length === 1 && open.length) {
+			// By its button, which then waits for the answer and can't be pressed twice.
+			const form = box?.querySelector('form');
+			form?.requestSubmit(form.querySelector('button'));
+		} else box?.querySelector<HTMLInputElement>('input[type=checkbox]')?.focus({ preventScroll: true });
 	}
 </script>
 
@@ -58,7 +61,8 @@
 		margin: 0 0 14px;
 		padding: 0;
 		border: 0;
-		max-height: 290px;
+		/* The button below it stays in sight, also in a low window. */
+		max-height: clamp(144px, 100dvh - 510px, 290px);
 		overflow-y: auto;
 		scrollbar-width: thin;
 	}

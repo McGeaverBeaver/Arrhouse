@@ -89,6 +89,14 @@
 		inset: 45% 0 -1px;
 		background: linear-gradient(to top, var(--card), transparent);
 	}
+	/* While somebody picks seasons, the list and its button get the room. */
+	.all:has(:global(fieldset)) .art img {
+		aspect-ratio: auto;
+		height: 130px;
+	}
+	.all:has(:global(fieldset)) :is(.text, .poster) {
+		display: none;
+	}
 	.words {
 		position: relative;
 		display: flex;

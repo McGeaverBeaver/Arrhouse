@@ -129,6 +129,7 @@ it.skipIf(!CHROME)('opens the preview from the top of Home and every row of post
 		const to = await card.getAttribute('href');
 		await popup.getByRole('link', { name: more }).click();
 		await expect.poll(() => new URL(page.url()).pathname).toBe(to);
+		await page.getByRole('heading', { level: 1, name, exact: true }).waitFor();
 		await page.goBack();
 	}
 	await context.close();
