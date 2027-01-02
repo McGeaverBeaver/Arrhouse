@@ -228,12 +228,13 @@ interface Viewer { user: SessionUser; asker: Asker; sections: string[] }
 /** Seerr has no such filter, so what it finds is gone through here. */
 const ownWay = (f: BrowseFilters) => !!(f.where || f.skip.length || f.who.length || f.still);
 /** What is left of these, with how they stand now. */
-async function keep(titles: Title[], f: BrowseFilters, { user, asker, sections }: Viewer, until: number): Promise<{ t: Title; c: Found }[]> {
+async function keep(titles: Title[], f: BrowseFilters, { user, asker, sections }: Viewer, until: number): Promise<{ left: { t: Title; c: Found }[]; sure: boolean }> {
 	const some = titles.filter((t) => !t.genres.some((g) => f.skip.includes(String(g))));
-	const seen = f.where === 'unseen' ? await seenBy(user, sections, some, until) : new Set<string>();
-	return toFound(some, asker, sections).flatMap((c, i) => ((f.where === 'not' && !isNew(c)) || seen.has(`${some[i].kind}-${some[i].id}`) ? [] : [{ t: some[i], c }]));
+	const { seen, sure } = f.where === 'unseen' ? await seenBy(user, sections, some, until) : { seen: new Set<string>(), sure: true };
+	const left = toFound(some, asker, sections).flatMap((c, i) => ((f.where === 'not' && !isNew(c)) || seen.has(`${some[i].kind}-${some[i].id}`) ? [] : [{ t: some[i], c }]));
+	return { left, sure };
 }
-async function gather(kind: Kind, f: BrowseFilters, viewer: Viewer, enough: number, forRow = false): Promise<{ found: { t: Title; c: Found }[]; all: boolean; failed: boolean }> {
+async function gather(kind: Kind, f: BrowseFilters, viewer: Viewer, enough: number, forRow = false): Promise<{ found: { t: Title; c: Found }[]; all: boolean; failed: boolean; /** Whether everything that was watched is left out. */ sure: boolean }> {
 	let list: List;
 	if (f.who.length) list = await byPeople(kind, f);
 	else {
@@ -244,6 +245,7 @@ async function gather(kind: Kind, f: BrowseFilters, viewer: Viewer, enough: numb
 	const found = new Map<string, { t: Title; c: Found }>();
 	// Seerr's own time doesn't count.
 	let left = PATIENCE;
+	let sure = true;
 	for (let more = true; more && found.size <= enough; ) {
 		const some: Title[] = [];
 		while (some.length < HANDFUL && more) {
@@ -252,11 +254,13 @@ async function gather(kind: Kind, f: BrowseFilters, viewer: Viewer, enough: numb
 			else more = false;
 		}
 		const begun = Date.now();
-		for (const x of await keep(some, f, viewer, begun + left)) found.set(`${x.t.kind}-${x.t.id}`, x);
+		const kept = await keep(some, f, viewer, begun + left);
+		sure &&= kept.sure;
+		for (const x of kept.left) found.set(`${x.t.kind}-${x.t.id}`, x);
 		left -= Date.now() - begun;
 	}
 	// A page that failed isn't the end of the list.
-	return { found: [...found.values()], all: list.over() && !list.failed(), failed: list.failed() };
+	return { found: [...found.values()], all: list.over() && !list.failed(), failed: list.failed(), sure };
 }
 
 async function popular(user: SessionUser, asker: Asker, f: BrowseFilters): Promise<{ titles: Title[]; total: number; page: number }> {
@@ -468,12 +472,12 @@ export async function favoriteTitles(row: PagedRow, query: string, shows: { movi
 			// Which ones these are is kept, and how they stand now is looked at each time. What somebody watched is only theirs.
 			const key = [today(), f.where === 'unseen' ? `for ${user.id}` : '', written(theirs), languages, most, ...sections.toSorted()].join(' ');
 			const { titles, failed } = await newKept.get(key, async () => {
-				const { found, failed } = await gather(kind, theirs, viewer, most, true);
-				return { titles: found.map((x) => x.t), failed };
+				const { found, failed, sure } = await gather(kind, theirs, viewer, most, true);
+				return { titles: found.map((x) => x.t), failed: failed || !sure };
 			});
-			// Some may be missing, so the next look asks again.
+			// Some may be missing, or watched and not known yet, so the next look asks again.
 			if (failed) newKept.drop(key);
-			return keep(titles, theirs, viewer, Date.now() + PATIENCE);
+			return (await keep(titles, theirs, viewer, Date.now() + PATIENCE)).left;
 		}));
 		return more.flat().sort((a, b) => (more.length > 1 ? BEST[f.sort](a.t, b.t) : 0)).slice(0, most).map((x) => x.c);
 	}
