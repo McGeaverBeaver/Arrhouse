@@ -69,10 +69,10 @@ const STOPPED = { ok: true, message: 'You won’t hear about it anymore.' };
 export async function hearAgain(user: SessionUser) {
 	if (chosen(user.id).follows !== false) return;
 	setAlert(user.id, 'follows', true);
-	const { sections } = await sectionsFor(user).catch(() => ({ sections: [] }));
+	const { sections } = await sectionsFor(user).catch(() => ({ sections: [] as string[] }));
 	for (const r of db.prepare('SELECT * FROM bells WHERE user_id = ? AND mark >= 0').all(user.id) as unknown as Row[]) {
-		// Before the library was read for the first time nobody knows what came lately.
-		const last = syncStatus().at ? Math.max(r.mark, ...seenIn(r.kind, r.tmdb, sections).flatMap((k) => placesIn(k, sections))) : UNKNOWN;
+		// Before the library was read for the first time, or without an answer about what they may see, nobody knows what came lately.
+		const last = syncStatus().at && sections.length ? Math.max(r.mark, ...seenIn(r.kind, r.tmdb, sections).flatMap((k) => placesIn(k, sections))) : UNKNOWN;
 		if (last !== r.mark) save(r, last);
 	}
 }
@@ -129,22 +129,28 @@ export async function tellFollowers() {
 		}
 		const fresh = [...new Set(keys.flatMap((k) => placesIn(k, sections)))];
 		const url = `/title/${keys[0]}`;
+		/** Another device of theirs can have another role, and only hears what may be seen there. */
+		const there = (news: number[] = []) => async (user: SessionUser) => {
+			const theirs = (await sectionsFor(user, true)).sections;
+			const seen = new Set(seenIn(r.kind, r.tmdb, theirs).flatMap((k) => placesIn(k, theirs)));
+			return getItem(keys[0], theirs) !== undefined && news.every((p) => seen.has(p));
+		};
 		const quiet = justTold(r.user_id, r.kind, r.tmdb);
 		if (r.kind === 'movie') {
 			// It ends with its message, and is taken away before that, so nobody hears it twice.
 			const mine = db.prepare('DELETE FROM bells WHERE user_id = ? AND kind = ? AND tmdb = ?').run(r.user_id, r.kind, r.tmdb).changes > 0;
-			if (mine && !quiet && r.mark !== WAS_NOT_HERE) await tell(r.user_id, { kind: 'follows', title: r.title, body: 'It’s ready to watch.', url });
+			if (mine && !quiet && r.mark !== WAS_NOT_HERE) await tell(r.user_id, { kind: 'follows', title: r.title, body: 'It’s ready to watch.', url }, there());
 			continue;
 		}
 		if (r.mark < 0) {
 			const last = await lastOf(keys, sections).catch(() => UNKNOWN);
 			if (last === UNKNOWN && r.mark !== NOT_HERE) continue;
-			if (save(r, last) && r.mark === NOT_HERE && !quiet) await tell(r.user_id, { kind: 'follows', title: r.title, body: 'It’s ready to watch.', url });
+			if (save(r, last) && r.mark === NOT_HERE && !quiet) await tell(r.user_id, { kind: 'follows', title: r.title, body: 'It’s ready to watch.', url }, there());
 			continue;
 		}
 		const news = fresh.filter((p) => p > r.mark).sort((a, b) => a - b);
 		if (!news.length || !save(r, news.at(-1)!) || quiet) continue;
 		const [s, n] = [Math.floor(news[0] / 10_000), news[0] % 10_000];
-		await tell(r.user_id, { kind: 'follows', title: r.title, body: news.length > 1 ? `${plural(news.length, 'new episode')} to watch.` : `Season ${s}, episode ${n} is ready to watch.`, url });
+		await tell(r.user_id, { kind: 'follows', title: r.title, body: news.length > 1 ? `${plural(news.length, 'new episode')} to watch.` : `Season ${s}, episode ${n} is ready to watch.`, url }, there(news));
 	}
 }

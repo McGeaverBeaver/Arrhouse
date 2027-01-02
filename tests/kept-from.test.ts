@@ -77,6 +77,15 @@ it('leaves it out of New this week, and of the new episodes on Home', async () =
 	await then({});
 	expect(wordsOf((await (await enter('alex')).go('/')).html)).toContain('1 new episode');
 	expect(wordsOf((await kid.go('/')).html)).not.toContain('new episode');
+	// When Jellyfin can't say which episodes, those that were known stay.
+	place(2, 1).made = Date.now();
+	await then({});
+	expect(wordsOf((await kid.go('/')).html)).toContain('1 new episode');
+	jelly.state.mute = true;
+	try {
+		await then({});
+		expect(wordsOf((await kid.go('/')).html)).toContain('1 new episode');
+	} finally { jelly.state.mute = false; }
 }, 60_000);
 
 it('goes by the last episode that somebody may see', async () => {

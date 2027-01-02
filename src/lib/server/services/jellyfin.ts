@@ -192,10 +192,10 @@ export const personAt = (id: string): Promise<Person | null> =>
 
 /** Said once in the log, until it works again. */
 let unread = false;
-const unreadable = (error: unknown): Meta[] => {
+const unreadable = (error: unknown): null => {
 	if (!unread) console.error('Could not read which episodes someone may see in Jellyfin, so “Ready to watch” is missing for them:', error instanceof Error ? error.message : error);
 	unread = true;
-	return [];
+	return null;
 };
 
 async function lookFor(who: string) {
@@ -205,11 +205,13 @@ async function lookFor(who: string) {
 	// This is the list Jellyfin would show them, so it follows every rule that was set there.
 	const now = new Set(on ? (await every({ userId: who, includeItemTypes: 'Movie,Series', enableUserData: 'false', enableImages: 'false', collapseBoxSetItems: 'false' })).map((m) => m.Id) : []);
 	// Single episodes can be kept from them too. One page of the newest is enough for what is on this week.
-	// Without an answer they only miss the mark there, not the whole library.
-	if (on) for (const e of await newestEpisodes({ userId: who }).then((list) => ((unread = false), list), unreadable)) now.add(e.Id);
+	const episodes = on ? await newestEpisodes({ userId: who }).then((list) => ((unread = false), list), unreadable) : [];
+	for (const e of episodes ?? []) now.add(e.Id);
 	// Another server was connected in the meantime.
 	if (before !== views) return;
 	const old = new Set((db.prepare('SELECT key FROM sees WHERE who = ?').all(who) as { key: string }[]).map((r) => r.key));
+	// Without an answer the episodes that were known stay. Of movies and shows only what Jellyfin just named.
+	if (!episodes) for (const key of old) if (!db.prepare('SELECT 1 FROM items WHERE key = ?').get(key)) now.add(key);
 	const [add, remove] = [db.prepare('INSERT INTO sees (who, key) VALUES (?, ?)'), db.prepare('DELETE FROM sees WHERE who = ? AND key = ?')];
 	atomically(() => {
 		for (const key of now) if (!old.has(key)) add.run(who, key);

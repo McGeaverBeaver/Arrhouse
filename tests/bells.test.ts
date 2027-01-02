@@ -334,6 +334,36 @@ it('doesn’t tell of the same failed recording twice after an empty list', asyn
 	home.recordings = all;
 	await then();
 }, 60_000);
+it('sends nothing to a device whose role may not see the title', async () => {
+	const v = await as(PEOPLE.admin);
+	await v.go('/push', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ endpoint: 'https://fcm.googleapis.com/fcm/send/alex2', keys: { p256dh: phone.getPublicKey('base64url'), auth: auth.toString('base64url') } }) });
+	sql("UPDATE sessions SET role = 'viewer' WHERE id = (SELECT session FROM pushes WHERE endpoint LIKE '%/alex')");
+	try {
+		sql("INSERT INTO bells SELECT id, 'movie', 504, 'Harlan’s Crossing', -1, 1 FROM users WHERE name = ?", PEOPLE.admin.name);
+		LIBRARY['3'].items = [...was.hidden, { ...film, ratingKey: '350' }];
+		await then('alex2: Harlan’s Crossing. It’s ready to watch.');
+	} finally {
+		sql("UPDATE sessions SET role = 'admin' WHERE id = (SELECT session FROM pushes WHERE endpoint LIKE '%/alex')");
+		sql("DELETE FROM pushes WHERE endpoint LIKE '%/alex2'");
+	}
+}, 60_000);
+it('tells again of a download that went on and got stuck once more', async () => {
+	const row = { id: 70, downloadId: 's70', title: 'Some.Show', size: 2e9, sizeleft: 0, status: 'completed', trackedDownloadStatus: 'warning', trackedDownloadState: 'importBlocked', statusMessages: [{ title: 'x', messages: ['x'] }] };
+	const stuck = async (...news: string[]) => {
+		work.rows.sonarr = [row] as never;
+		await then();
+		sql("UPDATE troubles SET at = at - 3700000 WHERE key LIKE 'stuck %'");
+		await then(...news);
+	};
+	await stuck('alex: Some.Show. The download is stuck.');
+	work.rows.sonarr = [{ ...row, sizeleft: 1e9, status: 'downloading', trackedDownloadStatus: 'ok', trackedDownloadState: 'downloading', statusMessages: [] }] as never;
+	await then();
+	await stuck('alex: Some.Show. The download is stuck.');
+	// One empty answer isn't the end of it.
+	work.rows.sonarr = [];
+	await then();
+	await stuck();
+}, 60_000);
 it('waits with a trouble until there is a device to tell', async () => {
 	const saved = sql("SELECT user_id, keys, session FROM pushes WHERE endpoint LIKE '%/alex'")[0];
 	sql("DELETE FROM pushes WHERE endpoint LIKE '%/alex'");

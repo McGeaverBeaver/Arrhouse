@@ -55,12 +55,12 @@ export function wants(userId: string, kind: AlertKind): boolean {
 	return on === null ? !OFF_AT_FIRST.includes(kind) : on === 1;
 }
 /** Only to devices where they are still signed in, and still may be. An account can be switched off without them ever coming back. */
-export async function tell(userId: string, { kind, ...message }: Message, only?: 'admins' | Right): Promise<void> {
+export async function tell(userId: string, { kind, ...message }: Message, only?: 'admins' | Right | ((user: SessionUser) => Promise<boolean>)): Promise<void> {
 	if (!wants(userId, kind)) return;
 	const rows = db.prepare('SELECT endpoint, keys, session FROM pushes WHERE user_id = ?').all(userId) as { endpoint: string; keys: string; session: string }[];
 	await Promise.all(rows.map(async (row) => {
 		const user = await stillSignedIn(row.session);
-		if (user?.id === userId && (!only || (only === 'admins' ? user.role === 'admin' : accessOf(user).rights.includes(only)))) await send(row, message);
+		if (user?.id === userId && (!only || (only === 'admins' ? user.role === 'admin' : typeof only === 'function' ? await only(user) : accessOf(user).rights.includes(only)))) await send(row, message);
 	}));
 }
 /** Who would get a message now, as they are allowed today. Nothing when they have no device that is still signed in. With more than one role, the one that may see everything counts. */

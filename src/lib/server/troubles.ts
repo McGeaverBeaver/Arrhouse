@@ -17,10 +17,12 @@ const MOST = 3;
 
 /** What isn't named anymore may only be missing from one answer, so it's forgotten after this long. */
 const FORGET = DAY;
+/** A download can be solved and get stuck again on the same day. */
+const FORGET_STUCK = HOUR;
 
 interface Row { key: string; at: number; told: number; gone: number }
 /** Writes down what is wrong now, forgets what is over, and gives what is wrong for so long and wasn't told yet. `sort` is how their keys begin, `over` are those that are surely solved, and `hold` keeps those of which nobody knows. */
-function lasting(sort: string, now: string[], wait: number, { over = [], hold = () => false }: { over?: string[]; hold?: (key: string) => boolean } = {}): Set<string> {
+function lasting(sort: string, now: string[], wait: number, { over = [], forget = FORGET, hold = () => false }: { over?: string[]; forget?: number; hold?: (key: string) => boolean } = {}): Set<string> {
 	const add = db.prepare('INSERT OR IGNORE INTO troubles (key, at, told) VALUES (?, ?, 0)');
 	const back = db.prepare('UPDATE troubles SET at = CASE told WHEN 0 THEN ? ELSE at END, gone = 0 WHERE key = ? AND gone > 0');
 	for (const key of now) {
@@ -32,7 +34,7 @@ function lasting(sort: string, now: string[], wait: number, { over = [], hold = 
 		const key = r.key.slice(sort.length);
 		if (now.includes(key)) {
 			if (!r.told && Date.now() - r.at >= wait) fresh.add(key);
-		} else if (over.includes(key) || (r.gone && Date.now() - r.gone >= FORGET && !hold(key))) db.prepare('DELETE FROM troubles WHERE key = ?').run(r.key);
+		} else if (over.includes(key) || (r.gone && Date.now() - r.gone >= forget && !hold(key))) db.prepare('DELETE FROM troubles WHERE key = ?').run(r.key);
 		else if (!r.gone && !hold(key)) db.prepare('UPDATE troubles SET gone = ? WHERE key = ?').run(Date.now(), r.key);
 	}
 	return fresh;
@@ -45,9 +47,9 @@ function telling(sort: string) {
 
 export async function tellAboutDownloads() {
 	if (!connection('sonarr') && !connection('radarr')) return;
-	const { jobs, silent } = await stuckNow();
+	const { jobs, fine, silent } = await stuckNow();
 	// What is stuck in one that doesn't answer isn't over.
-	const fresh = lasting('stuck ', jobs.map((j) => j.key), STUCK_FOR, { hold: (key) => silent.some((arr) => key.startsWith(`${arr}-`)) });
+	const fresh = lasting('stuck ', jobs.map((j) => j.key), STUCK_FOR, { over: fine, forget: FORGET_STUCK, hold: (key) => silent.some((arr) => key.startsWith(`${arr}-`)) });
 	const list = jobs.filter((j) => fresh.has(j.key));
 	const tells = telling('stuck ');
 	if (list.length) await tellEveryone('stuck', ({ user, rights }) => {

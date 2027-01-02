@@ -291,10 +291,11 @@ function inOrder({ list, rows }: Everything): { row: Row | null; job: Job | null
 const inQueue = (all: Everything, job: Job) => all.rows.some((r) => r.slot.download === job.first.downloadId);
 const problems = (all: Everything, list = all.list) => list.filter((j) => troubleWith(j) && !inQueue(all, j));
 
-/** For a message: what is stuck now, and which of the two don't answer. */
-export async function stuckNow(): Promise<{ jobs: { key: string; arr: Arr; title: string }[]; silent: Arr[] }> {
+/** For a message: what is stuck now, what is there and goes on, and which of the two don't answer. */
+export async function stuckNow(): Promise<{ jobs: { key: string; arr: Arr; title: string }[]; fine: string[]; silent: Arr[] }> {
 	const all = await everything();
-	return { jobs: problems(all, all.whole).map((j) => ({ key: keyOf(j), arr: j.arr, title: nameOf(j) })), silent: ARRS.filter((arr) => all[arr].error) };
+	const bad = problems(all, all.whole);
+	return { fine: all.whole.filter((j) => !bad.includes(j)).map(keyOf), jobs: bad.map((j) => ({ key: keyOf(j), arr: j.arr, title: nameOf(j) })), silent: ARRS.filter((arr) => all[arr].error) };
 }
 const limitOf = (d: { totalSpace: number }) => (d.totalSpace ? Math.min(LOW, d.totalSpace / 10) : LOW);
 /** The disks with little room, those that are just above that, those with enough, and how it is said. Nothing while one of them can't be read. */
