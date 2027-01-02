@@ -9,6 +9,12 @@
 {#if !data.connected}
 	<section><h2>TV recordings</h2><p>Record shows from here once OpenDVR is connected.</p>{#if data.manages.includes('connections')}<div><a class="btn pri" href="/manage">Connect OpenDVR</a></div>{/if}</section>
 {:else}
+	{#if data.waiting && !data.activity}
+		<section>
+			<h2>Requests</h2>
+			<div class="asks"><p><strong>{data.waiting === 1 ? '1 request waits' : `${data.waiting} requests wait`} for approval</strong></p><a class="btn pri" href="/requests">Look at {data.waiting === 1 ? 'it' : 'them'}</a></div>
+		</section>
+	{/if}
 	<section>
 		<h2>Record something</h2>
 		<form class="find" role="search">
@@ -91,6 +97,15 @@
 	}
 	.find .field {
 		width: 100%;
+	}
+	.asks {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 16px 0;
+		border-top: 1px solid var(--line);
 	}
 	article {
 		display: grid;

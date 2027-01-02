@@ -79,14 +79,14 @@ beforeAll(async () => {
 	}
 }, 60_000);
 beforeEach(async () => {
-	Object.assign(home, { recordings: [...was.recordings], upcoming: [...was.upcoming], passes: [...was.passes], dvrTuner: true, asked: [] });
+	Object.assign(home, { recordings: [...was.recordings], upcoming: [...was.upcoming], passes: [...was.passes], dvrTuner: true, dvrWait: 0, guide: [], dvrAsked: [], asked: [] });
 	run('DELETE FROM tv_requests');
 	run("UPDATE users SET alerts = '', rules = ''");
 	await again();
 	writeFileSync(file(), '');
 });
 afterAll(async () => {
-	Object.assign(home, was, { dvrTuner: true });
+	Object.assign(home, was, { dvrTuner: true, dvrWait: 0, guide: [] });
 	await app?.stop();
 	s?.close();
 });
@@ -220,4 +220,103 @@ it('has a switch for every notification somebody can get', async () => {
 	// Each person has their own.
 	const on = async (v: Visitor) => [...(await v.go('/settings')).html.matchAll(/<input[^>]*role="switch"[^>]*>/g)].filter(([t]) => /\schecked/.test(t)).length;
 	expect([await on(dana), await on(sam), await on(boss)]).toEqual([3, 4, 6]);
+});
+
+const soon = (days: number, hour: number) => Math.floor(new Date().setHours(24 * days + hour, 0, 0, 0) / 1000);
+const entry = (title: unknown, more: object = {}) => ({ channel: '9.1', channelName: 'City TV', program: { title, start: soon(2, 9), end: soon(2, 10), synopsis: '', ...more } });
+const ask = (v: Visitor, show: OnTvShow, whole = false) => v.post('/search?/tv', { title: show.title, series: show.series, ...(whole ? {} : { channel: show.times[0].channel, airing: String(show.times[0].airing) }) });
+
+it('declines at once while OpenDVR takes its time, and can’t be taken back while it’s approved', async () => {
+	await press(dana);
+	await heard(/^alex/);
+	const id = waiting();
+	home.dvrWait = 1500;
+	const asking = tv(sam, 'evening');
+	const begun = Date.now();
+	expect((await boss.post('/requests?/decideTv', { id, choice: 'decline' })).html).toContain('Declined');
+	expect(Date.now() - begun).toBeLessThan(1200);
+	await asking;
+	home.dvrWait = 0;
+	await heard(/^dana.*declined/);
+	await press(dana);
+	await heard(/^alex/);
+	home.dvrWait = 700;
+	const approving = boss.post('/requests?/decideTv', { id: waiting(), choice: 'approve' });
+	await new Promise((r) => setTimeout(r, 400));
+	expect((await dana.post('/requests?/cancelTv', { id: waiting() })).html).toContain('being answered right now');
+	expect((await approving).html).toContain('Signal Station will be recorded.');
+});
+
+it('finds a recording that started later, and waits when there are none at all', async () => {
+	const ago = Math.floor(Date.now() / 1000) - 86_400;
+	run("INSERT INTO tv_requests (id, user_id, who, title, channel, place, airing, ending, status, made, changed) SELECT 1, id, name, 'Late One', '9.1', 'City TV', ?, ?, 'approved', 5, 5 FROM users WHERE name = 'Dana Friend'", ago, ago + 1800);
+	const tape = (at: number, status = 'ready') => ({ ...was.recordings[1], id: `t${at}`, title: 'Late One', channel: '9.1', airing: at, airingEnd: at + 1800, status }) as (typeof home.recordings)[number];
+	home.recordings = [];
+	await again();
+	await heard();
+	// The next episode, right after it, is another one.
+	home.recordings = [tape(ago + 1800)];
+	await again();
+	await heard('dana: Late One. It wasn’t recorded.');
+	home.recordings = [tape(ago + 600), tape(ago + 1800)];
+	await again();
+	await heard('dana: Late One. It was recorded after all.');
+});
+
+it('tells whoever asked when a recording or a series is cancelled in Activity', async () => {
+	await press(dana);
+	await boss.post('/requests?/decideTv', { id: waiting(), choice: 'approve' });
+	await heard(/^alex/, /^dana/);
+	expect((await boss.post('/activity/tv?/cancel', { id: home.upcoming.at(-1)!.id })).status).toBe(200);
+	await heard('dana: Signal Station. It won’t be recorded after all.');
+	expect(await list(dana)).toMatch(/Signal Station.*Won’t be recorded/);
+	// The same when somebody took it off the list in OpenDVR.
+	await press(dana);
+	await boss.post('/requests?/decideTv', { id: waiting(), choice: 'approve' });
+	await heard(/^alex/, /^dana/);
+	home.upcoming = [...was.upcoming];
+	run("DELETE FROM tv_requests WHERE status = 'cancelled'");
+	await again();
+	expect(await list(dana)).toMatch(/Signal Station.*Won’t be recorded/);
+	await press(dana, true);
+	await boss.post('/requests?/decideTv', { id: waiting(), choice: 'approve' });
+	await heard(/^alex/, /^dana/);
+	expect((await boss.post('/activity/tv?/stop', { id: 'p2' })).status).toBe(200);
+	await heard('dana: Signal Station. New episodes aren’t recorded anymore.');
+});
+
+it('tells whoever asked that no tuner is free, also when somebody else records it', async () => {
+	await press(dana);
+	await heard(/^alex/);
+	home.dvrTuner = false;
+	expect((await press(boss)).status).toBe(200);
+	await heard(/^dana: Signal Station\. It was approved, but no tuner is free then/);
+});
+
+it('copes with what a guide can hold', async () => {
+	const long = `Harbour ${'x'.repeat(230)}`;
+	home.guide = [{ channel: '9.1' }, entry(undefined), entry(7), entry(long), entry('Harbour Walk ', { seriesId: 812, start: soon(2, 10), end: soon(2, 11) }), entry('Harbour Twins', { seriesId: 'A1', start: soon(2, 11), end: soon(2, 12) }), entry('Harbour Twins', { seriesId: 'B2', start: soon(2, 12), end: soon(2, 13) })];
+	const { shows } = await tv(dana, 'harbour');
+	expect(shows.map((x) => [x.title, x.series])).toEqual(expect.arrayContaining([[long, ''], ['Harbour Walk ', '812'], ['Harbour Twins', 'A1'], ['Harbour Twins', 'B2']]));
+	for (const show of shows) expect((await ask(dana, show, true)).status, show.title).toBe(200);
+	expect(run('SELECT id FROM tv_requests').length).toBe(4);
+	expect((await boss.go('/activity/tv?q=harbour')).status).toBe(200);
+	// The list of channels isn't asked for again with each word.
+	home.dvrAsked = [];
+	await tv(dana, 'harbour walk');
+	await tv(dana, 'signal');
+	expect(home.dvrAsked.filter((a) => a.endsWith('/api/channels'))).toEqual([]);
+});
+
+it('shows a waiting request in Activity to somebody who has only the TV recordings', async () => {
+	await boss.post('/manage/people/roles?/save', { id: '', name: 'Recorder', rights: '1', right: ['tv'] });
+	const role = (await boss.go('/manage/people/roles')).html.match(/name="id" value="([^"]+)"[^]*?Recorder|id:"([^"]+)",name:"Recorder"/)?.slice(1).find(Boolean) ?? '';
+	await boss.post('/manage/sign-in?/save', { issuer: `${s.oidc}/application/o/home/`, clientId: 'home', 'groups-admin': 'arrhouse-admins', 'groups-family': 'arrhouse-family', 'groups-viewer': 'arrhouse-users', [`groups-${role}`]: 'tapes' });
+	const kim = await as({ sub: 'u-kim', name: 'Kim Tapes', email: 'kim@example.com', groups: ['tapes'] } as never);
+	expect((await kim.go('/')).html).not.toMatch(/need attention/);
+	await press(dana);
+	const { html } = await kim.go('/activity/tv');
+	expect(flat(html)).toMatch(/1 request waits for approval ?Look at it/);
+	expect(html).toMatch(/1 need attention/);
+	expect(JSON.parse((await kim.go('/streams')).html).attention).toBe(1);
 });

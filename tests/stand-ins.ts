@@ -535,8 +535,17 @@ export const home = {
 	dvrOnly: '',
 	/** A tuner for what is asked to be recorded. */
 	dvrTuner: true,
+	/** How long OpenDVR takes to answer, and what else its guide has. */
+	dvrWait: 0,
+	guide: [] as object[],
+	dvrAsked: [] as string[],
 };
 const opendvr: Handler = (req, res, url, body) => {
+	home.dvrAsked.push(`${req.method} ${url.pathname}`);
+	if (home.dvrWait) return void setTimeout(() => answerDvr(req, res, url, body), home.dvrWait);
+	return answerDvr(req, res, url, body);
+};
+const answerDvr: Handler = (req, res, url, body) => {
 	if (control.down.opendvr) return void res.writeHead(500).end();
 	const token = req.headers.authorization ?? '';
 	const no = (status: number, error: string, code?: string) => json(res, { error, code }, status);
@@ -550,7 +559,8 @@ const opendvr: Handler = (req, res, url, body) => {
 	const guide = [
 		{ channel: '9.1', channelName: 'City TV', program: { title: 'Signal Station', episodeTitle: 'Low Tide', episodeNumber: 'S02E04', seriesId: 'S77', start: evening(-1, 20), end: evening(-1, 21), new: true, synopsis: 'The lighthouse goes dark.' } },
 		{ channel: '5.1', channelName: 'Harbour TV', program: { title: 'Evening Talk', start: evening(-1, 17), end: evening(-1, 18), synopsis: 'With the cast of Signal Station.' } },
-		{ channel: '7.1', channelName: 'Locked TV', program: { title: 'Signal Station', start: evening(-1, 22), end: evening(-1, 23), synopsis: 'On a copy-protected channel.' } }
+		{ channel: '7.1', channelName: 'Locked TV', program: { title: 'Signal Station', start: evening(-1, 22), end: evening(-1, 23), synopsis: 'On a copy-protected channel.' } },
+		...home.guide as { channel: string; channelName: string; program: { title: string; episodeTitle?: string; synopsis?: string; seriesId?: string; start: number; end: number } }[]
 	];
 	const [, kind, id] = url.pathname.match(/^\/api\/dvr\/(recordings|rules)(?:\/([^/]+))?$/) ?? [];
 	switch (`${req.method} ${kind ? kind + (id ? '/id' : '') : url.pathname}`) {
@@ -558,7 +568,7 @@ const opendvr: Handler = (req, res, url, body) => {
 		case 'GET /api/channels': return void json(res, [{ guideNumber: '5.1', guideName: 'Harbour TV' }, { guideNumber: '7.1', guideName: 'Locked TV', drm: true }, { guideNumber: '9.1', guideName: 'City TV' }]);
 		case 'GET /api/guide/search': {
 			const words = url.searchParams.get('q')!.toLowerCase().split(/\s+/);
-			const found = guide.filter(({ program: p }) => words.every((w) => `${p.title} ${p.episodeTitle ?? ''} ${p.synopsis}`.toLowerCase().includes(w)));
+			const found = guide.filter(({ program: p }) => !p?.title || words.every((w) => `${p.title} ${p.episodeTitle ?? ''} ${p.synopsis ?? ''}`.toLowerCase().includes(w)));
 			return void json(res, found.length ? found : null);
 		}
 		case 'GET recordings': return void json(res, url.searchParams.get('status') === 'upcoming' ? home.upcoming : url.searchParams.get('status') === 'library' ? home.recordings : [...home.upcoming, ...home.recordings]);

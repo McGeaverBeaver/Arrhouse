@@ -196,7 +196,7 @@ With **Library posters on the sign-in page**, posters from Radarr and Sonarr mov
 - **Keep it** protects a title in PrunerrXT.
 - **On TV** in the search shows what OpenDVR's TV guide has with that name, one line per show, after the movies and shows. Channels that can't be recorded are left out. It comes a little later than the rest, and is left out while OpenDVR doesn't answer. Answers are kept for ten minutes.
 - **Who may record** has Record and Record series there. Everyone else who may ask for shows has **Request recording** and **Request series**. Arrhouse keeps these requests itself, and whoever may record gets them in **Settings > Requests**. Approving one does the same as recording it yourself, and says so when no tuner is free.
-- A recording nobody answered ends when the program does, and a series after 30 days. Whoever asked hears when it's approved, declined, recorded, not recorded or not answered in time. Asking needs Seerr to be connected, because its rules for shows count here too.
+- A recording nobody answered ends when the program does, and a series after 30 days. Whoever asked hears when it's approved, declined, recorded, not recorded, cancelled or not answered in time. Asking needs Seerr to be connected, because its rules for shows count here too.
 - TV recordings from OpenDVR have their own tab. On Home, their row follows one of your apps: the same people see it.
 
 ## Analytics

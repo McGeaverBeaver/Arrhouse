@@ -35,6 +35,13 @@ function one(path: string, id: string): string {
 
 const upcoming = async () => readRecordings(...dvr(), 'upcoming');
 const passes = async () => listDvr<Pass>(...dvr(), RULES);
+/** The longest name of a show that can be asked for. */
+export const LONGEST = 300;
+/** What the guide has on something. An entry that isn't complete can't be shown or recorded, and the others still can. */
+const lookUp = async (url: string, token: string, q: string) =>
+	(await listDvr<Hit>(url, token, '/api/guide/search', { query: { q, limit: '100' }, timeout: 60_000 }))
+		.filter((h) => h?.channel && typeof h.program?.title === 'string' && h.program.title.trim() !== '' && h.program.title.length <= LONGEST && h.program.start > 0 && h.program.end > 0)
+		.map((h) => ({ ...h, channel: String(h.channel), program: { ...h.program, seriesId: String(h.program.seriesId ?? '') } }));
 /** Channels that are locked by their maker can't be recorded. */
 const locked = async () => new Set((await listDvr<Channel>(...dvr(), '/api/channels')).filter((c) => c.drm).map((c) => c.guideNumber));
 
@@ -72,7 +79,7 @@ const lineOf = (channel: string, name: string | undefined, p: Program) => words(
 const MOST = 40;
 export async function findOnTv(q: string): Promise<{ list: Airing[]; more: boolean }> {
 	// The first search of the day can make it fetch the guide.
-	const [found, planned, closed] = await Promise.all([listDvr<Hit>(...dvr(), '/api/guide/search', { query: { q, limit: '100' }, timeout: 60_000 }), upcoming(), locked()]);
+	const [found, planned, closed] = await Promise.all([lookUp(...dvr(), q), upcoming(), locked()]);
 	const wanted = q.toLowerCase();
 	// It looks through the descriptions too, and those come after what is called that.
 	// Two tuners can list the same airing.
@@ -93,6 +100,15 @@ export async function findOnTv(q: string): Promise<{ list: Airing[]; more: boole
 /** The guide hardly changes within minutes, and many people can look for the same. */
 const GOOD = 10 * 60_000;
 const REST = 60_000;
+/** The same for every word, and recording something always asks again. */
+let closed: { until: number; of: string; value: ReturnType<typeof locked> } | null = null;
+function lockedLately() {
+	const of = dvr().join(' ');
+	if (closed && closed.of === of && Date.now() < closed.until) return closed.value;
+	const mine = (closed = { until: Date.now() + GOOD, of, value: locked() });
+	mine.value.catch(() => void (closed === mine && (closed = null)));
+	return mine.value;
+}
 const guides = new Map<string, { until: number; value: Promise<Hit[]> }>();
 /** What can be recorded, and is called that. */
 export function guide(q: string): Promise<Hit[]> {
@@ -101,7 +117,7 @@ export function guide(q: string): Promise<Hit[]> {
 	const key = JSON.stringify([url, token, wanted]);
 	const old = guides.get(key);
 	if (old && Date.now() < old.until) return old.value;
-	const value = Promise.all([listDvr<Hit>(url, token, '/api/guide/search', { query: { q, limit: '100' }, timeout: 60_000 }), locked()]).then(([found, closed]) => {
+	const value = Promise.all([lookUp(url, token, q), lockedLately()]).then(([found, closed]) => {
 		const once = new Map(found.filter((h) => !closed.has(h.channel) && wanted.every((w) => h.program.title.toLowerCase().includes(w))).map((h) => [`${h.channel} ${h.program.start}`, h]));
 		return [...once.values()].sort((a, b) => a.program.start - b.program.start);
 	});
@@ -160,7 +176,9 @@ export async function recordOne(channel: string, airing: number): Promise<Done> 
 	return { message, log: `Set ${r.title} on ${r.channelName || r.channel || channel} to record` };
 }
 
-const brings = (p: Pass, title: string, seriesId: string) => !p.paused && ((seriesId !== '' && p.seriesId === seriesId) || p.title?.toLowerCase() === title.toLowerCase());
+/** Two shows can have the same name, so that only counts where one of them has no number. */
+export const isShow = (a: { title?: string; series?: string }, title: string, series: string) => (a.series && series ? a.series === series : a.title?.trim().toLowerCase() === title.trim().toLowerCase());
+export const brings = (p: Pass, title: string, seriesId: string) => !p.paused && isShow({ title: p.title, series: p.seriesId && String(p.seriesId) }, title, seriesId);
 export async function recordSeries(title: string, seriesId: string): Promise<Done> {
 	if ((await passes()).some((p) => brings(p, title, seriesId))) throw new ServiceError(`New episodes of ${title} are already recorded.`);
 	await askDvr(...dvr(), RULES, { method: 'POST', body: { title, newOnly: true, keep: 0, ...(seriesId && { seriesId }) } });
@@ -168,7 +186,7 @@ export async function recordSeries(title: string, seriesId: string): Promise<Don
 	return { message: `Every new episode of ${title} will be recorded.`, log: `Set every new episode of ${title} to record` };
 }
 
-export async function cancelOne(id: string): Promise<Done> {
+export async function cancelOne(id: string): Promise<Done & { of: Recording }> {
 	const path = one(RECORDINGS, id);
 	const gone = 'That one isn’t waiting or recording anymore, so there is nothing to cancel.';
 	const rules = await passes();
@@ -186,16 +204,16 @@ export async function cancelOne(id: string): Promise<Done> {
 	lists = null;
 	void refreshRecordings();
 	return r.status === 'recording'
-		? { message: `${r.title} stopped recording, and what was recorded so far is gone.`, log: `Stopped recording ${r.title}` }
-		: { message: `${r.title} won’t be recorded.`, log: `Cancelled the recording of ${r.title}` };
+		? { message: `${r.title} stopped recording, and what was recorded so far is gone.`, log: `Stopped recording ${r.title}`, of: r }
+		: { message: `${r.title} won’t be recorded.`, log: `Cancelled the recording of ${r.title}`, of: r };
 }
 
-export async function stopSeries(id: string): Promise<Done> {
+export async function stopSeries(id: string): Promise<Done & { of: Pass }> {
 	const p = (await passes()).find((x) => x.id === id);
 	if (!p) throw new ServiceError('That series isn’t on the list anymore.');
 	await askDvr(...dvr(), one(RULES, id), { method: 'DELETE' });
 	lists = null;
 	void refreshRecordings();
 	const title = p.title || 'That series';
-	return { message: `${title} isn’t recorded anymore. What was already recorded stays.`, log: `Stopped recording the series ${title}` };
+	return { message: `${title} isn’t recorded anymore. What was already recorded stays.`, log: `Stopped recording the series ${title}`, of: p };
 }

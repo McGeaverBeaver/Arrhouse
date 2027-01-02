@@ -25,14 +25,15 @@ export const load: LayoutServerLoad = ({ locals }) => {
 	const shelves = (on.movie && mayManage(locals.rights, 'movie')) || (on.tv && mayManage(locals.rights, 'tv'));
 	const calendar = locals.user !== null && calendarReady();
 	const activity = inActivity(admin, locals.rights);
+	const tv = locals.rights.includes('tv') && connection('opendvr') !== null;
 	return {
 		site: appearance(), iconVersion: iconVersion(), user: locals.user && { name: locals.user.name, email: locals.user.email }, admin, manages: locals.manages, rights: locals.rights, shelves, requests, apps,
 		/** Activity, and whether they also have the downloads there. */
 		activity, queue: queueOf(admin, locals.rights).length > 0,
 		calendar,
-		tv: locals.rights.includes('tv') && connection('opendvr') !== null,
+		tv,
 		analytics: locals.rights.includes('analytics') && (on.movie || on.tv || historyReady()),
-		attention: activity ? attentionCount(locals) : 0,
+		attention: activity || tv ? attentionCount(locals) : 0,
 		streams: locals.user !== null && mediaReady(), server: serverName(), mark: locals.user ? markAddress() : '', localLogin: admin && LOCAL_LOGIN, settingUp: admin && settingUp(),
 		plexApp: mediaServer() === 'plex' && getSetting('plex_app') !== 'off', test: testOn(), demo: DEMO, example: EXAMPLE,
 		menu: locals.user ? menuFor(locals.user) : [],

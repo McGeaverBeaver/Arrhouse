@@ -3,7 +3,7 @@
 	import type { TvCardRow } from './types.ts';
 	/** A recording that somebody asked for. */
 	let { r, who = false }: { r: TvCardRow; who?: boolean } = $props();
-	const look = $derived(r.state === 'waiting' ? 'wait' : ['declined', 'late', 'failed'].includes(r.state) || r.text.startsWith('No tuner') ? 'warn' : 'good');
+	const look = $derived(r.state === 'waiting' ? 'wait' : ['declined', 'late', 'failed', 'cancelled'].includes(r.state) || r.text.startsWith('No tuner') ? 'warn' : 'good');
 </script>
 
 <article>

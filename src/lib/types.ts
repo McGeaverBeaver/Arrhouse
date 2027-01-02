@@ -465,7 +465,7 @@ export type AlertKind = 'decided' | 'ready' | 'recordings' | 'fixed' | 'requests
 export interface AlertRow { kind: AlertKind; name: string; /** For running the site, and not about what they asked for themselves. */ site: boolean; on: boolean }
 
 /** How a recording that somebody asked for stands. */
-export const TV_STATES = ['waiting', 'approved', 'declined', 'recorded', 'late', 'failed'] as const;
+export const TV_STATES = ['waiting', 'approved', 'declined', 'recorded', 'late', 'failed', 'cancelled'] as const;
 export type TvState = (typeof TV_STATES)[number];
 export interface TvCardRow { id: number; title: string; line: string; who: string; state: TvState; text: string; /** Only while it waits for them. */ canDecide: boolean; canCancel: boolean }
 /** What the TV guide has for a search. */

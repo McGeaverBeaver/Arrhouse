@@ -4,6 +4,7 @@
 
 - **A page for each movie series**, with all of its movies in order and what is here already. Open it with **Go to the series** in the popup of a movie, or from the series in the search.
 - **Add new movies by itself**, a switch on that page for admins and whoever manages movies. Movies you removed don't come back.
+- **Recording requests** tell you when a recording was cancelled or started later than planned, and declining one never waits for OpenDVR. Whoever only has the TV recordings sees a waiting request in Activity too.
 
 ## 1.0.85
 
