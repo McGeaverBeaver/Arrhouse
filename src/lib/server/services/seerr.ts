@@ -845,9 +845,9 @@ export async function givePermissions(account: number, rules: Rules | null, befo
 
 /**
  * Asks for a title under the person's own account, so Seerr applies their limits and approval rules.
- * `approve` is for a request that fits what an admin lets through by itself. `skip` says that another movie may still work.
+ * `approve` is for a request that fits what an admin lets through by itself. `skip` says that another movie may still work, and `taken` that somebody else was first.
  */
-export async function ask(account: Account, kind: Kind, id: number, seasons: number[], approve = false, more = false): Promise<Outcome & { approved?: boolean; skip?: boolean }> {
+export async function ask(account: Account, kind: Kind, id: number, seasons: number[], approve = false, more = false): Promise<Outcome & { approved?: boolean; skip?: boolean; taken?: boolean }> {
 	asking++;
 	try {
 		const made = await call<Partial<Request>>('/request', {}, {
@@ -874,7 +874,7 @@ export async function ask(account: Account, kind: Kind, id: number, seasons: num
 	} catch (error) {
 		console.error('A request failed:', error instanceof Error ? error.message : error);
 		if (error instanceof ServiceError) {
-			if (error.status === 409) return { ok: false, skip: true, message: 'Someone has already asked for this one.' };
+			if (error.status === 409) return { ok: false, skip: true, taken: true, message: 'Someone has already asked for this one.' };
 			if (error.status === 403 && /quota/i.test(error.detail)) return { ok: false, message: 'You’ve reached your request limit for now. Try again in a few days.' };
 			if (error.status === 403 && /block|blacklist/i.test(error.detail)) return { ok: false, skip: true, message: 'This one can’t be requested.' };
 			if (error.status === 403) return { ok: false, message: 'Your account isn’t allowed to request this.' };

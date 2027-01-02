@@ -67,3 +67,28 @@ it('brings back what the old button hid, once, and leaves what someone put away 
 	expect(await away()).toEqual(['u2 2', 'u1 3']);
 	await app.start();
 });
+
+it('turns the genres on once in every order that was saved before, and keeps them off for whoever turns them off after', async () => {
+	await app.stop();
+	const open = () => new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
+	const orders = () => {
+		const db = open();
+		const all = [...db.prepare("SELECT home_order AS o FROM users WHERE id IN ('u1', 'u2') ORDER BY id").all(), db.prepare("SELECT value AS o FROM settings WHERE name = 'home_order'").get()!].map((r) => r.o);
+		db.close();
+		return all;
+	};
+	const set = (sql: string) => {
+		const db = open();
+		db.exec(sql);
+		db.close();
+	};
+	set("DELETE FROM settings WHERE name = 'genres_shown'; UPDATE users SET home_order = 'week,-genres,-fav2.mt,movies' WHERE id = 'u1'; UPDATE users SET home_order = '' WHERE id = 'u2'; INSERT INTO settings (name, value) VALUES ('home_order', 'movies,-week,-genres')");
+	await app.start();
+	await app.stop();
+	expect(orders()).toEqual(['week,genres,-fav2.mt,movies', '', 'movies,-week,genres']);
+	set("UPDATE users SET home_order = 'week,-genres' WHERE id = 'u1'");
+	await app.start();
+	await app.stop();
+	expect(orders()[0]).toBe('week,-genres');
+	await app.start();
+});

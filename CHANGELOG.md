@@ -6,7 +6,7 @@
 - Search keeps the movies of a series together, in the order they came out.
 - **More like this** at the bottom of every title's page.
 - **Settings** shows how many requests you made in total and this month, and how many you have left.
-- **Genres are easier to find**: press the empty search box, type one such as "comedy", or use the row on Home. That row now has TV genres too and is on by default. If you saved your own order of Home before, turn it on in **Settings > Home page**.
+- **Genres are easier to find**: press the empty search box, type one such as "comedy", or use the row on Home. That row now has TV genres too and is on for everyone. You can turn it off in **Settings > Home page**.
 
 ## 1.0.76
 

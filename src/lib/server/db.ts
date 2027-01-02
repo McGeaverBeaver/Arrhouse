@@ -279,6 +279,13 @@ if (!db.prepare("SELECT 1 FROM settings WHERE name = 'old_hidden_cleared'").get(
 		OR NOT EXISTS (SELECT 1 FROM users u WHERE u.id = put_away.user_id AND u.app_groups != '')`);
 	db.exec("INSERT INTO settings (name, value) VALUES ('old_hidden_cleared', '1')");
 }
+// The genres were off until somebody turned them on, and every saved order said so, whether anyone had chosen that or not.
+// Now they are on, so that goes away once. Whoever turns them off from here on keeps it.
+if (!db.prepare("SELECT 1 FROM settings WHERE name = 'genres_shown'").get()) {
+	db.exec("UPDATE users SET home_order = replace(home_order, '-genres', 'genres')");
+	db.exec("UPDATE settings SET value = replace(value, '-genres', 'genres') WHERE name = 'home_order'");
+	db.exec("INSERT INTO settings (name, value) VALUES ('genres_shown', '1')");
+}
 
 // There used to be a menu of up to four apps, next to the list of all of them. Now there is one list, whose first apps are
 // in the menu. So an admin's menu comes first in it, and then the rest. For someone with their own menu: that one,

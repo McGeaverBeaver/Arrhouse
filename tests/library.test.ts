@@ -33,7 +33,7 @@ const settled = () => expect.poll(async () => (await owner.go('/tasks')).html).n
 const NAMES = { movie: (id: number) => ['', 'The Long Tide'][id] ?? `Reel ${String(id - 100).padStart(4, '0')}`, tv: (id: number) => (id === 12 ? 'Kitchen Rivals' : 'Little Foxes') };
 const give = (id: string, on: boolean, more: Record<string, string> = {}) => owner.post('/manage/people', { id, giving: '1', givingLibrary: '1', ...(on && { library: 'on' }), ...more });
 const open = async (who: Visitor, path: string, viewport = { width: 1280, height: 800 }): Promise<Page> => {
-	const context = await browser!.newContext({ viewport });
+	const context = await browser!.newContext({ viewport, serviceWorkers: 'block' });
 	await context.addCookies([...who.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
 	const page = await context.newPage();
 	page.setDefaultTimeout(20_000);

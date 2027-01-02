@@ -17,6 +17,7 @@
 	const over = $derived(picked.length > most);
 	const movies = (n: number) => `${n} ${n === 1 ? 'movie' : 'movies'}`;
 	async function look() {
+		if (busy) return;
 		busy = true;
 		problem = '';
 		list = await fetch(`/series/${of.id}`, { redirect: 'error' }).then((r) => (r.ok ? (r.json() as Promise<SeriesList>) : null), () => null);
@@ -39,7 +40,7 @@
 	});
 </script>
 
-<button type="button" class={words ? 'txt' : ['btn', kind, big && 'big']} disabled={busy} aria-haspopup="dialog" aria-label="Request the full {of.name}" onclick={look}>{busy ? 'One moment…' : 'Request full series'}</button>
+<button type="button" class={words ? 'txt' : ['btn', kind, big && 'big']} aria-busy={busy} aria-haspopup="dialog" aria-label="Request the full {of.name}" onclick={look}>{busy ? 'One moment…' : 'Request full series'}</button>
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog class="sheet" bind:this={dialog} aria-labelledby={id} onclick={(e) => e.target === dialog && dialog?.close()}>
 	<div class="all">

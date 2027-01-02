@@ -97,13 +97,13 @@ export interface GenreHit { name: string; kind: 'movie' | 'tv'; href: string; ex
 const ALSO: Record<string, string> = { scifi: 'science fiction', 'sci fi': 'science fiction', romcom: 'romance', cartoon: 'animation', cartoons: 'animation', kids: 'family', scary: 'horror', funny: 'comedy', comedies: 'comedy', documentaries: 'documentary', thrillers: 'thriller', westerns: 'western' };
 async function genresLike(q: string): Promise<GenreHit[]> {
 	const words = normalise(q).replace(/ (movies|movie|shows|show|series|films)$/, '');
-	const name = ALSO[words] ?? words;
-	if (name.length < 3) return [];
+	if (words.length < 3) return [];
+	const wanted = [words, ...(ALSO[words] ? [ALSO[words]] : [])];
 	const lists = await Promise.all((['movie', 'tv'] as const).map(async (kind) => (await genresOf(kind).catch(() => [])).map((g) => ({ ...g, kind }))));
 	// "Sci-Fi & Fantasy" goes by both of its names.
 	const fits = lists.flat().flatMap((g) => {
 		const names = [normalise(g.name), ...g.name.split('&').map(normalise), ...(/^sci-fi/i.test(g.name) ? ['science fiction'] : [])];
-		return names.some((n) => n.startsWith(name)) ? [{ name: g.name, kind: g.kind, href: `/browse/popular?kind=${g.kind}&genre=${g.id}`, exact: names.includes(name) }] : [];
+		return names.some((n) => wanted.some((w) => n.startsWith(w))) ? [{ name: g.name, kind: g.kind, href: `/browse/popular?kind=${g.kind}&genre=${g.id}`, exact: wanted.some((w) => names.includes(w)) }] : [];
 	});
 	return fits.some((g) => g.exact) ? fits.filter((g) => g.exact) : fits.slice(0, 2);
 }

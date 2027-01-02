@@ -262,7 +262,7 @@ it.skipIf(!CHROME)('manages a movie on its page, and takes it out after asking',
 	await popup.getByRole('button', { name: 'Save' }).click();
 	await expect.poll(sent).toEqual(['radarr PUT /movie/editor {"movieIds":[31],"tags":[2],"applyTags":"replace"}']);
 	await popup.waitFor({ state: 'hidden' });
-	await page.getByText('keep', { exact: true }).waitFor();
+	await page.getByText('keep', { exact: true }).and(page.locator(':not(dialog *)')).waitFor();
 	await page.getByRole('button', { name: 'Remove', exact: true }).click();
 	const yes = popup.locator('.danger');
 	expect(await yes.isDisabled()).toBe(true);

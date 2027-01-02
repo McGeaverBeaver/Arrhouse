@@ -369,6 +369,7 @@ async function requestMovies(user: SessionUser, asker: Asker, slug: string, pick
 	const { leave } = ruleOf(rulesFor(user), 'movie');
 	if (leave !== 'seerr' && (await agreeWithSeerr(asker.account.id).catch(() => ({ failed: 1 }))).failed) return no('Requests aren’t working right now. Please try again in a few minutes.');
 	let [done, waits, problem] = [0, 0, ''];
+	const skipped: { id: number; message: string; taken?: boolean }[] = [];
 	const account = asker.account;
 	const start = Date.now();
 	await asOne(async () => {
@@ -381,15 +382,24 @@ async function requestMovies(user: SessionUser, asker: Asker, slug: string, pick
 			if (!result.approved) room?.release();
 			else if (room) audit(user.name, 'Got a movie approved automatically');
 			if (!result.ok) {
+				if (result.skip) {
+					skipped.push({ id: t!.id, ...result });
+					continue;
+				}
 				problem = result.message;
-				if (result.skip) continue;
 				break;
 			}
 			done++;
 			if (!result.approved) waits++;
 		}
 	});
-	if (!done) return no(problem || 'There’s nothing left to request here.');
+	if (!done) return no(problem || skipped[0]?.message || 'There’s nothing left to request here.');
+	// What somebody else asked for in the meantime is on its way, so only the others need words.
+	const refused = skipped.filter((s) => !s.taken);
+	if (!problem && refused.length) {
+		const names = new Map((await series(Number(slug.split('-').at(-1))).catch(() => null))?.titles.map((t) => [t.id, t.title]));
+		problem = refused.length > 1 ? `${refused.length} others can’t be requested.` : `${names.get(refused[0].id) ?? 'One of them'} can’t be requested.`;
+	}
 	const what = `Requested ${plural(done, 'movie')}.`;
 	return { slug, ok: true, message: problem ? `${what} ${problem}` : waits ? `${what} ${waits === done ? (done === 1 ? 'It’s' : 'They’re') : `${waits} of them ${waits === 1 ? 'is' : 'are'}`} waiting for approval.` : what };
 }

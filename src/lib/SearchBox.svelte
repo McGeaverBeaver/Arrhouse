@@ -84,9 +84,10 @@
 		const own = [...new Map(all.filter((s) => s.top).map((s) => [s.key, s])).values()];
 		const once = [...new Map([...own, ...all].map((s) => [s.key, s])).values()].map((s) => own.find((o) => o.key === s.key) ?? s);
 		const others = once.filter((s) => s.who && !s.top);
-		const titles = together(once.filter((s) => !s.who && !s.top && !s.near).map((s) => all.findLast((o) => o.key === s.key)!));
-		// There's always room for people, however many titles there are.
-		show(words, [...own, ...titles.slice(0, Math.max(0, 8 - own.length - others.length)), ...others, ...(own.length ? [] : once.filter((s) => s.near))].slice(0, 8), true);
+		const best = once.filter((s) => !s.who && !s.top && !s.near).map((s) => all.findLast((o) => o.key === s.key)!);
+		// There's always room for people, however many titles there are. Older movies of a long series don't push out what fits better.
+		const titles = together(best.slice(0, Math.max(0, 8 - own.length - others.length)));
+		show(words, [...own, ...titles, ...others, ...(own.length ? [] : once.filter((s) => s.near))].slice(0, 8), true);
 	}
 	function show(words: string, found: Suggestion[], whole: boolean) {
 		about = words;
@@ -186,7 +187,7 @@
 	{/if}
 	{#if choosing && genres}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div id="suggestions" class="pick" style:max-height="{room}px" onmousedown={(e) => e.preventDefault()}>
+		<div id="suggestions" class="pick" style:max-height="{room}px" onmousedown={(e) => e.preventDefault()} onkeydown={(e) => { if (e.key === 'Escape') { e.preventDefault(); input?.focus(); close(); } }}>
 			<div class="switcher">{#each [['movie', 'Movies'], ['tv', 'TV shows']] as const as [k, label] (k)}<button type="button" aria-pressed={kind === k} onclick={() => (kind = k)}>{label}</button>{/each}</div>
 			<div>{#each genres[kind] as g (g.id)}<a href="/browse/popular?kind={kind}&genre={g.id}" style:--tone={toneOf(g.id)} data-sveltekit-preload-data="off" onclick={close}>{g.name}</a>{/each}</div>
 		</div>

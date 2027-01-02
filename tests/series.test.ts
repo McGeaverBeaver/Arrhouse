@@ -22,7 +22,7 @@ const ALL = [
 	made(7022, 'The Long Tide 2', '2025-01-01'), made(7020, 'Before the Long Tide', '1990-01-01')
 ];
 const SERIES: Record<number, { name: string; movies: number[] }> = { 70: { name: 'Tin Fox Collection', movies: [7004, 7002, 7001, 7003] }, 71: { name: 'The Long Tide Collection', movies: [7022, 9101, 7020] } };
-const seerr = { asked: [] as string[], slow: 0, down: false, busy: 0, most: 0, quota: {} as object };
+const seerr = { asked: [] as string[], slow: 0, down: false, busy: 0, most: 0, refuse: 0, quota: {} as object };
 const emit = Server.prototype.emit;
 const info = (id: number) => {
 	const m = seerrState.media.find((m) => m.tmdbId === id && m.mediaType === 'movie');
@@ -55,6 +55,7 @@ async function fresh() {
 beforeAll(async () => {
 	Server.prototype.emit = function (this: Server, name: string, ...rest: unknown[]) {
 		const [req, res] = rest as [IncomingMessage, ServerResponse];
+		if (name === 'request' && req.headers['x-api-key'] === KEYS.seerr && req.method === 'POST' && req.url === '/api/v1/request' && seerr.refuse-- > 0) return void res.writeHead(403, { 'content-type': 'application/json' }).end('{"message":"This media is blocklisted."}') as never;
 		if (name !== 'request' || req.headers['x-api-key'] !== KEYS.seerr || req.method !== 'GET') return emit.call(this, name, ...rest) as never;
 		const url = new URL(req.url!, 'http://x');
 		const path = url.pathname.replace('/api/v1', '');
@@ -167,7 +168,12 @@ it('goes on when somebody else was quicker with one of them', async () => {
 	seerrState.requests.push({ id: 900, status: 1, type: 'movie', is4k: false, createdAt: at, updatedAt: at, media: seerrState.media.at(-1)!, seasons: [], requestedBy: seerrState.users[2] } as never);
 	const { html } = await ask([7001, 7002]);
 	expect(html).toContain('Requested 1 movie.');
+	expect(html).not.toContain('Someone has already');
 	expect(requested()).toEqual([7001, 7002]);
+	// What can't be had is named.
+	seerr.refuse = 1;
+	expect((await ask([7003, 7004])).html).toContain('Requested 1 movie. Tin Fox Returns can’t be requested.');
+	expect(requested()).toEqual([7001, 7002, 7004]);
 });
 
 it('takes nothing but movies, and not from somebody who may not ask', async () => {
@@ -234,6 +240,11 @@ it.skipIf(!CHROME)('asks for a series from the page of one of its movies, withou
 		expect(await row.locator('li a').evaluateAll((all) => all.map((a) => a.getAttribute('href')!.split('/').at(-1)))).toEqual(['movie-7001', 'movie-7002', 'movie-7003', 'movie-7004']);
 		await page.getByRole('button', { name: 'Request the full Tin Fox series' }).first().click();
 		const box = page.getByRole('dialog', { name: 'Tin Fox series' });
+		await box.waitFor();
+		// Whoever closes it is back where they were.
+		await box.getByRole('button', { name: 'Close' }).click();
+		expect(await page.evaluate(() => document.activeElement!.getAttribute('aria-label'))).toBe('Request the full Tin Fox series');
+		await page.keyboard.press('Enter');
 		await box.waitFor();
 		expect(await box.getByRole('checkbox').evaluateAll((all) => all.map((c) => (c as HTMLInputElement).checked))).toEqual([true, true, true, false]);
 		expect(await box.innerText()).toContain('Uses 3 of the 3 movies you have left.');
