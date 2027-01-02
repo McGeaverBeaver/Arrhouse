@@ -20,8 +20,8 @@ export interface Title {
 
 const movie = (art: string, title: string, age: number, genres: string, minutes: number, rating: number, added: number | null, text: string, soon?: number): Title =>
 	({ art, kind: 'movie', title, age, genres: genres.split(' '), minutes, rating, text, seasons: [], ...(added === null ? {} : { added }), ...(soon ? { soon } : {}) });
-const show = (art: string, title: string, age: number, genres: string, seasons: number[], rating: number, added: number | null, text: string): Title =>
-	({ art, kind: 'tv', title, age, genres: genres.split(' '), minutes: 44, rating, text, seasons, ...(added === null ? {} : { added }) });
+const show = (art: string, title: string, age: number, genres: string, seasons: number[], rating: number, added: number | null, text: string, soon?: number): Title =>
+	({ art, kind: 'tv', title, age, genres: genres.split(' '), minutes: 44, rating, text, seasons, ...(added === null ? {} : { added }), ...(soon ? { soon } : {}) });
 
 export const TITLES: Title[] = [
 	movie('longtide', 'The Long Tide', 0, 'Drama Mystery', 118, 8.1, 1, 'A lighthouse keeper on a remote coast finds a message in a bottle, written in her own handwriting.'),
@@ -90,9 +90,9 @@ export const TITLES: Title[] = [
 
 	show('harbour', 'Harbourmouth', 1, 'Drama Mystery', [6, 6], 7.8, null, 'Everyone in the harbour knows who sank the boat.'),
 	show('harrow', 'Harrow Lane', 0, 'Mystery Thriller', [8], 7.9, null, 'The street lamp at number nine never goes out.'),
-	show('cafe', 'Cold Case Café', 0, 'Mystery Comedy', [8, 8], 8.0, null, 'Coffee until late, and murders from before the war.'),
+	show('cafe', 'Cold Case Café', 0, 'Mystery Comedy', [8, 8], 8.0, null, 'Coffee until late, and murders from before the war.', 20),
 	show('nightbus', 'Night Bus', 0, 'Drama', [6], 7.7, null, 'The driver knows where everybody gets off, except one.'),
-	show('campfire', 'Ghost Stories for Beginners', 1, 'Comedy Mystery', [10, 10], 7.6, null, 'A summer camp for people who are scared of everything. The ghosts are new as well.'),
+	show('campfire', 'Ghost Stories for Beginners', 0, 'Comedy Mystery', [10], 7.6, null, 'A summer camp for people who are scared of everything. The ghosts are new as well.', 34),
 	show('parcel', 'The Island Post', 1, 'Comedy Drama', [8, 8, 6], 7.8, null, 'One postman, two hundred islanders and a parcel nobody wants to open.'),
 	show('maze', 'Hedge Maze', 2, 'Sci-Fi Mystery', [8, 8], 7.5, null, 'It was a garden in spring. By autumn it has streets.'),
 	// A series, with two others that go by nearly the same name.
@@ -100,7 +100,7 @@ export const TITLES: Title[] = [
 	movie('robottwo', 'Rusty & June 2: Spare Parts', 0, 'Family Sci-Fi', 97, 7.8, null, 'Rusty needs a new arm. June knows somebody who knows a lighthouse.'),
 	movie('robotthree', 'Rusty & June 3: The Long Winter', 0, 'Family Sci-Fi', 102, 7.9, null, 'Snow up to the antenna, and no way home but on foot.', 210),
 	movie('robotbugs', 'Rusty June Bugs', 1, 'Family Comedy', 84, 6.9, null, 'A garden, a jar and a very small orchestra.'),
-	show('robotshow', 'Rusty & June', 2, 'Family Comedy', [12, 12], 7.5, null, 'Short adventures from the workshop.')
+	show('robotshow', 'Rusty & June', 0, 'Family Comedy', [12], 7.5, null, 'Short adventures from the workshop.', 62)
 ];
 
 /** The people of this world. The ones with a photo were cut from the posters. */

@@ -37,7 +37,7 @@
 	let pickedKey = $state('');
 	/** What the rows of favorites have, as they come in. */
 	let mine = $state.raw<Record<string, Found[]>>({});
-	const found = $derived([...(f ? [f] : []), ...data.movies, ...data.episodes, ...data.watched, ...(forYou.value?.cards ?? []), ...(popular.value?.cards ?? []), ...data.favorites.flatMap((r) => mine[r.id] ?? [])].find((c) => c.key === pickedKey));
+	const found = $derived([...(f ? [f] : []), ...data.movies, ...data.episodes, ...data.watched, ...(forYou.value?.cards ?? []), ...(popular.value?.cards ?? []), ...Object.values(mine).flat()].find((c) => c.key === pickedKey));
 
 	const pick = (c: Found) => (pickedKey = c.key);
 
@@ -148,6 +148,8 @@
 			{@render toAsk('forYou', forYou.value)}
 		{:else if id === 'popular' && data.requests && (!popular.value || popular.value.cards.length)}
 			{@render toAsk('popular', popular.value)}
+		{:else if (id === 'soonMovies' || id === 'soonShows') && data.requests}
+			<FavoriteHome row={{ id, name: SECTIONS[id], mixed: false, ...data[id] }} pick={(key) => (pickedKey = key)} came={(cards) => (mine = { ...mine, [id]: cards })} />
 		{:else if id === 'genres' && data.requests && (!genres.value || genres.value.length)}
 			<section>
 				<Row title={SECTIONS.genres} cards={tiles?.map((g) => ({ ...g, meta: '', note: '', summary: '', poster: '', href: `/browse/${PAGES.popular}?kind=${genresOf}&genre=${g.key}` })) ?? null} wide>

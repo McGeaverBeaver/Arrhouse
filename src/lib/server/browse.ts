@@ -73,6 +73,18 @@ export function readBrowse(url: URL, row: PagedRow): BrowseFilters {
 
 // ---- Everything Seerr can find.
 
+const MONTHS = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(date.slice(0, 4) === today().slice(0, 4) ? {} : { year: 'numeric' }) });
+/** The date under a title, as long as it isn't out. */
+const dated = (titles: Title[], items: Found[]) => items.map((c, i) => (titles[i].date > today() ? { ...c, note: MONTHS(titles[i].date), meta: `${c.meta.split(' · ')[0]} · ${MONTHS(titles[i].date)}` } : c));
+const tomorrow = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).toLocaleDateString('en-CA'); };
+export const soonPage = (kind: Kind) => `kind=${kind}&from=${tomorrow()}`;
+/** What most people are waiting for, by date. */
+export async function comingOut(kind: Kind, user: SessionUser, asker: Asker, sections: string[], most: number): Promise<Found[]> {
+	const { titles } = await discover(kind, toSeerr(kind, readQuery(soonPage(kind), 'popular'), await spokenBy(user, asker), ''), 1, true);
+	const first = titles.filter((t) => t.date > today()).slice(0, most).sort((a, b) => a.date.localeCompare(b.date));
+	return dated(first, toFound(first, asker, sections));
+}
+
 const SORTS: Record<string, [movie: string, tv: string]> = {
 	'': ['popularity.desc', 'popularity.desc'], new: ['primary_release_date.desc', 'first_air_date.desc'], old: ['primary_release_date.asc', 'first_air_date.asc'],
 	score: ['vote_average.desc', 'vote_average.desc'], title: ['original_title.asc', 'original_name.asc']
@@ -239,7 +251,8 @@ export async function browse(row: PagedRow, f: BrowseFilters, user: SessionUser,
 			const [genres, { titles, total, page: at }] = await Promise.all([genresOf(f.kind === 'tv' ? 'tv' : 'movie').catch(() => []), popular(user, asker, f)]);
 			const only = f.genre.length === 1 && genres.find((g) => String(g.id) === f.genre[0]);
 			if (only) page.title = f.kind === 'tv' ? `${only.name} shows` : / movie$/i.test(only.name) ? `${only.name}s` : `${only.name} movies`;
-			const items = toFound(titles, asker, sections);
+			if (f.from > today() && !f.to && !f.sort && !f.language && filtered(f) === 1) page.title = SECTIONS[f.kind === 'tv' ? 'soonShows' : 'soonMovies'];
+			const items = f.from > today() ? dated(titles, toFound(titles, asker, sections)) : toFound(titles, asker, sections);
 			return { ...page, filters: { ...f, page: at }, items, runs: marked(titles, items), found: total, pages: Math.max(1, Math.ceil(total / PAGE)), genres: genres.map((g) => ({ value: String(g.id), label: g.name })), years: decades() };
 		} catch (error) {
 			console.error('Titles could not be looked up:', error instanceof Error ? error.message : error);

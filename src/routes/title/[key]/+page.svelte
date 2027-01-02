@@ -100,6 +100,7 @@
 			</p>
 		{/if}
 		{#if t.summary}<p class="long">{t.summary}</p>{/if}
+		{#if more?.streams.length}<div class="streams"><span class="soft">Streaming on</span>{#each more.streams as s (s.name)}{#if s.logo}<img src={s.logo} alt={s.name} title={s.name} width="42" height="42" />{:else}<b>{s.name}</b>{/if}{/each}<small>JustWatch</small></div>{/if}
 		{#if data.play || data.status.step === 0}<StatusLine status={data.status} />{/if}
 		{#if data.note}<p class="warn">{data.note}</p>{/if}
 		{/if}
@@ -296,6 +297,25 @@
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 16px 14px;
+	}
+	.streams {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 10px;
+	}
+	.streams img {
+		border-radius: 10px;
+	}
+	.streams b {
+		padding: 9px 14px;
+		border-radius: 10px;
+		background: var(--card2);
+		font-size: 15px;
+	}
+	.streams small {
+		font-size: 13px;
+		color: var(--soft);
 	}
 	.ratings {
 		display: flex;

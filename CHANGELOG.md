@@ -4,6 +4,8 @@
 
 - Admins, and roles that approve requests, can now **cancel somebody else's request**. The download stops, files that are here stay, and the person gets a message.
 - **Block a title** while you cancel or decline it, and nobody can request it. The new **Blocked** tab in Requests shows the list, with **Allow again**.
+- Two new rows on Home: **Upcoming movies** and **Upcoming TV shows**, with the date under each title. Move them or turn them off in **Settings > Home page**.
+- A title's page says where it's **streaming** in your country.
 
 ## 1.0.79
 

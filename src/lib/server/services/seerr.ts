@@ -98,6 +98,8 @@ export interface Details extends Result {
 	keywords?: { id: number }[];
 	/** The series that a movie is a part of. */
 	collection?: { id: number; name: string } | null;
+	/** Where it can be watched in each country, by JustWatch. */
+	watchProviders?: { iso_3166_1: string; flatrate?: { id: number; name: string; logoPath?: string | null; displayPriority?: number }[] }[];
 	relatedVideos?: { site?: string; type?: string; key?: string; name?: string }[];
 }
 export interface Title {
@@ -633,6 +635,15 @@ export const homeCountry = () => countryKept.get('all', async () => {
 	const s = await call<{ streamingRegion?: string; discoverRegion?: string }>('/settings/public');
 	return [s.streamingRegion, s.discoverRegion].find((r) => /^[A-Z]{2}$/.test(r ?? '')) ?? 'US';
 });
+/** The services that have it in their subscription, in the country of this site. */
+export async function streamsOf(d: Pick<Details, 'watchProviders'> | null): Promise<{ name: string; logo: string }[]> {
+	if (!d?.watchProviders?.length) return [];
+	const country = await homeCountry().catch(() => 'US');
+	const all = (d.watchProviders.find((w) => w.iso_3166_1 === country)?.flatrate ?? []).toSorted((a, b) => (a.displayPriority ?? 999) - (b.displayPriority ?? 999));
+	// "Kite" is enough without "Kite with Ads" and "Kite Amazon Channel".
+	const own = all.filter((s) => !all.some((o) => o !== s && s.name.startsWith(`${o.name} `)));
+	return own.filter((s, i) => own.findIndex((o) => o.name === s.name) === i).slice(0, 6).map((s) => ({ name: s.name, logo: picture('service', s.logoPath) }));
+}
 /** The best known first, as TMDB orders them. */
 export const servicesIn = (kind: Kind, country: string) => servicesKept.get(`${kind}-${country}`, async () =>
 	(await call<{ id: number; name: string; logoPath?: string | null; displayPriority?: number }[]>(`/watchproviders/${many(kind)}`, { watchRegion: country }))

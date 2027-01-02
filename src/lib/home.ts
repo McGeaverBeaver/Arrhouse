@@ -8,6 +8,8 @@ export const SECTIONS = {
 	week: 'Calendar',
 	watched: 'Popular here',
 	popular: 'Popular right now',
+	soonMovies: 'Upcoming movies',
+	soonShows: 'Upcoming TV shows',
 	genres: 'Genres'
 } as const;
 export type SectionId = keyof typeof SECTIONS;

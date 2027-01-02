@@ -398,7 +398,7 @@ const arr = (kind: 'movie' | 'tv'): Service => (a) => {
 	if (path === '/diskspace') return json([{ path: '/data', freeSpace: 640 * GB, totalSpace: 1500 * GB }]);
 	if (path === '/calendar') {
 		const [from, to] = [Date.parse(q.get('start')!), Date.parse(q.get('end')!)];
-		if (movie) return json(ALL.filter((t) => t.soon && t.date > from && t.date < to).map((t) => ({ title: t.title, tmdbId: t.tmdb, overview: t.text, digitalRelease: `${day(t.date)}T00:00:00Z`, images: [{ coverType: 'poster', remoteUrl: `https://image.tmdb.org/t/p/original/${t.art}.jpg` }, { coverType: 'fanart', remoteUrl: `https://image.tmdb.org/t/p/original/${t.art}-wide.jpg` }] })));
+		if (movie) return json(ALL.filter((t) => t.kind === 'movie' && t.soon && t.date > from && t.date < to).map((t) => ({ title: t.title, tmdbId: t.tmdb, overview: t.text, digitalRelease: `${day(t.date)}T00:00:00Z`, images: [{ coverType: 'poster', remoteUrl: `https://image.tmdb.org/t/p/original/${t.art}.jpg` }, { coverType: 'fanart', remoteUrl: `https://image.tmdb.org/t/p/original/${t.art}-wide.jpg` }] })));
 		return json(mine().flatMap((k) => episodes(k.t).filter((e) => e.at >= from && e.at < to).map((e) => ({
 			title: e.title, seasonNumber: e.season, episodeNumber: e.number, airDateUtc: iso(e.at), overview: k.t.text, series: arrTitle(k), ...(e.number === k.t.seasons[e.season - 1] ? { finaleType: 'season' } : {})
 		}))));
@@ -634,6 +634,7 @@ const seerr: Service = (a) => {
 	if (t && more) return list(alike(t));
 	if (t) return json({
 		...result(t), ...(SERIES.includes(t.art) ? { collection: { id: 1, name: 'Rusty & June Collection' } } : {}), imdbId: `tt${t.tmdb}`, externalIds: { imdbId: `tt${t.tmdb}`, ...(t.kind === 'tv' ? { tvdbId: t.tvdb } : {}) }, genres: t.genres.map((name) => ({ name })), credits: { cast: castOf(t.n).map((c) => ({ id: c.id, name: c.name, character: c.role, profilePath: photoOf(c, true) })), crew: crewOf(t.n).map((c) => ({ id: c.id, name: c.name, job: c.job, profilePath: photoOf(c, true) })) },
+		...(t.soon ? {} : { watchProviders: [{ iso_3166_1: 'CA', flatrate: [t.n % STREAMERS.length, (t.n * 7) % STREAMERS.length].map((i) => ({ id: i + 1, name: STREAMERS[i], logoPath: null, displayPriority: i })) }] }),
 		...(t.kind === 'tv' ? { networks: [company(studioOf(t.n))] } : { productionCompanies: [company(studioOf(t.n))] }),
 		...(t.kind === 'movie' ? { runtime: t.minutes } : { status: statusOf(t), numberOfSeasons: t.seasons.length, seasons: t.seasons.map((episodeCount, i) => ({ seasonNumber: i + 1, name: `Season ${i + 1}`, episodeCount, airDate: day(episodes(t).find((e) => e.season === i + 1)!.at) })) })
 	});

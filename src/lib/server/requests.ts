@@ -12,7 +12,7 @@ import { fameOf, imdbRating } from './known.js';
 import { normalise, plural } from './text.js';
 import { inTurn } from './turns.js';
 import {
-	accountFor, accountName, allowAgain, allRequests, ask, asOne, away, block, blockedTitles, isBlocked, decide, describe, furthest, inLibrary, isGone, isOpen, isPending, isReady, knowSeries, longDate, mayRequest, placeInSeries, quotas, series, titlesLike, qualitiesFor, refreshAfterChange, removeRequests, requestsStatus, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
+	accountFor, accountName, allowAgain, allRequests, ask, asOne, away, block, blockedTitles, isBlocked, decide, describe, furthest, inLibrary, isGone, isOpen, isPending, isReady, knowSeries, longDate, mayRequest, placeInSeries, quotas, series, titlesLike, qualitiesFor, refreshAfterChange, removeRequests, requestsStatus, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, streamsOf, titleDetails, titleStatus, tmdbId, toTitle,
 	type Account, type Company, type Details, type Kind, type Outcome, type Request, type Title
 } from './services/seerr.js';
 import { ServiceError } from './services/http.js';
@@ -130,6 +130,8 @@ export interface More {
 	request: string;
 	/** The same for single episodes. */
 	single: string;
+	/** Where it's streaming. */
+	streams: { name: string; logo: string }[];
 }
 
 /** What YouTube calls the trailers, the likeliest first. Some can't be played on other sites, so there are a few to try. */
@@ -244,7 +246,7 @@ export async function moreAbout(item: Item, asker: Asker): Promise<More> {
 	// Without Plex's own list every season would look missing, so nothing is offered then.
 	const seasons = kind === 'tv' && own ? joinSeasons(own.seasons, known, id ? seasonsRequested(id) : new Map(), asker.may.tv && !no, () => missing(id!, known!, asker)) : [];
 	if (kind === 'tv' && id && known) learnSeasons(id, known);
-	return { meta: toCard(item).meta, asked: askedBy(kind, id, asker), cast, made: madeBy(known, kind), seasons, trailers: trailersOf(known), run: runOfItem(item), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '', single: seasons.some((s) => s.pick) ? `tv-${id}` : '' };
+	return { streams: await streamsOf(known), meta: toCard(item).meta, asked: askedBy(kind, id, asker), cast, made: madeBy(known, kind), seasons, trailers: trailersOf(known), run: runOfItem(item), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '', single: seasons.some((s) => s.pick) ? `tv-${id}` : '' };
 }
 
 /** By IMDb, which is known right away. */
@@ -265,7 +267,7 @@ export async function outside(kind: Kind, id: number, asker: Asker): Promise<{ t
 	return {
 		title: toTitle(d, kind), details: d,
 		more: {
-			meta: '', asked: askedBy(kind, id, asker),
+			streams: await streamsOf(d), meta: '', asked: askedBy(kind, id, asker),
 			cast: (d.credits?.cast ?? []).slice(0, 8).map((c) => ({ name: c.name, role: c.character ?? '', photo: picture('face', c.profilePath), fame: fameOf(c.id), href: pageOf(c.id) })), made: madeBy(d, kind),
 			seasons, trailers: trailersOf(d), run: runFor(kind, id), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '', single: seasons.some((s) => s.pick) ? `tv-${id}` : ''
 		}

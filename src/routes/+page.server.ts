@@ -1,6 +1,6 @@
 import { error, fail, type RequestEvent } from '@sveltejs/kit';
 import { PAGES, type SectionId } from '#lib/home.ts';
-import { favoritePage, favoriteTitles } from '#lib/server/browse.ts';
+import { comingOut, favoritePage, favoriteTitles, soonPage } from '#lib/server/browse.ts';
 import { allFavorites } from '#lib/server/favorites.ts';
 import { text } from '#lib/server/form.ts';
 import { forYou, popularNow, showOthers, type Shown } from '#lib/server/foryou.ts';
@@ -27,6 +27,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 		const { titles, more }: Shown = off.includes(id) ? { titles: [], more: false } : await row(locals.user!, asker, ROW).catch(() => ({ titles: [], more: false }));
 		return { cards: titles.map((t) => fromTitle(t, asker, sections)), more };
 	};
+	const soon = (id: 'soonMovies' | 'soonShows', kind: 'movie' | 'tv') => ({
+		href: `/browse/${PAGES.popular}?${soonPage(kind)}`,
+		cards: off.includes(id) || !seerrReady() ? Promise.resolve([]) : comingOut(kind, locals.user!, asker, sections, ROW).catch(() => [])
+	});
 	const movies = newest('movie', sections, ROW + 1);
 	// The big picture at the top needs a wide one from the library.
 	const top = movies.find((m) => m.art);
@@ -35,6 +39,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		asked: await cards(own(asker).filter(isCurrent).slice(0, 3), asker, sections, false),
 		popular: toAsk('popular', popularNow),
 		forYou: toAsk('forYou', forYou),
+		soonMovies: soon('soonMovies', 'movie'), soonShows: soon('soonShows', 'tv'),
 		favorites: favorites.filter((f) => !off.includes(f.id)).map((f) => {
 			const { page, query } = saved.get(f.id)!;
 			return {
