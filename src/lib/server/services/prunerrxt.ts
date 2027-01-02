@@ -10,13 +10,14 @@ export interface Leaving {
 	kind: 'media' | 'episode';
 	title: string;
 	size: number;
-	daysRemaining: number;
+	/** Whole days. Null when it doesn't say. */
+	daysRemaining: number | null;
 	deletionAction: string;
 	held: boolean;
 	seasonNumber?: number;
 	episodeNumber?: number;
 }
-interface Known { id: string; title?: string; status?: string; isProtected?: boolean; protectedByCollection?: { title: string } | null; lastWatched?: string | null; plexId?: string | null; tmdbId?: number | null; tvdbId?: number | null; type: string }
+export interface Known { id: string; title?: string; status?: string; isProtected?: boolean; protectedByCollection?: { title: string } | null; lastWatched?: string | null; plexId?: string | null; tmdbId?: number | null; tvdbId?: number | null; type: string }
 export type Goodbye = Leaving & { known?: Known };
 
 function at() {
@@ -31,32 +32,44 @@ export const leaving = recent(async (): Promise<Goodbye[] | null> => {
 	const [queue, library] = await Promise.all([
 		getJson<{ data: Leaving[] }>(join(url, '/api/queue'), headers, 5000),
 		// Only adds when something was last watched, so the list is still useful without it.
-		getJson<{ data: { items: Known[] } }>(join(url, '/api/library', { status: 'queued', limit: '100' }), headers, 5000).catch(() => null)
+		getJson<{ data: { items: Known[] } }>(join(url, '/api/library', { status: 'queued', limit: '20000' }), headers, 5000).catch(() => null)
 	]);
 	const known = new Map(library?.data.items.map((i) => [i.id, i]));
 	return queue.data
 		.filter((q) => q.deletionAction !== 'unmonitor_only')
-		.map((q) => ({ ...q, known: known.get(q.mediaItemId) }))
-		.sort((a, b) => a.daysRemaining - b.daysRemaining);
+		.map((q) => ({ ...q, daysRemaining: Number.isFinite(q.daysRemaining) ? Math.max(0, Math.floor(q.daysRemaining!)) : null, known: known.get(q.mediaItemId) }))
+		.sort((a, b) => (a.daysRemaining ?? 1e6) - (b.daysRemaining ?? 1e6));
 	// It counts in days.
 }, () => 300);
 
-interface Wanted { title: string; movie: boolean; key?: string; tmdb?: number | null; tvdb?: number | null }
+interface Wanted { /** Its own number, where that is known. */ copy?: string; title: string; movie: boolean; key?: string; tmdb?: number | null; tvdb?: number | null }
+
+/** With the same title more than once: the one that leaves, or else the one that is protected. */
+const rank = (k: Known) => (k.status === 'queued' ? 0 : k.isProtected ? 1 : 2);
 
 /** PrunerrXT's own entry for a title. Null when it isn't connected or doesn't know the title. */
 export async function entryOf(w: Wanted): Promise<Known | null> {
 	const { url, headers } = at();
 	const type = w.movie ? 'movie' : 'show';
-	const same = (k: Known) => (w.movie ? Boolean(w.tmdb) && k.tmdbId === w.tmdb : Boolean(w.tvdb) && k.tvdbId === w.tvdb) || (w.key !== undefined && String(k.plexId ?? '') === w.key);
-	const look = async (query: Record<string, string>) => (await getJson<{ data: { items: Known[] } }>(join(url, '/api/library', { type, ...query }), headers, 10_000)).data.items.find((k) => (w.movie ? k.type === 'movie' : k.type === 'tv' || k.type === 'show') && same(k));
+	// Plex's number can be an old one that another title has now, so it only counts where there is nothing better.
+	const same = (k: Known) => {
+		const [its, wanted] = w.movie ? [k.tmdbId, w.tmdb] : [k.tvdbId, w.tvdb];
+		return its && wanted ? its === wanted : w.key !== undefined && String(k.plexId ?? '') === w.key;
+	};
+	const look = async (query: Record<string, string>) => (await getJson<{ data: { items: Known[] } }>(join(url, '/api/library', { type, ...query }), headers, 10_000)).data.items.filter((k) => (w.movie ? k.type === 'movie' : k.type === 'tv' || k.type === 'show') && same(k));
 	// By its name first, which is quick. The name can be written differently there, and then all of them are looked through.
-	return (await look({ search: w.title, limit: '100' })) ?? (await look({ limit: '20000' })) ?? null;
+	let found = await look({ search: w.title, limit: '100' });
+	if (!found.length) found = await look({ limit: '20000' });
+	if (found.length < 2) return found[0] ?? null;
+	const order = ((await leaving.get()).value ?? []).map((g) => g.mediaItemId);
+	const place = (k: Known) => (order.includes(k.id) ? order.indexOf(k.id) : order.length);
+	return found.find((k) => k.id === w.copy) ?? found.sort((a, b) => rank(a) - rank(b) || place(a) - place(b))[0];
 }
 /** The same for several at once, with a single question. */
 export async function entriesOf(movie: boolean): Promise<(w: Pick<Wanted, 'tmdb' | 'tvdb'>) => Known | undefined> {
 	const { url, headers } = at();
 	const { items } = (await getJson<{ data: { items: Known[] } }>(join(url, '/api/library', { type: movie ? 'movie' : 'show', limit: '20000' }), headers, 30_000)).data;
-	const by = new Map(items.filter((k) => (k.type === 'movie') === movie).map((k) => [movie ? k.tmdbId : k.tvdbId, k]));
+	const by = new Map(items.filter((k) => (k.type === 'movie') === movie).sort((a, b) => rank(b) - rank(a)).map((k) => [movie ? k.tmdbId : k.tvdbId, k]));
 	return (w) => by.get((movie ? w.tmdb : w.tvdb) || -1);
 }
 const write = (path: string, method: string, body?: object) => {

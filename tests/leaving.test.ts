@@ -71,7 +71,7 @@ it('shows only what somebody manages, soonest first, and nothing to anybody else
 });
 it('leaves out single episodes, what is on hold, and what isn’t shared with them', async () => {
 	work.leaving[1].held = true;
-	Object.assign(work.library.find((k) => k.id === '82')!, { status: 'queued', plexId: '301' });
+	Object.assign(work.library.find((k) => k.id === '82')!, { status: 'queued', plexId: '301', tmdbId: 9301 });
 	work.leaving.push({ ...work.leaving[0], id: '82', mediaItemId: '82', title: 'Private Home Video', daysRemaining: 2 });
 	await settled();
 	expect(row((await owner.go('/')).html)).toEqual(['Kitchen Rivals: Leaves today', 'Private Home Video: Leaves in 2 days', 'Low Orbit: Leaves in 9 days']);
@@ -119,8 +119,15 @@ it.skipIf(!CHROME)('keeps a title with one press, and asks before it deletes', {
 		await page.getByRole('button', { name: 'Leaves in 3 days' }).click();
 		await list.click();
 		await expect.poll(() => work.kept).toEqual(['DELETE /api/queue/80']);
+		// Pressed by mistake: it goes back with the days it had.
+		const back = sheet.getByRole('checkbox', { name: /Not leaving/ });
+		await expect.poll(() => back.isEnabled()).toBe(true);
+		await back.click();
+		await expect.poll(() => work.leaving.find((g) => g.mediaItemId === '80')?.daysRemaining).toBe(3);
+		await expect.poll(() => list.isChecked()).toBe(true);
 		await sheet.getByRole('checkbox', { name: /Always keep it/ }).click();
 		await expect.poll(() => work.kept.at(-1)).toMatch(/^POST \/api\/library\/80\/protect/);
+		await expect.poll(() => back.isDisabled()).toBe(true);
 	} finally {
 		await browser.close();
 	}

@@ -1,17 +1,5 @@
 export { gigabytes } from '../size.js';
-
-/** Makes spelling differences not matter: accents, punctuation, and harbour or harbor. */
-export function normalise(text: string): string {
-	return text
-		.normalize('NFKD')
-		.replace(/\p{M}/gu, '')
-		.toLowerCase()
-		.replace(/['’`]/g, '')
-		.replace(/&/g, ' and ')
-		.replace(/[^\p{L}\p{N}]+/gu, ' ')
-		.replace(/(\p{L}{2,})our\b/gu, '$1or')
-		.trim();
-}
+export { normalise } from '../normalise.js';
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 

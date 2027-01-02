@@ -2,7 +2,7 @@ import { json, type RequestEvent } from '@sveltejs/kit';
 import { audit } from '#lib/server/db.ts';
 import { ServiceError } from '#lib/server/services/http.ts';
 import { change, choices, cleanupOf, episodes, managed, managerOf, past, releases, renames, strays, watchedOf } from '#lib/server/services/manage.ts';
-import { MONITORS, OPTIONS, WAITS, type Change, type Monitors, type Option, type Part, type Step } from '#lib/types.ts';
+import { MONITORS, LONGEST_WAIT, OPTIONS, type Change, type Monitors, type Option, type Part, type Step } from '#lib/types.ts';
 
 /** For the Manage panel of a title. Like everything under /manage, hooks.server.ts lets only library managers through. Whether it's their kind of title is checked in manage.ts. */
 const STEPS: Step[] = ['pause', 'resume', 'up', 'again', 'remove', 'import'];
@@ -32,6 +32,7 @@ function read(b: Record<string, unknown>): Change | null {
 	const p = part(b.season, b.episode);
 	if (!p || !(b.also === undefined || wholes(b.also))) return null;
 	const also = (b.also as number[] | undefined) ?? [];
+	const copy = typeof b.copy === 'string' && b.copy.length <= 100 ? { copy: b.copy } : {};
 	switch (b.do) {
 		case 'profile': return whole(b.profile) ? { do: 'profile', profile: b.profile } : null;
 		case 'monitor': return typeof b.on === 'boolean' ? { do: 'monitor', on: b.on, ...p } : null;
@@ -41,9 +42,9 @@ function read(b: Record<string, unknown>): Change | null {
 		case 'download': return typeof b.id === 'string' && STEPS.includes(b.what as Step) ? { do: 'download', id: b.id, what: b.what as Step } : null;
 		case 'get': return typeof b.list === 'string' && whole(b.n) ? { do: 'get', list: b.list, n: b.n } : null;
 		case 'remove': return whole(b.id) && typeof b.files === 'boolean' ? { do: 'remove', id: b.id, files: b.files } : null;
-		case 'protect': return typeof b.on === 'boolean' ? { do: 'protect', on: b.on } : null;
-		case 'leave': return WAITS.includes(b.days as number) ? { do: 'leave', days: b.days as number } : null;
-		case 'stay': return { do: 'stay' };
+		case 'protect': return typeof b.on === 'boolean' ? { do: 'protect', on: b.on, ...copy } : null;
+		case 'leave': return Number.isInteger(b.days) && (b.days as number) >= 1 && (b.days as number) <= LONGEST_WAIT ? { do: 'leave', days: b.days as number, ...copy } : null;
+		case 'stay': return { do: 'stay', ...copy };
 		case 'rename': return { do: 'rename', ...(p.season !== undefined && { season: p.season }) };
 		case 'missing': return { do: 'missing' };
 		case 'monitors': return isOne<Monitors>(MONITORS, b.how) ? { do: 'monitors', how: b.how } : null;

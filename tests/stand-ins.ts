@@ -494,7 +494,7 @@ const prunerrxt: Handler = (req, res, url, body) => {
 		return void json(res, { success: true });
 	}
 	if (url.pathname === '/api/library')
-		return void json(res, { success: true, data: { items: [{ id: '70', type: 'movie', plexId: '106', lastWatched: new Date(Date.now() - 425 * 864e5).toISOString() }, { id: '71', type: 'movie', tmdbId: 9109, lastWatched: null }, ...work.library.filter((k) => k.status === 'queued')] } });
+		return void json(res, { success: true, data: { items: [{ id: '70', type: 'movie', plexId: '106', lastWatched: new Date(Date.now() - 425 * 864e5).toISOString() }, { id: '71', type: 'movie', tmdbId: 9109, lastWatched: null }, ...work.library.filter((k) => k.status === 'queued')].slice(0, Number(q.get('limit') ?? 50)) } });
 	const id = url.pathname.match(/^\/api\/(?:queue|library)\/([\w-]+)(\/protect)?$/);
 	if (!id) return void json(res, { success: true, data: work.leaving, total: work.leaving.length, summary: { totalItems: work.leaving.length } });
 	if ((req.method === 'POST') !== Boolean(id[2])) return void json(res, { success: false }, 404);

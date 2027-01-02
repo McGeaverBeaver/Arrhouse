@@ -7,7 +7,7 @@ import { cameBack, clearHandled, handle, isHandled, refuseHandled, settle } from
 import { ServiceError } from './http.js';
 import { findByGuid, getItem, mediaReady, sectionsFor, type Item } from './media.js';
 import { kindsOf, mayManage } from '#lib/rights.ts';
-import { keepIt, leaving, type Goodbye } from './prunerrxt.js';
+import { keepIt, leaving, type Goodbye, type Known } from './prunerrxt.js';
 import { DOWNLOADER_IDS, DOWNLOADERS, isDownloader, SERVICE_OF, type DownloaderId } from './downloaders.js';
 import { isAnothers, likely, plain, type Likely } from './release-names.js';
 import { requestsFor, titleDetails, toTitle, type Kind } from './seerr.js';
@@ -307,8 +307,9 @@ function ago(date?: string | null): string {
 	const [n, unit] = days < 60 ? [days, 'day'] : days < 730 ? [Math.round(days / 30.4), 'month'] : [Math.round(days / 365), 'year'];
 	return n === 0 ? 'last watched today' : `last watched ${plural(n, unit)} ago`;
 }
+const inDays = (days: number | null) => (days === null ? 'Leaves soon' : days < 1 ? 'Leaves today' : `Leaves in ${plural(days, 'day')}`);
 function goodbyeNote(g: Goodbye): string {
-	const when = g.held ? 'On hold in PrunerrXT' : g.daysRemaining < 1 ? 'Leaves today' : `Leaves in ${plural(g.daysRemaining, 'day')}`;
+	const when = g.held ? 'On hold in PrunerrXT' : inDays(g.daysRemaining);
 	return words(when, g.known ? ago(g.known.lastWatched) : '', g.size ? gigabytes(g.size) : '');
 }
 const goodbyeName = (g: Goodbye) => (g.kind === 'episode' && g.episodeNumber !== undefined && !/episode|s\d+\s*e\d+/i.test(g.title) ? `${g.title}, season ${g.seasonNumber}, episode ${g.episodeNumber}` : g.title);
@@ -425,12 +426,26 @@ export async function activity(user: Pick<SessionUser, 'id' | 'email' | 'role'>)
 		speed: speed >= 1e5 && !paused ? `${speed >= 1e6 ? Math.round(speed / 1e6) : (speed / 1e6).toFixed(1)} MB per second` : '',
 		watching: watched.list, capacity: watched.capacity,
 		leaving: await Promise.all((goodbyes.value ?? []).slice(0, HOLD_MOST).map(async (g) => {
-			const item = g.known?.plexId ? getItem(String(g.known.plexId), sections) : undefined;
+			const item = g.known && itemOf(g.known, sections);
 			const look = item ? fromItem(item) : g.known ? await lookOf(g.known.type === 'movie' ? 'movie' : 'tv', { tmdb: g.known.tmdbId, tvdb: g.known.tvdbId }, sections) : { poster: '', href: '' };
 			return { id: g.id, title: goodbyeName(g), note: goodbyeNote(g), ...look };
 		})),
 		moreLeaving: Math.max(0, (goodbyes.value?.length ?? 0) - HOLD_MOST)
 	};
+}
+
+/** The title in the library that PrunerrXT means. Its number from Plex can be an old one, that another title has now. */
+function itemOf({ plexId, tmdbId, tvdbId, type }: Known, sections: string[]) {
+	const kind = type === 'movie' ? 'movie' : 'show';
+	const numbers = [...(tmdbId ? [`tmdb://${tmdbId}`] : []), ...(tvdbId && kind === 'show' ? [`tvdb://${tvdbId}`] : [])];
+	const item = plexId ? getItem(String(plexId), sections) : undefined;
+	const has = item?.guids.split(' ') ?? [];
+	const other = numbers.some((n) => has.some((g) => g.startsWith(n.slice(0, 7)))) && !numbers.some((n) => has.includes(n));
+	if (item && item.type === kind && !other) return item;
+	for (const n of numbers) {
+		const found = findByGuid(kind, n, sections);
+		if (found) return found;
+	}
 }
 
 /** Whether somebody has a row of what is about to leave. */
@@ -441,13 +456,14 @@ export async function leavingFor(rights: readonly Right[], sections: string[]) {
 	if (!seesLeaving(rights)) return [];
 	const answer = leaving.get().then(({ value }) => (lastLeaving = value ?? []));
 	const list = await Promise.race([answer, new Promise<Goodbye[]>((r) => setTimeout(() => r(lastLeaving), 800))]);
+	// The same title can be on it more than once. The one that leaves first counts.
+	const seen = new Set<string>();
 	return list.flatMap((g) => {
-		if (g.kind === 'episode' || g.held || !g.known) return [];
-		const { plexId, tmdbId, tvdbId, type } = g.known;
-		const kind = type === 'movie' ? 'movie' as const : 'show' as const;
-		const item = (plexId ? getItem(String(plexId), sections) : undefined) ?? (tmdbId ? findByGuid(kind, `tmdb://${tmdbId}`, sections) : undefined) ?? (tvdbId && kind === 'show' ? findByGuid(kind, `tvdb://${tvdbId}`, sections) : undefined);
-		if (!item || !mayManage(rights, item.type === 'movie' ? 'movie' : 'tv')) return [];
-		return [{ key: item.key, title: item.title, poster: fromItem(item).poster, days: g.daysRemaining, when: g.daysRemaining < 1 ? 'Leaves today' : `Leaves in ${plural(g.daysRemaining, 'day')}`, line: goodbyeNote(g) }];
+		if (g.kind === 'episode' || g.held || !g.known || g.daysRemaining === null) return [];
+		const item = itemOf(g.known, sections);
+		if (!item || seen.has(item.key) || !mayManage(rights, item.type === 'movie' ? 'movie' : 'tv')) return [];
+		seen.add(item.key);
+		return [{ key: item.key, title: item.title, poster: fromItem(item).poster, days: g.daysRemaining, when: inDays(g.daysRemaining), line: goodbyeNote(g) }];
 	});
 }
 

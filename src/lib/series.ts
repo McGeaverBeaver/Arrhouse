@@ -1,3 +1,4 @@
+import { normalise } from './normalise.js';
 import type { Found, Place } from './types.ts';
 
 /** What nobody knows the year of goes to the end, unless it can be watched here or belongs to a series. */
@@ -16,13 +17,12 @@ export function together<T extends { key: string; place?: Place }>(list: T[]): T
 		return list.filter((o) => o.place?.id === t.place!.id).sort((a, b) => a.place!.at - b.place!.at);
 	});
 }
-const bare = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /** For the page of results: what is called exactly that, then each series, then everything else. */
 export function arranged<T extends { key: string; title: string; place?: Place }>(list: T[], q: string): { first: T[]; series: { place: Place; titles: T[] }[]; others: T[] } {
 	const groups = inGroups(list);
 	const singles = groups.filter((g) => !g.series).flatMap((g) => g.titles);
 	const series = groups.flatMap((g) => (g.series ? [{ place: g.series, titles: g.titles }] : []));
-	const first = series.length ? singles.filter((t) => bare(t.title) === bare(q)) : [];
+	const first = series.length ? singles.filter((t) => normalise(t.title) === normalise(q)) : [];
 	return { first, series, others: singles.filter((t) => !first.includes(t)) };
 }
 /** The same, with more than one movie of a series as a group. */

@@ -10,8 +10,19 @@
 	let view = $state.raw<View | null>(null);
 	let cleanup = $state.raw<Cleanup | null>(null);
 	const t = $derived(m.title);
+	const going = $derived(cleanup?.state === 'queued');
+	const kept = $derived(cleanup?.state === 'protected');
+	/** Put back on the list it has a day at least, also when it would have gone today. */
+	let back = $state(false);
+	const left = $derived(back ? Math.max(1, days) : days);
+	const inDays = (n: number) => `in ${n} ${n === 1 ? 'day' : 'days'}`;
 	const off = $derived(m.busy !== '' || !cleanup || cleanup.fixed);
-	m.also = async () => void (cleanup = (await m.call<{ cleanup: Cleanup | null }>({ get: 'cleanup' })).cleanup);
+	/** The one that was leaving. PrunerrXT can have the same title more than once. */
+	let copy: string | undefined;
+	m.also = async () => {
+		cleanup = (await m.call<{ cleanup: Cleanup | null }>({ get: 'cleanup' })).cleanup;
+		copy ??= cleanup?.copy;
+	};
 	onMount(() => {
 		void m.load();
 		void m.also();
@@ -27,8 +38,8 @@
 	<p class="soft">{line.charAt(0).toUpperCase() + line.slice(1)}</p>
 	{#if t && cleanup}
 		<div class="set">
-			<label class="switch"><span>{days < 1 ? 'Leaves today' : `Leaves in ${days} ${days === 1 ? 'day' : 'days'}`}<small>Turn this off to keep it</small></span><input type="checkbox" checked={cleanup.state === 'queued'} disabled={off} onchange={(e) => m.tick(e.currentTarget, (on) => (on ? { do: 'leave', days: Math.max(1, days) } : { do: 'stay' }))} /></label>
-			<label class="switch"><span>Always keep it<small>It never gets on this list again</small></span><input type="checkbox" checked={cleanup.state === 'protected'} disabled={off} onchange={(e) => m.tick(e.currentTarget, (on) => ({ do: 'protect', on }))} /></label>
+			<label class="switch"><span>{!going ? 'Not leaving' : left < 1 ? 'Leaves today' : `Leaves ${inDays(left)}`}<small>{going ? 'Turn this off to keep it' : kept ? 'It’s always kept' : `Turn this on to let it go ${inDays(Math.max(1, days))}`}</small></span><input type="checkbox" checked={going} disabled={off || kept} onchange={(e) => m.tick(e.currentTarget, (on) => ((back = true), on ? { do: 'leave', days: Math.max(1, days), copy } : { do: 'stay', copy }))} /></label>
+			<label class="switch"><span>Always keep it<small>It never gets on this list again</small></span><input type="checkbox" checked={kept} disabled={off} onchange={(e) => m.tick(e.currentTarget, (on) => ({ do: 'protect', on, copy }))} /></label>
 		</div>
 		<div class="acts last">
 			<a class="btn sec" href="/title/{at}?manage" data-sveltekit-preload-data="off">Manage {t.kind}</a>

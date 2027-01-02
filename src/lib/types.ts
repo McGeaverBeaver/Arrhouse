@@ -333,9 +333,10 @@ export type Change =
 	/** Looks at the disk again, and gets the latest about the title. */
 	| { do: 'rescan' }
 	/** PrunerrXT's list of what leaves the library. Nothing goes at once. */
-	| { do: 'protect'; on: boolean }
-	| { do: 'leave'; days: number }
-	| { do: 'stay' }
+	/** `copy` is PrunerrXT's own number, for a title that it has more than once. */
+	| { do: 'protect'; on: boolean; copy?: string }
+	| { do: 'leave'; days: number; copy?: string }
+	| { do: 'stay'; copy?: string }
 	/** Looks for what is monitored and out, but not there. */
 	| { do: 'missing' }
 	| { do: 'monitors'; how: Monitors }
@@ -390,8 +391,10 @@ export interface Added { message: string; log: string }
 
 /** After how many days PrunerrXT may delete a title. */
 export const WAITS = [7, 14, 30, 90];
+/** Something that was about to go may be put back with the days it had left. */
+export const LONGEST_WAIT = 365;
 /** What PrunerrXT is going to do with a title. */
-export interface Cleanup { state: 'free' | 'protected' | 'queued'; note: string; /** A protected collection holds it, so it can't be let go here. */ fixed: boolean }
+export interface Cleanup { state: 'free' | 'protected' | 'queued'; note: string; /** A protected collection holds it, so it can't be let go here. */ fixed: boolean; copy: string }
 
 /** Something a person watched, for admins. */
 export interface Watched { title: string; note: string }

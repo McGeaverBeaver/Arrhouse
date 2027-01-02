@@ -1698,9 +1698,9 @@ describe('managing a title', () => {
 		expect((await act('101', { do: 'leave', days: 7 })).message).toContain('It’s protected');
 		await act('101', { do: 'protect', on: false });
 		// Never at once, whatever is sent.
-		for (const days of [0, 1, -7, '7', undefined]) expect((await act('101', { do: 'leave', days })).status).toBe(400);
+		for (const days of [0, 1.5, 366, -7, '7', undefined]) expect((await act('101', { do: 'leave', days })).status).toBe(400);
 		expect((await act('201', { do: 'leave', days: 14 })).message).toBe('Kitchen Rivals is removed in 14 days, unless you change your mind.');
-		expect(await state('201')).toEqual({ state: 'queued', note: 'PrunerrXT removes it in 14 days.', fixed: false });
+		expect(await state('201')).toEqual({ state: 'queued', note: 'PrunerrXT removes it in 14 days.', fixed: false, copy: '81' });
 		await act('201', { do: 'stay' });
 		expect((await act('201', { do: 'stay' })).status).toBe(400);
 		expect(await state('201')).toMatchObject({ state: 'free' });
