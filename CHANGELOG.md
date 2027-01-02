@@ -8,7 +8,7 @@
 - **Default home page**, under Site in Settings, sets what everyone starts with. **Home page** is now only your own.
 - **Missing posters.** A show that TMDB has no poster of gets the one from TheTVDB, through Sonarr. Titles without any poster show their name instead of a single letter.
 - Logos of channels in the calendar are easier to read, such as white letters on a coloured tile.
-- Press the word **Calendar** on Home for the whole month.
+- Press the word **Calendar** on Home for the whole month, and **Recorded from TV** to record or cancel.
 
 ## 1.0.82
 

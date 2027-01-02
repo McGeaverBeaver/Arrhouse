@@ -1086,7 +1086,7 @@ describe('rows from other apps', () => {
 		const { html } = await family.go('/');
 		// Recording is for whoever has that right, so only they get the way there.
 		expect(html).not.toContain('href="/activity/tv"');
-		expect((await admin.go('/')).html).toContain('Record or cancel');
+		expect((await admin.go('/')).html).toMatch(/<a [^>]*href="\/activity\/tv"[^>]*>Recorded from TV/);
 		expect(html).not.toContain(KEYS.opendvr);
 		expect(html).toContain('On until 9:00 PM · Harbour TV');
 		expect(html).toContain('Last night · 30 min');

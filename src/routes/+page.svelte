@@ -101,10 +101,7 @@
 		{:else if id === 'watched' && data.watched.length > 2}
 			<section><Row title="Popular here" href="/browse/{PAGES.watched}" cards={data.watched} mixed {pick} /></section>
 		{:else if id === 'tv' && data.tv.length}
-			<section>
-				<Row title="Recorded from TV" cards={data.tv} wide />
-				{#if data.rights.includes('tv')}<div class="pad"><a class="txt" href="/activity/tv">Record or cancel</a></div>{/if}
-			</section>
+			<section><Row title="Recorded from TV" href={data.rights.includes('tv') ? '/activity/tv' : ''} cards={data.tv} wide /></section>
 		{:else if id === 'week' && (data.calendar || data.weekProblem)}
 			<section class="pad">
 				<h2 class="line"><a class="cal" href="/calendar">Calendar<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></a></h2>
