@@ -68,6 +68,8 @@ export function holding<K>(follow: (key: K, y: number) => void, done: () => void
 			node.addEventListener('touchmove', (e) => { if (held !== null && e.cancelable) e.preventDefault(); }, { signal, passive: false });
 			// Holding also opens a menu on some phones.
 			node.addEventListener('contextmenu', (e) => { if (listening) e.preventDefault(); }, { signal });
+			// A browser drags a picture by itself, and then the row stays behind.
+			node.addEventListener('dragstart', (e) => e.preventDefault(), { signal });
 			return () => gone.abort();
 		},
 		stop

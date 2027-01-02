@@ -10,6 +10,7 @@ let s: Awaited<ReturnType<typeof startStandIns>>;
 let app: App;
 let browser: Browser;
 let boss: Visitor;
+const ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#48c" d="M2 2h20v20H2z"/></svg>';
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 beforeAll(async () => {
 	s = await startStandIns();
@@ -18,7 +19,7 @@ beforeAll(async () => {
 	await v.post('/auth/local', { code: app.code() });
 	await v.post('/manage/sign-in?/save', { issuer: `${s.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, 'groups-admin': 'arrhouse-admins' });
 	for (const id of ['plex', 'seerr'] as const) await v.post('/manage?/save', { id, url: s[id], key: KEYS[id] });
-	for (let n = 1; n <= 14; n++) await v.post('/manage/apps?/save', { id: '0', name: `App ${n}`, url: `https://a${n}.example.com`, who: 'everyone' });
+	for (let n = 1; n <= 14; n++) await v.post('/manage/apps?/save', { id: '0', name: `App ${n}`, url: `https://a${n}.example.com`, who: 'everyone', icon: new File([ICON], 'i.svg') });
 	control.person = PEOPLE.admin;
 	boss = new Visitor(app.url);
 	await boss.go('/auth/login?with=authentik');
@@ -111,5 +112,32 @@ it.skipIf(!CHROME).each([['the rows of Home', '/settings/home'], ['the default H
 		await wait(300);
 		expect(await top()).toBeLessThan(low);
 		expect(await order(page)).toEqual(now);
+	} finally { await context.close(); }
+}, 60_000);
+
+it.skipIf(!CHROME).each([['the menu', '/settings/menu'], ['the order of the apps', '/manage/apps/arrange'], ['the Apps page', '/apps?arrange']])('moves a row of %s right away with a mouse, also by its picture', async (_, path) => {
+	const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+	try {
+		await context.addCookies([...boss.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
+		const page = await context.newPage();
+		await page.goto(app.url + path);
+		await page.waitForLoadState('networkidle');
+		await wait(300);
+		for (const part of ['.face img', '.name']) {
+			const first = await order(page);
+			const rows = page.locator('main ol > li').filter({ has: page.locator('.face img') });
+			const name = await rows.first().locator('.name').textContent();
+			const from = (await rows.first().locator(part).boundingBox())!;
+			const to = (await rows.nth(2).boundingBox())!;
+			await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+			await page.mouse.down();
+			await page.mouse.move(from.x + from.width / 2, to.y + to.height - 6, { steps: 15 });
+			await wait(100);
+			expect(await page.locator('main ol > li.held').count()).toBe(1);
+			await page.mouse.up();
+			await wait(350);
+			const at = first.indexOf(name!);
+			expect(await order(page)).toEqual(first.toSpliced(at, 1).toSpliced(at + 2, 0, name!));
+		}
 	} finally { await context.close(); }
 }, 60_000);
