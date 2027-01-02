@@ -125,7 +125,7 @@ const isNew = (c: Found) => !['ready', 'partial', 'elsewhere'].includes(c.status
 const DEEP = 40;
 /** There can be many rows on Home. */
 const ROW_DEEP = 12;
-async function notHere(get: (page: number) => Promise<{ titles: Title[]; total: number }>, enough: number, asker: Asker, sections: string[], deep = DEEP): Promise<{ found: { t: Title; c: Found }[]; all: boolean }> {
+async function notHere(get: (page: number) => Promise<{ titles: Title[]; total: number }>, enough: number, asker: Asker, sections: string[], deep = DEEP): Promise<{ found: { t: Title; c: Found }[]; all: boolean; failed: boolean }> {
 	const found = new Map<string, { t: Title; c: Found }>();
 	let failed = false;
 	for (let at = 1; at <= deep; at += 3) {
@@ -133,10 +133,10 @@ async function notHere(get: (page: number) => Promise<{ titles: Title[]; total: 
 		const titles = got.flatMap((g) => g.titles);
 		toFound(titles, asker, sections).forEach((c, i) => isNew(c) && found.set(`${titles[i].kind}-${titles[i].id}`, { t: titles[i], c }));
 		// A page that failed isn't the end of the list.
-		if ((at + 2) * THEIRS >= got[0].total) return { found: [...found.values()], all: !failed };
+		if ((at + 2) * THEIRS >= got[0].total) return { found: [...found.values()], all: !failed, failed };
 		if (found.size > enough) break;
 	}
-	return { found: [...found.values()], all: false };
+	return { found: [...found.values()], all: false, failed };
 }
 
 async function popular(user: SessionUser, asker: Asker, f: BrowseFilters): Promise<{ titles: Title[]; total: number; page: number }> {
@@ -333,7 +333,13 @@ export async function favoriteTitles(row: PagedRow, query: string, shows: { movi
 		const more = await Promise.all(kinds.map(async (kind) => {
 			const q = toSeerr(kind, as(f, kind), languages, country);
 			// Which ones were new is kept, and how they stand now is looked at each time.
-			const titles = await newKept.get([kind, new URLSearchParams(q), most, ...sections.toSorted()].join(' '), async () => (await notHere((n) => discover(kind, q, n, true), most, asker, sections, ROW_DEEP)).found.map((x) => x.t));
+			const key = [kind, new URLSearchParams(q), most, ...sections.toSorted()].join(' ');
+			const { titles, failed } = await newKept.get(key, async () => {
+				const { found, failed } = await notHere((n) => discover(kind, q, n, true), most, asker, sections, ROW_DEEP);
+				return { titles: found.map((x) => x.t), failed };
+			});
+			// Some may be missing, so the next look asks again.
+			if (failed) newKept.drop(key);
 			return toFound(titles, asker, sections).flatMap((c, i) => (isNew(c) ? [{ t: titles[i], c }] : []));
 		}));
 		return more.flat().sort((a, b) => (more.length > 1 ? BEST[f.sort](a.t, b.t) : 0)).slice(0, most).map((x) => x.c);

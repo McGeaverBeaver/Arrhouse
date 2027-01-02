@@ -64,3 +64,32 @@ it('3. still has a next page when one of Seerr’s pages fails', async () => {
 it('4. survives any order in the address', async () => {
 	expect((await (await as(PEOPLE.friend)).go('/search?q=har&sort=__proto__')).status).toBe(200);
 });
+
+const sql = (q: string) => { const d = new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 }); try { return d.prepare(q).all(); } finally { d.close(); } };
+it('5. leaves a deleted account alone after a backup was restored, without a restart', async () => {
+	boss = await as(PEOPLE.admin);
+	await (await as(PEOPLE.friend)).go('/');
+	// As in a backup from before 1.0.78.
+	sql('UPDATE users SET seerr_made = 0');
+	const password = 'a long password';
+	const body = new FormData();
+	body.append('password', password);
+	body.append('again', password);
+	const file = await (await fetch(`${app.url}/manage/backup/file`, { method: 'POST', body, redirect: 'manual', headers: { origin: app.url, cookie: [...boss.cookies].map(([k, v]) => `${k}=${v}`).join('; ') } })).arrayBuffer();
+	await boss.post('/manage/backup?/check', { file: new File([file], 'x.arrhouse'), password });
+	expect((await boss.post('/manage/backup?/restore', {})).url).toBe('/auth/restored');
+	await (await as(PEOPLE.friend)).go('/');
+	expect(sql("SELECT seerr_made FROM users WHERE id = 'u-friend'")).toEqual([{ seerr_made: 1 }]);
+}, 30_000);
+it('6. doesn’t keep a row for an hour when a page of it failed', async () => {
+	for (let i = 0; i < 45; i++) world.titles.push(worldTitle(i < 20 ? 9101 : 30_000 + i, 'movie', 'en'));
+	S.failPage = 2;
+	const dana = await as(PEOPLE.friend);
+	await dana.post('/browse/popular?/save', { name: 'Short', query: 'kind=movie&where=not' });
+	const fav = (await dana.go('/settings/home')).html.match(/fav\d+/)![0];
+	await dana.post('/settings/home?/order', { order: `${fav}.m,-popular,-forYou`, for: 'me' });
+	const row = async () => new Set((await dana.go('/')).html.match(/movie-300\d\d/g)).size;
+	expect(await row()).toBe(5);
+	S.failPage = 0;
+	expect(await row()).toBe(16);
+}, 30_000);

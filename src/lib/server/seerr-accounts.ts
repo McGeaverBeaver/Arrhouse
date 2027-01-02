@@ -53,11 +53,9 @@ export async function giveAccount(person: Person): Promise<boolean> {
 	return now;
 }
 /** Somebody who has one isn't given another after an admin deleted it, whoever made the first. */
-const had = new Set<string>();
 export function sawAccount(id: string) {
-	if (had.has(id)) return;
-	had.add(id);
-	db.prepare('UPDATE users SET seerr_made = 1 WHERE id = ? AND seerr_made = 0').run(id);
+	// Looked up each time, because a backup that is put back brings its own rows.
+	if (db.prepare('SELECT 1 FROM users WHERE id = ? AND seerr_made = 0').get(id)) db.prepare('UPDATE users SET seerr_made = 1 WHERE id = ?').run(id);
 }
 /** Also for people who haven't been here for a while. */
 export async function lookForAccounts() {

@@ -173,6 +173,7 @@ function remembered<T>(minutes: number, limit = 500, pause = 0) {
 			if (kept.size > limit) kept.delete(kept.keys().next().value!);
 			return value;
 		},
+		drop: (key: string) => void kept.delete(key),
 		clear: () => kept.clear()
 	};
 }
@@ -196,7 +197,7 @@ const peopleKept = remembered<Person>(60);
 const namesKept = remembered<string[]>(60);
 const studiosKept = remembered<Studio>(60);
 /** What of a list isn't in the library, for the rows on Home. */
-export const newKept = remembered<Title[]>(60, 400);
+export const newKept = remembered<{ titles: Title[]; failed: boolean }>(60, 400);
 const foundKept = remembered<{ titles: Title[]; total: number }>(60, 600);
 /** Lists that hardly ever change. */
 const genresKept = remembered<Genre[]>(24 * 60, 2, PAUSE);
