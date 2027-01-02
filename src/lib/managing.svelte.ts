@@ -76,7 +76,8 @@ export class Managing {
 		}
 		// It may go on as a task, and the way to stop that has to show at once.
 		void tasks.look();
-		if (body.do !== 'remove' || !message) await Promise.all([this.load(), this.also()]);
+		// A look that fails says so itself, and never keeps the buttons waiting.
+		if (body.do !== 'remove' || !message) await Promise.allSettled([this.load(), this.also()]);
 		this.busy = '';
 		return message;
 	}
@@ -96,7 +97,7 @@ export class Managing {
 		let timer: ReturnType<typeof setTimeout>;
 		const again = () =>
 			(timer = setTimeout(async () => {
-				if (this.title && !quiet() && !this.busy && document.visibilityState === 'visible') await Promise.all([this.load(), this.also()]);
+				if (this.title && !quiet() && !this.busy && document.visibilityState === 'visible') await Promise.allSettled([this.load(), this.also()]);
 				if (!this.#leaving.signal.aborted) again();
 			}, this.title?.downloads.length ? 10_000 : 60_000));
 		again();

@@ -115,3 +115,11 @@ it('says it’s safe only once a copy with another name is protected too', async
 	expect(left()).toEqual([]);
 	expect(await cleanup()).toMatchObject({ state: 'protected', fixed: false });
 });
+it('keeps every copy from Activity when the list says nothing more about its titles', async () => {
+	put('90', 3, {});
+	put('91', 6, { title: 'Die lange Flut', plexId: '88101' });
+	work.silent = true;
+	await settled();
+	expect((await owner.post('/activity?/keep', { id: '90' })).status).toBe(200);
+	expect(work.leaving.some((g) => ['90', '91'].includes(g.mediaItemId))).toBe(false);
+});

@@ -82,6 +82,13 @@ it('keeps every copy that PrunerrXT has of a title', async () => {
 	await done('movie', [1], { cleanup: 'free' });
 	expect(all().map((k) => k.status)).toEqual(['active', 'active', 'active']);
 });
+it('keeps a show’s copy that has no number from TheTVDB', async () => {
+	const show = work.library.find((k) => k.id === '81')!;
+	Object.assign(show, { tmdbId: 82010 });
+	work.library.push({ ...show, id: '91', tvdbId: null, status: 'queued' } as never);
+	await done('tv', [1], { cleanup: 'protected' });
+	expect(work.library.filter((k) => ['81', '91'].includes(k.id)).map((k) => k.isProtected)).toEqual([true, true]);
+});
 it('doesn’t call a title safe when only one copy of it is protected', async () => {
 	const [one] = work.library.splice(0, 1);
 	work.library.push({ ...one, id: '90', status: 'protected', isProtected: true, protectedByCollection: { title: 'Keepers' } } as never, { ...one, id: '91', status: 'queued' } as never);

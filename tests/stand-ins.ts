@@ -273,6 +273,8 @@ const fresh = () => ({
 		}
 	],
 	/** What PrunerrXT knows of the library. */
+	/** PrunerrXT has its list, but doesn't say more about the titles on it. */
+	silent: false,
 	library: [
 		{ id: '80', type: 'movie', title: 'The Long Tide', plexId: '101', tmdbId: 9101, status: 'active', isProtected: false, protectedByCollection: null as null | { title: string } },
 		// Written differently there, so its name alone doesn't find it.
@@ -473,6 +475,7 @@ const prunerrxt: Handler = (req, res, url, body) => {
 	const q = url.searchParams;
 	if (url.pathname === '/api/library' && q.get('status') !== 'queued')
 		return void json(res, { success: true, data: { items: work.library.filter((k) => (q.get('type') === 'show' ? 'tv' : q.get('type')) === k.type && k.title.toLowerCase().includes((q.get('search') ?? '').toLowerCase())) } });
+	if (url.pathname === '/api/library' && work.silent) return void res.writeHead(500).end();
 	const one = url.pathname.match(/^\/api\/(library|queue)\/(\d+)(?:\/(protect|mark-deletion))?$/);
 	const mine = work.library.find((k) => k.id === one?.[2]);
 	if (one && mine) {

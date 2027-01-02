@@ -648,6 +648,8 @@ export async function keepTitle(id: string, who: string): Promise<Done> {
 	await keepIt(item, who);
 	try {
 		if (item.kind !== 'episode') await keepOthers(item, who);
+	} catch {
+		throw new ServiceError(`${goodbyeName(item)} is kept, but PrunerrXT can have another copy of it on the list. Look again in a moment.`);
 	} finally {
 		forgetCleanup();
 	}

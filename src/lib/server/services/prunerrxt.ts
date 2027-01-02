@@ -39,8 +39,8 @@ export const leaving = recent(async (): Promise<Goodbye[] | null> => {
 		.filter((q) => q.deletionAction !== 'unmonitor_only')
 		.map((q) => ({ ...q, daysRemaining: Number.isFinite(q.daysRemaining) ? Math.max(0, Math.floor(q.daysRemaining!)) : null, known: known.get(q.mediaItemId) }))
 		.sort((a, b) => (a.daysRemaining ?? 1e6) - (b.daysRemaining ?? 1e6));
-	// It counts in days.
-}, () => 300);
+	// It counts in days. Without what it knows of the titles, Home has nothing to show, so that's asked again sooner.
+}, (list) => (list?.length && !list.some((g) => g.known) ? 30 : 300));
 
 interface Wanted { /** Its own number, where that is known. */ copy?: string; title: string; movie: boolean; key?: string; tmdb?: number | null; tvdb?: number | null }
 
@@ -61,19 +61,23 @@ export function forgetCleanup() {
 	shelves.tv.forget();
 }
 
+/** A show can have an entry without TheTVDB's number. TMDB's finds it, from Sonarr or from the entries that have both. */
+const numbersOf = (w: Pick<Wanted, 'tmdb'>, mine: Known[]) => [...new Set([w.tmdb, ...mine.map((k) => k.tmdbId)])].filter((n) => !!n) as number[];
+
 /**
  * PrunerrXT's own entries for a title, the one that counts first. It can have a title more than once, also under another name,
  * and doesn't know every title. Before something is changed, all of it is read again.
  */
 export async function entryOf(w: Wanted, change = false): Promise<Known[]> {
-	// Plex's number can be an old one that another title has now, so it only counts where there is nothing better.
-	const same = (k: Known) => {
-		const [its, wanted] = !w.movie && k.tvdbId && w.tvdb ? [k.tvdbId, w.tvdb] : [k.tmdbId, w.tmdb];
-		return its && wanted ? its === wanted : w.key !== undefined && String(k.plexId ?? '') === w.key;
-	};
 	if (change) forgetCleanup();
 	const [all, going] = await Promise.all([shelves[w.movie ? 'movie' : 'tv'].get(), leaving.get()]);
 	if (all.value === null) throw new ServiceError(all.error);
+	const numbers = numbersOf(w, w.movie ? [] : all.value.filter((k) => k.tvdbId && k.tvdbId === w.tvdb));
+	// Plex's number can be an old one that another title has now, so it only counts where there is nothing better.
+	const same = (k: Known) => {
+		if (!w.movie && k.tvdbId && w.tvdb) return k.tvdbId === w.tvdb;
+		return k.tmdbId && numbers.length ? numbers.includes(k.tmdbId) : w.key !== undefined && String(k.plexId ?? '') === w.key;
+	};
 	const found = new Map(all.value.filter(same).map((k) => [k.id, k]));
 	const order = (going.value ?? []).filter((g) => g.kind !== 'episode').map((g) => g.mediaItemId);
 	if (!change) {
@@ -90,8 +94,12 @@ export async function entryOf(w: Wanted, change = false): Promise<Known[]> {
 /** The same for several at once, with a single question. */
 export async function entriesOf(movie: boolean): Promise<(w: Pick<Wanted, 'tmdb' | 'tvdb'>) => Known[]> {
 	const items = await everything(movie);
-	const by = Map.groupBy(items.sort((a, b) => rank(a) - rank(b)), (k) => (movie ? k.tmdbId : k.tvdbId));
-	return (w) => by.get((movie ? w.tmdb : w.tvdb) || -1) ?? [];
+	const shows = Map.groupBy(movie ? [] : items.filter((k) => k.tvdbId), (k) => k.tvdbId);
+	const others = Map.groupBy(items.filter((k) => k.tmdbId && (movie || !k.tvdbId)), (k) => k.tmdbId);
+	return (w) => {
+		const mine = (w.tvdb && shows.get(w.tvdb)) || [];
+		return [...mine, ...numbersOf(w, mine).flatMap((n) => others.get(n) ?? [])].sort((a, b) => rank(a) - rank(b));
+	};
 }
 const write = (path: string, method: string, body?: object) => {
 	const { url, headers } = at();
@@ -111,10 +119,20 @@ export async function stayAll(all: Known[]) {
 }
 
 /** The other entries of a title, when one of them was kept. They would still remove it. */
-export async function keepOthers({ known: k }: Goodbye, who: string) {
-	if (!k) return;
+export async function keepOthers({ known, mediaItemId }: Goodbye, who: string) {
+	let k = known;
+	if (!k) {
+		// The list came without what it knows of each title, so it's looked up.
+		forgetCleanup();
+		for (const shelf of [shelves.movie, shelves.tv]) {
+			const { value, error } = await shelf.get();
+			if (value === null) throw new ServiceError(error);
+			k ??= value.find((o) => o.id === mediaItemId);
+		}
+		if (!k) return;
+	}
 	const all = await entryOf({ title: k.title ?? '', movie: k.type === 'movie', tmdb: k.tmdbId, tvdb: k.tvdbId }, true);
-	const open = all.filter((o) => o.id !== k.id && !o.isProtected);
+	const open = all.filter((o) => o.id !== mediaItemId && !o.isProtected);
 	if (open.length) await protectAll(open, true, who);
 }
 
