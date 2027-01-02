@@ -1642,7 +1642,7 @@ describe('managing a title', () => {
 		await act('101', { do: 'remove', id: 31, files: true });
 		// A series that is followed doesn't bring it back.
 		const db = new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
-		expect(db.prepare('SELECT movie FROM followed_movies').all()).toEqual([{ movie: 9101 }]);
+		expect(db.prepare('SELECT movie FROM followed_movies').all()).toContainEqual({ movie: 9101 });
 		db.close();
 		expect(shelf.asked.map((a) => a.trim())).toEqual([
 			'sonarr DELETE /episodefile/bulk {"episodeFileIds":[502]}', 'sonarr DELETE /episodefile/bulk {"episodeFileIds":[501,503]}', 'sonarr DELETE /series/12?deleteFiles=false',

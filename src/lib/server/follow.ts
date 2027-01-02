@@ -1,9 +1,10 @@
 import type { SessionUser } from '#lib/types.ts';
 import { audit, db } from './db.js';
+import { isDealt, noteThere } from './dealt.js';
 import { connection } from './services/connections.js';
 import { ServiceError } from './services/http.js';
 import { addByItself, moviesThere } from './services/library.js';
-import { blockedTitles, notOutYet, series, type Title } from './services/seerr.js';
+import { blockedTitles, notOutYet, scanRadarrNow, series, type Title } from './services/seerr.js';
 import { inTurn } from './turns.js';
 
 /**
@@ -17,9 +18,6 @@ interface Row { series: number; name: string; since: string; checked: number; pr
 const DAY = 86_400_000;
 const today = () => new Date().toLocaleDateString('en-CA');
 const rowOf = (id: number) => db.prepare('SELECT * FROM followed WHERE series = ?').get(id) as unknown as Row | undefined;
-const isDealt = (movie: number) => db.prepare('SELECT 1 FROM followed_movies WHERE movie = ?').get(movie) !== undefined;
-/** From now on no series brings this movie. Also for what somebody deletes, whether its series is followed or not. */
-export const dealtWith = (movie: number) => void db.prepare('INSERT OR IGNORE INTO followed_movies (movie) VALUES (?)').run(movie);
 
 export interface Follow { on: boolean; next: string; problem: string }
 /** For the page of a series. Only for who manages movies. */
@@ -32,30 +30,43 @@ export function followOf(id: number, titles: Title[]): Follow | null {
 
 /** One series. Whatever fails leaves the movie as it was, so it is tried again the next day. */
 async function look(row: Row): Promise<void> {
-	const { titles } = await series(row.series);
-	const [there, blocked] = await Promise.all([moviesThere(), blockedTitles()]);
+	// Reading Radarr's list notes all that is there. That comes before anything else can fail.
+	await moviesThere();
+	const [{ titles }, blocked] = await Promise.all([series(row.series), blockedTitles()]);
+	let wrong: ServiceError | null = null;
+	let some = false;
 	for (const t of titles) {
-		if (isDealt(t.id)) continue;
-		if (there.has(t.id) || (t.date && t.date.slice(0, 10) < row.since)) dealtWith(t.id);
-		// Without a date nobody knows yet whether it will be made at all. What an admin blocked stays away.
-		else if (t.date && !blocked.some((b) => b.kind === 'movie' && b.id === t.id) && rowOf(row.series)) {
-			const profile = await addByItself(t.id);
-			dealtWith(t.id);
-			audit('Arrhouse', profile ? `Added ${t.title} to Radarr, in ${profile}, because ${row.name} is followed` : `${t.title} from ${row.name} was in Radarr already`);
+		// Without a date nobody knows yet whether it will be made at all. A date can still change, so what is too old isn't noted. What an admin blocked stays away.
+		if (isDealt(t.id) || !t.date || t.date.slice(0, 10) < row.since || blocked.some((b) => b.kind === 'movie' && b.id === t.id) || !rowOf(row.series)) continue;
+		let profile = '';
+		try {
+			profile = await addByItself(t.id);
+		} catch (error) {
+			if (!(error instanceof ServiceError)) throw error;
+			wrong ??= error;
+			// Radarr can have taken it all the same. Without an answer to this either, the others wait for the next day too.
+			await moviesThere();
+			if (!isDealt(t.id)) continue;
 		}
+		noteThere([{ tmdbId: t.id }]);
+		some = true;
+		audit('Arrhouse', profile ? `Added ${t.title} to Radarr, in ${profile}, because ${row.name} is followed` : `${t.title} from ${row.name} is in Radarr`);
 	}
+	if (some) scanRadarrNow();
+	if (wrong) throw wrong;
 }
 
 export function follow(user: SessionUser, id: number, on: boolean): Promise<{ ok: boolean; message: string }> {
+	if (!on) {
+		// This needs nobody else, so it never waits for a look that is going on.
+		const row = rowOf(id);
+		// What was dealt with stays known, so turning it on again brings nothing back.
+		db.prepare('DELETE FROM followed WHERE series = ?').run(id);
+		if (row) audit(user.name, `Turned off new movies by themselves for ${row.name}`);
+		return Promise.resolve({ ok: true, message: 'New movies aren’t added by themselves anymore.' });
+	}
 	return inTurn('follow', async () => {
 		if (!connection('radarr')) return { ok: false, message: 'Radarr isn’t connected.' };
-		if (!on) {
-			const row = rowOf(id);
-			// What was dealt with stays known, so turning it on again brings nothing back.
-			db.prepare('DELETE FROM followed WHERE series = ?').run(id);
-			if (row) audit(user.name, `Turned off new movies by themselves for ${row.name}`);
-			return { ok: true, message: 'New movies aren’t added by themselves anymore.' };
-		}
 		if (rowOf(id)) return { ok: true, message: 'New movies are added by themselves.' };
 		try {
 			const { name } = await series(id);
@@ -67,7 +78,8 @@ export function follow(user: SessionUser, id: number, on: boolean): Promise<{ ok
 			if (!(error instanceof ServiceError)) throw error;
 			return { ok: false, message: 'That didn’t work, because the series can’t be looked up right now. Try again later.' };
 		}
-		await check(rowOf(id)!);
+		const mine = rowOf(id);
+		if (mine) await check(mine);
 		return { ok: true, message: rowOf(id)?.problem ? 'It’s on, and tries again tomorrow.' : 'New movies are added by themselves.' };
 	});
 }

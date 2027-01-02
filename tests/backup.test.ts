@@ -346,6 +346,8 @@ it('replaces a site that is in use, after saving it', async () => {
 	const log = read<{ n: number }>(app, 'SELECT count(*) AS n FROM audit')[0].n;
 	await robin.post('/manage/appearance?/save', { name: 'Something else', accent: '#ffffff' });
 	await robin.post('/manage/apps?/save', { name: 'New', url: 'https://new.example.com/', who: 'everyone' });
+	// A movie that came and went after the backup stays away after restoring it too.
+	write(app, 'INSERT INTO followed_movies VALUES (424242)');
 	const changed = state(app);
 	expect(changed).not.toEqual(then);
 	expect((await check(robin, made)).html).toContain('Replace everything');
@@ -354,6 +356,8 @@ it('replaces a site that is in use, after saving it', async () => {
 	expect((await robin.post('/manage/backup?/restore', {})).html).toContain('That took too long');
 	await check(robin, made);
 	expect((await robin.post('/manage/backup?/restore', {})).url).toBe('/auth/restored');
+	expect(state(app).followed_movies).toContain('{"movie":424242}');
+	write(app, 'DELETE FROM followed_movies WHERE movie = 424242');
 	expect(state(app)).toEqual(then);
 	expect(read<{ n: number }>(app, 'SELECT count(*) AS n FROM audit')[0].n).toBeLessThanOrEqual(log + 1);
 

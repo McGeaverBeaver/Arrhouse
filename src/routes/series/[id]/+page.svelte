@@ -12,6 +12,11 @@
 	let { data, form } = $props();
 	const here = $derived(data.cards.filter((c) => c.play).length);
 	let pickedKey = $state('');
+	let follows = $state<HTMLInputElement>();
+	// The browser has changed it already, so it goes back when that was refused.
+	$effect(() => {
+		if (form && !form.ok && follows && data.follow) follows.checked = data.follow.on;
+	});
 	const picked = $derived(data.cards.find((c) => c.key === pickedKey));
 </script>
 
@@ -26,7 +31,7 @@
 		{#if data.text}<p class="text">{data.text}</p>{/if}
 		{#if data.cards.some((c) => c.request)}<Series of={{ id: data.id, name: data.name }} kind="pri" big />{/if}
 		{#if data.follow}<form class="follow" method="POST" action="?/follow" {@attach keep}>
-			<label class="switch"><span>Add new movies by itself<small>{data.follow.next} Movies you removed don’t come back.</small></span><input type="checkbox" role="switch" name="on" checked={data.follow.on} onchange={(e) => e.currentTarget.form?.requestSubmit()} /></label>
+			<label class="switch"><span>Add new movies by itself<small>{data.follow.next} Movies you removed don’t come back.</small></span><input bind:this={follows} type="checkbox" role="switch" name="on" checked={data.follow.on} onchange={(e) => e.currentTarget.form?.requestSubmit()} /></label>
 			{#if data.follow.problem}<p class="warn">It didn’t work last time: {data.follow.problem}</p>{/if}
 			<noscript><button class="btn sec">Save</button></noscript>
 		</form>{/if}

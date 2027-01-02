@@ -1101,6 +1101,9 @@ export function checkLibrarySoon() {
 	checking = setTimeout(() => void call('/settings/jobs/availability-sync/run', {}, { method: 'POST' }).catch((error) => console.error('Seerr could not check the library:', error instanceof Error ? error.message : error)), 10 * 60_000).unref();
 }
 
+/** Seerr looks at Radarr once a day. After a movie was added it does that now, so its page doesn't offer to ask for it. */
+export const scanRadarrNow = () => void call('/settings/jobs/radarr-scan/run', {}, { method: 'POST' }).catch((error) => console.error('Seerr could not look at Radarr:', error instanceof Error ? error.message : error));
+
 /** Whether somebody may only ask for so many seasons in Seerr. */
 export const hasShowLimit = async (account: number) => Boolean((await call<{ tv?: { limit?: number } }>(`/user/${account}/quota`)).tv?.limit);
 

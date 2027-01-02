@@ -1,4 +1,4 @@
-import { dealtWith } from '../follow.js';
+import { dealtWith } from '../dealt.js';
 import { audit } from '../db.js';
 import { inTurn } from '../turns.js';
 import { connection } from './connections.js';

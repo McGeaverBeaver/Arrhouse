@@ -1,3 +1,4 @@
+import { noteThere } from '../dealt.js';
 import { connection } from './connections.js';
 import { getJson, join, request, ServiceError } from './http.js';
 import { recent } from './recent.js';
@@ -55,7 +56,9 @@ function at(id: Arr): { url: string; headers: Record<string, string> } {
 /** Never throws before it is waited for, so asking for two things at once can't leave one of them uncaught. */
 export async function read<T>(id: Arr, path: string, query: Record<string, string> = {}, timeout = 5000): Promise<T> {
 	const { url, headers } = at(id);
-	return getJson<T>(join(url, `/api/v3${path}`, query), headers, timeout);
+	const answer = await getJson<T>(join(url, `/api/v3${path}`, query), headers, timeout);
+	if (id === 'radarr' && path === '/movie') noteThere(answer);
+	return answer;
 }
 export async function send(id: Arr, method: string, path: string, query: Record<string, string>, body?: unknown, timeout = 15_000): Promise<Response> {
 	const { url, headers } = at(id);

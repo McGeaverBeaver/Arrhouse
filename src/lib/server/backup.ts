@@ -292,6 +292,8 @@ export function putBack(c: Contents, also: () => void) {
 	try {
 		atomically(() => {
 			const pushKey = getSetting('push_public');
+			// What was removed here since the backup stays away, so these are added to it.
+			const dealt = (db.prepare('SELECT movie FROM followed_movies').all() as { movie: number }[]).map((r) => r.movie);
 			for (const table of [...Object.keys(TABLES).reverse(), 'sessions', 'items', 'sees', 'tests']) db.exec(`DELETE FROM ${table}`);
 			const names = (db.prepare('SELECT name FROM settings').all() as { name: string }[]).map((s) => s.name);
 			for (const name of names) if (SETTINGS.some(([which]) => which.test(name)) || name.startsWith('secret:')) setSetting(name, '');
@@ -304,6 +306,7 @@ export function putBack(c: Contents, also: () => void) {
 				}
 			// What came out since this backup may have been added and removed again, and nobody knows that anymore.
 			db.prepare('UPDATE followed SET since = ?, checked = 0').run(new Date().toLocaleDateString('en-CA'));
+			db.prepare('INSERT OR IGNORE INTO followed_movies (movie) SELECT value FROM json_each(?)').run(JSON.stringify(dealt));
 			dropGone();
 			// A device that has notifications here goes on with them once the same person has signed in on it again.
 			db.exec(getSetting('push_public') === pushKey ? "UPDATE pushes SET session = ''" : 'DELETE FROM pushes');
