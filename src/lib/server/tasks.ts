@@ -24,6 +24,7 @@ export interface Job {
 	kind: Kind; /** Such as "Delete 568 movies". */ name: string; total: number; parts: Part[];
 	/** What is said when all of it is done, such as how many there were. */ end: () => string;
 	/** For the record of changes, about what is done so far. Left out when it's in there already. */ log?: (done: number) => string;
+	/** When a part breaks off halfway: what was changed in it, for the note and for the record. Empty when that was nothing. */ half?: () => { note: string; log: string } | null;
 	/** Which title it's about, such as "sonarr-12". */ about?: string;
 	/** Waits for the ones before it of the same kind. */ queue?: boolean;
 	/** Nothing is said when it went well. */ quiet?: boolean;
@@ -115,8 +116,10 @@ async function work(id: number, job: Job, mine: Running, from: string) {
 	} catch (error) {
 		if (!(error instanceof ServiceError)) console.error('A task failed:', error);
 		const lost = t.trying > 0 && unanswered(error);
+		const half = job.half?.();
+		if (half) t.log = t.log && t.done ? `${t.log}. ${half.log}` : half.log;
 		if (lost && job.log) t.log = `${t.log || `${t.name}, cut off`}. ${maybe(t)}`;
-		end(id, 'failed', `${soFar(t)} done. ${lost ? `${maybe(t)} ` : ''}${error instanceof ServiceError ? error.message : 'Then something went wrong.'}`);
+		end(id, 'failed', `${half ? `${t.done ? `${soFar(t)} done, and partly` : 'Partly done'}: ${half.note}` : `${soFar(t)} done`}. ${lost ? `${maybe(t)} ` : ''}${error instanceof ServiceError ? error.message : 'Then something went wrong.'}`);
 	} finally {
 		going.delete(id);
 		if (t.log) audit(t.who, t.log);

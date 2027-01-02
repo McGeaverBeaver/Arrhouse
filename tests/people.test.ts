@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { App, Visitor, wordsOf } from './app.ts';
-import { control, KEYS, LIBRARY, PEOPLE, seerrState, startStandIns } from './stand-ins.ts';
+import { control, KEYS, LIBRARY, PEOPLE, seerrState, startStandIns, world, worldTitle } from './stand-ins.ts';
 
 /** The pages of people and studios, and who made a title. */
 let s: Awaited<ReturnType<typeof startStandIns>>;
@@ -143,6 +143,31 @@ it('knows people by the name that is used here, when TMDB lists them in other le
 	expect(await suggest('stone')).toEqual([]);
 	expect(wordsOf((await v.go('/person/91')).html)).toContain('Jade Lantern');
 	expect((await v.go('/search?q=jade+lantern')).html).toMatch(/exact:\{who:\{name:"Jade Lantern"/);
+});
+
+it('puts somebody well known before a title by that name which hardly anybody looks for', async () => {
+	const v = await as(PEOPLE.friend);
+	// An actor whom TMDB lists in other letters, and a movie from long ago that is called like them.
+	const look = async (name: string, title: number, person: number) => {
+		world.called = { name, results: [
+			{ ...worldTitle(7001, 'movie', 'en'), title: name, popularity: title },
+			...Array.from({ length: 12 }, (_, i) => ({ ...worldTitle(7100 + i, 'movie', 'en'), title: `${name}: Part ${i}`, popularity: 2 })),
+			{ id: 91, mediaType: 'person', name: '翡翠玉', adult: false, profilePath: '/ruth.jpg', popularity: person, knownFor: [worldTitle(501, 'movie', 'en')] }
+		] };
+		const [box, page] = [JSON.parse((await v.go(`/search/suggest?q=${encodeURIComponent(name)}&more`)).html) as { key: string; who?: string; top?: boolean }[], (await v.go(`/search?q=${encodeURIComponent(name)}`)).html];
+		return { box, page };
+	};
+	const star = await look('Yu Feicui', 0.4, 9);
+	expect(star.box[0]).toMatchObject({ key: 'person-91', top: true });
+	expect(star.box.some((s) => s.key === 'movie-7001')).toBe(true);
+	expect(star.page).toMatch(/exact:\{who:\{name:"Yu Feicui"/);
+	// When the title is the better known one, it stays first, and the person is still on top of the page.
+	const film = await look('Little Jade', 40, 9);
+	expect(film.box.find((s) => !s.who)?.key).toBe('movie-7001');
+	expect(film.box.some((s) => s.key === 'person-91')).toBe(true);
+	expect(film.page).toMatch(/namesakes:\[\{name:"Little Jade"/);
+	expect(film.page).toContain('exact:null');
+	world.called = null;
 });
 
 it('says so when there is nobody, or no answer', async () => {

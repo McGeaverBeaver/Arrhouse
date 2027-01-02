@@ -52,7 +52,7 @@
 		return Object.hasOwn(SORT, f.sort) ? some.sort(SORT[f.sort]) : some;
 	});
 	const set = $derived([f.genre, f.year, f.where, f.language].filter((x) => x.length).length);
-	const count = $derived(all.length + (outside?.people.length ?? 0) + (who ? 1 : 0));
+	const count = $derived(all.length + (outside?.people.length ?? 0) + (outside?.namesakes.length ?? 0) + (who ? 1 : 0));
 	const head = $derived(
 		!data.q ? 'New in the library' : count ? `Results for “${data.q}”` : looking ? `Looking for “${data.q}”…` : guesses.length ? `Nothing is called “${data.q}”` : outside?.failed ? `“${data.q}” isn’t in the library` : `Nothing found for “${data.q}”`
 	);
@@ -108,6 +108,7 @@
 		{/if}
 		{#if data.genres.length}<div class="genres">{#each data.genres as g (g.href)}<a href={g.href} style:--tone={toneOf(Number(g.tone))} data-sveltekit-preload-data="off"><span class="soft">Genre</span>{g.title}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></a>{/each}</div>{/if}
 		{#if who}<div class="person"><Who {who} /><a class="btn sec" href={who.href} data-sveltekit-preload-data="off">About {who.name}</a></div>{/if}
+		{#each outside?.namesakes ?? [] as w (w.href)}<div class="person"><Who who={w} /><a class="btn sec" href={w.href} data-sveltekit-preload-data="off">About {w.name}</a></div>{/each}
 		{#if all.length}
 			<form bind:this={bar} class="bar" onchange={send} onsubmit={(e) => e.preventDefault()}>
 				<input type="hidden" name="q" value={data.q} />

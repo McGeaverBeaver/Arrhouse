@@ -692,9 +692,9 @@ export const OUTSIDE = [
 /** What TMDB suggests to people who like a title. 605 is on the server under its name only. */
 export const ALIKE: Record<string, number[]> = { 'movie-9101': [602, 9102, 601, 604, 504, 605, 501, 603], 'tv-9201': [611, 9201, 610] };
 /** Titles for tests about languages: those out in the world, and what the library's own were made in. */
-export const world = { /** Where every title is streaming. */ streams: [] as object[], /** What TMDB says of a show. The others go on. */ runs: {} as Record<number, string>, /** Where shows are on, by TMDB. */ networks: {} as Record<number, { id: number; name: string; logoPath: string | null }[]>, titles: [] as (typeof OUTSIDE)[number][], library: {} as Record<string, string>, asked: [] as string[], /** What somebody browsed for, with everything it was asked with. */ videos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }] as { site: string; type: string; key: string; name?: string }[], browsed: [] as string[] };
+export const world = { /** What else a search finds, when somebody types exactly this name. */ called: null as null | { name: string; results: object[] }, /** Where every title is streaming. */ streams: [] as object[], /** What TMDB says of a show. The others go on. */ runs: {} as Record<number, string>, /** Where shows are on, by TMDB. */ networks: {} as Record<number, { id: number; name: string; logoPath: string | null }[]>, titles: [] as (typeof OUTSIDE)[number][], library: {} as Record<string, string>, asked: [] as string[], /** What somebody browsed for, with everything it was asked with. */ videos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }] as { site: string; type: string; key: string; name?: string }[], browsed: [] as string[] };
 export const worldTitle = (id: number, mediaType: 'movie' | 'tv', originalLanguage: string) => title(id, mediaType, `Title ${id}`, 'x', { originalLanguage });
-export const seerrState = { /** Whom Seerr can find on the media server, and whom it was asked to take over. */ friends: [] as { id: string; name: string; email: string }[], imports: [] as string[], /** Accounts with a limit of their own there, and how often it was told to look at the library. */ limited: [] as number[], checks: 0, /** Shows that TVDB knows. */ tvdb: {} as Record<number, number>, /** By Rotten Tomatoes, and which ones were asked for. */ scores: {} as Record<string, object>, scored: [] as string[], /** A fifth season of every show that hasn't begun. */ announced: false, jellyfin: null as null | { serverId: string }, sonarr: [] as object[], radarr: [] as object[], session: '', users: [] as SeerrUser[], media: [] as Media[], requests: [] as Ask[], /** Nobody may ask for these. Before Seerr 3 the list had another name. */ blocked: [] as { tmdbId: number; mediaType: string; title?: string; user: SeerrUser; createdAt: string }[], old: false, next: 1, alike: [] as string[], searches: [] as string[] };
+export const seerrState = { /** Whom Seerr can find on the media server, and whom it was asked to take over. */ friends: [] as { id: string; name: string; email: string }[], imports: [] as string[], /** Accounts with a limit of their own there, and how often it was told to look at the library. */ limited: [] as number[], checks: 0, /** Shows that TVDB knows. */ tvdb: {} as Record<number, number>, /** By Rotten Tomatoes, and which ones were asked for. */ scores: {} as Record<string, object>, scored: [] as string[], /** A fifth season of every show that hasn't begun. */ announced: false, jellyfin: null as null | { serverId: string }, sonarr: [] as object[], radarr: [] as object[], session: '', users: [] as SeerrUser[], media: [] as Media[], requests: [] as Ask[], /** Nobody may ask for these. Before Seerr 3 the list had another name. */ blocked: [] as { tmdbId: number; mediaType: string; title?: string; user: SeerrUser; createdAt: string }[], old: false, /** It can't block anything right now. */ jammed: false, next: 1, alike: [] as string[], searches: [] as string[] };
 export function resetSeerr() {
 	seerrState.users = [
 		{ id: 1, email: 'owner@example.com', plexUsername: 'owner', displayName: 'Owner', permissions: 2, left: 99 },
@@ -756,6 +756,7 @@ const seerr: Handler = (req, res, url, body) => {
 		const q = url.searchParams.get('query')!.toLowerCase();
 		return void json(res, { results: [...OUTSIDE.filter((t) => ((t as { title?: string }).title ?? (t as { name?: string }).name)!.toLowerCase().includes(q)).map(withInfo), { id: 7, mediaType: 'person', name: 'Harry Person' },
 			...['Ruth Hallam', 'Ruth Harper', 'Ruthless Nobody'].flatMap((name, i) => (name.toLowerCase().includes(q) ? [{ id: 71 + i * 10, mediaType: 'person', name, adult: false, profilePath: i === 2 ? null : '/ruth.jpg', knownFor: [withInfo(OUTSIDE[0]), withInfo(OUTSIDE[2])] }] : [])),
+			...(world.called?.name.toLowerCase() === q ? world.called.results : []),
 			// TMDB finds these by another name, and doesn't say by which.
 			...(/jade|stone/.test(q) ? [[91, '翡翠玉'], [92, '石頭']] : []).map(([id, name]) => ({ id, mediaType: 'person', name, adult: false, profilePath: '/ruth.jpg', knownFor: [withInfo(OUTSIDE[0])] }))] });
 	}
@@ -771,7 +772,7 @@ const seerr: Handler = (req, res, url, body) => {
 		cast: [{ ...known(602), character: '' }, { ...known(9201), character: 'Self', episodeCount: 1 }, { ...known(9101), character: 'Ada' }, { ...known(9301), character: 'A secret part' }, { ...known(501), character: 'Ivy', voteCount: 900 }, { ...known(505), character: 'x' }, { ...known(605), character: 'Pilot' }, { ...known(610), character: 'Herself', episodeCount: 40, voteCount: 9000 }, { ...known(503), character: 'Diver' }],
 		crew: [{ ...known(602), job: 'Director' }, { ...known(9101), job: 'Producer' }, { ...known(602), job: 'Writer' }]
 	});
-	if (path === '/person/91') return void json(res, { id: 91, name: '翡翠玉', alsoKnownAs: ['翡翠', 'Yu Feicui', 'Jade Lantern', 'Fei Jade'], birthday: '1954-04-07', knownForDepartment: 'Acting', biography: 'Jade Lantern (born Yu Feicui) is an actor.', profilePath: '/ruth.jpg', adult: false });
+	if (path === '/person/91') return void json(res, { id: 91, name: '翡翠玉', alsoKnownAs: ['翡翠', 'Yu Feicui', 'Jade Lantern', 'Fei Jade', 'Little Jade'], birthday: '1954-04-07', knownForDepartment: 'Acting', biography: 'Jade Lantern (born Yu Feicui) is an actor.', profilePath: '/ruth.jpg', adult: false });
 	if (path === '/person/91/combined_credits') return void json(res, { cast: [{ ...known(501), character: 'Ivy' }], crew: [] });
 	if (path === '/person/92') return void json(res, { id: 92, name: '石頭', alsoKnownAs: ['Shi Tou'], adult: false });
 	if (path === '/person/79') return void json(res, { id: 79, name: 'Not For Here', adult: true });
@@ -863,6 +864,7 @@ const seerr: Handler = (req, res, url, body) => {
 		if (!boss) return void no(403, 'You do not have permission to access this endpoint');
 		if (req.method === 'POST') {
 			const b = JSON.parse(body) as { tmdbId: number; mediaType: string; title?: string; user: number };
+			if (s.jammed) return void no(500, 'Something went wrong');
 			if (s.blocked.some((x) => x.tmdbId === b.tmdbId && x.mediaType === b.mediaType)) return void no(412, 'Item already blocklisted');
 			s.blocked.push({ ...b, user: s.users.find((u) => u.id === b.user)!, createdAt: new Date().toISOString() });
 			const m = s.media.find((x) => x.tmdbId === b.tmdbId && x.mediaType === b.mediaType);
@@ -887,7 +889,8 @@ const seerr: Handler = (req, res, url, body) => {
 		if (!boss) return void no(403, 'You do not have permission to access this endpoint');
 		const m = s.media.find((x) => x.id === Number(media[1]));
 		if (media[2] && m) m.status = 1;
-		else [s.media, s.requests] = [s.media.filter((x) => x !== m), s.requests.filter((r) => r.media !== m)];
+		// Before Seerr 3.1 this also takes it off the block list.
+		else [s.media, s.requests, s.blocked] = [s.media.filter((x) => x !== m), s.requests.filter((r) => r.media !== m), s.blocked.filter((x) => x.tmdbId !== m?.tmdbId || x.mediaType !== m.mediaType)];
 		return void (media[2] ? json(res, m) : res.writeHead(204).end());
 	}
 	const service = path.match(/^\/service\/(radarr|sonarr)(?:\/(\d))?$/);

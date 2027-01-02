@@ -23,6 +23,8 @@ export interface Outside {
 	titles: Found[]; near: Found[]; partial: string[]; failed: boolean;
 	/** The person or studio with exactly that name, and some of their titles. */
 	exact: { who: Who; titles: Found[] } | null;
+	/** Whoever else has exactly that name, such as an actor when a movie is called the same. */
+	namesakes: Who[];
 	/** Others whose name fits. */
 	people: Who[];
 	/** Which series the movies are in, also those from the library. */
@@ -32,7 +34,7 @@ export interface Outside {
 	/** Whether this person may ask for movies. */
 	mayAsk: boolean;
 }
-const NOTHING: Outside = { titles: [], near: [], partial: [], failed: false, exact: null, people: [], places: {}, facts: {}, mayAsk: false };
+const NOTHING: Outside = { titles: [], near: [], partial: [], failed: false, exact: null, namesakes: [], people: [], places: {}, facts: {}, mayAsk: false };
 
 const toWho = (h: Hit, isStudio: boolean): Who => ({
 	name: h.name, photo: h.photo, role: isStudio ? 'Studio' : `Known for ${h.known.slice(0, 2).join(' and ')}`,
@@ -82,12 +84,20 @@ export async function find(user: SessionUser, q: string, few = false, wait = 600
 			const who = [...people.slice(0, PEOPLE).map((p) => toWho(p, false)), ...studios.slice(0, STUDIOS).map((s) => toWho(s, true))];
 			// A title by that name is what most people mean.
 			const [name, isName] = [normalise(q), (n: string) => normalise(n) === normalise(q)];
-			const first = name && ![...found, ...list].some((t) => isName(t.title)) ? who.find((w) => isName(w.name)) : undefined;
+			const known = new Map(list.map((t) => [`${t.kind}-${t.id}`, t.popularity]));
+			const same = [
+				...found.filter((i) => isName(i.title)).map((i) => known.get(`${i.type === 'movie' ? 'movie' : 'tv'}-${tmdbId(i.guids)}`) ?? Infinity),
+				...list.filter((t) => isName(t.title)).map((t) => t.popularity)
+			];
+			const called = name ? who.filter((w) => isName(w.name)) : [];
+			// Unless hardly anybody looks for that title, and many do for the person.
+			const star = people.find((p) => isName(p.name))?.popularity ?? 0;
+			const first = !same.length ? called[0] : star > 2 * Math.max(...same) ? called.find((w) => !w.studio) : undefined;
 			const exact = first ? await theirs(user, asker, sections, first, few ? THEIRS : 80) : null;
 			const own = new Set(exact?.titles.map((t) => t.key));
 			const titles = fresh(list).filter((t) => !own.has(t.key)).slice(0, few ? MOST : 60);
-			const known = new Set(titles.map((t) => t.key));
-			const guesses = exact || found.length || titles.length >= PLENTY ? [] : fresh(await nearTitles(q)).filter((t) => !known.has(t.key));
+			const there = new Set(titles.map((t) => t.key));
+			const guesses = exact || found.length || titles.length >= PLENTY ? [] : fresh(await nearTitles(q)).filter((t) => !there.has(t.key));
 			const movies = new Map([...numbers, ...titles.flatMap((t) => (/^movie-\d+$/.test(t.key) ? [[t.key, Number(t.key.slice(6))] as const] : []))]);
 			await knowSeries([...movies.values()].slice(0, few ? FEW : 80), wait);
 			const facts: Record<string, Facts> = {};
@@ -101,7 +111,7 @@ export async function find(user: SessionUser, q: string, few = false, wait = 600
 					facts[item?.key ?? `${t.kind}-${t.id}`] = item ? { ...from, genres: [...new Set([...from.genres, ...factsOf(item).genres])] } : from;
 				}
 			}
-			return { titles, near: guesses.slice(0, GUESSES), partial, failed: false, exact, people: who.filter((w) => w !== first), places: placed(movies), facts, mayAsk: asker.may.movie };
+			return { titles, near: guesses.slice(0, GUESSES), partial, failed: false, exact, namesakes: called.filter((w) => w !== first), people: who.filter((w) => w !== first && !called.includes(w)), places: placed(movies), facts, mayAsk: asker.may.movie };
 		} catch {
 			return { ...NOTHING, failed: true };
 		}
@@ -140,9 +150,9 @@ export async function suggest(user: SessionUser, q: string, more: boolean): Prom
 	const { results, near, outside, genres } = await find(user, q, true, 1500);
 	const byGenre = genres.map((g): Suggestion => ({ key: `genre-${g.kind}-${g.name}`, title: genreTitle(g), line: 'Genre', poster: '', href: g.href, state: 'none', status: '', near: false, who: 'genre', top: g.exact }));
 	if (!more) return [...byGenre, ...results.map(brief(false)), ...near.map(brief(true))].slice(0, FEW);
-	const { exact, titles, people, near: guesses, places } = await outside();
+	const { exact, titles, namesakes, people, near: guesses, places } = await outside();
 	const placed = (s: Suggestion) => ({ ...s, place: places[s.key] });
 	const top = exact ? [toSuggestion(exact.who, true), ...exact.titles.map((t) => ({ ...brief(false)(t), line: t.meta, top: true }))] : [];
-	const others = people.slice(0, exact ? 1 : 2).map((w) => toSuggestion(w, false));
+	const others = [...namesakes, ...people].slice(0, exact ? 1 : 2).map((w) => toSuggestion(w, false));
 	return [...top, ...byGenre, ...results.map(brief(false)).slice(0, FEW).map(placed), ...titles.map(brief(false)).slice(0, FEW).map(placed), ...others, ...guesses.map(brief(true)).slice(0, FEW)];
 }

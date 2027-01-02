@@ -12,7 +12,7 @@ import { fameOf, imdbRating } from './known.js';
 import { normalise, plural } from './text.js';
 import { inTurn } from './turns.js';
 import {
-	accountFor, accountName, allowAgain, allRequests, ask, asOne, away, block, blockedTitles, isBlocked, decide, describe, furthest, inLibrary, isGone, isOpen, isPending, isReady, knowSeries, longDate, mayRequest, placeInSeries, quotas, series, titlesLike, qualitiesFor, refreshAfterChange, removeRequests, requestsStatus, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, streamsOf, titleDetails, titleStatus, tmdbId, toTitle,
+	accountFor, accountName, allowAgain, allRequests, ask, asOne, away, block, blockedTitles, isBlocked, isDeclined, decide, describe, furthest, inLibrary, isGone, isOpen, isPending, isReady, knowSeries, longDate, mayRequest, placeInSeries, quotas, series, titlesLike, qualitiesFor, refreshAfterChange, removeRequests, requestsStatus, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, streamsOf, titleDetails, titleStatus, tmdbId, toTitle,
 	type Account, type Company, type Details, type Kind, type Outcome, type Request, type Title
 } from './services/seerr.js';
 import { ServiceError } from './services/http.js';
@@ -262,8 +262,11 @@ export const byImdbLater = (kind: Kind, id: number | null): Promise<Rating[]> =>
 export const byRotten = (kind: Kind, id: number | null): Promise<Rating[]> => (id && seerrReady() ? rottenTomatoes(kind, id).catch(() => []) : Promise.resolve([]));
 
 export async function outside(kind: Kind, id: number, asker: Asker): Promise<{ title: Title; details: Details; more: More }> {
-	const d = await titleDetails(kind, id).catch(() => error(502, 'We can’t look that title up right now. Please try again in a few minutes.'));
-	const seasons = kind === 'tv' ? joinSeasons([], d, seasonsRequested(id), asker.may.tv && !(await isBlocked(kind, id)) && !isBlockedBySeerr(d), () => missing(id, d, asker)) : [];
+	const [d, no] = await Promise.all([
+		titleDetails(kind, id).catch(() => error(502, 'We can’t look that title up right now. Please try again in a few minutes.')),
+		kind === 'tv' && isBlocked(kind, id)
+	]);
+	const seasons = kind === 'tv' ? joinSeasons([], d, seasonsRequested(id), asker.may.tv && !no && !isBlockedBySeerr(d), () => missing(id, d, asker)) : [];
 	return {
 		title: toTitle(d, kind), details: d,
 		more: {
@@ -569,6 +572,13 @@ async function cancelStarted(r: Request, user: SessionUser): Promise<{ ok: boole
 }
 
 const nameFor = (kind: Kind, id: number) => titleDetails(kind, id).then((d) => d.title ?? d.name ?? 'a title', () => 'a title');
+/** Allowing a blocked title again makes Seerr forget its old requests, and that would give whoever does both their room back. */
+async function keepsRoom(kind: Kind, id: number, asker: Asker): Promise<boolean> {
+	const old = own(asker).filter((r) => r.type === kind && r.media.tmdbId === id && !isActive(r) && !isDeclined(r));
+	if (!old.length) return false;
+	const { limit, days } = (await quotas(asker.account!.id))[kind] ?? {};
+	return Boolean(limit) && old.some((r) => !days || Date.parse(r.createdAt) > Date.now() - days * 864e5);
+}
 /** One after the other, so what is left when one of them can't be stopped is still a request. */
 function end(kind: Kind, id: number, user: SessionUser, asker: Asker, blocking: boolean): Promise<{ ok: boolean; message: string }> {
 	return inTurn(`cancel ${kind} ${id}`, async () => {
@@ -578,7 +588,9 @@ function end(kind: Kind, id: number, user: SessionUser, asker: Asker, blocking: 
 		const mine = (r: Request) => r.requestedBy.id === asker.account?.id;
 		const all = requestsFor(kind, id).filter(isActive);
 		const stopped: Request[] = [];
+		let ended = false;
 		try {
+			if (blocking && (await keepsRoom(kind, id, asker))) return { ok: false, message: 'You requested this one yourself, so somebody else has to block it.' };
 			for (const r of all.toSorted((a, b) => Number(isPending(a)) - Number(isPending(b)))) {
 				if (isPending(r) && !mine(r)) {
 					decidedBy.set(r.id, user.id);
@@ -594,6 +606,7 @@ function end(kind: Kind, id: number, user: SessionUser, asker: Asker, blocking: 
 				if (!isPending(r) && !mine(r)) stopped.push(r);
 				audit(user.name, `${isPending(r) && !mine(r) ? 'Declined' : 'Cancelled'} the request for ${title} by ${nameOf(r)}`);
 			}
+			ended = all.length > 0;
 			if (blocking) {
 				await block(kind, id, title, asker.account?.id ?? 1);
 				setBlocker(`${kind}-${id}`, asker.account ? '' : user.name);
@@ -601,6 +614,7 @@ function end(kind: Kind, id: number, user: SessionUser, asker: Asker, blocking: 
 			}
 		} catch (e) {
 			console.error('A request could not be ended:', e instanceof Error ? e.message : e);
+			if (ended) return { ok: false, message: `${all.length === 1 ? 'The request is' : 'The requests are'} gone, but ${title} isn’t blocked. Please try that again in a few minutes.` };
 			return { ok: false, message: e instanceof ServiceError && /^(This (is|was)|It has|A part)/.test(e.message) ? e.message : TRY_LATER };
 		} finally {
 			if (stopped.length) void tellCancelled(stopped, title, user.id).catch((e) => console.error('Nobody could be told about it:', e instanceof Error ? e.message : e));

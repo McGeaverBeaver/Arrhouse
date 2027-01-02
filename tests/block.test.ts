@@ -35,7 +35,7 @@ afterAll(async () => {
 	await app?.stop();
 	s?.close();
 });
-beforeEach(() => (resetSeerr(), resetShelf(), resetWork(), (seerrState.limited = []), void (control.down.sonarr = control.down.radarr = control.down.seerr = false)));
+beforeEach(() => (resetSeerr(), resetShelf(), resetWork(), (seerrState.limited = []), (seerrState.jammed = false), void (control.down.sonarr = control.down.radarr = control.down.seerr = false)));
 
 type Made = (typeof seerrState.requests)[number];
 /** A request the way Seerr has it, on a title that isn't there otherwise. */
@@ -118,7 +118,9 @@ it('declines and blocks, and allows it again', async () => {
 	expect((await boss.post('/requests?/end', { title: 'movie-501', block: 'on' })).status).toBe(200);
 	expect(names()).toEqual(['movie-501']);
 
-	expect((await boss.post('/requests?/allow', { title: 'movie-501' })).html).toContain('It can be requested again.');
+	// The form stays on the list, so the next one can be allowed right away.
+	expect((await boss.go('/requests?show=blocked')).html).toContain('action="?/allow&amp;show=blocked"');
+	expect((await boss.post('/requests?/allow&show=blocked', { title: 'movie-501' })).html).toContain('It can be requested again.');
 	expect(names()).toEqual([]);
 	expect(await list()).toContain('Nothing is blocked.');
 	expect((await friend.post('/title/movie-501?/request', { title: 'movie-501' })).status).toBe(200);
@@ -126,6 +128,38 @@ it('declines and blocks, and allows it again', async () => {
 	expect((await boss.post('/requests?/allow', { title: 'movie-501' })).status).toBe(200);
 	control.down.seerr = true;
 	expect((await boss.post('/requests?/allow', { title: 'movie-501' })).status).toBe(400);
+});
+
+it('leaves it to somebody else when that would give them room back', async () => {
+	// Blocking and allowing it again makes Seerr forget the old requests.
+	seerrState.users.push({ id: 4, email: PEOPLE.admin.email, plexUsername: 'alex', displayName: 'Alex', permissions: 32, left: 9 });
+	const r = asked('tv', 9201, 4, 5, [1]);
+	seerrState.limited = [4];
+	await reload();
+	expect((await boss.post('/requests?/end', { title: 'tv-9201', block: 'on' })).html).toContain('somebody else has to block it');
+	expect([left(), names()]).toEqual([[[r.id, 5]], []]);
+	seerrState.limited = [];
+	await reload();
+	expect((await boss.post('/requests?/end', { title: 'tv-9201', block: 'on' })).status).toBe(200);
+});
+
+it('says that the request is gone when only the blocking fails', async () => {
+	film();
+	asked('movie', 501, 3, 1);
+	await reload();
+	seerrState.jammed = true;
+	const no = await boss.post('/requests?/end', { title: 'movie-501', block: 'on' });
+	expect(no.status).toBe(400);
+	expect(no.html).toContain('The request is gone, but The Harp Maker isn’t blocked.');
+	expect([left().map(([, status]) => status), names()]).toEqual([[3], []]);
+});
+
+it('stays blocked when it’s deleted from Sonarr', async () => {
+	await reload();
+	expect((await boss.post('/requests?/end', { title: 'tv-9201', block: 'on' })).status).toBe(200);
+	const body = JSON.stringify({ do: 'remove', id: 12, files: true });
+	expect((await owner.go('/manage/title/sonarr-12', { method: 'POST', headers: { 'content-type': 'application/json' }, body })).status).toBe(200);
+	expect(names()).toEqual(['tv-9201']);
 });
 
 it('offers no more seasons of a blocked show that is partly here, also after Seerr looked at the library', async () => {

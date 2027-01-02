@@ -5,7 +5,7 @@ import { allForYou, allPopular, spokenBy } from './foryou.js';
 import { fromLibrary, fromTitle, runFor, type Asker } from './requests.js';
 import { popularHere } from './services/history.js';
 import { allMovies, findNumbers, newEpisodes, type Item } from './services/media.js';
-import { discover, genresOf, homeCountry, knowRuns, lookingUp, searchTitles, seerrReady, tmdbId, newKept, type Kind, type Title } from './services/seerr.js';
+import { discover, discoverSoon, genresOf, homeCountry, knowRuns, lookingUp, searchTitles, seerrReady, tmdbId, newKept, type Kind, type Title } from './services/seerr.js';
 import { runOf } from './services/running.js';
 import { runOfItem } from './services/seasons.js';
 import { normalise, plural } from './text.js';
@@ -80,7 +80,7 @@ const tomorrow = () => { const d = new Date(); return new Date(d.getFullYear(), 
 export const soonPage = (kind: Kind) => `kind=${kind}&from=${tomorrow()}`;
 /** What most people are waiting for, by date. */
 export async function comingOut(kind: Kind, user: SessionUser, asker: Asker, sections: string[], most: number): Promise<Found[]> {
-	const { titles } = await discover(kind, toSeerr(kind, readQuery(soonPage(kind), 'popular'), await spokenBy(user, asker), ''), 1, true);
+	const titles = await discoverSoon(kind, toSeerr(kind, readQuery(soonPage(kind), 'popular'), await spokenBy(user, asker), ''));
 	const first = titles.filter((t) => t.date > today()).slice(0, most).sort((a, b) => a.date.localeCompare(b.date));
 	return dated(first, toFound(first, asker, sections));
 }

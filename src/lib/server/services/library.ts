@@ -243,27 +243,42 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 		...Object.fromEntries(options.map(([name, v]) => [FIELDS[name], name === 'seasonFolders' ? v === 'true' : v])),
 		...(s.folder && { rootFolderPath: s.folder.to, moveFiles: s.folder.move }), ...(tags && { tags: tags.ids, applyTags: s.tags!.how })
 	};
-	/** For the record of changes. */
-	const wishes = [
-		s.monitored !== undefined && `monitored ${s.monitored ? 'on' : 'off'}`, s.monitors && `episodes to monitor: ${MONITORS[s.monitors].toLowerCase()}`, profile && `quality ${profile.name}`,
+	/** For the record of changes, in the order it's done. */
+	const joined = (some: (string | false | undefined)[]) => some.filter(Boolean).join(', ');
+	const wish = { monitors: joined([s.monitors && `episodes to monitor: ${MONITORS[s.monitors].toLowerCase()}`]), set: joined([
+		s.monitored !== undefined && `monitored ${s.monitored ? 'on' : 'off'}`, profile && `quality ${profile.name}`,
 		...options.map(([name, v]) => `${NAMES[name].toLowerCase()}: ${(OPTIONS[name] as Record<string, string>)[v].toLowerCase()}`),
-		s.folder && `folder ${s.folder.to}${s.folder.move ? '' : ', without moving the files'}`, tags && `tags ${{ add: 'added', remove: 'taken off', replace: 'now' }[s.tags!.how]}: ${tags.names.join(', ')}`,
-		s.cleanup !== undefined && `library cleanup: ${s.cleanup === 'free' ? 'usual rules' : s.cleanup === 'protected' ? 'never remove' : `remove in ${s.cleanup} days`}`
-	].filter(Boolean).join(', ');
+		s.folder && `folder ${s.folder.to}${s.folder.move ? '' : ', without moving the files'}`, tags && `tags ${{ add: 'added', remove: 'taken off', replace: 'now' }[s.tags!.how]}: ${tags.names.join(', ')}`
+	]), cleanup: joined([s.cleanup !== undefined && `library cleanup: ${s.cleanup === 'free' ? 'usual rules' : s.cleanup === 'protected' ? 'never remove' : `remove in ${s.cleanup} days`}`]) };
+	const wishes = joined(Object.values(wish));
+	/** What is done in the part that is going on. */
+	let steps: { wish: string; titles: string[] }[] = [];
+	const step = (wish: string, titles: string[]) => void (titles.length && steps.push({ wish, titles }));
 	/** What the cleanup left as it was. */
-	const left = { unknown: 0, held: 0 };
+	const left = { unknown: 0, held: 0, refused: [] as string[] };
 	let entries: Awaited<ReturnType<typeof entriesOf>> | undefined;
-	async function clean(t: Kept) {
+	/** Whether it was changed. */
+	async function clean(t: Kept): Promise<boolean> {
 		const known = (entries ??= await told(entriesOf(movie)))({ tmdb: t.tmdb, tvdb: movie ? 0 : t.ids });
-		if (!known) return void left.unknown++;
-		if (s.cleanup === 'protected') return known.isProtected ? undefined : void (await told(protect(known, true, user.name)));
+		if (!known) return (left.unknown++, false);
+		if (s.cleanup === 'protected' && known.isProtected) return true;
 		// What a protected collection holds can only be let go in PrunerrXT, and what somebody protected isn't put on the list from here.
-		if (known.protectedByCollection || (known.isProtected && s.cleanup !== 'free')) return void left.held++;
-		if (s.cleanup !== 'free') return void (await told(letGo(known, s.cleanup as number)));
-		if (known.isProtected) await told(protect(known, false, user.name));
-		else if (known.status === 'queued') await told(letStay(known));
+		if (known.protectedByCollection || (known.isProtected && s.cleanup !== 'free')) return (left.held++, false);
+		try {
+			if (s.cleanup === 'protected') await told(protect(known, true, user.name));
+			else if (s.cleanup !== 'free') await told(letGo(known, s.cleanup as number));
+			else if (known.isProtected) await told(protect(known, false, user.name));
+			else if (known.status === 'queued') await told(letStay(known));
+			return true;
+		} catch (error) {
+			// It says no to this one alone, such as one that changed there in the meantime. The others can still go on.
+			if (!(error instanceof ServiceError && [400, 404, 409, 422].includes(error.status))) throw error;
+			left.refused.push(t.title);
+			return false;
+		}
 	}
 
+	const nothing = (some: string[]) => wishes === wish.cleanup && left.refused.length === some.length;
 	// About all of them before it, and about the ones that were still there after it.
 	const words = (some: string[]): { name: string; end: string; log: (which: string) => string } => {
 		const one = some.length === 1;
@@ -271,9 +286,10 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 		const [were, files] = one ? ['was', 'its files'] : ['were', 'their files'];
 		switch (c.do) {
 			case 'set': return { name: `Change ${them}`, end: [
-				`${them} ${were} changed.`, s.folder?.move && `${app} is moving ${files}. That can take a while.`,
-				left.unknown && `PrunerrXT doesn’t know ${left.unknown === some.length ? (one ? 'it' : 'them') : left.unknown} yet.`, left.held && `${left.held === some.length ? (one ? 'It' : 'All') : left.held} ${left.held === 1 ? 'is' : 'are'} protected and ${left.held === 1 ? 'stays' : 'stay'}.`
-			].filter(Boolean).join(' '), log: (w) => `Changed ${w}. Now ${wishes}` };
+				!nothing(some) && `${them} ${were} changed.`, s.folder?.move && `${app} is moving ${files}. That can take a while.`,
+				left.unknown && `PrunerrXT doesn’t know ${left.unknown === some.length ? (one ? 'it' : 'them') : left.unknown} yet.`, left.held && `${left.held === some.length ? (one ? 'It' : 'All') : left.held} ${left.held === 1 ? 'is' : 'are'} protected and ${left.held === 1 ? 'stays' : 'stay'}.`,
+				left.refused.length && `PrunerrXT refused ${names(left.refused)}.`
+			].filter(Boolean).join(' '), log: (w) => nothing(some) ? '' : `Changed ${w}. Now ${wishes}${left.refused.length ? `. PrunerrXT refused ${names(left.refused)}` : ''}` };
 			case 'search': return { name: `Search for ${them}`, end: `${app} looked for ${them}. What it found shows up as a download.`, log: (w) => `Searched for ${w}` };
 			case 'rescan': return { name: `Look again at ${them}`, end: `${app} looked at ${them} again.`, log: (w) => `Looked at the disk again for ${w}` };
 			case 'rename': return { name: `Rename the files of ${them}`, end: `The files of ${them} have the names that are set in ${app}.`, log: (w) => `Renamed the files of ${w}` };
@@ -297,7 +313,9 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 		const some = c.do === 'remove' || typeof s.cleanup === 'number' ? (await Promise.all(fits.map(async (t) => ((await nameNow(t.id)) === t.title ? [t] : [])))).flat() : fits;
 		if (!some.length) return;
 		sent(some.length);
+		steps = [];
 		const number = await apply(some);
+		steps = [];
 		reached.push(...some.map((t) => t.title));
 		return number;
 	};
@@ -311,12 +329,22 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 		const edit = (method: string, what: object, timeout: number) => told(send(arr, method, movie ? '/movie/editor' : '/series/editor', {}, { ...which, ...what }, timeout));
 		switch (c.do) {
 			case 'set': {
+				// Before anything is changed, so that it stops here when PrunerrXT doesn't answer.
+				if (s.cleanup !== undefined) entries ??= await told(entriesOf(movie));
+				const all = some.map((t) => t.title);
 				// First, because it turns the whole show on or off too, and what was chosen for that counts.
-				if (s.monitors) await told(send(arr, 'POST', '/seasonpass', {}, { series: some.map((t) => ({ id: t.id, monitored: s.monitors !== 'none' })), monitoringOptions: { monitor: s.monitors } }, 90_000));
-				if (Object.keys(set).length) await edit('PUT', set, 90_000);
+				if (s.monitors) await told(send(arr, 'POST', '/seasonpass', {}, { series: some.map((t) => ({ id: t.id, monitored: s.monitors !== 'none' })), monitoringOptions: { monitor: s.monitors } }, 90_000)), step(wish.monitors, all);
+				if (Object.keys(set).length) await edit('PUT', set, 90_000), step(wish.set, all);
 				const on = s.monitored ?? (s.monitors && s.monitors !== 'none');
 				patch((t) => { if (on !== undefined) t.monitored = on; if (profile) t.profile = profile.id; });
-				if (s.cleanup !== undefined) for (const t of some) await clean(t);
+				if (s.cleanup !== undefined) {
+					const cleaned: string[] = [];
+					try {
+						for (const t of some) if (await clean(t)) cleaned.push(t.title);
+					} finally {
+						step(wish.cleanup, cleaned);
+					}
+				}
 				return;
 			}
 			case 'search': return movie ? command('MoviesSearch', which) : command('SeriesSearch', { seriesId: some[0].id });
@@ -338,6 +366,11 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 		parts.push({ size: part.length, run: (sent) => change(part, sent) });
 	}
 	return startTask(user, { kind, name: words(titles).name, total: ids.length, parts, queue: true,
+		half: () => {
+			if (!steps.length) return null;
+			const what = steps.map((x) => `${x.wish} (${names(x.titles)})`).join(', ');
+			return { note: what, log: `Changed a part, then it broke off: ${what}` };
+		},
 		end: () => {
 			const gone = ids.length - reached.length;
 			if (!reached.length) return `${gone === 1 ? `${titles[0]} wasn’t` : `All ${gone} weren’t`} there anymore, so nothing was done.`;

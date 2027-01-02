@@ -186,11 +186,13 @@ const seriesKept = remembered<Series>(10, 200);
 const quotaKept = remembered<{ movie?: Quota; tv?: Quota }>(1);
 const searchesKept = remembered<{ titles: Title[]; people: Hit[]; more: boolean }>(5);
 const companiesKept = remembered<Hit[]>(60);
-const blockedKept = remembered<Blocked[]>(5, 1);
+/** Every page of a show asks for it, so after an error it waits a minute. */
+const blockedKept = remembered<Blocked[]>(5, 1, 1);
 const qualitiesKept = remembered<Qualities>(5);
 const episodesKept = remembered<{ number: number; title: string; date: string }[]>(10);
 /** Home asks for these on every look, so while TMDB or Seerr is down they wait. */
 const PAUSE = 5;
+const soonKept = remembered<Title[]>(60, 40, PAUSE);
 const trendingKept = remembered<Title[]>(60, 1, PAUSE);
 const popularKept = remembered<Title[]>(6 * 60, 40, PAUSE);
 const knownKept = remembered<Title[]>(24 * 60);
@@ -213,7 +215,7 @@ const wordsKept = remembered<{ id: number; name: string }[]>(60, 200);
 export const seerrReady = () => connection('seerr') !== null;
 
 export function forgetSeerr() {
-	for (const kept of [accountsKept, blockedKept, detailsKept, seriesKept, quotaKept, episodesKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, companiesKept, qualitiesKept, peopleKept, namesKept, studiosKept, foundKept, newKept, genresKept, sliderKept, servicesKept, placesKept, countryKept, wordsKept]) kept.clear();
+	for (const kept of [accountsKept, blockedKept, detailsKept, seriesKept, quotaKept, episodesKept, searchesKept, trendingKept, popularKept, soonKept, knownKept, alikeKept, rottenKept, companiesKept, qualitiesKept, peopleKept, namesKept, studiosKept, foundKept, newKept, genresKept, sliderKept, servicesKept, placesKept, countryKept, wordsKept]) kept.clear();
 	snapshot = { at: 0, from: '', list: [], error: '' };
 	latest = { at: -Infinity, open: '', list: [] };
 	lastAccounts = null;
@@ -514,7 +516,7 @@ export function toTitle(r: Result, kind: Kind): Title {
 const toTitles = (list: Result[]) => list.filter((r) => (r.mediaType === 'movie' || r.mediaType === 'tv') && !r.adult).map((r) => toTitle(r, r.mediaType as Kind));
 
 /** Someone or a studio that a search found. */
-export interface Hit { id: number; name: string; photo: string; /** Titles somebody is known for. */ known: string[] }
+export interface Hit { id: number; name: string; photo: string; /** As TMDB counts it, like a title's. */ popularity?: number; /** Titles somebody is known for. */ known: string[] }
 /** Every word that was typed begins a word of the name. */
 function isCalled(name: string, q: string): boolean {
 	const words = normalise(name).split(' ');
@@ -542,7 +544,7 @@ export const searchAll = (q: string, page = 1) => searchesKept.get(`${page} ${q.
 	const people = await Promise.all(results.filter((r) => r.mediaType === 'person' && !r.adult && r.name && r.profilePath).map(async (r) => {
 		const known = toTitles(r.knownFor ?? []).map((t) => t.title);
 		const name = !known.length ? undefined : isCalled(r.name!, q) ? r.name! : !inLatin(r.name!) && left-- > 0 ? await alsoCalled(r.id, q) : undefined;
-		return name ? [{ id: r.id, name, photo: picture('face', r.profilePath), known }] : [];
+		return name ? [{ id: r.id, name, photo: picture('face', r.profilePath), known, popularity: r.popularity }] : [];
 	}));
 	return { titles: toTitles(results), people: people.flat(), more: results.length >= 20 };
 });
@@ -617,6 +619,9 @@ export const discover = (kind: Kind, query: Record<string, string>, page: number
 	const { results, totalResults } = await (row ? inLine(() => gently('favorites', ask)) : ask());
 	return { titles: toTitles(results.map((r) => ({ ...r, mediaType: kind }))), total: totalResults ?? results.length };
 });
+
+/** The first page for a row that is on everybody's Home, so after an error it waits. */
+export const discoverSoon = (kind: Kind, query: Record<string, string>) => soonKept.get(`${kind} ${new URLSearchParams(query)}`, async () => (await discover(kind, query, 1, true)).titles);
 
 export const genresOf = (kind: Kind) => genresKept.get(kind, async () => (await call<Genre[]>(`/genres/${kind}`)).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)));
 
@@ -981,9 +986,10 @@ export const blockedTitles = (): Promise<Blocked[]> =>
 /** A scan of the library can change what Seerr says about a title that is partly here, and the list stays. */
 export const isBlocked = async (kind: Kind, id: number) => (await blockedTitles().catch(() => [])).some((b) => b.kind === kind && b.id === id);
 
-/** Every list may say how this title stands. */
-function forgetLists() {
-	for (const kept of [blockedKept, detailsKept, seriesKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, foundKept, newKept, peopleKept, studiosKept]) kept.clear();
+/** Every list may say how this title stands. What is known about the other titles stays. */
+function forgetLists(kind: Kind, id: number) {
+	detailsKept.drop(`${kind}-${id}`);
+	for (const kept of [blockedKept, seriesKept, searchesKept, trendingKept, popularKept, soonKept, knownKept, alikeKept, foundKept, newKept, peopleKept, studiosKept]) kept.clear();
 }
 export async function block(kind: Kind, id: number, title: string, account: number) {
 	try {
@@ -992,7 +998,7 @@ export async function block(kind: Kind, id: number, title: string, account: numb
 			if (!(error instanceof ServiceError && error.status === 412)) throw error;
 		});
 	} finally {
-		forgetLists();
+		forgetLists(kind, id);
 		await refreshAfterChange();
 	}
 }
@@ -1002,7 +1008,7 @@ export async function allowAgain(kind: Kind, id: number) {
 			if (!(error instanceof ServiceError && error.status === 404)) throw error;
 		});
 	} finally {
-		forgetLists();
+		forgetLists(kind, id);
 		await refreshAfterChange();
 	}
 }
@@ -1033,7 +1039,8 @@ export async function resetTitle(kind: Kind, tmdb: number, { files, season, here
 		const over = requests.filter((r) => !r.is4k && (r.status === REQUEST.approved || r.status === REQUEST.failed) && (season === undefined || (r.seasons?.length && r.seasons.every((s) => s.seasonNumber === season))));
 		for (const r of over) await change(`/request/${r.id}`, 'DELETE');
 		const was = (status?: number) => status === MEDIA.partial || status === MEDIA.available;
-		if (!files) return false;
+		// Before Seerr 3.1, forgetting a blocked title also takes it off the block list.
+		if (!files || media.status === MEDIA.blocked) return false;
 		if (kind === 'movie') {
 			if (was(media.status)) await change(`/media/${media.id}/unknown`, 'POST', { is4k: false });
 			return false;

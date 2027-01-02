@@ -245,16 +245,16 @@ see('scrolls the page and the rows with the mouse wheel', async () => {
 	await start();
 	await point();
 	await roll(2);
-	expect(await now()).toMatchObject({ y: top, rows: [240, 0, 0, 0] });
+	expect(await now()).toMatchObject({ y: top, rows: [240, 0, 0, 0, 0] });
 	await roll(2, -120);
-	expect(await now()).toMatchObject({ y: top, rows: [0, 0, 0, 0] });
+	expect(await now()).toMatchObject({ y: top, rows: [0, 0, 0, 0, 0] });
 
 	// With the wheel held down the page moves, and letting go opens nothing.
 	await page.mouse.down({ button: 'middle' });
 	await roll(2);
 	await page.mouse.up({ button: 'middle' });
 	await rest();
-	expect(await now()).toMatchObject({ y: top + 240, rows: [0, 0, 0, 0] });
+	expect(await now()).toMatchObject({ y: top + 240, rows: [0, 0, 0, 0, 0] });
 
 	// Rolled on a row, clicked and rolled down the page, and then rolled on another row, without a second click.
 	const click = (button: 'middle' | 'left') => page.mouse.down({ button }).then(() => page.mouse.up({ button }));
@@ -264,10 +264,10 @@ see('scrolls the page and the rows with the mouse wheel', async () => {
 	await roll(2);
 	await click('middle');
 	await roll(2);
-	expect(await now()).toMatchObject({ y: top + 240, rows: [240, 0, 0, 0] });
+	expect(await now()).toMatchObject({ y: top + 240, rows: [240, 0, 0, 0, 0] });
 	await point(1);
 	await roll(1);
-	expect(await now()).toMatchObject({ y: top + 240, rows: [240, 120, 0, 0] });
+	expect(await now()).toMatchObject({ y: top + 240, rows: [240, 120, 0, 0, 0] });
 	expect(await paging()).toBe(false);
 
 	// The same with a mouse that stays where it is: the row that came under it takes the wheel after a rest.
@@ -281,7 +281,7 @@ see('scrolls the page and the rows with the mouse wheel', async () => {
 		if (!pressed) await page.mouse.move(500, box.y + 80 - 240);
 		await page.waitForTimeout(1800);
 		await roll(1);
-		expect(await now(), String(pressed)).toMatchObject({ y: top + 240, rows: [0, 120, 0, 0] });
+		expect(await now(), String(pressed)).toMatchObject({ y: top + 240, rows: [0, 120, 0, 0, 0] });
 	}
 
 	// A click that nothing follows is over after a few seconds. Another click ends it at once, and opens nothing.
@@ -295,7 +295,7 @@ see('scrolls the page and the rows with the mouse wheel', async () => {
 	await click('left');
 	await rest();
 	await roll(1);
-	expect(await now()).toMatchObject({ y: top, rows: [120, 0, 0, 0] });
+	expect(await now()).toMatchObject({ y: top, rows: [120, 0, 0, 0, 0] });
 	expect(await page.locator('dialog[open]').count()).toBe(0);
 
 	// Moving the mouse away scrolls to the end of the page, where it is over too.
@@ -319,7 +319,7 @@ see('scrolls the page and the rows with the mouse wheel', async () => {
 		else await page.keyboard.press('Escape');
 		const { y, rows } = await now();
 		expect(y).toBeGreaterThan(top + 100);
-		expect(rows).toEqual([0, 0, 0, 0]);
+		expect(rows).toEqual([0, 0, 0, 0, 0]);
 		await rest();
 		expect((await now()).y - y).toBeLessThan(60);
 	}
@@ -335,10 +335,10 @@ see('scrolls the page and the rows with the mouse wheel', async () => {
 	await point();
 	const end = await page.locator('ul.row').first().evaluate((r) => r.scrollWidth - r.clientWidth);
 	await roll(Math.ceil(end / 120) + 2);
-	expect(await now()).toMatchObject({ y: top, rows: [end, 0, 0, 0] });
+	expect(await now()).toMatchObject({ y: top, rows: [end, 0, 0, 0, 0] });
 	await roll(10);
 	expect((await now()).y).toBeGreaterThan(top + 1000);
-	expect((await now()).rows).toEqual([end, 0, 0, 0]);
+	expect((await now()).rows).toEqual([end, 0, 0, 0, 0]);
 
 	// Two fingers on a trackpad: small moves that grow. They scroll the page from start to end.
 	await start();

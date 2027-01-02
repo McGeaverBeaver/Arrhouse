@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import http from 'node:http';
 import { chromium } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { App, Visitor, wordsOf } from './app.ts';
@@ -88,6 +89,47 @@ it('sets the library cleanup, and says what it left as it was', async () => {
 	work.library[1].isProtected = true;
 	work.library[1].protectedByCollection = { title: 'Family' };
 	expect(await done('tv', [1], { cleanup: 'free' })).toContain('stays');
+});
+
+it('says and records what was done when it breaks off halfway', async () => {
+	/** One that refuses what it's told to. */
+	const through = async (to: string, refuses: (what: string) => number) => {
+		const server = http.createServer((req, res) => {
+			const no = refuses(`${req.method} ${req.url}`);
+			if (no) return void res.writeHead(no, { 'content-type': 'application/json' }).end('{"message":"Not now"}');
+			req.pipe(http.request(new URL(req.url!, to), { method: req.method, headers: req.headers }, (from) => (res.writeHead(from.statusCode!, from.headers), void from.pipe(res))));
+		});
+		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+		return { url: `http://127.0.0.1:${(server.address() as { port: number }).port}`, close: () => server.close() };
+	};
+	const log = async () => wordsOf((await owner.go('/manage/changes')).html);
+	let status = 500;
+	let marks = 0;
+	const cleaner = await through(services.prunerrxt, (what) => (/^POST .*mark-deletion/.test(what) && ++marks === 2 ? status : 0));
+	const sonarr = await through(shows.url, (what) => (/^PUT .*series.editor/.test(what) ? 500 : 0));
+	try {
+		await owner.post('/manage?/save', { id: 'prunerrxt', url: cleaner.url, key: KEYS.prunerrxt });
+		await owner.post('/manage?/save', { id: 'sonarr', url: sonarr.url, key: KEYS.sonarr });
+		work.library.push({ ...work.library[0], id: '81', tmdbId: 82, title: NAMES.movie[2] } as (typeof work.library)[0]);
+		const first = await done('movie', [1, 2], { profile: 6, cleanup: 7 });
+		expect(first).toMatch(/^Partly done: quality .+ \(The Long Tide, Harbour Lights\), library cleanup: remove in 7 days \(The Long Tide\)\. /);
+		expect(await log()).toContain('library cleanup: remove in 7 days (The Long Tide)');
+
+		// One that it says no to doesn't keep the others from it.
+		[status, marks] = [409, 0];
+		expect(await done('movie', [2, 1], { cleanup: 14 })).toBe('2 movies were changed. PrunerrXT refused The Long Tide.');
+		marks = 1;
+		expect(await done('movie', [1], { cleanup: 14 })).toBe('PrunerrXT refused The Long Tide.');
+
+		expect(await done('tv', [1, 2], { monitors: 'none', profile: 6 })).toMatch(/^Partly done: episodes to monitor: nothing \(Kitchen Rivals, Little Foxes\)\. /);
+		expect(shows.asked.map((a) => a.what)).toEqual(['POST /seasonpass']);
+		expect(await log()).toContain('episodes to monitor: nothing (Kitchen Rivals, Little Foxes)');
+	} finally {
+		cleaner.close();
+		sonarr.close();
+		await owner.post('/manage?/save', { id: 'prunerrxt', url: services.prunerrxt, key: KEYS.prunerrxt });
+		await owner.post('/manage?/save', { id: 'sonarr', url: shows.url, key: KEYS.sonarr });
+	}
 });
 
 it.skipIf(!CHROME).for([1280, 390])('has every option on one page, %i wide', { timeout: 40_000 }, async (width) => {

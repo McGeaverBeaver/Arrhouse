@@ -36,7 +36,7 @@
 			{:else if data.blocked.list.length}
 				<section>
 					{#each data.blocked.list as b (b.slug)}
-						<form class="one" method="POST" action="?/allow" {@attach keep}>
+						<form class="one" method="POST" action="?/allow&show=blocked" {@attach keep}>
 							<input type="hidden" name="title" value={b.slug} />
 							<a href="/title/{b.slug}"><span><Poster src={b.poster} title={b.title} /></span><span><strong>{b.title}</strong><span class="soft">{b.line}</span></span></a>
 							<button class="btn sec" aria-label="Allow {b.title} again">Allow again</button>
