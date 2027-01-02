@@ -79,7 +79,7 @@ To change someone's libraries later, or to remove them, use Plex or Jellyfin its
 
 ## People and studios
 
-With Seerr connected, the page of a title also says who made it: the director and producer of a movie, or the creator, producer and network of a show, and the studio. Press anyone there or in the cast to open their page. It has: The cast shows eight people at first, and a button shows all of them. The genres under the title lead to everything in that genre.
+With Seerr connected, the page of a title also says who made it: the director and producer of a movie, or the creator, producer and network of a show, and the studio. Press anyone there or in the cast to open their page. The cast shows eight people at first, and a button shows all of them. The genres under the title lead to everything in that genre. The page of a person or studio has:
 
 - **About them:** what they do, when they were born, and their story, from TMDB. Studios have a name, a logo and a place, but rarely a story, so none is shown.
 - **Ready to watch:** everything on your server with or by them, newest first. For a studio, that goes by the studio that Plex or Jellyfin names, and by TMDB's list of its 60 most popular titles.

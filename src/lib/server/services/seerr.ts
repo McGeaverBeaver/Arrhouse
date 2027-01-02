@@ -8,6 +8,7 @@ import type { Rating, Rules } from '#lib/types.ts';
 import { givenBack, isAboveRules, permissionsFor } from './permissions.js';
 import { findByGuid, onServer, accountNames, accountNumber, whereabouts } from './media.js';
 import { normalise } from '../text.js';
+import { inTurn } from '../turns.js';
 import type { Outside } from '../images.js';
 import { nearest } from '../typos.js';
 import { aimOf } from './aims.js';
@@ -1131,61 +1132,119 @@ export function qualitiesFor(r: Request): Promise<Qualities> {
 	});
 }
 
+/** What the person who decides has to know. `cut` is when the request now has only the chosen seasons, and still waits. */
+class Told extends ServiceError {
+	constructor(message: string, readonly cut = false) {
+		super(message);
+	}
+}
+const CUT = 'Seerr didn’t answer in time. The request still waits, with only the seasons you picked.';
+const UNSURE = 'Seerr didn’t answer in time. Look at the request again in a few minutes.';
+const CUT_FOR_GOOD = 'That didn’t work. Only the seasons you picked are left in the request. The others can be asked for again.';
+const UNKNOWN = 'That didn’t work. Look at the request again in a few minutes.';
+/** How long it gets for a change, and how long it's looked whether it did it after all. */
+const [PATIENCE, LOOKING] = [20_000, 15_000];
+/** Requests for which Seerr may still be at work, and until when nothing else is changed there. */
+const unsure = new Map<number, number>();
+const UNSURE_FOR = 5 * 60_000;
+const doubt = (id: number) => void unsure.set(id, Date.now() + UNSURE_FOR);
+
+/** Without an answer from Seerr itself it may still do it, also much later. */
+const unanswered = (error: unknown) => !(error instanceof ServiceError) || !error.status || (error.status >= 502 && error.status <= 504);
+const readRequest = (id: number) => call<Request>(`/request/${id}`);
+const seasonsIn = (r: Request) => (r.seasons ?? []).map((s) => s.seasonNumber);
+async function became(id: number, good: (now: Request) => boolean): Promise<boolean> {
+	for (const end = Date.now() + LOOKING; ; ) {
+		const now = await readRequest(id).catch(() => null);
+		if (now && good(now)) return true;
+		if (Date.now() >= end) return false;
+		await new Promise((done) => setTimeout(done, 1500));
+	}
+}
+
 /**
  * Changes the quality, and keeps only these seasons. Without either, that stays as it is. Seerr empties whatever is left out, so the
  * rest goes back as it came. Seasons that are taken out are free again, and don't count for anyone's limit. It answers with a way back,
- * for when approving fails, and that says true when it was approved after all.
+ * for when Seerr refuses to approve it. That is never used while Seerr may still be approving, because then the others would be approved too.
  */
-async function prepare(requestId: number, profile: number, seasons: number[]): Promise<() => Promise<boolean>> {
-	const read = () => call<Request>(`/request/${requestId}`);
-	const r = await read();
-	const all = (r.seasons ?? []).map((s) => s.seasonNumber);
-	if (r.status !== REQUEST.pending || seasons.some((n) => !all.includes(n))) throw new ServiceError('The request changed.');
+async function prepare(r: Request, profile: number, seasons: number[]): Promise<() => Promise<void>> {
+	const all = seasonsIn(r);
 	const q = profile ? await qualitiesFor(r) : null;
 	if (q && !q.list.some((x) => x.id === profile)) throw new ServiceError('That quality isn’t there anymore.');
-	const write = (keep: number[], server = r.serverId, quality = r.profileId) => call(`/request/${requestId}`, {}, {
-		method: 'PUT', timeout: 20_000,
+	const write = (keep: number[], server = r.serverId, quality = r.profileId) => call(`/request/${r.id}`, {}, {
+		method: 'PUT', timeout: PATIENCE,
 		body: {
 			mediaType: r.type, serverId: server ?? undefined, profileId: quality ?? undefined, rootFolder: r.rootFolder ?? undefined, languageProfileId: r.languageProfileId ?? undefined, tags: r.tags ?? undefined,
 			...(r.type === 'tv' ? { seasons: keep } : {})
 		}
 	});
-	const kept = (now: Request) => Boolean(now.seasons?.length) && now.seasons!.every((s) => seasons.includes(s.seasonNumber));
+	const kept = (now: Request) => !seasons.length || (seasonsIn(now).length > 0 && seasonsIn(now).every((n) => seasons.includes(n)));
+	const whole = (now: Request) => all.every((n) => seasonsIn(now).includes(n));
 	const back = async () => {
-		if (!seasons.length) return false;
-		try {
-			// Seerr may have done it without answering in time. Then the others would be approved with it.
-			const now = await read();
-			if (now.status === REQUEST.pending) await write(all);
-			return now.status === REQUEST.approved && kept(now);
-		} catch (error) {
+		if (!seasons.length) return;
+		const before = await readRequest(r.id).catch(() => null);
+		if (before && (before.status !== REQUEST.pending || whole(before))) return;
+		if (before) await write(all).catch((error) => {
 			console.error('The seasons of a request could not be put back:', error instanceof Error ? error.message : error);
-			return false;
-		}
+			if (unanswered(error)) doubt(r.id);
+		});
+		const after = await readRequest(r.id).catch(() => null);
+		if (!after || !whole(after)) throw new Told(after ? CUT_FOR_GOOD : UNKNOWN, true);
 	};
 	try {
 		await write(seasons.length ? seasons : all, q?.server, q ? profile : undefined);
-		// Seerr can also say that it went well and change nothing.
-		if (seasons.length && !kept(await read())) throw new ServiceError('Seerr kept the other seasons.');
 	} catch (error) {
-		await back();
-		throw error;
+		if (!unanswered(error)) {
+			await back();
+			throw error;
+		}
+		if (!(await became(r.id, (now) => kept(now) && (!profile || now.profileId === profile)))) {
+			doubt(r.id);
+			throw new Told(UNSURE);
+		}
+	}
+	if (seasons.length) {
+		// Seerr can also say that it went well and change nothing.
+		const now = await readRequest(r.id).catch(() => null);
+		if (now?.status !== REQUEST.pending || !kept(now)) {
+			await back();
+			throw new ServiceError('The request didn’t change as it should.');
+		}
 	}
 	return back;
 }
 
-/** Admins only; the pages that call this check the role. `seasons` approves only those. */
-export const decide = (requestId: number, choice: 'approve' | 'decline' | 'retry', profile = 0, seasons: number[] = []): Promise<Outcome> =>
-	change(async () => {
-		const back = choice === 'approve' && (profile || seasons.length) ? await prepare(requestId, profile, seasons) : null;
-		try {
-			await call(`/request/${requestId}/${choice}`, {}, { method: 'POST' });
-		} catch (error) {
-			if (!(await back?.())) throw error;
+interface Choice { profile?: number; /** Approves only those. */ seasons?: number[]; /** The seasons that were on the page. */ shown?: number[]; /** Right before something changes. Until then somebody else may have decided. */ going?: () => void }
+/** Admins only; the pages that call this check the role. One at a time for each request, and by how it is then. */
+export const decide = (id: number, choice: 'approve' | 'decline' | 'retry', { profile = 0, seasons = [], shown, going }: Choice = {}): Promise<Outcome & { cut?: boolean }> =>
+	inTurn(`request ${id}`, () => change(async () => {
+		const wanted = choice === 'decline' ? REQUEST.declined : REQUEST.approved;
+		let back: (() => Promise<void>) | null = null;
+		if (choice !== 'retry') {
+			const now = await readRequest(id);
+			if (now.status !== REQUEST.pending) throw new ServiceError('The request changed.');
+			if ((unsure.get(id) ?? 0) > Date.now()) throw new Told('Seerr is still busy with this request. Try again in a few minutes.');
+			unsure.delete(id);
+			if (seasons.some((n) => !seasonsIn(now).includes(n)) || (choice === 'approve' && shown && seasonsIn(now).some((n) => !shown.includes(n)))) throw new ServiceError('The request changed.');
+			going?.();
+			if (choice === 'approve' && (profile || seasons.length)) back = await prepare(now, profile, seasons);
 		}
-	}, { approve: 'Approved.', decline: 'Declined.', retry: 'Trying again.' }[choice]);
+		try {
+			await call(`/request/${id}/${choice}`, {}, { method: 'POST', ...(choice === 'retry' ? {} : { timeout: PATIENCE }) });
+		} catch (error) {
+			if (choice === 'retry') throw error;
+			if (unanswered(error)) {
+				if (await became(id, (now) => now.status === wanted)) return;
+				doubt(id);
+				throw new Told(seasons.length ? CUT : UNSURE, seasons.length > 0);
+			}
+			if ((await readRequest(id).catch(() => null))?.status === wanted) return;
+			await back?.();
+			throw error;
+		}
+	}, { approve: 'Approved.', decline: 'Declined.', retry: 'Trying again.' }[choice]));
 
-async function change(work: () => Promise<unknown>, done: string): Promise<Outcome> {
+async function change(work: () => Promise<unknown>, done: string): Promise<Outcome & { cut?: boolean }> {
 	try {
 		await work();
 		await refreshAfterChange();
@@ -1193,6 +1252,7 @@ async function change(work: () => Promise<unknown>, done: string): Promise<Outco
 	} catch (error) {
 		console.error('A request could not be changed:', error instanceof Error ? error.message : error);
 		await refreshAfterChange();
+		if (error instanceof Told) return { ok: false, message: error.message, cut: error.cut };
 		return { ok: false, message: 'That didn’t work. It may have changed in the meantime.' };
 	}
 }

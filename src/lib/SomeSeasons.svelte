@@ -1,14 +1,20 @@
 <script lang="ts">
 	import { fromAction } from 'svelte/attachments';
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
+	import { untrack } from 'svelte';
 	import Poster from './Poster.svelte';
 	import type { RequestCard } from './types.ts';
 	/** Approves only some of the seasons that were asked for. */
 	let { r, quality = '', onclose }: { r: RequestCard; quality?: string | number; onclose: () => void } = $props();
 	let dialog = $state<HTMLDialogElement>();
+	/** As they were when this opened. */
+	const all = untrack(() => r.seasons);
 	let picked = $state<number[]>([]);
 	let trouble = $state('');
 	let busy = $state(false);
+	/** The request isn't what it was anymore, so there is nothing to choose here. */
+	let cut = $state(false);
 	$effect(() => dialog?.showModal());
 	const id = $props.id();
 	const sending = fromAction(enhance, (): SubmitFunction<Record<string, unknown> | undefined, Record<string, unknown> | undefined> => () => {
@@ -16,7 +22,7 @@
 		trouble = '';
 		return async ({ result, update }) => {
 			busy = false;
-			if (result.type === 'failure') return void (trouble = String(result.data?.message ?? ''));
+			if (result.type === 'failure') return void ([trouble, cut] = [String(result.data?.message ?? ''), result.data?.cut === true]);
 			dialog?.close();
 			await update({ reset: false, navigate: false });
 		};
@@ -25,7 +31,7 @@
 
 <!-- A click on the dimmed page around the dialog lands on the dialog itself. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog class="sheet" bind:this={dialog} aria-labelledby={id} {onclose} onclick={(e) => e.target === dialog && dialog?.close()}>
+<dialog class="sheet" bind:this={dialog} aria-labelledby={id} onclose={() => (onclose(), cut && void invalidateAll())} onclick={(e) => e.target === dialog && dialog?.close()}>
 	<form method="POST" action="/requests?/decide" {@attach sending}>
 		<input type="hidden" name="id" value={r.id} />
 		<input type="hidden" name="quality" value={quality} />
@@ -33,14 +39,14 @@
 			<span class="pic"><Poster src={r.poster} title={r.title} /></span>
 			<div><h2 {id}>{r.title}</h2><p class="soft">Asked for by {r.who}</p></div>
 		</div>
-		<div class="grid">
-			{#each r.seasons as n (n)}<label><input type="checkbox" name="season" value={n} bind:group={picked} /><span>{n ? `Season ${n}` : 'Specials'}</span></label>{/each}
+		{#if !cut}<div class="grid">
+			{#each all as n (n)}<label><input type="checkbox" name="season" value={n} bind:group={picked} /><span>{n ? `Season ${n}` : 'Specials'}</span></label>{/each}
 		</div>
-		<p class="soft">The others can be asked for later.</p>
+		<p class="soft">The others can be asked for later.</p>{/if}
 		{#if trouble}<p class="warn" role="alert">{trouble}</p>{/if}
 		<div class="acts">
-			<button class="btn pri" name="choice" value="approve" disabled={!picked.length || busy}>Approve{picked.length === r.seasons.length ? ' all' : picked.length ? ` ${picked.length} of ${r.seasons.length}` : ''}</button>
-			<button type="button" class="btn sec" onclick={() => dialog?.close()}>Cancel</button>
+			{#if !cut}<button class="btn pri" name="choice" value="approve" disabled={!picked.length || busy}>{busy ? 'Approving…' : 'Approve'}{busy ? '' : picked.length === all.length ? ' all' : picked.length ? ` ${picked.length} of ${all.length}` : ''}</button>{/if}
+			<button type="button" class="btn sec" onclick={() => dialog?.close()}>{cut ? 'Close' : 'Cancel'}</button>
 		</div>
 	</form>
 </dialog>

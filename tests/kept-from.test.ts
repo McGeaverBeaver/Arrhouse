@@ -30,8 +30,6 @@ const sql = (query: string) => {
 const then = async (env: Record<string, string>, ...news: string[]) => {
 	writeFileSync(file(), '');
 	await app.stop();
-	// What somebody may see is asked again too.
-	sql("UPDATE settings SET value = '' WHERE name = 'jellyfin_sees'");
 	await app.start({ PUSH_FILE: file(), PLEX_TV_URL: 'http://127.0.0.1:9', ...env });
 	await new Promise((r) => setTimeout(r, 2500));
 	expect(pushed()).toEqual(news);
@@ -85,6 +83,10 @@ it('leaves it out of New this week, and of the new episodes on Home', async () =
 	try {
 		await then({});
 		expect(wordsOf((await kid.go('/')).html)).toContain('1 new episode');
+		// But not for good: after a day without an answer nobody knows anymore.
+		sql("UPDATE settings SET value = (SELECT json_group_object(key, json_set(value, '$.episodes', 5)) FROM json_each(value)) WHERE name = 'jellyfin_sees'");
+		await then({});
+		expect(wordsOf((await kid.go('/')).html)).not.toContain('new episode');
 	} finally { jelly.state.mute = false; }
 }, 60_000);
 

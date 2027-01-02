@@ -162,16 +162,18 @@ async function arrivedSince(since: number, items: Map<string, Item>): Promise<Ar
 // ---- Who may see what. Jellyfin decides that for each title: by library, by age rating, by tag, or by hand.
 
 /** When Jellyfin last said what someone may see, and whether their account still works. */
-interface View { at: number; good: number; on: boolean }
+interface View { at: number; good: number; on: boolean; /** When it last said which episodes. */ episodes?: number }
 /** How long an answer counts, how old it may get while a new one is on its way, and how old when Jellyfin is down. */
 const [FRESH, STALE, OLD] = [5 * 60_000, 15 * 60_000, 7 * 86_400_000];
+/** And for single episodes, when only those can't be read. */
+const EPISODES_FOR = 86_400_000;
 let views: Map<string, View> | null = null;
 const looking = new Map<string, Promise<void>>();
 
 /** Kept over a restart, so people don't lose the library when Jellyfin is down just then. */
 function allViews(): Map<string, View> {
 	if (views) return views;
-	const kept = JSON.parse(getSetting('jellyfin_sees') || '{}') as Record<string, Pick<View, 'good' | 'on'>>;
+	const kept = JSON.parse(getSetting('jellyfin_sees') || '{}') as Record<string, Pick<View, 'good' | 'on' | 'episodes'>>;
 	return (views = new Map(Object.entries(kept).map(([who, v]) => [who, { ...v, at: 0 }])));
 }
 function keepViews() {
@@ -180,7 +182,7 @@ function keepViews() {
 			allViews().delete(who);
 			db.prepare('DELETE FROM sees WHERE who = ?').run(who);
 		}
-	setSetting('jellyfin_sees', JSON.stringify(Object.fromEntries([...allViews()].map(([who, { good, on }]) => [who, { good, on }]))));
+	setSetting('jellyfin_sees', JSON.stringify(Object.fromEntries([...allViews()].map(([who, { good, on, episodes }]) => [who, { good, on, episodes }]))));
 }
 
 /** The account itself, or null when it is gone. */
@@ -210,14 +212,15 @@ async function lookFor(who: string) {
 	// Another server was connected in the meantime.
 	if (before !== views) return;
 	const old = new Set((db.prepare('SELECT key FROM sees WHERE who = ?').all(who) as { key: string }[]).map((r) => r.key));
-	// Without an answer the episodes that were known stay. Of movies and shows only what Jellyfin just named.
-	if (!episodes) for (const key of old) if (!db.prepare('SELECT 1 FROM items WHERE key = ?').get(key)) now.add(key);
+	const known = episodes ? Date.now() : (allViews().get(who)?.episodes ?? 0);
+	// Without an answer the episodes that were known stay for a day. Of movies and shows only what Jellyfin just named.
+	if (!episodes && Date.now() - known < EPISODES_FOR) for (const key of old) if (!db.prepare('SELECT 1 FROM items WHERE key = ?').get(key)) now.add(key);
 	const [add, remove] = [db.prepare('INSERT INTO sees (who, key) VALUES (?, ?)'), db.prepare('DELETE FROM sees WHERE who = ? AND key = ?')];
 	atomically(() => {
 		for (const key of now) if (!old.has(key)) add.run(who, key);
 		for (const key of old) if (!now.has(key)) remove.run(who, key);
 	});
-	allViews().set(who, { at: Date.now(), good: Date.now(), on });
+	allViews().set(who, { at: Date.now(), good: Date.now(), on, episodes: known });
 	keepViews();
 }
 

@@ -580,16 +580,26 @@ export const requestActions = {
 		if (picked.length && (choice !== 'approve' || id < 0 || picked.some((n) => !all.includes(n)))) return fail(400, { slug: '', ok: false, message: 'That didn’t work. It may have changed in the meantime.' });
 		const some = picked.length < all.length ? picked : [];
 		// Nobody has to be told what they just did themselves.
-		decidedBy.set(id, locals.user.id);
-		if (some.length) approvedOnly.set(id, some);
-		const result = id < 0 ? await decideEpisodes(id, choice) : await decide(id, choice, profile, some);
-		if (!result.ok) for (const kept of [decidedBy, approvedOnly]) kept.delete(id);
+		const [me, mine] = [locals.user.id, { went: false }];
+		// Only once it's this one's turn and it still waits. Otherwise it would be taken for somebody else's decision.
+		const going = () => {
+			mine.went = true;
+			decidedBy.set(id, me);
+			if (some.length) approvedOnly.set(id, some);
+		};
+		if (id < 0) going();
+		const { cut, ...result }: Outcome & { cut?: boolean } = id < 0 ? await decideEpisodes(id, choice) : await decide(id, choice, { profile, seasons: some, shown: r ? all : undefined, going });
+		if (!result.ok && mine.went) {
+			decidedBy.delete(id);
+			// What is left is still only a part, also when it's approved later.
+			if (some.length && !cut) approvedOnly.delete(id);
+		}
 		if (result.ok && some.length) result.message = `${seasonNames(some)} approved.`;
 		if (result.ok) {
 			const d = r && (await titleDetails(r.type, r.media.tmdbId).catch(() => null));
 			audit(locals.user.name, `${{ approve: 'Approved', decline: 'Declined', retry: 'Retried' }[choice]} ${some.length ? `${seasonNames(some).replace(/^[ST]/, (c) => c.toLowerCase())} of ` : ''}the request for ${d ? (d.title ?? d.name) : `number ${id}`}${r?.requestedBy.displayName ? ` by ${r.requestedBy.displayName}` : ''}`);
 		}
-		return result.ok ? { slug: String(id), ...result } : fail(400, { slug: String(id), ...result });
+		return result.ok ? { slug: String(id), ...result } : fail(400, { slug: String(id), ...result, cut: cut === true });
 	}
 };
 
@@ -654,9 +664,14 @@ function end(kind: Kind, id: number, user: SessionUser, asker: Asker, blocking: 
 			if (blocking && (await keepsRoom(kind, id, asker))) return { ok: false, message: 'You requested this one yourself, so somebody else has to block it.' };
 			for (const r of all.toSorted((a, b) => Number(isPending(a)) - Number(isPending(b)))) {
 				if (isPending(r) && !mine(r)) {
-					decidedBy.set(r.id, user.id);
-					const result = r.episodes ? await decideEpisodes(r.id, 'decline') : await decide(r.id, 'decline');
-					if (!result.ok) return (decidedBy.delete(r.id), result);
+					let went = Boolean(r.episodes);
+					const going = () => void ((went = true), decidedBy.set(r.id, user.id));
+					if (went) going();
+					const result = r.episodes ? await decideEpisodes(r.id, 'decline') : await decide(r.id, 'decline', { going });
+					if (!result.ok) {
+						if (went) decidedBy.delete(r.id);
+						return { ok: false, message: result.message };
+					}
 				} else if (r.episodes) {
 					const result = await takeBackEpisodes(r.id);
 					if (!result.ok) return result;
