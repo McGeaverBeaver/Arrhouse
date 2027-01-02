@@ -96,6 +96,12 @@ export async function tellAdmins(message: Message, except: string) {
 }
 /** Someone can have one role with authentik and another on the media server. Which one counts is looked up for each device. */
 export const couldHave = (person: { role: Role; plex_role: Role; parts: string }, right: Right) => [person.role, person.plex_role].some((r) => rightsFor(r, person.parts).includes(right));
+/** Whether a message of this kind would reach somebody with this right. */
+export async function anyoneHears(right: Right, kind: AlertKind, except: string): Promise<boolean> {
+	const people = db.prepare('SELECT DISTINCT user_id AS id FROM pushes WHERE user_id != ?').all(except) as { id: string }[];
+	const found = await Promise.all(people.filter((p) => wants(p.id, kind)).map((p) => listener(p.id)));
+	return found.some((user) => user !== null && accessOf(user).rights.includes(right));
+}
 /** Everyone who has this right. */
 export async function tellThose(right: Right, message: Message, except: string) {
 	const people = db.prepare('SELECT DISTINCT u.id, u.role, u.plex_role, u.parts FROM users u JOIN pushes p ON p.user_id = u.id WHERE u.id != ?').all(except) as { id: string; role: Role; plex_role: Role; parts: string }[];

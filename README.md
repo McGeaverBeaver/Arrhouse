@@ -59,7 +59,7 @@ Arrhouse installs like an app on Android and iPhone, and can send notifications,
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/images/requests.webp" alt="Requests that wait, with buttons to approve, choose seasons and decline"><br><b>Requests</b><br>Approve, decline, or approve only some of the seasons. Set how much each person can request.</td>
+    <td width="50%" valign="top"><img src="docs/images/requests.webp" alt="Requests that wait, with buttons to approve, choose seasons and decline"><br><b>Requests</b><br>Approve, decline, or approve only some of the seasons. The first two seasons of a show can go through by themselves, and the rest wait for you.</td>
     <td width="50%" valign="top"><img src="docs/images/activity.webp" alt="Two streams, with their quality, device and connection"><br><b>Activity</b><br>Who's watching and how it plays, downloads, and what needs your attention.</td>
   </tr>
   <tr>

@@ -174,7 +174,11 @@ export interface AskSeason { number: number; name: string; episodes: number; tex
 export interface AskEpisode { number: number; title: string; /** Why it can't be asked for. Empty when it can. */ text: string; canRequest: boolean }
 
 /** An own request that can be cancelled. `part` is only there when there is more than one. */
-export interface Cancel { id: number; part: string; started: boolean }
+export interface Cancel { id: number; part: string; started: boolean; /** It has waited for some days. */ waits: Waits | null }
+/** How long an own request has waited, whether the admins can be reminded now, and when they last were. */
+export interface Waits { days: string; remind: boolean; sent: string }
+/** Where a part of what was asked for stands. */
+export interface AskedPart { status: Status; asked: string; started: boolean }
 
 /** A title that nobody may ask for. */
 export interface BlockedCard { slug: string; title: string; poster: string; line: string }
@@ -194,6 +198,9 @@ export interface RequestCard {
 	hears: boolean;
 	/** It was approved already, so cancelling stops something. */
 	started: boolean;
+	waits: Waits | null;
+	/** For who decides: when whoever asked sent a reminder. */
+	reminded: string;
 	canDecide: boolean;
 	/** For approving only some of them. Empty when there is nothing to choose. */
 	seasons: number[];
@@ -424,6 +431,8 @@ export interface Rules {
 	/** The most that is approved by itself in so many days. 0 is no limit. Shows count by season. */
 	movieMax: number;
 	seasonMax: number;
+	/** The same for the seasons of one show. */
+	showMax: number;
 	days: number;
 }
 

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
+	import type { Status } from '#lib/types.ts';
 	import { out } from '#lib/phone.svelte.ts';
 	import Ask from '#lib/Ask.svelte';
 	import AskEpisodes from '#lib/AskEpisodes.svelte';
@@ -11,6 +12,7 @@
 	import { mayManage } from '#lib/rights.ts';
 	import Few from '#lib/Few.svelte';
 	import Play from '#lib/Play.svelte';
+	import Remind from '#lib/Remind.svelte';
 	import Remove from '#lib/Remove.svelte';
 	import Running from '#lib/Running.svelte';
 	import StatusLine from '#lib/StatusLine.svelte';
@@ -77,15 +79,22 @@
 	$effect(() => {
 		if (form?.ok) shown = -1;
 	});
+	/** Says for how long, when it's their own. */
+	function late(status: Status): Status {
+		const waits = data.cancel.find((c) => c.waits)?.waits;
+		return waits && status.state === 'waiting' ? { ...status, text: `${status.text} for ${waits.days}` } : status;
+	}
 	const episodes = (n: number) => `${n} ${n === 1 ? 'episode' : 'episodes'}`;
 </script>
 
 {#snippet tick()}<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7.500" /></svg>{/snippet}
 {#snippet sliders()}<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.600" /><circle cx="8" cy="17" r="2.600" /></svg>{/snippet}
 
-{#snippet cancels()}
-	{#each data.cancel as c (c.id)}
-		{const what = $derived(c.part ? `Cancel ${c.part.toLowerCase()}` : 'Cancel request')}
+{#snippet cancels(started?: boolean)}
+	{const list = $derived(data.cancel.filter((c) => started === undefined || c.started === started))}
+	{#each list as c (c.id)}
+		{const what = $derived(c.part && list.length > 1 ? `Cancel ${c.part.toLowerCase()}` : 'Cancel request')}
+		{#if c.waits}<Remind id={c.id} title={c.part && list.length > 1 ? `${t.title}, ${c.part.toLowerCase()}` : t.title} waits={c.waits} />{/if}
 		<form method="POST" action="?/cancel" {@attach keep}>
 			<input type="hidden" name="id" value={c.id} />
 			{#if c.started}<Remove title={t.title} {what} ask="Stop and cancel" words />{:else}<button class="txt">{what}</button>{/if}
@@ -143,10 +152,17 @@
 		<section class="pad progress" aria-label="Progress">
 			<div class="panel stack">
 				<Steps status={data.status} />
-				<div class="where">
-					<div class="stack-s"><StatusLine status={data.status} />{#if data.asked}<span class="soft">Requested by {data.asked}</span>{/if}</div>
-					{@render cancels()}
-				</div>
+				{#each data.parts as p (p.started)}
+					<div class="where part">
+						<div class="stack-s"><StatusLine status={p.started ? p.status : late(p.status)} /><span class="soft">Requested by {p.asked}</span></div>
+						{@render cancels(p.started)}
+					</div>
+				{:else}
+					<div class="where">
+						<div class="stack-s"><StatusLine status={late(data.status)} />{#if data.asked}<span class="soft">Requested by {data.asked}</span>{/if}</div>
+						{@render cancels()}
+					</div>
+				{/each}
 			</div>
 		</section>
 	{/if}
@@ -303,6 +319,10 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 4px 20px;
+	}
+	.part + .part {
+		padding-top: 16px;
+		border-top: 1px solid var(--line);
 	}
 	.stack-s {
 		display: flex;

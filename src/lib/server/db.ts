@@ -140,7 +140,9 @@ CREATE TABLE IF NOT EXISTS approvals (
 	user_id TEXT NOT NULL,
 	kind TEXT NOT NULL,
 	n INTEGER NOT NULL,
-	at INTEGER NOT NULL
+	at INTEGER NOT NULL,
+	tmdb INTEGER NOT NULL DEFAULT 0,
+	seasons TEXT NOT NULL DEFAULT '[]'
 );
 
 -- Requests for single episodes, which Seerr can't take. paid is when one counted against the limit, and ids are the episodes in Sonarr.
@@ -175,7 +177,9 @@ CREATE TABLE IF NOT EXISTS tv_requests (
 	changed INTEGER NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS seerr_before (account INTEGER PRIMARY KEY, permissions INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS seerr_before (account INTEGER PRIMARY KEY, permissions INTEGER NOT NULL, given INTEGER);
+
+CREATE TABLE IF NOT EXISTS reminders (request INTEGER PRIMARY KEY, title TEXT NOT NULL, at INTEGER NOT NULL);
 
 -- Series whose new movies are added by themselves, and the movies that won't be.
 CREATE TABLE IF NOT EXISTS followed (
@@ -376,6 +380,11 @@ if (!(db.prepare("SELECT 1 FROM pragma_table_info('pushes') WHERE name = 'sessio
 	db.exec('UPDATE pushes SET session = (SELECT id FROM sessions s WHERE s.user_id = pushes.user_id) WHERE (SELECT count(*) FROM sessions s WHERE s.user_id = pushes.user_id) = 1');
 }
 // Whether somebody asked for all there was of a season.
+if (!(db.prepare("SELECT 1 FROM pragma_table_info('approvals') WHERE name = 'tmdb'").get())) {
+	db.exec('ALTER TABLE approvals ADD COLUMN tmdb INTEGER NOT NULL DEFAULT 0');
+	db.exec("ALTER TABLE approvals ADD COLUMN seasons TEXT NOT NULL DEFAULT '[]'");
+}
+if (!(db.prepare("SELECT 1 FROM pragma_table_info('seerr_before') WHERE name = 'given'").get())) db.exec('ALTER TABLE seerr_before ADD COLUMN given INTEGER');
 if (!(db.prepare("SELECT 1 FROM pragma_table_info('episode_requests') WHERE name = 'whole'").get())) db.exec('ALTER TABLE episode_requests ADD COLUMN whole INTEGER NOT NULL DEFAULT 0');
 
 const getStmt = db.prepare('SELECT value FROM settings WHERE name = ?');

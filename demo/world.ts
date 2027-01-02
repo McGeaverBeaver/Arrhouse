@@ -31,7 +31,7 @@ export interface Person { sub: string; name: string; email: string; groups: stri
 /** The first is the owner of everything. The last two only use Plex. */
 export const PEOPLE: Person[] = [
 	{ sub: 'alex', name: 'Alex Morgan', email: 'alex@arrhouse.app', groups: ['admins', 'family'], plex: 1, may: 2 },
-	{ sub: 'dana', name: 'Dana Reed', email: 'dana@arrhouse.app', groups: ['friends'], plex: 5, may: 32 },
+	{ sub: 'dana', name: 'Dana Reed', email: 'dana@arrhouse.app', groups: ['friends'], plex: 5, may: 32 | 512 },
 	{ sub: 'sam', name: 'Sam Ellis', email: 'sam@arrhouse.app', groups: ['family'], plex: 6, may: 32 | 128 },
 	{ sub: '', name: 'Nina Park', email: 'nina@arrhouse.app', groups: [], plex: 7, may: 32 },
 	{ sub: '', name: 'Jo Winters', email: 'jo@arrhouse.app', groups: [], plex: 8, may: 32 }
@@ -176,7 +176,7 @@ ask(called('harrow'), 3, 2, 7, [1]);
 ask(called('carto'), 1, 2, 6);
 ask(called('storm'), 5, 2, 50);
 ask(called('moon'), 4, 1, 3);
-ask(called('cafe'), 2, 1, 2, [1, 2]);
+ask(called('cafe'), 2, 1, 98, [1, 2]);
 ask(called('heist'), 5, 1, 1);
 
 const may = new Map(PEOPLE.map((p, i) => [i + 1, p.may]));

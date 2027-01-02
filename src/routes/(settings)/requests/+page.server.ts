@@ -38,7 +38,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	};
 };
 
-export const actions: Actions = { cancel: requestActions.cancel, decide: requestActions.decide, end: requestActions.end, allow: requestActions.allow,
+export const actions: Actions = { cancel: requestActions.cancel, remind: requestActions.remind, decide: requestActions.decide, end: requestActions.end, allow: requestActions.allow,
 	decideTv: async ({ request, locals }) => {
 		if (!locals.rights.includes('tv')) error(403, 'You can’t decide about recordings.');
 		try {

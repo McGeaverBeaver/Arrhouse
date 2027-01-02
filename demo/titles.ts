@@ -88,7 +88,7 @@ export const TITLES: Title[] = [
 	show('weather', 'Weather People', 4, 'Comedy', [8, 8, 8], 7.7, 140, 'They are always wrong, and always on time.'),
 	show('clock', 'Nine Past Midnight', 4, 'Mystery Thriller', [6, 6], 7.9, 210, 'Every night the same minute is missing from the tapes.'),
 
-	show('harbour', 'Harbourmouth', 1, 'Drama Mystery', [6, 6], 7.8, null, 'Everyone in the harbour knows who sank the boat.'),
+	show('harbour', 'Harbourmouth', 3, 'Drama Mystery', [6, 6, 6, 6], 7.8, null, 'Everyone in the harbour knows who sank the boat.'),
 	show('harrow', 'Harrow Lane', 0, 'Mystery Thriller', [8], 7.9, null, 'The street lamp at number nine never goes out.'),
 	show('cafe', 'Cold Case Café', 0, 'Mystery Comedy', [8, 8], 8.0, null, 'Coffee until late, and murders from before the war.', 20),
 	show('nightbus', 'Night Bus', 0, 'Drama', [6], 7.7, null, 'The driver knows where everybody gets off, except one.'),

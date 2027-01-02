@@ -26,7 +26,7 @@ import { isBare } from './tester.js';
  */
 
 /** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
-export const FORMAT = 23;
+export const FORMAT = 24;
 const MAGIC = Buffer.from('ARRHOUSE');
 const HEAD = MAGIC.length + 1 + 16 + 12;
 const TAG = 16;
@@ -69,7 +69,7 @@ const picture = (kind: (bytes: Uint8Array) => string | null, most: number): Chec
 
 const limits: Check = (v) => {
 	if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
-	const known: Record<string, Check> = { apps: (x) => typeof x === 'boolean', movies: oneOf(LEAVES), shows: oneOf(LEAVES), movieMax: whole, seasonMax: whole, days: id };
+	const known: Record<string, Check> = { apps: (x) => typeof x === 'boolean', movies: oneOf(LEAVES), shows: oneOf(LEAVES), movieMax: whole, seasonMax: whole, showMax: whole, days: id };
 	return Object.entries(v).every(([name, value]) => Object.hasOwn(known, name) && known[name](value));
 };
 const appGroups = listOf((g) => typeof g === 'object' && g !== null && text()((g as { name?: unknown }).name) && listOf(whole)((g as { ids?: unknown }).ids));
@@ -91,7 +91,7 @@ export const TABLES: Record<string, Record<string, Check>> = {
 	ready: { request_id: whole },
 	news: { request_id: whole, what: oneOf(['waiting', 'approved', 'declined']) },
 	reports: { id, user_id: text(500), who: text(), key: text(), title: text(), what: oneOf(Object.keys(TROUBLES)), note: text(), season: orNull(whole), episode: orNull(whole), at: whole, done: flag },
-	approvals: { id, user_id: text(500), kind: text(20), n: whole, at: whole },
+	approvals: { id, user_id: text(500), kind: text(20), n: whole, at: whole, tmdb: whole, seasons: json(listOf(whole)) },
 	episode_requests: {
 		id, user_id: text(500), who: text(), tmdb: id, season: id, episodes: json(listOf((e) => typeof e === 'object' && e !== null && id((e as Row).number) && like(/^(\d{4}-\d\d-\d\d.*)?$/)((e as Row).date))), status: oneOf([1, 2, 3, 4, 5]),
 		paid: whole, series: whole, whole: oneOf([0, 1]), ids: json(listOf(id)), made: whole, changed: whole
@@ -100,7 +100,8 @@ export const TABLES: Record<string, Record<string, Check>> = {
 	bells: { user_id: text(500), kind: oneOf(['movie', 'tv']), tmdb: id, title: text(), mark: (v) => Number.isSafeInteger(v) && (v as number) >= -3, made: whole },
 	followed: { series: id, name: text(), since: like(/^\d{4}-\d\d-\d\d$/), checked: whole, problem: text() },
 	followed_movies: { movie: id },
-	seerr_before: { account: id, permissions: whole },
+	seerr_before: { account: id, permissions: whole, given: orNull(whole) },
+	reminders: { request: whole, title: like(/^(movie|tv)-\d+$/), at: whole },
 	audit: { id, at: whole, who: text(), action: text() }
 };
 /** Left out on purpose: who is signed in where, their devices, how their connections were, how full the disks were, and the copy of the library. */
@@ -312,6 +313,8 @@ export function putBack(c: Contents, also: () => void) {
 			db.exec('UPDATE bells SET mark = CASE WHEN mark IN (-1, -3) THEN -3 ELSE -2 END');
 			dropGone();
 			// A device that has notifications here goes on with them once the same person has signed in on it again.
+			// Seerr may have been changed since, by this app too.
+			db.exec('UPDATE seerr_before SET given = NULL');
 			db.exec(getSetting('push_public') === pushKey ? "UPDATE pushes SET session = ''" : 'DELETE FROM pushes');
 			also();
 		});

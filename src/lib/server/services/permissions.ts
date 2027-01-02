@@ -25,26 +25,36 @@ export const approvesItself = (permissions: number, kind: Kind) => isAboveRules(
 
 const has = (permissions: number, what: What, kind: Kind) => (permissions & (BITS[what].all | BITS[what][kind])) !== 0;
 
-export const ruleOf = (rules: Rules, kind: Kind): { leave: Leave; most: number } => (kind === 'movie' ? { leave: rules.movies, most: rules.movieMax } : { leave: rules.shows, most: rules.seasonMax });
+/** `held` is for when not everything is approved by itself. */
+export const ruleOf = (rules: Rules, kind: Kind): { leave: Leave; most: number; held: boolean } =>
+	kind === 'movie' ? { leave: rules.movies, most: rules.movieMax, held: rules.movieMax > 0 } : { leave: rules.shows, most: rules.seasonMax, held: rules.seasonMax + rules.showMax > 0 };
 
 /** `before` is what Seerr had before this app changed anything. It still counts for whatever is left to Seerr. */
 export function permissionsFor(now: number, before: number, rules: Rules): number {
 	const may = (what: What, kind: Kind) => {
-		const { leave, most } = ruleOf(rules, kind);
+		const { leave, held } = ruleOf(rules, kind);
 		const had = has(before, what, kind);
-		if (leave === 'seerr') return had;
+		if (leave === 'seerr') return had && !(held && (what === 'auto' || what === 'auto4k'));
 		if (what === 'request') return leave !== 'no';
 		// With a limit, Seerr has to hold everything back, and this app approves what is within it.
-		const freely = leave === 'auto' && most === 0;
+		const freely = leave === 'auto' && !held;
 		if (what === 'auto') return freely;
 		return had && (what === 'auto4k' ? freely : leave !== 'no');
 	};
+	return (now & ~MINE) | bitsOf(may);
+}
+function bitsOf(may: (what: What, kind: Kind) => boolean): number {
 	let bits = 0;
 	for (const what of WHATS) {
 		const kinds = KINDS.filter((k) => may(what, k));
 		if (kinds.length === 2) bits |= BITS[what].all;
 		else for (const k of kinds) bits |= BITS[what][k];
 	}
-	return (now & ~MINE) | bits;
+	return bits;
+}
+/** What somebody changed in Seerr since this app last set it (`given`) counts as if it had been there before. */
+export function followed(before: number, given: number | null, now: number): number {
+	if (given === null || ((given ^ now) & MINE) === 0) return before;
+	return (now & ~MINE) | bitsOf((what, kind) => has(has(given, what, kind) === has(now, what, kind) ? before : now, what, kind));
 }
 export const givenBack = (now: number, before: number) => (now & ~MINE) | (before & MINE);

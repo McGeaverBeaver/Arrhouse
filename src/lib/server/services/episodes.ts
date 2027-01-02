@@ -1,12 +1,11 @@
 import { SHORT } from '#lib/short.ts';
 import type { AskEpisode, SessionUser } from '#lib/types.ts';
 import { audit, db } from '../db.js';
-import { rulesFor, takeRoom } from '../rules.js';
+import { rulesFor, standing, takeSeasons } from '../rules.js';
 import { inTurn } from '../turns.js';
 import { connection } from './connections.js';
 import { ServiceError } from './http.js';
 import { drop, lookAgain, queues, read, send, works, type Episode, type Queued, type Work } from './arr.js';
-import { approvesItself, ruleOf } from './permissions.js';
 import { accountFor, allRequests, away, inLibrary, isOpen, isReady, notOutYet, longDate, REQUEST, reread, seasonEpisodes, showQuota, titleDetails, toTitle, usualSonarr, withRequests, type Account, type Outcome, type Request } from './seerr.js';
 import { minutes } from './slots.js';
 import { told } from './told.js';
@@ -73,21 +72,21 @@ export async function episodesToAsk(tmdb: number, season: number, sections: stri
 
 /** Whether it goes through without an admin. One season costs the same as when all of it is asked for, and then its other episodes are free. */
 async function allowed(user: SessionUser, account: Account, tmdb: number, season: number): Promise<{ yes: boolean; take: () => number | null }> {
-	const rules = rulesFor(user);
-	const { leave, most } = ruleOf(rules, 'tv');
 	const freely = { yes: true, take: () => 0 };
 	const never = { yes: false, take: () => null };
-	if (leave !== 'auto' && (leave !== 'seerr' || !approvesItself(account.permissions, 'tv'))) return never;
+	if (user.role === 'admin') return freely;
+	const { itself, held } = standing(user, account, 'tv');
+	if (!itself) return never;
 	// Seerr counts only what it was asked itself. With a limit there, an admin has a look, whatever the rule is here.
 	const { limit, restricted } = await showQuota(account.id);
 	if (restricted) throw new ServiceError('You’ve reached your request limit for now. Try again in a few days.');
 	if (limit) return never;
-	if (leave === 'auto' && most)
+	if (held)
 		return {
 			yes: true,
 			take: () => {
-				if (rows('user_id = ? AND tmdb = ? AND season = ? AND paid > ?', user.id, tmdb, season, Date.now() - rules.days * DAY).length) return 0;
-				return takeRoom(user, 'tv', 1) ? Date.now() : null;
+				if (rows('user_id = ? AND tmdb = ? AND season = ? AND paid > ?', user.id, tmdb, season, Date.now() - rulesFor(user).days * DAY).length) return 0;
+				return takeSeasons(user, tmdb, [season]) ? Date.now() : null;
 			}
 		};
 	return freely;

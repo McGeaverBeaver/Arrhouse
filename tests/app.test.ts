@@ -726,7 +726,7 @@ describe('requests', () => {
 	});
 
 	describe('what each person may do', () => {
-		const SAME = { movies: 'seerr', shows: 'seerr', apps: 'on' };
+		const SAME = { movies: 'seerr', shows: 'seerr', apps: 'on', showMax: '' };
 		const [sam, dana] = [() => seerrState.users[2], () => seerrState.users[1]];
 		const has = (bits: number, bit: number) => (bits & bit) !== 0;
 		let admin: Visitor;
@@ -751,8 +751,8 @@ describe('requests', () => {
 			expect((await admin.go('/manage/people?who=u-family')).html).toMatch(/Signed in<\/dt>/);
 		});
 
-		it('changes nothing in Seerr until something is decided', async () => {
-			const before = seerrState.users.map((u) => u.permissions);
+		it('changes nothing in Seerr without a limit', async () => {
+			const before = [seerrState.users[0].permissions, 32, 32 | 128 | 1024 | 8_388_608 | 4_194_304];
 			expect((await save({ id: 'everyone', ...SAME })).html).toContain('Saved.');
 			expect(seerrState.users.map((u) => u.permissions)).toEqual(before);
 			for (const wrong of [{ movies: 'all' }, { shows: 'auto', seasonMax: '-1' }, { shows: 'auto', days: '0' }, { movies: 'auto', movieMax: 'x' }] as Record<string, string>[])
@@ -791,11 +791,6 @@ describe('requests', () => {
 			// Seerr has to hold everything back, or its own site would be a way around the limit.
 			expect(has(sam().permissions, 128 | 256 | 512)).toBe(false);
 			const ask = (season: string, id = '502') => family.post(`/title/tv-${id}?/request`, { title: `tv-${id}`, season });
-			// Three seasons at once are over the limit, and use nothing of it.
-			expect((await family.post('/title/tv-502?/request', { title: 'tv-502' })).html).toContain('more than can be approved automatically');
-			expect(seerrState.requests.at(-1)).toMatchObject({ status: 1, seasons: [{}, {}, {}, {}] });
-			seerrState.requests.pop();
-			await reload();
 			// At the same moment, so neither knows about the other.
 			await Promise.all([ask('1'), ask('2'), ask('3')]);
 			expect(seerrState.requests.filter((r) => r.type === 'tv').map((r) => r.status).sort()).toEqual([1, 2, 2]);
@@ -831,7 +826,7 @@ describe('requests', () => {
 
 		it('covers everyone, except whoever has their own settings and admins', async () => {
 			await forSam({ movies: 'auto', shows: 'ask' });
-			await save({ id: 'everyone', movies: 'no', shows: 'auto', seasonMax: '0', apps: 'on' });
+			await save({ id: 'everyone', movies: 'no', shows: 'auto', seasonMax: '0', showMax: '', apps: 'on' });
 			const [d, s] = [dana().permissions, sam().permissions];
 			expect([has(d, 32), has(d, 262_144), has(d, 524_288), has(d, 512), has(d, 256)]).toEqual([false, false, true, true, false]);
 			expect([has(s, 32), has(s, 256), has(s, 512)]).toEqual([true, true, false]);

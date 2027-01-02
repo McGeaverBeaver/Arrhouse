@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.91
+
+- **Only the first two seasons of a show are approved by themselves now**, also for people who are always approved. The other seasons wait for an admin. You can change the number, or empty it for no limit, in **Settings > People > Limits for everyone**. Admins have no limit.
+- For this, Arrhouse turns off automatic approval of shows in Seerr for the people it's for, and approves the first seasons itself. What they ask for in Seerr itself, or through Plex's watchlist, waits for you. Without a limit, they get back what they had.
+- **All limits are always there** in **Limits for everyone** and for one person, and also count with **As set in Seerr**.
+- **Remind the admins:** a request that has waited for more than three days has a button that sends the admins a notification.
+- What an admin asks for is always approved right away.
+
 ## 1.0.90
 
 - The **README, the guides and all pictures** show the newest version, with the features that came since.

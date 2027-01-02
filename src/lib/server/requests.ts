@@ -1,9 +1,10 @@
 import { error, fail, type RequestEvent } from '@sveltejs/kit';
-import type { BlockedCard, Cancel, Extras, Found, Left, Place, Rating, RequestCard, Run, SeriesList, SessionUser, Status, Who } from '#lib/types.ts';
+import type { BlockedCard, Cancel, Extras, Found, Left, AskedPart, Place, Rating, RequestCard, Run, SeriesList, SessionUser, Status, Who } from '#lib/types.ts';
 import { toCard } from './cards.js';
 import { audit, getSetting, setSetting } from './db.js';
-import { agreeWithSeerr, rulesFor, takeRoom, used } from './rules.js';
+import { agreeWithSeerr, rulesFor, standing as standsFor, takeMovie, takeSeasons, used } from './rules.js';
 import { sawAccount, soonAccount } from './seerr-accounts.js';
+import { anyoneHears, tellThose } from './push.js';
 import { listeners, tellCancelled } from './request-news.js';
 import { aimOf } from './services/aims.js';
 import { ruleOf } from './services/permissions.js';
@@ -23,6 +24,7 @@ import { runOf } from './services/running.js';
 import { learnSeasons, runOfItem } from './services/seasons.js';
 import { details, libraryKnown, playUrl, sectionsFor, type Item } from './services/media.js';
 import { isLanding } from './landing.js';
+import { daysWaiting, remindedOn, setReminded, waitsFor } from './reminders.js';
 
 /** Who a person is to Seerr, and why not when they can't request. */
 export interface Asker { account: Account | null; problem: '' | 'off' | 'down' | 'unmatched'; may: Record<Kind, boolean>; /** What they may see of the library. */ sections: string[] }
@@ -190,13 +192,13 @@ export async function leftFor(user: SessionUser, asker: Asker, kind: Kind): Prom
 	const day = 86_400_000;
 	const q = (await quotas(asker.account.id))[kind];
 	const rules = rulesFor(user);
-	const { leave, most } = ruleOf(rules, kind);
+	const { most } = ruleOf(rules, kind);
 	// Room comes back when the oldest one that counts is old enough.
 	const since = Date.now() - (q?.days ?? 0) * day;
 	const oldest = own(asker).filter((r) => r.type === kind && r.status !== 3 && Date.parse(r.createdAt) > since).map((r) => Date.parse(r.createdAt)).sort((a, b) => a - b)[0];
 	return {
 		left: q?.limit ? { most: q.limit, left: q.remaining ?? 0, days: q.days ?? 0, next: q.days && oldest ? longDate(new Date(oldest + q.days * day).toISOString()) : '' } : null,
-		sure: leave === 'auto' && most ? { most, left: Math.max(0, most - used(user.id, kind, rules.days)), days: rules.days, next: '' } : null
+		sure: most && standsFor(user, asker.account, kind).itself ? { most, left: Math.max(0, most - used(user.id, kind, rules.days)), days: rules.days, next: '' } : null
 	};
 }
 /** What the front page of Settings says about somebody's requests. */
@@ -338,6 +340,7 @@ export async function cards(list: Request[], asker: Asker, sections: string[], d
 				id: r.id, href: `/title/${item?.key ?? `${r.type}-${t.id}`}`, title: t.title, poster: t.poster, part: partOf(r),
 				who: r.requestedBy.id === asker.account?.id ? 'you' : nameOf(r),
 				status: standing(r, t, item !== undefined, r.requestedBy.id === asker.account?.id, sections),
+				waits: !decides && isPending(r) && r.requestedBy.id === asker.account?.id ? waitsFor(r) : null, reminded: deciding ? remindedOn(r) : '',
 				canStop: deciding ? slugOf(r) : '', hears: false,
 				canCancel: r.requestedBy.id === asker.account?.id && canStop(r), started: !isPending(r),
 				canDecide: deciding, seasons: deciding && r.type === 'tv' && !r.episodes && (r.seasons?.length ?? 0) > 1 ? once(r.seasons!.map((s) => s.seasonNumber)) : [], qualities: q?.list ?? [], usual: q?.list.find((x) => x.id === (r.profileId || q.usual))?.name ?? '',
@@ -404,6 +407,7 @@ const readTitle = (value: string): { kind: Kind; id: number } | null => {
 };
 export const parseSlug = readTitle;
 
+const PARTLY = 'Requested. Some of it is waiting for approval.';
 /** Every episode of a season that is out. */
 const ALL = -1;
 /** Asks for episodes, by season and number. What may be asked for is worked out again, as for seasons. `none` when it was all asked for already. */
@@ -413,7 +417,7 @@ async function requestEpisodes(user: SessionUser, asker: Asker, id: number, pick
 	const rows = (item ? await moreAbout(item, asker) : (await outside('tv', id, asker)).more).seasons;
 	const done: (Outcome & { approved: boolean; none?: boolean })[] = [];
 	try {
-		for (const season of new Set(picked.map(([s]) => s))) {
+		for (const season of once(picked.map(([s]) => s))) {
 			if (!rows.find((s) => s.number === season)?.pick) continue;
 			const open = (await episodesToAsk(id, season, sections)).filter((e) => e.canRequest && picked.some(([s, n]) => s === season && (n === ALL || n === e.number)));
 			if (!open.length) continue;
@@ -426,8 +430,15 @@ async function requestEpisodes(user: SessionUser, asker: Asker, id: number, pick
 		if (!done.some((r) => r.ok)) return { ok: false, message: e instanceof ServiceError && /limit/.test(e.message) ? e.message : 'Requests aren’t working right now. Please try again in a few minutes.' };
 	}
 	// What waits is what somebody has to know.
+	if (done.some((r) => r.ok && r.approved) && done.some((r) => r.ok && !r.approved)) return { ok: true, approved: false, message: PARTLY };
 	return done.find((r) => r.ok && !r.approved) ?? done.find((r) => r.ok) ?? done[0] ?? { ok: false, none: true, message: 'There’s nothing left to request here.' };
 }
+
+/** Whether this app decides about these requests, and not Seerr alone. */
+const ruled = (user: SessionUser, kind: Kind) => {
+	const { leave, held } = ruleOf(rulesFor(user), kind);
+	return leave !== 'seerr' || held;
+};
 
 /** Several movies of a series, one after the other, until one of them can't be asked for. */
 async function requestMovies(user: SessionUser, asker: Asker, slug: string, picked: string[]) {
@@ -436,8 +447,8 @@ async function requestMovies(user: SessionUser, asker: Asker, slug: string, pick
 	if (!ids.length || ids.length > 60 || ids.some((t) => t?.kind !== 'movie')) return no('That didn’t work. Reload the page and try again.');
 	if (!asker.account) return no(asker.problem === 'unmatched' ? 'Requests aren’t set up for your account yet.' : 'Requests aren’t working right now. Please try again in a few minutes.');
 	if (!asker.may.movie) return no('Your account isn’t allowed to request movies.');
-	const { leave } = ruleOf(rulesFor(user), 'movie');
-	if (leave !== 'seerr' && (await agreeWithSeerr(asker.account.id).catch(() => ({ failed: 1 }))).failed) return no('Requests aren’t working right now. Please try again in a few minutes.');
+	const { itself, held } = standsFor(user, asker.account, 'movie');
+	if (ruled(user, 'movie') && (await agreeWithSeerr(asker.account.id).catch(() => ({ failed: 1 }))).failed) return no('Requests aren’t working right now. Please try again in a few minutes.');
 	let [done, waits, problem] = [0, 0, ''];
 	const skipped: { id: number; message: string; taken?: boolean }[] = [];
 	const account = asker.account;
@@ -447,8 +458,8 @@ async function requestMovies(user: SessionUser, asker: Asker, slug: string, pick
 			// A proxy in between gives up after a while.
 			if (Date.now() - start > 60_000) return void (problem = 'That took long, so please request the rest again.');
 			if (inLibrary('movie', t!.id, asker.sections) || requestsFor('movie', t!.id).some(isActive)) continue;
-			const room = takeRoom(user, 'movie', 1);
-			const result = await ask(account, 'movie', t!.id, [], room !== null, true);
+			const room = itself && held ? takeMovie(user) : null;
+			const result = await ask(account, 'movie', t!.id, [], room !== null || user.role === 'admin', true);
 			if (!result.approved) room?.release();
 			else if (room) audit(user.name, 'Got a movie approved automatically');
 			if (!result.ok) {
@@ -524,15 +535,26 @@ export const requestActions = {
 				if (result.ok) [some, waits] = [SOME, !result.approved];
 			}
 		}
-		const { leave, most } = ruleOf(rulesFor(locals.user!), t.kind);
+		const user = locals.user!;
+		const account = asker.account;
+		const { itself, held } = standsFor(user, account, t.kind);
 		// Seerr decides for itself unless it was told otherwise, so without this a limit could be passed.
-		if (leave !== 'seerr' && (await agreeWithSeerr(asker.account.id).catch(() => ({ failed: 1 }))).failed) return no('Requests aren’t working right now. Please try again in a few minutes.');
-		const room = takeRoom(locals.user!, t.kind, t.kind === 'tv' ? seasons.length : 1);
-		const result = await ask(asker.account, t.kind, t.id, seasons, room !== null);
-		if (!result.approved) room?.release();
-		else if (room) audit(locals.user!.name, `Got ${t.kind === 'tv' ? plural(seasons.length, 'season') : 'a movie'} approved automatically`);
-		if (result.ok && !result.approved && leave === 'auto' && most) result.message = 'Requested. It’s more than can be approved automatically right now, so it’s waiting for approval.';
-		if (result.ok && result.approved && waits) result.message = 'Requested. Some of it is waiting for approval.';
+		if (ruled(user, t.kind) && (await agreeWithSeerr(account.id).catch(() => ({ failed: 1 }))).failed) return no('Requests aren’t working right now. Please try again in a few minutes.');
+		const room = !itself || !held ? null : t.kind === 'movie' ? takeMovie(user) : takeSeasons(user, t.id, seasons);
+		const fit: number[] = room && 'fit' in room ? (room.fit as number[]) : seasons;
+		const rest = seasons.filter((n) => !fit.includes(n));
+		const result = await asOne(async () => {
+			const first = await ask(account, t.kind, t.id, fit, room !== null || user.role === 'admin', true);
+			if (!first.approved) room?.release();
+			else if (room) audit(user.name, `Got ${t.kind === 'tv' ? plural(fit.length, 'season') : 'a movie'} approved automatically`);
+			if (!rest.length || !first.ok) return first;
+			const second = await ask(account, 'tv', t.id, rest, false, true);
+			if (!second.ok) return { ...first, message: `${SOME}${second.message}` };
+			if (!first.approved) return second;
+			return { ...first, message: `${few('Season', fit)} ${fit.length === 1 ? 'is' : 'are'} approved. ${rest.length > 3 ? 'The others wait' : `${few('Season', rest)} ${rest.length === 1 ? 'waits' : 'wait'}`} for approval.` };
+		});
+		if (result.ok && !result.approved && itself && held && !room) result.message = 'Requested. It’s more than can be approved automatically right now, so it’s waiting for approval.';
+		if (result.ok && result.approved && waits) result.message = PARTLY;
 		return result.ok ? { slug, ...result } : no(result.message);
 	},
 	cancel: async ({ request, locals }: RequestEvent) => {
@@ -540,6 +562,29 @@ export const requestActions = {
 		const { account } = await askerFor(locals.user!);
 		const result = account ? await cancel(account, id, locals.user!) : { ok: false, message: 'Requests aren’t working right now.' };
 		return result.ok ? { slug: String(id), ...result } : fail(400, { slug: String(id), ...result });
+	},
+	/** For whoever asked, after some days. */
+	remind: async ({ request, locals }: RequestEvent) => {
+		const id = Number(text(await request.formData(), 'id'));
+		const user = locals.user!;
+		const said = (ok: boolean, message: string) => (ok ? { slug: String(id), ok, message } : fail(400, { slug: String(id), ok, message }));
+		const { account } = await askerFor(user);
+		if (!account) return said(false, 'Requests aren’t working right now.');
+		return inTurn(`remind ${id}`, async () => {
+			// It may have been decided a moment ago.
+			await refreshAfterChange();
+			const r = allRequests().find((x) => x.id === id && x.requestedBy.id === account.id);
+			if (!r || !isPending(r)) return said(false, 'This request isn’t waiting anymore.');
+			if (!waitsFor(r)?.remind) return said(false, 'You can send a reminder every 3 days.');
+			setReminded(r);
+			const which = partOf(r);
+			const title = await nameFor(r.type, r.media.tmdbId);
+			audit(user.name, `Reminded the admins about ${title}`);
+			const heard = await anyoneHears('requests', 'requests', user.id);
+			void tellThose('requests', { kind: 'requests', title, body: `${nameOf(r)} reminds you: ${which.replace(/^S/, 's') || 'this request'} ${/(seasons|episodes)/i.test(which) ? 'have' : 'has'} been waiting for ${daysWaiting(r)}.`, url: '/requests' }, user.id)
+				.catch((e) => console.error('A reminder could not be sent:', e instanceof Error ? e.message : e));
+			return said(true, heard ? 'Reminder sent.' : 'The admins have notifications turned off. They’ll see your reminder in their list.');
+		});
 	},
 	/** For whoever decides about requests: ends it for everyone who asked, and can block the title. */
 	end: async ({ request, locals }: RequestEvent) => {
@@ -603,10 +648,17 @@ export const requestActions = {
 	}
 };
 
+/** A title of which one part is on its way and another still waits for approval. Empty when there is nothing to tell apart. */
+export function partsOf(kind: Kind, id: number | null, asker: Asker, date = ''): AskedPart[] {
+	const all = id ? requestsFor(kind, id).filter(isActive) : [];
+	const [waiting, going] = [all.filter(isPending), all.filter((r) => !isPending(r))];
+	if (!waiting.length || !going.length) return [];
+	return [going, waiting].map((list) => ({ status: list.map((r) => describe(r, date)).sort(furthest)[0], asked: whoAsked(list, asker, true), started: list === going }));
+}
 /** The person's own requests for a title that they may still cancel. */
-export const cancellable = (kind: Kind, id: number | null, asker: Asker): Cancel[] => {
+export const cancellable = (kind: Kind, id: number | null, asker: Asker, decides: boolean): Cancel[] => {
 	const mine = id && asker.account ? requestsFor(kind, id).filter((r) => r.requestedBy.id === asker.account!.id && canStop(r)) : [];
-	return mine.map((r) => ({ id: r.id, part: mine.length > 1 ? partOf(r) : '', started: !isPending(r) }));
+	return mine.map((r) => ({ id: r.id, part: mine.length > 1 ? partOf(r) : '', started: !isPending(r), waits: !decides && isPending(r) ? waitsFor(r) : null }));
 };
 
 const TRY_LATER = 'That didn’t work. Please try again in a few minutes.';

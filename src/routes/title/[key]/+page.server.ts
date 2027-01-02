@@ -2,7 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { kindsOf } from '#lib/rights.ts';
 import { toCard } from '#lib/server/cards.ts';
 import { runOfItem, seasonsOf } from '#lib/server/services/seasons.ts';
-import { askerFor, byImdb, byImdbLater, byRotten, cancellable, genreLinks, imdbId, likeIt, moreAbout, outside, parseSlug, requestActions, seriesRow } from '#lib/server/requests.ts';
+import { askerFor, byImdb, byImdbLater, byRotten, cancellable, genreLinks, imdbId, likeIt, moreAbout, outside, parseSlug, partsOf, requestActions, seriesRow } from '#lib/server/requests.ts';
 import { report, reportedBy } from '#lib/server/reports.ts';
 import { bellOf } from '#lib/server/bells.ts';
 import { getItem, playUrl, sectionsFor } from '#lib/server/services/media.ts';
@@ -23,7 +23,7 @@ async function toManage(key: string, locals: App.Locals, search: string) {
 	if ('at' in t) redirect(303, `/title/${t.at}${search}`);
 	return {
 		item: { key, title: t.title, note: '', summary: t.summary, poster: `/img/library/${t.kind}/${t.id}`, backdrop: '', meta: [t.kind === 'movie' ? 'Movie' : 'Show', t.year].filter(Boolean).join(' · ') },
-		play: '', trailer: findTrailer(t.title, t.year ?? ''), status: { state: 'none' as const, step: 0, text: 'Not in the library', percent: null }, asked: '', show: t.kind === 'tv', canReport: false, reported: false, request: '', cancel: [], note: '',
+		play: '', trailer: findTrailer(t.title, t.year ?? ''), status: { state: 'none' as const, step: 0, text: 'Not in the library', percent: null }, asked: '', show: t.kind === 'tv', canReport: false, reported: false, request: '', cancel: [], parts: [], note: '',
 		more: Promise.resolve(null), run: '' as const, imdb: [], rotten: Promise.resolve([]), only: true, genre: '', genres: [], bell: null, slug: '', series: Promise.resolve(null), like: Promise.resolve([])
 	};
 }
@@ -32,6 +32,7 @@ export const load: PageServerLoad = async ({ params, locals, url, untrack }) => 
 	if (/^(radarr|sonarr)-\d{1,9}$/.test(params.key)) return toManage(params.key, locals, untrack(() => url.search));
 	const user = locals.user!;
 	const [{ sections }, asker] = await Promise.all([sectionsFor(user), askerFor(user)]);
+	const decides = locals.rights.includes('requests');
 	const slug = parseSlug(params.key);
 	if (!slug) {
 		const item = getItem(params.key, sections);
@@ -41,7 +42,7 @@ export const load: PageServerLoad = async ({ params, locals, url, untrack }) => 
 		return {
 			bell: await bellOf(user, kind, id, sections), slug: `${kind}-${id}`,
 			leaves: (await leavingFor(locals.rights, sections, item))[0] ?? null,
-			item: toCard(item), genre: item.genre, genres: [], play: playUrl(item.key), trailer: findTrailer(item.title, item.year ?? ''), status: ready, asked: '', show: item.type === 'show', canReport: true, reported: reportedBy(user.id, item.key), request: '', cancel: cancellable(kind, id, asker), note: '',
+			item: toCard(item), genre: item.genre, genres: [], play: playUrl(item.key), trailer: findTrailer(item.title, item.year ?? ''), status: ready, asked: '', show: item.type === 'show', canReport: true, reported: reportedBy(user.id, item.key), request: '', cancel: cancellable(kind, id, asker, decides), parts: partsOf(kind, id, asker), note: '',
 			// Arrives after the page itself, so a slow Plex doesn't hold it up.
 			series: kind === 'movie' ? seriesRow(id, asker).catch(() => null) : Promise.resolve(null), like: likeIt(kind, id, asker).catch(() => []),
 			more: moreAbout(item, asker), run: runOfItem(item), only: false, imdb: byImdb(imdb), rotten: imdb ? rotten : Promise.all([byImdbLater(kind, id), rotten]).then((both) => both.flat())
@@ -64,7 +65,7 @@ export const load: PageServerLoad = async ({ params, locals, url, untrack }) => 
 		play: '', trailer: findTrailer(t.title, t.year), status,
 		request: open && asker.may[slug.kind] ? params.key : '',
 		asked: more.asked, show: slug.kind === 'tv', canReport: false, reported: false,
-		cancel: cancellable(slug.kind, slug.id, asker),
+		cancel: cancellable(slug.kind, slug.id, asker, decides), parts: partsOf(slug.kind, slug.id, asker, t.date),
 		note: status.state !== 'none' ? '' : asker.problem === 'unmatched' ? 'Requests aren’t set up for your account yet. Ask the person who runs this site to link it.' : asker.problem === 'down' ? 'Requests aren’t working right now. Please try again in a few minutes.' : asker.may[slug.kind] ? '' : 'Your account isn’t allowed to request this.',
 		more: Promise.resolve(more), run: more.run, only: false, imdb: byImdb((slug.kind === 'movie' ? d.imdbId : d.externalIds?.imdbId) ?? ''), rotten: byRotten(slug.kind, slug.id)
 	};
@@ -73,6 +74,7 @@ export const load: PageServerLoad = async ({ params, locals, url, untrack }) => 
 export const actions: Actions = {
 	request: requestActions.request,
 	cancel: requestActions.cancel,
+	remind: requestActions.remind,
 	report: async ({ request, params, locals }) => {
 		const [data, { sections }] = await Promise.all([request.formData(), sectionsFor(locals.user!)]);
 		const said = { about: 'report', ...report(locals.user!, params.key, sections, data) };

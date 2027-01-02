@@ -4,6 +4,7 @@
 	import { keep } from './keep.ts';
 	import More from './More.svelte';
 	import Poster from './Poster.svelte';
+	import Remind from './Remind.svelte';
 	import Remove from './Remove.svelte';
 	import SomeSeasons from './SomeSeasons.svelte';
 	import StatusLine from './StatusLine.svelte';
@@ -19,7 +20,8 @@
 		<span class="words">
 			<strong>{r.title}</strong>
 			{#if r.part || (who && r.who)}<span class="soft">{[r.part, who && r.who ? `Asked for by ${r.who}` : ''].filter(Boolean).join(' · ')}</span>{/if}
-			<StatusLine status={r.status} />
+			<StatusLine status={r.waits ? { ...r.status, text: `${r.status.text} for ${r.waits.days}` } : r.status} />
+			{#if r.reminded}<span class="soft">{r.reminded}</span>{/if}
 		</span>
 	</a>
 	{#if actions && (r.canDecide || r.canRetry)}
@@ -43,6 +45,7 @@
 	{:else if actions && r.canStop}
 		<button class="btn sec" aria-label="Cancel the request for {r.title}" onclick={() => (ending = true)}>Cancel request</button>
 	{:else if actions && r.canCancel}
+		{#if r.waits}<Remind id={r.id} title={r.title} waits={r.waits} to="/requests" />{/if}
 		<form method="POST" action="/requests?/cancel" {@attach keep}>
 			<input type="hidden" name="id" value={r.id} />
 			{#if r.started}<Remove title={r.title} what="Cancel request" ask="Stop and cancel" words />

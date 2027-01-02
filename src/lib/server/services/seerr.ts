@@ -5,7 +5,7 @@ import { connection, mediaServer, serverName } from './connections.js';
 import { linkedTo } from './linked.js';
 import { join, request, ServiceError } from './http.js';
 import type { Rating, Rules } from '#lib/types.ts';
-import { givenBack, isAboveRules, permissionsFor } from './permissions.js';
+import { followed, givenBack, isAboveRules, permissionsFor } from './permissions.js';
 import { findByGuid, onServer, accountNames, accountNumber, whereabouts } from './media.js';
 import { normalise } from '../text.js';
 import { inTurn } from '../turns.js';
@@ -932,18 +932,26 @@ export async function asOne<T>(work: () => Promise<T>): Promise<T> {
 	}
 }
 
+/** What an account had before this app changed it, and what this app gave it last. Null when that isn't certain. */
+export interface Before { permissions: number; given: number | null }
 /**
  * Makes one account's permissions fit the rules, or gives back what it had when there are none. `keep` stores what was
  * there before the first change. False when nothing had to change.
  */
-export async function givePermissions(account: number, rules: Rules | null, before: number | undefined, keep: (was: number) => void): Promise<boolean> {
+export async function givePermissions(account: number, rules: Rules | null, kept: Before | undefined, keep: (was: Before) => void): Promise<boolean> {
 	const at = `/user/${account}/settings/permissions`;
 	const { permissions: now } = await call<{ permissions: number }>(at);
 	if (isAboveRules(now)) return false;
-	const wanted = rules ? permissionsFor(now, before ?? now, rules) : givenBack(now, before!);
-	if (rules && before === undefined) keep(now);
-	if (wanted === now) return false;
+	const before = kept ? followed(kept.permissions, kept.given, now) : now;
+	const wanted = rules ? permissionsFor(now, before, rules) : givenBack(now, before);
+	if (wanted === now) {
+		if (kept && (kept.permissions !== before || kept.given !== now)) keep({ permissions: before, given: now });
+		return false;
+	}
+	// Seerr may take it and not get to say so.
+	keep({ permissions: before, given: null });
 	await call(at, {}, { method: 'POST', body: { permissions: wanted } });
+	keep({ permissions: before, given: wanted });
 	accountsKept.clear();
 	return true;
 }

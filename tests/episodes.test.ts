@@ -102,6 +102,7 @@ beforeEach(async () => {
 	// Whatever is left of the last test.
 	sql('DELETE FROM episode_requests');
 	sql('DELETE FROM approvals');
+	sql('DELETE FROM seerr_before');
 	await owner.post('/manage?/save', { id: 'seerr', url: s.seerr, key: KEYS.seerr });
 	await rules('seerr');
 });
@@ -167,6 +168,16 @@ it('counts one season for the first episode of it, and nothing for the others', 
 	expect(wanted()).toEqual([]);
 	expect(said(await ask(friend, '1-1'))).toContain('waiting for approval');
 	expect(said(await ask(friend, '2-4'))).toContain('waiting for approval');
+});
+
+it('counts its season for the limit of one show, also when Seerr approves everything', async () => {
+	seerrState.users[1].permissions = 32 | 128;
+	await owner.post('/manage?/save', { id: 'seerr', url: s.seerr, key: KEYS.seerr });
+	expect(said(await ask(friend, '4-1', '2-1', '1-1'))).toBe('Requested. Some of it is waiting for approval.');
+	expect(stored().map((r) => [r.season, r.status])).toEqual([[1, 2], [2, 2], [4, 1]]);
+	expect(said(await ask(friend, '2-2'))).toContain('Requested and approved.');
+	// The whole of a third season doesn't get through either.
+	expect(said(await friend.post(`/title/tv-${SHOW}?/request`, { title: `tv-${SHOW}`, season: '3' }))).toContain('more than can be approved automatically');
 });
 
 it('can’t be asked for two seasons at the same moment to get past the limit', async () => {

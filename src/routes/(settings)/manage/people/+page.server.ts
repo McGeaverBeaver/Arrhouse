@@ -5,7 +5,7 @@ import { PART_NAMES } from '#lib/menus.ts';
 import { audit, db } from '#lib/server/db.ts';
 import { text } from '#lib/server/form.ts';
 import { giveParts, givenTo, hasLibrary, isOwner, mayGive, mayRoles, ownerStatus } from '#lib/server/owner.ts';
-import { everyonesRules, briefly, inWords as rulesInWords, ownRules, readRules, agreeWithSeerr, saveEveryones, saveOwn, strangers, used } from '#lib/server/rules.ts';
+import { everyonesRules, briefly, inWords as rulesInWords, ownRules, readRules, agreeWithSeerr, saveEveryones, saveOwn, standing, strangers, used } from '#lib/server/rules.ts';
 import { isServerOnly, rightsIn, roleName, roles } from '#lib/server/roles.ts';
 import { setServerRole } from '#lib/server/server-login.ts';
 import { isAboveRules } from '#lib/server/services/permissions.ts';
@@ -50,8 +50,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 				const rules = own ?? everyone;
 				const account = seerr ? await accountFor(u).catch(() => null) : null;
 				const limits = u.role === 'admin' ? [] : [
-					...(rules.movies === 'auto' && rules.movieMax ? [`${used(u.id, 'movie', rules.days)} of ${plural(rules.movieMax, 'movie')}`] : []),
-					...(rules.shows === 'auto' && rules.seasonMax ? [`${used(u.id, 'tv', rules.days)} of ${plural(rules.seasonMax, 'season')}`] : [])
+					...(account && rules.movieMax && standing(u, account, 'movie').itself ? [`${used(u.id, 'movie', rules.days)} of ${plural(rules.movieMax, 'movie')}`] : []),
+					...(account && rules.seasonMax && standing(u, account, 'tv').itself ? [`${used(u.id, 'tv', rules.days)} of ${plural(rules.seasonMax, 'season')}`] : [])
 				];
 				return {
 				withServer: linked.own !== '', serverOnly: isServerOnly(u.id), serverRole: u.plex_role,
