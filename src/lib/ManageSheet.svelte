@@ -3,9 +3,10 @@
 	import { words, type Managing, type View } from './managing.svelte.ts';
 	import type { Choices, Part, Past, Release, Rename, Sharing, Strays } from './types.js';
 	import Releases from './Releases.svelte';
+	import TitleLink from './TitleLink.svelte';
 	import Toast from './Toast.svelte';
 	/** The popup of a title that is managed: one thing at a time. `home` is what it starts with and goes back to. */
-	let { m, view = $bindable(), home, onclose }: { m: Managing; view: View | null; home?: Snippet; onclose: () => void } = $props();
+	let { m, view = $bindable(), home, href = '', onclose }: { m: Managing; view: View | null; home?: Snippet; /** The title's own page. */ href?: string; onclose: () => void } = $props();
 
 	type Found = { list: string; total: number; releases: Release[] };
 	let found = $state.raw<Found | null>(null);
@@ -130,7 +131,7 @@
 					<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
 				</button>
 			{/if}
-			<h2 id="manage" bind:this={heading} tabindex="-1">{head}</h2>
+			<h2 id="manage" bind:this={heading} tabindex="-1">{#if href && title && !view}<TitleLink {href} title={head} />{:else}{head}{/if}</h2>
 			<button class="round" aria-label="Close" onclick={() => dialog?.close()}>
 				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
 			</button>

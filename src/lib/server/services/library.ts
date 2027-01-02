@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { MOST_SEARCHES, type Added, type Bulk, type Folders, type LibraryItem, type NewTitle, type NewTitles, type Picked, type SessionUser } from '#lib/types.ts';
+import { MOST_SEARCHES, type Added, type Bulk, type Folders, type LibraryItem, type LibraryView, type NewTitle, type NewTitles, type Picked, type SessionUser } from '#lib/types.ts';
 import { startTask, type Part } from '../tasks.js';
 import { gigabytes, normalise, plural } from '../text.js';
 import { distance } from '../typos.js';
@@ -39,15 +39,15 @@ interface Raw {
 	movieFile?: { quality?: { quality?: { name?: string } } };
 	/** Shows. An episode only counts here when it is monitored and has aired. */
 	statistics?: { episodeFileCount?: number; episodeCount?: number; sizeOnDisk?: number };
-	/** Only in what a lookup finds. */
 	overview?: string;
+	/** Only in what a lookup finds. */
 	remotePoster?: string;
 	folder?: string;
 	titleSlug?: string;
 }
 export interface Kept {
 	id: number; title: string; sort: string; words: string; year: number; /** At TMDB for a movie, at TheTVDB for a show. */ ids: number; tmdb: number; monitored: boolean; profile: number; genres: string[]; added: number;
-	size: number; have: number; want: number; missing: boolean; copy: string; picture: string;
+	size: number; have: number; want: number; missing: boolean; copy: string; stand: string; picture: string; summary: string;
 }
 
 function shorten(kind: Kind, r: Raw): Kept {
@@ -61,6 +61,7 @@ function shorten(kind: Kind, r: Raw): Kept {
 	return {
 		id: r.id, title: r.title, sort: r.sortTitle || r.title.toLowerCase(), words: normalise(r.title), year: r.year ?? 0, ids: (movie ? r.tmdbId : r.tvdbId) ?? 0, tmdb: r.tmdbId ?? 0,
 		monitored: r.monitored, profile: r.qualityProfileId, genres: r.genres ?? [], added: Date.parse(r.added ?? '') || 0, size, have, want, missing,
+		stand: state, summary: r.overview ?? '',
 		copy: [state, size ? gigabytes(size) : ''].filter(Boolean).join(' · '),
 		// Changes when the service gets another poster, so an old one isn't kept.
 		picture: r.images?.find((i) => i.coverType === 'poster')?.url?.replace(/^.*\?/, '') ?? ''
@@ -173,12 +174,13 @@ function matching(all: Iterable<Kept>, f: Filters): { list: Kept[]; guessed: boo
 	return { list: near.map((x) => x.t), guessed: near.length > 0 };
 }
 
-const item = (kind: Kind, t: Kept): LibraryItem => ({
-	id: t.id, at: `${ARR[kind]}-${t.id}`, title: t.title, year: t.year ? String(t.year) : '', copy: t.copy, missing: t.missing, monitored: t.monitored, size: t.size,
+const item = (kind: Kind, t: Kept, profiles: Shelf['profiles'], view: LibraryView): LibraryItem => ({
+	id: t.id, at: `${ARR[kind]}-${t.id}`, title: t.title, year: t.year ? String(t.year) : '', copy: t.copy, stand: t.stand, missing: t.missing, monitored: t.monitored, size: t.size,
+	quality: profiles.find((p) => p.id === t.profile)?.name ?? '', genres: t.genres.slice(0, 3), summary: view === 'overview' ? t.summary : '',
 	poster: t.picture ? `/img/library/${kind}/${t.id}?${new URLSearchParams({ v: t.picture })}` : ''
 });
 
-export async function look(f: Filters) {
+export async function look(f: Filters, view: LibraryView) {
 	const { list: all, profiles } = await shelf(f.kind);
 	const { list, guessed } = matching(all.values(), f);
 	const pages = Math.max(1, Math.ceil(list.length / PAGE));
@@ -186,7 +188,7 @@ export async function look(f: Filters) {
 	const kept = [...all.values()];
 	return {
 		total: all.size, found: list.length, guessed, page, pages, profiles,
-		size: gigabytesOf(list), items: list.slice((page - 1) * PAGE, page * PAGE).map((t) => item(f.kind, t)),
+		size: gigabytesOf(list), items: list.slice((page - 1) * PAGE, page * PAGE).map((t) => item(f.kind, t, profiles, view)),
 		genres: [...new Set(kept.flatMap((t) => t.genres))].sort((a, b) => a.localeCompare(b)),
 		years: [...new Set(kept.map((t) => t.year).filter(Boolean))].sort((a, b) => b - a)
 	};

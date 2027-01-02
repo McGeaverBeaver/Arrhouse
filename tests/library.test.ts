@@ -513,3 +513,43 @@ see('says it when Radarr has no folder for a new title', async () => {
 	await page.context().close();
 	movies.homeless = false;
 });
+
+see('can be a grid, a list or an overview, and remembers it on this device', async () => {
+	for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+		const page = await open(owner, '/library?kind=movie&sort=size&show=files', viewport);
+		const turn = (name: string) => page.getByRole('button', { name, exact: true }).click();
+		const wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+		expect(await page.locator('ul.grid').count()).toBe(1);
+		await turn('List');
+		const first = page.locator('ul.list button').first();
+		await first.waitFor();
+		// What was filtered and sorted stays, and so does the address.
+		expect(new URL(page.url()).searchParams.get('sort')).toBe('size');
+		expect(await first.innerText()).toMatch(/The Long Tide[^]*Bluray-1080p[^]*20 GB/);
+		expect(await wide()).toBeLessThanOrEqual(0);
+		await turn('Select');
+		await first.click();
+		await page.locator('ul.list button').nth(3).click({ modifiers: ['Shift'] });
+		await page.getByText('4 selected').waitFor();
+		await turn('Overview');
+		await page.locator('ul.overview').waitFor();
+		// Nothing that was selected is lost on the way.
+		await page.getByText('4 selected').waitFor();
+		expect(await wide()).toBeLessThanOrEqual(0);
+		await page.goto(`${app.url}/library?kind=tv`);
+		await page.waitForLoadState('networkidle');
+		expect(await page.locator('ul.overview').innerText()).toMatch(/Kitchen Rivals[^]*12 of 14/);
+		await page.locator('ul.overview button', { hasText: 'Kitchen Rivals' }).click();
+		await page.locator('dialog[open]').getByRole('heading', { name: 'Kitchen Rivals' }).waitFor();
+		await page.context().close();
+	}
+}, 60_000);
+
+it('sends summaries only for the overview, and takes no other view', async () => {
+	const v = new Visitor(app.url);
+	for (const [k, c] of owner.cookies) v.cookies.set(k, c);
+	expect((await v.go('/library?kind=movie')).html).toContain('class="grid');
+	expect((await v.post('/library?/view', { view: 'constructor' })).status).toBe(400);
+	await v.post('/library?/view', { view: 'list' });
+	expect((await v.go('/library?kind=movie')).html).toMatch(/class="list[^]*summary:""/);
+});

@@ -62,7 +62,7 @@
 	{#if code}
 		<div class="code">
 			<p>In Jellyfin, on a device where you’re signed in, open your profile and choose <strong>Quick Connect</strong>. Type this code there:</p>
-			<p class="number" aria-label="Code {code.split('').join(' ')}">{code.slice(0, 3)} {code.slice(3)}</p>
+			<p class="number" role="img" aria-label="Code {code.split('').join(' ')}">{code.slice(0, 3)} {code.slice(3)}</p>
 			<p class="soft" role="status">{given ? 'That worked. One moment…' : 'This page goes on by itself once you did.'}</p>
 		</div>
 		<noscript><form method="POST" action={at('check')}><button class="btn pri big">I’ve typed it</button></form></noscript>

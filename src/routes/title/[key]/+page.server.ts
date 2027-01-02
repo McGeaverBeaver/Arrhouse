@@ -46,7 +46,7 @@ export const load: PageServerLoad = async ({ params, locals, url, untrack }) => 
 	const here = inLibrary(slug.kind, slug.id, sections);
 	if (here) redirect(303, `/title/${here.key}`);
 	const { title: t, details: d, more } = await outside(slug.kind, slug.id, asker);
-	const status = titleStatus(t);
+	const status = titleStatus(t, sections);
 	const open = slug.kind === 'movie' ? status.state === 'none' : more.request !== '';
 	return {
 		item: {

@@ -8,6 +8,7 @@
 	import Manage from './Manage.svelte';
 	import Play from './Play.svelte';
 	import Running from './Running.svelte';
+	import TitleLink from './TitleLink.svelte';
 	import StatusLine from './StatusLine.svelte';
 	import Trailer from './Trailer.svelte';
 	let { peek = $bindable() }: { peek: Peek | null } = $props();
@@ -18,7 +19,7 @@
 	});
 	/** Where more is looked up once the preview is open. */
 	const at = $derived(peek?.href.startsWith('/title/') ? peek.href : '');
-	/** It isn't in the library, so there is nothing to manage. Its name leads to its page too. */
+	/** It isn't in the library, so there is nothing to manage. */
 	const missing = $derived(/^\/title\/(movie|tv)-/.test(at));
 	const NOTHING: Extras = { trailers: [], run: '', year: '' };
 	let extras = $state.raw(NOTHING);
@@ -51,7 +52,7 @@
 			{#if peek.backdrop}<div class="art"><img src={peek.backdrop} alt="" /></div>{/if}
 			<div class={['words', !peek.backdrop && 'bare']}>
 				{#if peek.poster && !peek.backdrop}<img class="poster" src={peek.poster} alt="" width="110" height="165" />{/if}
-				<h2 id="peek">{#if missing}<a href={peek.href}>{peek.title}</a>{:else}{peek.title}{/if}</h2>
+				<h2 id="peek">{#if at}<TitleLink href={at} title={peek.title} />{:else}{peek.title}{/if}</h2>
 				<div class="line"><p class="soft">{peek.line}</p>{#if run}<Running {run} />{/if}</div>
 				{#if peek.status}<StatusLine status={peek.status} />{/if}
 				{#if peek.episode}<h3>{peek.episode}</h3>{/if}
@@ -133,13 +134,6 @@
 	}
 	.bare h2 {
 		padding-right: 48px;
-	}
-	@media (hover: hover) {
-		h2 a:hover {
-			text-decoration: underline;
-			text-decoration-thickness: 2px;
-			text-underline-offset: 6px;
-		}
 	}
 	.line {
 		display: flex;

@@ -10,7 +10,7 @@ import { fameOf, imdbRating } from './known.js';
 import { normalise, plural } from './text.js';
 import { inTurn } from './turns.js';
 import {
-	accountFor, accountName, allRequests, ask, decide, describe, furthest, inLibrary, isGone, isOpen, isPending, isReady, mayRequest, qualitiesFor, refreshAfterChange, removeRequests, requestsStatus, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
+	accountFor, accountName, allRequests, ask, away, decide, describe, furthest, inLibrary, isGone, isOpen, isPending, isReady, mayRequest, qualitiesFor, refreshAfterChange, removeRequests, requestsStatus, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
 	type Account, type Company, type Details, type Kind, type Outcome, type Request, type Title
 } from './services/seerr.js';
 import { ServiceError } from './services/http.js';
@@ -21,10 +21,11 @@ import { learnSeasons, runOfItem } from './services/seasons.js';
 import { details, playUrl, sectionsFor, type Item } from './services/media.js';
 
 /** Who a person is to Seerr, and why not when they can't request. */
-export interface Asker { account: Account | null; problem: '' | 'off' | 'down' | 'unmatched'; may: Record<Kind, boolean> }
+export interface Asker { account: Account | null; problem: '' | 'off' | 'down' | 'unmatched'; may: Record<Kind, boolean>; /** What they may see of the library. */ sections: string[] }
 
 export async function askerFor(user: SessionUser): Promise<Asker> {
-	if (!seerrReady()) return { account: null, problem: 'off', may: { movie: false, tv: false } };
+	const { sections } = await sectionsFor(user);
+	if (!seerrReady()) return { account: null, problem: 'off', may: { movie: false, tv: false }, sections };
 	try {
 		const account = await accountFor(user);
 		const rules = rulesFor(user);
@@ -33,9 +34,9 @@ export async function askerFor(user: SessionUser): Promise<Asker> {
 			const { leave } = ruleOf(rules, kind);
 			return leave === 'seerr' ? mayRequest(account, kind) : account !== null && leave !== 'no';
 		};
-		return { account, problem: account ? '' : 'unmatched', may: { movie: may('movie'), tv: may('tv') } };
+		return { account, problem: account ? '' : 'unmatched', may: { movie: may('movie'), tv: may('tv') }, sections };
 	} catch {
-		return { account: null, problem: 'down', may: { movie: false, tv: false } };
+		return { account: null, problem: 'down', may: { movie: false, tv: false }, sections };
 	}
 }
 
@@ -63,7 +64,7 @@ export const askedBy = (kind: Kind, id: number | null, asker: Asker) => (id === 
 /** Looking for one in the library takes a moment, so for many at once `item` says what was found. */
 export function fromTitle(t: Title, asker: Asker, sections: string[], item: Item | null | undefined = inLibrary(t.kind, t.id, sections)): Found {
 	if (item) return fromLibrary(item);
-	const status = titleStatus(t);
+	const status = titleStatus(t, sections);
 	const slug = `${t.kind}-${t.id}`;
 	return {
 		key: slug, title: t.title, note: '', summary: t.summary, poster: t.poster, backdrop: t.backdrop,
@@ -89,7 +90,7 @@ export interface SeasonRow {
 }
 
 /** What Plex has, joined with what exists and what is on its way. */
-export function joinSeasons(have: { number: number; name: string; episodes: number; url: string }[], known: Details | null, onTheWay: Map<number, Status>, may: boolean): SeasonRow[] {
+export function joinSeasons(have: { number: number; name: string; episodes: number; url: string }[], known: Details | null, onTheWay: Map<number, Status>, may: boolean, away: () => Status): SeasonRow[] {
 	const states = new Map(known?.mediaInfo?.seasons?.map((s) => [s.seasonNumber, s.status]));
 	const single = may && episodesReady();
 	const rows: SeasonRow[] = have.map((s) => ({ ...s, status: null, canRequest: false, pick: single && s.number > 0 && (known?.seasons?.find((k) => k.seasonNumber === s.number)?.episodeCount ?? 0) > s.episodes }));
@@ -100,10 +101,10 @@ export function joinSeasons(have: { number: number; name: string; episodes: numb
 		const status: Status =
 			coming ??
 			(elsewhere
-				? { state: 'elsewhere', step: 0, text: 'Not shared with you', percent: null }
+				? away()
 				: states.get(s.seasonNumber) === 2 ? { state: 'waiting', step: 1, text: 'Waiting for approval', percent: null }
 				: states.get(s.seasonNumber) === 3
-					? { state: 'approved', step: 2, text: 'Added', percent: null }
+					? { state: 'approved', step: 2, text: 'Approved', percent: null }
 					: { state: 'none', step: 0, text: s.airDate && notOutYet(s.airDate) ? 'Not out yet' : 'Not in the library', percent: null });
 		rows.push({ number: s.seasonNumber, name: `Season ${s.seasonNumber}`, episodes: s.episodeCount, url: '', status, canRequest: may && status.state === 'none', pick: single && status.state === 'none' });
 	}
@@ -165,6 +166,9 @@ function madeBy(d: Details | null, kind: Kind): Who[] {
 	];
 }
 
+/** For a season or an episode that is there, and that this person doesn't see. */
+const missing = (id: number, d: Details, asker: Asker) => away(toTitle(d, 'tv'), asker.sections);
+
 /** The slower parts of a library title. Each source may fail without taking the others down. */
 export async function moreAbout(item: Item, asker: Asker): Promise<More> {
 	const kind: Kind = item.type === 'movie' ? 'movie' : 'tv';
@@ -180,7 +184,7 @@ export async function moreAbout(item: Item, asker: Asker): Promise<More> {
 		return { ...c, photo: picture('face', same?.profilePath) || faceAddress(c.photo), fame: fameOf(same?.id), href: pageOf(same?.id) };
 	});
 	// Without Plex's own list every season would look missing, so nothing is offered then.
-	const seasons = kind === 'tv' && own ? joinSeasons(own.seasons, known, id ? seasonsRequested(id) : new Map(), asker.may.tv) : [];
+	const seasons = kind === 'tv' && own ? joinSeasons(own.seasons, known, id ? seasonsRequested(id) : new Map(), asker.may.tv, () => missing(id!, known!, asker)) : [];
 	if (kind === 'tv' && id && known) learnSeasons(id, known);
 	return { meta: toCard(item).meta, asked: askedBy(kind, id, asker), cast, made: madeBy(known, kind), seasons, trailers: trailersOf(known), run: runOfItem(item), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '', single: seasons.some((s) => s.pick) ? `tv-${id}` : '' };
 }
@@ -199,7 +203,7 @@ export const byRotten = (kind: Kind, id: number | null): Promise<Rating[]> => (i
 
 export async function outside(kind: Kind, id: number, asker: Asker): Promise<{ title: Title; details: Details; more: More }> {
 	const d = await titleDetails(kind, id).catch(() => error(502, 'We can’t look that title up right now. Please try again in a few minutes.'));
-	const seasons = kind === 'tv' ? joinSeasons([], d, seasonsRequested(id), asker.may.tv) : [];
+	const seasons = kind === 'tv' ? joinSeasons([], d, seasonsRequested(id), asker.may.tv, () => missing(id, d, asker)) : [];
 	return {
 		title: toTitle(d, kind), details: d,
 		more: {
@@ -289,7 +293,7 @@ async function requestEpisodes(user: SessionUser, asker: Asker, id: number, pick
 	try {
 		for (const season of new Set(picked.map(([s]) => s))) {
 			if (!rows.find((s) => s.number === season)?.pick) continue;
-			const open = (await episodesToAsk(id, season, Boolean(item))).filter((e) => e.canRequest && picked.some(([s, n]) => s === season && n === e.number));
+			const open = (await episodesToAsk(id, season, sections)).filter((e) => e.canRequest && picked.some(([s, n]) => s === season && n === e.number));
 			if (!open.length) continue;
 			const result = await askEpisodes(user, asker.account!, id, season, open);
 			if (result.approved) audit(user.name, `Got ${plural(open.length, 'episode')} approved automatically`);

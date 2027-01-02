@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { Managing, sharing, type View } from './managing.svelte.ts';
+	import { dayOf as day, Managing, sharing, standOf as stand, type View } from './managing.svelte.ts';
 	import { MONITORS, OPTIONS, WAITS, type Cleanup, type ManagedEpisode, type ManagedFile, type ManagedSeason, type Monitors, type Option, type Sharing } from './types.js';
 	import ManageGoing from './ManageGoing.svelte';
 	import ManageSheet from './ManageSheet.svelte';
@@ -68,14 +68,8 @@
 		if (await m.act(`many-${what}`, { do: 'many', episodes: [...picked], what })) select(false);
 	}
 
-	const day = (iso: string) => {
-		if (!iso) return '';
-		const d = new Date(iso);
-		return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
-	};
 	const time = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 	const out = (e: ManagedEpisode) => e.airs !== '' && Date.parse(e.airs) <= Date.now();
-	const stand = (e: ManagedEpisode) => (e.percent !== null ? ['going', `Downloading ${e.percent}%`] : e.hasFile ? ['good', e.note] : e.note === 'Missing' ? ['warn', 'Missing'] : ['soft', e.note]);
 	const nameOf = (s: ManagedSeason, e?: ManagedEpisode) => `${t!.title}, ${s.name.toLowerCase()}${e ? `, episode ${e.number}` : ''}`;
 	const filesOf = (n: number, size: string) => `${n === 1 ? 'the file' : `all ${n} files`}${size && ` (${size})`}`;
 	const describe = (f: ManagedFile, of: string) => (view = { name: 'details', of, id: f.id, quality: f.quality, languages: f.languages.map((l) => l.id) });

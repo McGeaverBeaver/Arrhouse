@@ -85,6 +85,11 @@
 	.box :global(form > button:disabled) {
 		filter: brightness(0.55);
 	}
+	@media (max-width: 699px) {
+		.box :global(form > button) {
+			width: 100%;
+		}
+	}
 	.one fieldset {
 		display: none;
 	}

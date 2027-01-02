@@ -143,7 +143,7 @@ it('finds a title that is not in the list, and it can be requested there', async
 	expect(titles((await friend.go('/browse/popular?q=hard')).html)).toContain('movie-503');
 	expect(shows((await friend.go('/browse/popular?q=hard')).html, 'More filters')).toBe(false);
 	const asked = await friend.post('/browse/popular?/request&q=hard', { title: 'movie-503' });
-	expect(shows(asked.html, 'Waiting for approval')).toBe(true);
+	expect(visible(asked.html)).toContain('aria-label="Waiting for approval"');
 });
 
 it('says what there is to choose from, the best known services first', async () => {

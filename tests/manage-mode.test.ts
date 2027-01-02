@@ -289,3 +289,35 @@ it.skipIf(!CHROME)('keeps the popup short, and leads from there to everything', 
 	expect(await popup.count()).toBe(0);
 	expect(errors).toEqual([]);
 });
+
+it.skipIf(!CHROME).for([1440, 390])('shows the seasons and files in Quick manage, and its title opens the page, %i wide', async (width) => {
+	await using t = await open(width, '/library?kind=tv');
+	const { page, popup, errors } = t;
+	await page.waitForLoadState('networkidle');
+	await page.locator('ul.grid button', { hasText: 'Kitchen Rivals' }).click();
+	const season = popup.getByRole('button', { name: /^Season 1/ });
+	expect(await season.innerText()).toMatch(/\d+ of \d+ episodes/);
+	await season.click();
+	await popup.getByText('Salt and Smoke').waitFor();
+	expect(await popup.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
+	// It is only to look at.
+	expect(await popup.getByRole('checkbox', { name: /episode/ }).count()).toBe(0);
+	expect(sent()).toEqual([]);
+	await popup.getByRole('link', { name: 'Kitchen Rivals' }).click();
+	await page.waitForURL(/\/title\/(201|sonarr-12)$/);
+
+	await page.goto(app.url);
+	await page.waitForLoadState('networkidle');
+	await page.locator('a[href="/title/101"]').last().click();
+	await popup.getByRole('button', { name: 'Quick manage' }).click();
+	await popup.getByRole('heading', { name: 'File' }).waitFor();
+	expect(await popup.last().innerText()).toContain('Bluray-1080p');
+
+	// The preview on Home has it too.
+	await page.goto(app.url);
+	await page.waitForLoadState('networkidle');
+	await page.locator('a[href="/title/104"]').first().click();
+	await popup.getByRole('link', { name: 'Midnight Bakery', exact: true }).click();
+	await page.waitForURL('**/title/104');
+	expect(errors).toEqual([]);
+});

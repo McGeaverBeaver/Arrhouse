@@ -16,8 +16,7 @@
 	import Preview from '#lib/Preview.svelte';
 	import SaveFavorite from '#lib/SaveFavorite.svelte';
 	import Services from '#lib/Services.svelte';
-	import Ready from '#lib/Ready.svelte';
-	import Stand from '#lib/Stand.svelte';
+	import Mark from '#lib/Mark.svelte';
 	import Toast from '#lib/Toast.svelte';
 	import type { Found, Run } from '#lib/types.ts';
 	let { data, form: answer } = $props();
@@ -132,10 +131,9 @@
 			<li>
 				<a href={c.href} aria-haspopup="dialog" data-sveltekit-preload-data="off" onclick={(e) => plain(e) && (pickedKey = c.key)}>
 					<Poster src={c.poster} title={c.title} />
-					<span class="title"><h3>{c.title}</h3>{#if stands}<Ready status={c.status} />{/if}</span>
+					<span class="title"><h3>{c.title}</h3>{#if stands}<Mark of={c} />{/if}</span>
 					{const run = $derived(stands ? runOf(c) : undefined)}
 					<span class="soft line"><span>{c.note && !stands ? c.note : c.meta.split(' · ').slice(f.kind === 'all' || f.q ? 0 : 1, 2).join(' · ')}</span>{#if run}<Running {run} small />{/if}</span>
-					{#if stands}<Stand status={c.status} />{/if}
 				</a>
 			</li>
 		{/each}

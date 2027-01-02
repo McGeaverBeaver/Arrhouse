@@ -574,7 +574,7 @@ describe('requests', () => {
 		expect(seerrState.searches).toContain("the harp (maker)'s + co!");
 		const kitchen = (await v.go('/search?q=kitchen')).html;
 		expect(kitchen).toContain('partial:["201"]');
-		expect((await v.go('/search?q=private+home')).html).toContain('In the library, but not shared with you');
+		expect((await v.go('/search?q=private+home')).html).toContain('Not shared with you');
 	});
 
 	it('asks under the person’s own account, and waits for approval', async () => {

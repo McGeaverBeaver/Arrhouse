@@ -107,3 +107,12 @@ export class Managing {
 	}
 }
 export const words = (e: unknown) => (e instanceof Error ? e.message : '');
+
+/** When an episode is on. */
+export const dayOf = (iso: string) => {
+	if (!iso) return '';
+	const d = new Date(iso);
+	return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
+};
+/** How an episode stands, with the class for its color. */
+export const standOf = (e: ManagedEpisode) => (e.percent !== null ? ['going', `Downloading ${e.percent}%`] : e.hasFile ? ['good', e.note] : e.note === 'Missing' ? ['warn', 'Missing'] : ['soft', e.note]);

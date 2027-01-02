@@ -52,7 +52,8 @@ To change someone's libraries later, or to remove them, use Plex or Jellyfin its
 - Requests go through Seerr with one key, kept on the server. Nobody signs in to Seerr.
 - Each request is made as the person's own Seerr account, so Seerr's limits and approval rules apply. You can set other limits per person in **Settings > People**. Arrhouse then also changes that person's permissions in Seerr to match.
 - Accounts are matched by email, or by Jellyfin account. You can also pick one by hand. Someone without a Seerr account can't request. Arrhouse never uses the owner's account instead.
-- **Under a poster** there is only what you need to know. The icon of Plex or Jellyfin means you can watch it there. **Added** means it was approved but isn't downloading yet, also while it's queued or paused, **Downloading** means that it really is, **Not out yet** goes by the release date, and **In cinemas** is for movies that Radarr says aren't released anywhere else. Press a poster to request it.
+- **Under a poster** is one icon. The one of Plex or Jellyfin means you can watch it there. A **clock** means it was asked for or added and isn't there yet, a **plus** that you can request it, and a **lock** that it's in a library that isn't shared with you. Press the poster to read where it stands, such as how far the download is, or to request it.
+- **Downloaded, but not in Plex yet** means that Seerr knows of a copy and Plex or Jellyfin doesn't show it. Often it only has to look at its folders again. When it took a movie for another one, for instance one with the same name, Arrhouse knows it by the file Radarr put there, and shows it as ready to watch. Plex still has the wrong description then. **Fix Match** in Plex puts that right.
 - That icon is read from your own Plex or Jellyfin server and kept in memory. Until it's there, you see a plain play mark.
 - **Your requests** on Home shows how far each one is. A finished one leaves once that person has watched it, or after two days. With Plex, knowing what they watched needs Tautulli.
 - **For a show, you pick** whole seasons, or open a season and pick single episodes. That works for a show that isn't here yet, and for the episodes that are missing from a season. An episode that isn't out yet can't be picked. Specials can't either.
@@ -206,6 +207,7 @@ Plex only knows about Plex. With OPNsense, a big upload somewhere else at home m
 - It lists every movie in Radarr and every show in Sonarr. You can change several at once, rename files and see the history.
 - Long jobs run on the server, as [tasks](#tasks).
 - The search looks in the library first. Below that come movies and shows with that name that you can add, whichever of the two you're looking at. Before a title is added, you choose its quality, its folder and, for a show, which episodes. The filters and **Select** are only for what's in the library.
+- Three icons switch between posters, a **list** with one line for each title, and an **overview** with the summary. Each browser remembers its own. In the list on a computer, press **Title**, **Year** or **Size** to sort by it.
 - **Select** several titles by pressing them. To take a whole stretch, press the first one, hold **Shift** and press the last one. It goes by the order and the filters you see.
 - The filters take more than one choice. **Missing** and **Not monitored** together show titles that are both. Several qualities, genres or years show any of them. You can sort by title, date, year and file size.
 - Admins have it, and the [owner](sign-in.md#the-owner) can give it to anyone else in **Settings > People**.
@@ -236,7 +238,7 @@ For admins, and for roles that manage movies or shows. Press **Manage** on a tit
 - **Settings** has the quality, the folder and the tags of this title. Shows also have their type, season folders and what happens with new seasons. Movies have when to start looking for them. Changing the folder moves the files along, unless you turn that off.
 - With PrunerrXT connected, **Library cleanup** protects a title or lets it go after a waiting time.
 
-**Quick manage** is the small version, in the preview of a title and in the Library. It has Monitored, the quality, a search and Remove, and a button that opens the rest.
+**Quick manage** is the small version, in the preview of a title and in the Library. It has Monitored, the quality, a search and Remove, and a button that opens the rest. Below that you see what is there: the file of a movie, or the seasons of a show with their episodes.
 
 Indexers, download apps and quality profiles are set up in Sonarr and Radarr themselves.
 

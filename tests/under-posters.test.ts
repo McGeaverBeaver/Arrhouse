@@ -1,12 +1,13 @@
 import { Server, type IncomingMessage, type ServerResponse } from 'node:http';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { App, Visitor, wordsOf } from './app.ts';
-import { control, KEYS, OUTSIDE, seerrState, startStandIns, world } from './stand-ins.ts';
+import { control, KEYS, OUTSIDE, PEOPLE, seerrState, startStandIns, world } from './stand-ins.ts';
 
-/** What stands under a poster: an icon of the server for what is there, and words that say what really happens for what isn't. */
+/** The icon under a poster: the server's for what is there, a clock for what is on its way, and a plus for what can be asked for. */
 let s: Awaited<ReturnType<typeof startStandIns>>;
 let app: App;
 let owner: Visitor;
+let friend: Visitor;
 const emit = Server.prototype.emit;
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 /** Radarr's list: one that is only in cinemas, one that can be had, one that is out in both. */
@@ -24,6 +25,9 @@ const card = (html: string, id: number) => {
 	const from = html.indexOf(`href="/title/movie-${id}"`);
 	return html.slice(from, html.indexOf('</li>', from));
 };
+
+/** What its icons say. */
+const marks = (html: string) => [...html.matchAll(/ role="img" aria-label="([^"]+)"/g)].map((m) => m[1]);
 
 beforeAll(async () => {
 	s = await startStandIns();
@@ -54,6 +58,10 @@ beforeAll(async () => {
 	owner = new Visitor(app.url);
 	await owner.post('/auth/local', { code: app.code() });
 	for (const id of ['plex', 'seerr', 'radarr'] as const) await connect(id);
+	await owner.post('/manage/sign-in?/save', { issuer: `${s.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc });
+	control.person = PEOPLE.friend;
+	friend = new Visitor(app.url);
+	await friend.go('/auth/login?with=authentik');
 }, 60_000);
 afterAll(async () => {
 	Server.prototype.emit = emit;
@@ -74,15 +82,18 @@ it('takes the icon from the connected server, without its key, and never sends a
 	expect([icons, keys]).toEqual([1, 0]);
 });
 
-it('says what really happens, and has no buttons under the posters', async () => {
+it('has a clock for what was asked for, a plus for the rest, and says what really happens', async () => {
 	const look = async () => (await owner.go('/browse/popular?kind=movie')).html;
-	await expect.poll(async () => wordsOf(card(await look(), 501)), { timeout: 10_000 }).toContain('In cinemas');
+	await expect.poll(async () => marks(card(await look(), 501)), { timeout: 10_000 }).toEqual(['Approved. It’s only in cinemas so far']);
 	const html = await look();
-	expect(wordsOf(card(html, 503))).toContain('Added');
-	expect(wordsOf(card(html, 603))).toContain('Downloading');
-	expect(wordsOf(card(html, 601))).toContain('Added');
-	expect(wordsOf(card(html, 504))).toContain('Not out yet');
-	for (const id of [501, 503, 602]) expect(wordsOf(card(html, id))).not.toMatch(/On its way|Choose seasons|Request/);
+	// Somebody asked for the first, and the other was added in Radarr. That is the same to whoever looks.
+	for (const id of [503, 601]) expect(marks(card(html, id)), String(id)).toEqual(['Approved. Looking for a copy']);
+	expect(marks(card(html, 603))[0]).toMatch(/^Downloading/);
+	expect(marks(card(html, 504))[0]).toMatch(/^Approved. It comes out /);
+	// This admin has no account to request with. Dana does.
+	expect(marks(card(html, 602))).toEqual([]);
+	expect(marks(card((await friend.go('/browse/popular?kind=movie')).html, 602))).toEqual(['Can be requested']);
+	for (const id of [501, 503, 602]) expect(wordsOf(card(html, id))).not.toMatch(/On its way|Added|In cinemas|Choose seasons|Request/);
 	expect(wordsOf((await owner.go('/title/movie-501')).html)).toContain('only in cinemas so far');
 	// Looking often doesn't ask Radarr often.
 	expect(lists).toBe(1);
@@ -93,9 +104,9 @@ it.for(['queued', 'paused', 'delay', 'downloadClientUnavailable'])('doesn’t sa
 	const say = async (list: object[]) => {
 		(media as { downloadStatus: object[] }).downloadStatus = list;
 		await connect('seerr');
-		return wordsOf(card((await owner.go('/browse/popular?kind=movie')).html, 603));
+		return marks(card((await owner.go('/browse/popular?kind=movie')).html, 603))[0];
 	};
-	expect(await say([{ size: 100, sizeLeft: 100, status }])).toContain('Added');
+	expect(await say([{ size: 100, sizeLeft: 100, status }])).toBe('Approved. Waiting to download');
 	expect(wordsOf((await owner.go('/requests')).html)).toContain('Approved. Waiting to download');
 	// As soon as one part of it comes in, it does.
 	expect(await say([{ size: 100, sizeLeft: 100, status }, { size: 100, sizeLeft: 60, status: 'downloading' }])).toContain('Downloading');

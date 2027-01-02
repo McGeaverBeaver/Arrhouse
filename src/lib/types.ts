@@ -109,8 +109,6 @@ export interface Status {
 	/** 1 requested, 2 approved, 3 downloading, 4 ready, 0 when the progress line doesn't apply. */
 	step: number;
 	text: string;
-	/** For under a poster, when there is something better to say than what goes with the state. */
-	short?: string;
 	percent: number | null;
 }
 
@@ -336,7 +334,10 @@ export interface Past { what: string; when: string; name: string }
 
 // ---- The Library, for library managers.
 
-export interface LibraryItem { id: number; /** For the Manage panel. */ at: string; title: string; year: string; copy: string; missing: boolean; monitored: boolean; poster: string; /** In bytes. */ size: number }
+export interface LibraryItem { id: number; /** For the Manage panel. */ at: string; title: string; year: string; copy: string; /** The first part of that, without the size. */ stand: string; missing: boolean; monitored: boolean; poster: string; /** In bytes. */ size: number; /** What is set for it. */ quality: string; genres: string[]; /** Only sent for the overview. */ summary: string }
+/** How the Library looks. Each browser remembers its own. */
+export const VIEWS = { grid: 'Grid', list: 'List', overview: 'Overview' } as const;
+export type LibraryView = keyof typeof VIEWS;
 /** A title that is selected in the Library. The name goes along with a change, so the server can see that it is about the same title. */
 export interface Picked { title: string; /** In bytes. */ size: number }
 export type Bulk = { do: 'monitor'; on: boolean } | { do: 'profile'; profile: number } | { do: 'search' } | { do: 'rename' } | { do: 'rescan' } | { do: 'remove'; files: boolean };

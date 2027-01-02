@@ -4,16 +4,19 @@
 	import { Managing, sharing, type View } from './managing.svelte.ts';
 	import type { ManagedEpisode, Part } from './types.js';
 	import ManageGoing from './ManageGoing.svelte';
+	import ManageHave from './ManageHave.svelte';
 	import ManageSheet from './ManageSheet.svelte';
 	/** What is needed most often. Everything else is in manage mode, on the page of the title. */
 	let { at, start, onclose }: { at: string; start?: Part; onclose: () => void } = $props();
 	const m = new Managing(untrack(() => at));
 	let view = $state.raw<View | null>(null);
 	let watched = $state('');
+	/** The season that is open. */
+	let season = $state(untrack(() => start?.season));
 	const t = $derived(m.title);
 	const off = $derived(m.busy !== '');
 	/** Opens manage mode at the same place. */
-	const everything = $derived(`/title/${at}?${new URLSearchParams({ manage: '', ...(start?.season !== undefined && { season: String(start.season) }), ...(start?.episode !== undefined && { episode: String(start.episode) }) })}`);
+	const everything = $derived(`/title/${at}?${new URLSearchParams({ manage: '', ...(season !== undefined && { season: String(season) }), ...(start?.episode !== undefined && season === start.season && { episode: String(start.episode) }) })}`);
 
 	/** From a report: goes straight to what it is about. An episode is meant by its number there. */
 	async function begin() {
@@ -41,7 +44,8 @@
 	{#if !t}
 		{#if m.problem}<p class="warn" role="alert">{m.problem}</p>{:else}<p class="soft" role="status">One moment…</p>{/if}
 	{:else}
-		<p class="soft">{t.copy}{#if watched}<br />{watched}{/if}</p>
+		{const line = $derived([t.file ? '' : t.copy, watched].filter(Boolean).join(' · '))}
+		{#if line}<p class="soft">{line}</p>{/if}
 		{#if m.problem}<p class="warn" role="alert">{m.problem}</p>{/if}
 		<ManageGoing {m} />
 		<div class="set">
@@ -58,9 +62,10 @@
 			<a class="btn sec" href={everything} data-sveltekit-preload-data="off">Manage everything</a>
 			<button class="btn danger" disabled={off} onclick={() => (view = { name: 'remove' })}>Remove</button>
 		</div>
+		<ManageHave {m} bind:season />
 	{/if}
 {/snippet}
-<ManageSheet {m} bind:view {home} onclose={closed} />
+<ManageSheet {m} bind:view {home} href="/title/{at}" onclose={closed} />
 
 <style>
 	.set {

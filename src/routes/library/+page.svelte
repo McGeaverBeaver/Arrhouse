@@ -10,7 +10,9 @@
 	import Poster from '#lib/Poster.svelte';
 	import Tasks from '#lib/Tasks.svelte';
 	import Toast from '#lib/Toast.svelte';
-	import type { LibraryItem, Picked } from '#lib/types.ts';
+	import { keep } from '#lib/keep.ts';
+	import { gigabytes } from '#lib/size.ts';
+	import { VIEWS, type LibraryItem, type LibraryView, type Picked } from '#lib/types.ts';
 	let { data } = $props();
 	const f = $derived(data.filters);
 	const shown = $derived(data.shown);
@@ -57,6 +59,12 @@
 		for (const [k, v] of Object.entries(change)) if (v) q.set(k, v);
 			else q.delete(k);
 		return `/library?${q}`;
+	};
+
+	// ---- Grid, list or overview.
+	const view = $derived(data.view);
+	const LOOKS: Record<LibraryView, string> = {
+		grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', list: 'M4 6h16M4 12h16M4 18h16', overview: 'M4 5h5v6H4zM4 14h5v6H4zM13 6h7M13 10h5M13 15h7M13 19h5'
 	};
 
 	// ---- One title.
@@ -162,6 +170,8 @@
 
 <svelte:head><title>Library – {data.site.name}</title></svelte:head>
 
+{#snippet by(name: string, sort: string)}<a href={to({ sort: sort === 'title' ? '' : sort, page: '' })} aria-current={f.sort === sort || (name === 'Size' && f.sort === 'size') ? 'true' : undefined} data-sveltekit-replacestate data-sveltekit-reset="false" data-sveltekit-preload-data="off">{name}</a>{/snippet}
+{#snippet box(t: LibraryItem)}{#if selecting}<span class="box" aria-hidden="true">{#if picked.has(t.id)}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l5 5 9-11" /></svg>{/if}</span>{/if}{/snippet}
 {#snippet cross()}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>{/snippet}
 
 {#snippet others()}{#if more && !selecting}<NewTitles kind={f.kind} on={data.on} onadded={(x) => (said = x)} search={more} q={f.q} typing={text.trim().slice(0, 100) !== f.q} episodes={data.episodes} meant={(q) => to({ q, page: '' })} bind:found={toAdd} />{/if}{/snippet}
@@ -208,21 +218,50 @@
 			</p>
 			{#if filtered || f.q}<a class="txt" href="/library?kind={f.kind}">Clear</a>{/if}
 			{#if more && !selecting && toAdd && !shown.guessed && shown.items.length > 3}<a class="txt" href="#more">{toAdd} more to add</a>{/if}
+			<form class="looks" method="POST" action="?/view{page.url.search.replace(/^\?/, '&')}" aria-label="View" {@attach keep}>
+				{#each Object.entries(VIEWS) as [name, label] (name)}
+					<button name="view" value={name} aria-label={label} title={label} aria-pressed={view === name}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={LOOKS[name as LibraryView]} /></svg></button>
+				{/each}
+			</form>
 		</div>
 		{#if shown.guessed}{@render others()}{/if}
 
 		{#if shown.items.length}
-			<ul class="grid">
+			{#if view === 'list'}
+				<div class="line names">
+					{@render by('Title', 'title')}{@render by('Year', 'year')}<span>{f.kind === 'movie' ? 'File' : 'Episodes'}</span><span>Quality</span>{@render by('Size', f.sort === 'size' ? 'small' : 'size')}
+				</div>
+			{/if}
+			<ul class={view}>
 				{#each shown.items as t (t.id)}
 					<li>
 						<button class={['title', picked.has(t.id) && 'picked']} aria-pressed={selecting ? picked.has(t.id) : undefined} aria-haspopup={selecting ? undefined : 'dialog'} onmousedown={selecting ? noMarking : undefined} onclick={(e) => (selecting ? pick(t, e.shiftKey) : show(t))}>
+							{#if view === 'list'}
+								<span class={['line', selecting && 'boxes']}>
+									<strong>{@render box(t)}{t.title}</strong>
+									<span class="year">{t.year}</span>
+									<span class={['stand', t.missing && 'lacks']}>{t.stand}{#if !t.monitored}<small> · Not monitored</small>{/if}</span>
+									<span class="quality">{t.quality}</span>
+									<span class="size">{t.size ? gigabytes(t.size) : ''}</span>
+								</span>
+							{:else}
 							<span class="pic">
 								<Poster src={t.poster} title={t.title} />
-								{#if selecting}<span class="box" aria-hidden="true">{#if picked.has(t.id)}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l5 5 9-11" /></svg>{/if}</span>{/if}
+								{@render box(t)}
 							</span>
+							{#if view === 'overview'}
+								<span class="about">
+									<strong>{t.title}</strong>
+									<span class="soft">{[t.year, ...t.genres].filter(Boolean).join(' · ')}</span>
+									<span><span class={['state', t.missing && 'lacks']}>{t.copy}</span><span class="soft">{[t.quality, t.monitored ? '' : 'Not monitored'].filter(Boolean).map((x) => ` · ${x}`).join('')}</span></span>
+									{#if t.summary}<span class="text">{t.summary}</span>{/if}
+								</span>
+							{:else}
 							<strong>{t.title}</strong>
 							<span class="soft">{t.year}{t.year && !t.monitored ? ' · ' : ''}{t.monitored ? '' : 'Not monitored'}</span>
 							<span class={['state', t.missing && 'lacks']}>{t.copy.replace(/ (?=[GMT]B$)/, '\u00a0')}</span>
+							{/if}
+							{/if}
 						</button>
 					</li>
 				{/each}
@@ -395,6 +434,106 @@
 		outline: 3px solid var(--acc);
 		outline-offset: -3px;
 	}
+	.looks {
+		margin-left: auto;
+		display: flex;
+	}
+	.looks button {
+		width: 44px;
+		height: 44px;
+		display: grid;
+		place-items: center;
+		border-radius: 8px;
+		color: var(--soft);
+	}
+	.looks [aria-pressed='true'] {
+		background: var(--card2);
+		color: var(--ink);
+	}
+	.list,
+	.overview {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.list li,
+	.overview li {
+		border-top: 1px solid var(--line);
+	}
+	/* On a phone each title has two lines, with the size at the end. */
+	.line {
+		display: grid;
+		grid-template: 'title size' auto 'stand size' auto / minmax(0, 1fr) auto;
+		align-items: center;
+		column-gap: 14px;
+		padding: 9px 0;
+		font-size: 15px;
+		color: var(--soft);
+	}
+	.line strong {
+		grid-area: title;
+		color: var(--ink);
+	}
+	.stand {
+		grid-area: stand;
+	}
+	.size {
+		grid-area: size;
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+	}
+	.year,
+	.quality,
+	.names {
+		display: none;
+	}
+	small {
+		font-size: inherit;
+		color: var(--soft);
+	}
+	.list .box,
+	.overview .pic .box {
+		width: 26px;
+		height: 26px;
+	}
+	.line.boxes {
+		position: relative;
+		padding-left: 38px;
+	}
+	.list .box {
+		inset: 50% auto auto 0;
+		translate: 0 -50%;
+	}
+	.list .picked {
+		background: color-mix(in srgb, var(--acc) 14%, transparent);
+	}
+	.overview .title {
+		grid-template-columns: 84px minmax(0, 1fr);
+		gap: 16px;
+		padding: 14px 0;
+	}
+	.overview .pic {
+		margin: 0;
+	}
+	.about {
+		display: grid;
+		align-content: start;
+		gap: 3px;
+		font-size: 15px;
+		overflow-wrap: anywhere;
+	}
+	.about strong {
+		font-size: 18px;
+	}
+	.text {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
+		overflow: hidden;
+		margin-top: 4px;
+		line-height: 1.45;
+	}
 	.pages {
 		display: flex;
 		align-items: center;
@@ -471,6 +610,46 @@
 		}
 	}
 	@media (min-width: 900px) {
+		.line {
+			grid-template: 'title year stand quality size' auto / minmax(0, 1fr) 70px minmax(0, 260px) 150px 80px;
+			column-gap: 24px;
+			min-height: 46px;
+			padding: 4px 10px;
+		}
+		.line.boxes {
+			padding-left: 48px;
+		}
+		.list .box {
+			left: 10px;
+		}
+		.year,
+		.quality {
+			display: block;
+		}
+		.names {
+			display: grid;
+			margin-bottom: -18px;
+			font-weight: 600;
+		}
+		.names a {
+			min-height: 44px;
+			display: flex;
+			align-items: center;
+		}
+		.names a:last-child {
+			justify-content: flex-end;
+		}
+		.names [aria-current] {
+			color: var(--ink);
+		}
+		.overview .title {
+			grid-template-columns: 110px minmax(0, 1fr);
+			gap: 22px;
+			padding-block: 18px;
+		}
+		.about {
+			max-width: 110ch;
+		}
 		.find {
 			flex: 0 1 clamp(200px, 24vw, 360px);
 		}
@@ -496,6 +675,12 @@
 			border: 1px solid var(--line);
 			border-radius: 14px;
 			box-shadow: 0 16px 48px rgb(0 0 0 / 0.6);
+		}
+	}
+	@media (hover: hover) {
+		.list .title:hover:not(.picked),
+		.overview .title:hover {
+			background: rgb(255 255 255 / 0.05);
 		}
 	}
 	@media (prefers-reduced-motion: no-preference) {

@@ -48,6 +48,8 @@ const maybe = ({ done, trying }: Row) => `${trying > 1 ? `Up to ${trying}` : 'On
 function unanswered(error: unknown) {
 	if (!(error instanceof ServiceError)) return true;
 	const code = String((error.cause as { cause?: { code?: unknown } } | undefined)?.cause?.code ?? '');
+	// Those come from something in between, which stopped waiting.
+	if (error.status === 502 || error.status === 504) return true;
 	return !error.status && !['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'].includes(code);
 }
 

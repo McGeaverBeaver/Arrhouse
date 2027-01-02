@@ -1,12 +1,12 @@
 import type { SessionUser, Status } from '#lib/types.ts';
 import { db } from '../db.js';
 import { isServerOnly } from '../roles.js';
-import { connection, mediaServer } from './connections.js';
+import { connection, mediaServer, serverName } from './connections.js';
 import { linkedTo } from './linked.js';
 import { join, request, ServiceError } from './http.js';
 import type { Rating, Rules } from '#lib/types.ts';
 import { givenBack, isAboveRules, permissionsFor } from './permissions.js';
-import { findByGuid, onServer, accountNames } from './media.js';
+import { findByGuid, onServer, accountNames, whereabouts } from './media.js';
 import { normalise } from '../text.js';
 import type { Outside } from '../images.js';
 import { nearest } from '../typos.js';
@@ -393,22 +393,22 @@ export function longDate(date: string): string {
 export const notOutYet = (date: string) => date !== '' && date.slice(0, 10) > new Date().toLocaleDateString('en-CA');
 
 /** How the download of something goes, when there is one. */
-function download(so: string, d: Download[] = []): Status | null {
+function download(d: Download[] = []): Status | null {
 	const size = d.reduce((n, i) => n + i.size, 0);
 	if (!size) return null;
 	const percent = Math.min(99, Math.max(0, Math.round((1 - d.reduce((n, i) => n + i.sizeLeft, 0) / size) * 100)));
 	if (d.some((i) => /warning|failed|error/i.test(i.status ?? ''))) return { state: 'stuck', step: 3, text: 'The download has a problem, and it needs a hand', percent };
 	if (d.every((i) => i.sizeLeft === 0)) return { state: 'downloading', step: 3, text: 'Downloaded. Almost ready', percent: 99 };
-	if (d.every((i) => i.sizeLeft === 0 || waits(i.status))) return { state: 'approved', step: 2, text: `${so}. Waiting to download`, percent: null };
+	if (d.every((i) => i.sizeLeft === 0 || waits(i.status))) return { state: 'approved', step: 2, text: 'Approved. Waiting to download', percent: null };
 	const end = Math.max(...d.map((i) => Date.parse(i.estimatedCompletionTime ?? '')).filter(Number.isFinite));
 	return { state: 'downloading', step: 3, text: `Downloading${left((end - Date.now()) / 60_000)}`, percent };
 }
 
-/** Why nothing is downloaded yet, as far as that is certain. `so` is what came before, such as "Approved". */
-function coming(so: string, kind: Kind, id: number, date: string): Status | null {
+/** Nothing is downloaded yet. The reason, as far as that is certain. It's the same whether somebody asked for it here or added it in Radarr or Sonarr. */
+function coming(kind: Kind, id: number, date: string, what = kind === 'tv' ? 'episodes' : 'a copy'): Status {
 	const base = { state: 'approved' as const, step: 2, percent: null };
-	if (notOutYet(date)) return { ...base, text: `${so}. It comes out ${longDate(date)}`, short: 'Not out yet' };
-	return kind === 'movie' && onlyInCinemas(id) ? { ...base, text: `${so}. It’s only in cinemas so far`, short: 'In cinemas' } : null;
+	if (notOutYet(date)) return { ...base, text: `Approved. It comes out ${longDate(date)}` };
+	return { ...base, text: kind === 'movie' && onlyInCinemas(id) ? 'Approved. It’s only in cinemas so far' : `Approved. Looking for ${what}` };
 }
 
 /** Where one request stands, in words anyone can follow. */
@@ -418,21 +418,28 @@ export function describe(r: Request, date = ''): Status {
 	if (r.status === REQUEST.pending) return { state: 'waiting', step: 1, text: 'Waiting for approval', percent: null };
 	if (r.status === REQUEST.declined) return { state: 'declined', step: 0, text: 'This request was declined', percent: null };
 	if (r.status === REQUEST.failed) return { state: 'stuck', step: 2, text: 'Something went wrong after approval, and it needs a hand', percent: null };
-	return download('Approved', r.media.downloadStatus) ?? coming('Approved', r.type, r.media.tmdbId, date) ?? { state: 'approved', step: 2, text: `Approved. Looking for ${r.episodes?.length === 1 ? 'the episode' : r.type === 'tv' ? 'episodes' : 'a copy'}`, percent: null };
+	return download(r.media.downloadStatus) ?? coming(r.type, r.media.tmdbId, date, r.episodes?.length === 1 ? 'the episode' : undefined);
 }
 
 const ORDER = ['stuck', 'downloading', 'approved', 'waiting'];
 export const furthest = (a: Status, b: Status) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state);
 
-/** One status for a title nobody can play here yet. */
-export function titleStatus(t: Title): Status {
+/** Seerr says that there is a copy, and this person can't watch it. */
+export function away(t: Pick<Title, 'kind' | 'id' | 'title' | 'year'>, sections: string[]): Status {
+	const at = whereabouts(t.kind === 'movie' ? 'movie' : 'show', t.id, t.title, Number(t.year), sections);
+	if (at === 'absent') return { state: 'approved', step: 3, text: `Downloaded, but not in ${serverName()} yet`, percent: null };
+	return { state: 'elsewhere', step: 0, text: at === 'hidden' ? 'Not shared with you' : 'In the library', percent: null };
+}
+
+/** One status for a title this person can't play yet. */
+export function titleStatus(t: Title, sections: string[]): Status {
 	const open = requestsFor(t.kind, t.id).filter((r) => isOpen(r) && !isReady(r)).map((r) => describe(r, t.date));
 	const best = open.sort(furthest)[0];
 	if (best) return best;
 	const s = t.media?.status;
-	if (s === MEDIA.available || s === MEDIA.partial) return { state: 'elsewhere', step: 0, text: 'In the library, but not shared with you', percent: null };
+	if (s === MEDIA.available || s === MEDIA.partial) return away(t, sections);
 	if (s === MEDIA.blocked) return { state: 'blocked', step: 0, text: 'Can’t be requested', percent: null };
-	if (s === MEDIA.processing) return download('Added', t.media?.downloadStatus) ?? coming('Added', t.kind, t.id, t.date) ?? { state: 'approved', step: 2, text: 'Added, but not here yet', percent: null };
+	if (s === MEDIA.processing) return download(t.media?.downloadStatus) ?? coming(t.kind, t.id, t.date);
 	if (notOutYet(t.date)) return { state: 'none', step: 0, text: `Comes out ${longDate(t.date)}`, percent: null };
 	return { state: 'none', step: 0, text: 'Not in the library', percent: null };
 }

@@ -31,6 +31,7 @@ interface Meta {
 	/** What matched it. From an old agent it holds the only number there is. */
 	guid?: string;
 	Guid?: { id: string }[];
+	Media?: { Part?: { file?: string; size?: number }[] }[];
 }
 interface Container {
 	MediaContainer: { totalSize?: number; size?: number; machineIdentifier?: string; Metadata?: Meta[]; Directory?: { key: string; type: string; title: string }[] };
@@ -76,7 +77,8 @@ export async function readLibrary(since: number): Promise<Library> {
 			items.push({
 				key: m.ratingKey, section: s.key, type: m.type as Item['type'], title: m.title, year: m.year ?? null, summary: m.summary ?? '',
 				genre: m.Genre?.[0]?.tag ?? '', genres: (m.Genre ?? []).map((g) => g.tag).join('|'), duration: m.duration ?? null, seasons: m.childCount ?? null, thumb: m.thumb ?? null, art: m.art ?? null,
-				guids: guidsOf(m), added_at: m.addedAt ?? 0, studios: studioNames([m.studio])
+				guids: guidsOf(m), added_at: m.addedAt ?? 0, studios: studioNames([m.studio]),
+				...(s.type === 'movie' ? { files: (m.Media ?? []).flatMap((v) => v.Part ?? []).flatMap((p) => (p.file ? [{ path: p.file, size: p.size ?? 0 }] : [])) } : {})
 			});
 		if (s.type !== 'show') continue;
 		const fresh = await all(s.key, { type: '4', sort: 'addedAt:desc', 'addedAt>>': String(Math.floor(since)) });

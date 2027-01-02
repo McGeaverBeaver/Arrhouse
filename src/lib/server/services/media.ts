@@ -6,6 +6,7 @@ import { nearest } from '../typos.js';
 import { connection, mediaServer, serverName } from './connections.js';
 import { ServiceError } from './http.js';
 import * as jellyfin from './jellyfin.js';
+import { correct, type OnDisk } from './matches.js';
 import * as plex from './plex.js';
 
 /**
@@ -34,6 +35,8 @@ export interface Item {
 	added_at: number;
 	/** The studios of a movie, or the networks of a show, as `studioNames` writes them. */
 	studios: string;
+	/** Of a movie, and only while the library is being read. */
+	files?: OnDisk[];
 }
 /** Each name between two bars, so that one can be found without the others. */
 export const studioNames = (names: (string | undefined)[]) => names.map((n) => normalise(n ?? '')).filter(Boolean).map((n) => `|${n}|`).join('');
@@ -81,6 +84,7 @@ async function sync() {
 	if (!mediaReady()) return;
 	const mine = round;
 	const { items, episodes } = await server().readLibrary(Date.now() / 1000 - NEW_EPISODE_DAYS * 86_400);
+	await correct(items);
 	if (mine !== round) return;
 	const insert = db.prepare(
 		`INSERT OR REPLACE INTO items (key, section, type, title, search, year, summary, genre, duration, seasons, thumb, art, guids, added_at, studios, genres)
@@ -274,6 +278,18 @@ export function nearItems(query: string, sections: string[], limit: number): Ite
 export const onServer = (type: 'movie' | 'show', tmdb: number, title: string, year: number): boolean =>
 	db.prepare("SELECT 1 FROM items WHERE type = ? AND ((' ' || guids || ' ') LIKE ? OR (search = ? AND abs(coalesce(year, 0) - ?) < 2)) LIMIT 1")
 		.get(type, `% tmdb://${tmdb} %`, ' ' + normalise(title), year || 0) !== undefined;
+
+/**
+ * Where a title is that this person can't watch, although a copy of it is said to be there: in a library that isn't shared
+ * with them, or not on the server as far as it knows. One without any number from TMDB goes by its name.
+ */
+export function whereabouts(type: 'movie' | 'show', tmdb: number, title: string, year: number, sections: string[]): 'hidden' | 'absent' | 'unknown' {
+	const there = db.prepare("SELECT key, section FROM items WHERE type = ? AND ((' ' || guids || ' ') LIKE ? OR (guids NOT LIKE '%tmdb://%' AND search = ? AND abs(coalesce(year, 0) - ?) < 2))")
+		.all(type, `% tmdb://${tmdb} %`, ' ' + normalise(title), year || 0) as { key: string; section: string }[];
+	const may = filterFor(sections);
+	if (there.every((i) => may(i.key, i.section))) return 'absent';
+	return sharesKnown() ? 'hidden' : 'unknown';
+}
 
 /** The cast and the seasons, asked from the server itself. */
 export const details = (item: Item): Promise<Details> => server().details(item);

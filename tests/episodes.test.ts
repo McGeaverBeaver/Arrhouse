@@ -281,7 +281,7 @@ it('tells when it is there, and when it can’t be had', async () => {
 	await app.stop();
 	await app.start({ LOCAL_LOGIN: 'true' });
 	await expect.poll(() => stored()[0]?.status, { timeout: 15_000 }).toBe(5);
-	expect((await list(family, 1))[0]).toMatchObject({ text: 'Not shared with you', canRequest: false });
+	expect((await list(family, 1))[0]).toMatchObject({ text: 'Downloaded, but not in Plex yet', canRequest: false });
 });
 
 it('is picked in the preview, and on the page of the show', async () => {

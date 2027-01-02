@@ -7,7 +7,7 @@ import { connection } from './connections.js';
 import { ServiceError } from './http.js';
 import { drop, lookAgain, queues, read, send, works, type Episode, type Queued, type Work } from './arr.js';
 import { approvesItself, ruleOf } from './permissions.js';
-import { accountFor, allRequests, isOpen, isReady, notOutYet, longDate, REQUEST, reread, seasonEpisodes, showQuota, titleDetails, usualSonarr, withRequests, type Account, type Outcome, type Request } from './seerr.js';
+import { accountFor, allRequests, away, inLibrary, isOpen, isReady, notOutYet, longDate, REQUEST, reread, seasonEpisodes, showQuota, titleDetails, toTitle, usualSonarr, withRequests, type Account, type Outcome, type Request } from './seerr.js';
 import { minutes } from './slots.js';
 import { told } from './told.js';
 
@@ -52,15 +52,16 @@ function same({ number, date }: Wanted, season: number, all: Known[]): Known | u
 	return then.length === 1 ? then[0] : undefined;
 }
 
-/** The episodes of a season, and which ones can be asked for. `shared` is whether this person sees the show in the library. */
-export async function episodesToAsk(tmdb: number, season: number, shared: boolean): Promise<(AskEpisode & Wanted)[]> {
+/** The episodes of a season, and which ones can be asked for. `sections` is what this person may see of the library. */
+export async function episodesToAsk(tmdb: number, season: number, sections: string[]): Promise<(AskEpisode & Wanted)[]> {
 	const [list, show] = await Promise.all([seasonEpisodes(tmdb, season), showIn(tmdb)]);
 	const all = show ? await episodesIn(show.id) : [];
+	const there = inLibrary('tv', tmdb, sections) ? 'In the library' : away(toTitle(await titleDetails('tv', tmdb), 'tv'), sections).text;
 	const says: Record<number, string> = { [REQUEST.pending]: SHORT.waiting!, [REQUEST.approved]: SHORT.approved!, [REQUEST.failed]: SHORT.stuck! };
 	const asked = new Map(rows(`tmdb = ? AND season = ? AND ${OPEN}`, tmdb, season).flatMap((r) => wantedIn(r).map((w) => [w.number, says[r.status]] as const)));
 	return list.map(({ number, title, date }) => {
 		const here = same({ number, date }, season, all);
-		const text = here?.hasFile ? (shared ? 'In the library' : 'Not shared with you')
+		const text = here?.hasFile ? there
 			: !date ? 'No date yet'
 			: notOutYet(date) ? `Comes out ${longDate(date)}`
 			: here?.monitored && show?.monitored ? SHORT.approved! : (asked.get(number) ?? '');

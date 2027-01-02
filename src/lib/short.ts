@@ -1,8 +1,8 @@
 import type { Status } from './types.ts';
 
-/** Where a title stands, short enough for one line. The preview has the whole sentence. */
+/** Where a title stands, short enough for one line, such as a suggestion. The preview has the whole sentence. */
 export const SHORT: Partial<Record<Status['state'], string>> = {
-	ready: 'Ready to watch', partial: 'Some seasons ready', waiting: 'Waiting for approval', approved: 'Added', downloading: 'Downloading',
+	ready: 'Ready to watch', partial: 'Some seasons ready', waiting: 'Waiting for approval', approved: 'Approved', downloading: 'Downloading',
 	stuck: 'Needs attention', declined: 'Declined', blocked: 'Not available', elsewhere: 'Not shared with you'
 };
-export const shortOf = (s: Status) => s.short ?? SHORT[s.state] ?? '';
+export const shortOf = (s: Status) => SHORT[s.state] ?? '';

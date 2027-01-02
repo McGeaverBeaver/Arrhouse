@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.75
+
+- New in the Library: switch between posters, a **list** and an **overview** with the summary. Each browser remembers its own.
+- **Quick manage** shows what is there: the seasons of a show with their episodes and sizes, or the file of a movie.
+- The title in a popup can be pressed, and opens the page of the movie or show.
+- Under each poster is one icon instead of words: the one of Plex or Jellyfin for what you can watch, a clock for what was requested or added, a plus for what you can request, and a lock for what isn't shared with you. Press the poster for the details.
+- It no longer matters whether someone requested a title or added it in Radarr or Sonarr. Both say **Approved**, and what they're waiting for.
+- Fixed: **Not shared with you** also showed on titles that Plex or Jellyfin didn't have yet, or had taken for another title. It now only shows when it's true. A movie that was taken for another one is known by the file from Radarr, and is ready to watch.
+
 ## 1.0.74
 
 - New: **tasks**. Changing, searching for or removing many titles now runs on your server. You can close the window or the browser, and it goes on.
