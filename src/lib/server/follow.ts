@@ -16,6 +16,7 @@ import { inTurn } from './turns.js';
 interface Row { series: number; name: string; since: string; checked: number; problem: string }
 
 const DAY = 86_400_000;
+const OLD = 365 * DAY;
 const today = () => new Date().toLocaleDateString('en-CA');
 const rowOf = (id: number) => db.prepare('SELECT * FROM followed WHERE series = ?').get(id) as unknown as Row | undefined;
 
@@ -36,7 +37,9 @@ async function look(row: Row): Promise<void> {
 	let wrong: ServiceError | null = null;
 	let some = false;
 	for (const t of titles) {
-		// Without a date nobody knows yet whether it will be made at all. A date can still change, so what is too old isn't noted. What an admin blocked stays away.
+		// Long before it was turned on. What has a recent date can still get a later one.
+		if (t.date && Date.parse(t.date) < Date.parse(row.since) - OLD) noteThere([{ tmdbId: t.id }]);
+		// Without a date nobody knows yet whether it will be made at all. A date can still change, so what is only a little too old isn't noted. What an admin blocked stays away.
 		if (isDealt(t.id) || !t.date || t.date.slice(0, 10) < row.since || blocked.some((b) => b.kind === 'movie' && b.id === t.id) || !rowOf(row.series)) continue;
 		let profile = '';
 		try {
@@ -56,8 +59,12 @@ async function look(row: Row): Promise<void> {
 	if (wrong) throw wrong;
 }
 
+/** How often each series was turned off. Turning it on can take a while, and the last press counts. */
+const offs = new Map<number, number>();
+
 export function follow(user: SessionUser, id: number, on: boolean): Promise<{ ok: boolean; message: string }> {
 	if (!on) {
+		offs.set(id, (offs.get(id) ?? 0) + 1);
 		// This needs nobody else, so it never waits for a look that is going on.
 		const row = rowOf(id);
 		// What was dealt with stays known, so turning it on again brings nothing back.
@@ -65,13 +72,18 @@ export function follow(user: SessionUser, id: number, on: boolean): Promise<{ ok
 		if (row) audit(user.name, `Turned off new movies by themselves for ${row.name}`);
 		return Promise.resolve({ ok: true, message: 'New movies aren’t added by themselves anymore.' });
 	}
+	const before = offs.get(id);
+	const isOff = () => offs.get(id) !== before;
+	const stopped = { ok: true, message: 'New movies aren’t added by themselves.' };
 	return inTurn('follow', async () => {
+		if (isOff()) return stopped;
 		if (!connection('radarr')) return { ok: false, message: 'Radarr isn’t connected.' };
 		if (rowOf(id)) return { ok: true, message: 'New movies are added by themselves.' };
 		try {
 			const { name } = await series(id);
 			// The list is read first. Without it nobody knows what is there.
 			await moviesThere();
+			if (isOff()) return stopped;
 			db.prepare("INSERT INTO followed (series, name, since, checked, problem) VALUES (?, ?, ?, 0, '')").run(id, name, today());
 			audit(user.name, `Turned on new movies by themselves for ${name}`);
 		} catch (error) {
@@ -80,6 +92,7 @@ export function follow(user: SessionUser, id: number, on: boolean): Promise<{ ok
 		}
 		const mine = rowOf(id);
 		if (mine) await check(mine);
+		if (isOff()) return stopped;
 		return { ok: true, message: rowOf(id)?.problem ? 'It’s on, and tries again tomorrow.' : 'New movies are added by themselves.' };
 	});
 }
