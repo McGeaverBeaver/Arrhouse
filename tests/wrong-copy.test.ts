@@ -85,7 +85,8 @@ it('keeps the copy that leaves, and not another one', async () => {
 	await settled();
 	const { html } = await crew.go('/manage/title/101', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ do: 'protect', on: true }) });
 	expect(html).toContain('protected');
-	expect(work.kept.at(-1)).toMatch(/^POST \/api\/library\/90\/protect/);
+	// Every copy is kept, the one that leaves first.
+	expect(work.kept[0]).toMatch(/^POST \/api\/library\/90\/protect/);
 });
 it('puts the same copy back after it was taken off', async () => {
 	work.library.unshift({ ...work.library[0], id: '89', plexId: '88101' });
@@ -99,7 +100,8 @@ it('puts the same copy back after it was taken off', async () => {
 	expect(work.leaving.filter((g) => ['89', '90'].includes(g.mediaItemId)).map((g) => g.mediaItemId)).toEqual(['90']);
 	// A number of another title does nothing to that title.
 	expect((await send({ do: 'protect', on: true, copy: '82' })).status).toBe(200);
-	expect(work.kept.at(-1)).toMatch(/library\/90\/protect/);
+	expect(work.kept.join()).toMatch(/library\/90\/protect/);
+	expect(work.kept.join()).not.toMatch(/library\/82\//);
 });
 it('lets somebody turn the switch on again', async () => {
 	// What the switch sends for a title that had three days left.

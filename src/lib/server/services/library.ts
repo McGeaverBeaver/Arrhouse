@@ -8,7 +8,7 @@ import { numberOf, read, send, type Arr } from './arr.js';
 import { connection, serverName } from './connections.js';
 import { forgetAsked } from './gone.js';
 import { ServiceError } from './http.js';
-import { entriesOf, leaving, letGo, letStay, protect } from './prunerrxt.js';
+import { entriesOf, leaving, letGo, protectAll, stayAll } from './prunerrxt.js';
 import { readTags } from './tags.js';
 import { told } from './told.js';
 import { fromTmdb, nearTitles, seerrReady, titleDetails } from './seerr.js';
@@ -269,16 +269,18 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 	let entries: Awaited<ReturnType<typeof entriesOf>> | undefined;
 	/** Whether it was changed. */
 	async function clean(t: Kept): Promise<boolean> {
-		const known = (entries ??= await told(entriesOf(movie)))({ tmdb: t.tmdb, tvdb: movie ? 0 : t.ids });
-		if (!known) return (left.unknown++, false);
-		if (s.cleanup === 'protected' && known.isProtected) return true;
+		const all = (entries ??= await told(entriesOf(movie)))({ tmdb: t.tmdb, tvdb: movie ? 0 : t.ids });
+		if (!all.length) return (left.unknown++, false);
+		if (s.cleanup === 'protected' && all.every((k) => k.isProtected)) return true;
 		// What a protected collection holds can only be let go in PrunerrXT, and what somebody protected isn't put on the list from here.
-		if (known.protectedByCollection || (known.isProtected && s.cleanup !== 'free')) return (left.held++, false);
+		if (s.cleanup !== 'protected' && all.some((k) => k.protectedByCollection || (k.isProtected && s.cleanup !== 'free'))) return (left.held++, false);
 		try {
-			if (s.cleanup === 'protected') await told(protect(known, true, user.name));
-			else if (s.cleanup !== 'free') await told(letGo(known, s.cleanup as number));
-			else if (known.isProtected) await told(protect(known, false, user.name));
-			else if (known.status === 'queued') await told(letStay(known));
+			if (s.cleanup === 'protected') await told(protectAll(all, true, user.name));
+			else if (s.cleanup !== 'free') await told(letGo(all[0], s.cleanup as number));
+			else {
+				if (all.some((k) => k.isProtected)) await told(protectAll(all, false, user.name));
+				await told(stayAll(all));
+			}
 			return true;
 		} catch (error) {
 			// It says no to this one alone, such as one that changed there in the meantime. The others can still go on.

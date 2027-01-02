@@ -10,7 +10,7 @@ import { connection, serverName } from './connections.js';
 import { isDownloader } from './downloaders.js';
 import { briefly, forgetAsked } from './gone.js';
 import { ServiceError } from './http.js';
-import { entryOf, leaving, letGo, letStay, protect } from './prunerrxt.js';
+import { entryOf, leaving, letGo, protectAll, stayAll } from './prunerrxt.js';
 import { findByGuid, getItem, sectionsFor } from './media.js';
 import { tmdbId } from './seerr.js';
 import { lastWatched } from './history.js';
@@ -550,12 +550,13 @@ const entry = ({ arr, work }: Target, key: string, copy?: string) =>
 
 export async function cleanupOf(key: string, user: Manager): Promise<Cleanup | null> {
 	if (!connection('prunerrxt')) return null;
-	const known = await told(entry(await find(key, user), key));
+	const all = await told(entry(await find(key, user), key));
+	const known = all[0];
 	// It has not come across this title yet, so there is nothing to decide.
 	if (!known) return null;
 	if (known.isProtected) {
-		const by = known.protectedByCollection?.title;
-		return { state: 'protected', note: by ? `Never removed, because it’s in the protected collection ${by}. That is changed in PrunerrXT.` : 'PrunerrXT never removes this.', fixed: Boolean(by), copy: known.id };
+		const by = all.find((k) => k.protectedByCollection)?.protectedByCollection?.title;
+		return { state: 'protected', note: by ? `Never removed, because it’s in the protected collection ${by}. That is changed in PrunerrXT.` : 'PrunerrXT never removes this.', fixed: all.every((k) => !k.isProtected || k.protectedByCollection), copy: known.id };
 	}
 	if (known.status !== 'queued') return { state: 'free', note: 'PrunerrXT may remove this when one of its rules picks it.', fixed: false, copy: known.id };
 	leaving.forget();
@@ -565,19 +566,20 @@ export async function cleanupOf(key: string, user: Manager): Promise<Cleanup | n
 
 async function clean(target: Target, key: string, c: Extract<Change, { do: 'protect' | 'leave' | 'stay' }>, who: string): Promise<Done> {
 	const { title } = target.work;
-	const known = await told(entry(target, key, c.copy));
+	const all = await told(entry(target, key, c.copy));
+	const known = all[0];
 	if (!known) throw new ServiceError('PrunerrXT doesn’t know this title yet.');
 	try {
 		if (c.do === 'protect') {
-			await told(protect(known, c.on, who));
+			await told(protectAll(all, c.on, who));
 			return c.on ? { message: `${title} is protected. PrunerrXT never removes it.`, log: `Protected ${title} from cleanup` } : { message: `${title} isn’t protected anymore.`, log: `Stopped protecting ${title} from cleanup` };
 		}
 		if (c.do === 'stay') {
-			if (known.status !== 'queued') throw new ServiceError('It isn’t on the list anymore.');
-			await told(letStay(known));
+			if (!all.some((k) => k.status === 'queued')) throw new ServiceError('It isn’t on the list anymore.');
+			await told(stayAll(all));
 			return { message: `${title} is off the list.`, log: `Took ${title} off the cleanup list` };
 		}
-		if (known.isProtected) throw new ServiceError('It’s protected. Stop protecting it first.');
+		if (all.some((k) => k.isProtected)) throw new ServiceError('It’s protected. Stop protecting it first.');
 		await told(letGo(known, c.days));
 		return { message: `${title} is removed in ${plural(c.days, 'day')}, unless you change your mind.`, log: `Put ${title} on the cleanup list, to be removed in ${plural(c.days, 'day')}` };
 	} finally {

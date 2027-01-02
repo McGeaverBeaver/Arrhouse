@@ -38,7 +38,7 @@ export const load: PageServerLoad = async ({ params, locals, url, untrack }) => 
 		const [kind, id, imdb] = [item.type === 'movie' ? 'movie' as const : 'tv' as const, tmdbId(item.guids), imdbId(item.guids)];
 		const rotten = byRotten(kind, id);
 		return {
-			leaves: (await leavingFor(locals.rights, sections)).find((l) => l.key === item.key) ?? null,
+			leaves: (await leavingFor(locals.rights, sections, item))[0] ?? null,
 			item: toCard(item), play: playUrl(item.key), trailer: findTrailer(item.title, item.year ?? ''), status: ready, asked: '', show: item.type === 'show', canReport: true, reported: reportedBy(user.id, item.key), request: '', cancel: cancellable(kind, id, asker), note: '',
 			// Arrives after the page itself, so a slow Plex doesn't hold it up.
 			series: kind === 'movie' ? seriesRow(id, asker).catch(() => null) : Promise.resolve(null), like: likeIt(kind, id, asker).catch(() => []),

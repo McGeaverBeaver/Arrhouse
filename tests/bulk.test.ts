@@ -74,6 +74,14 @@ it('does nothing at all when one part of it is wrong', async () => {
 	expect((await new Visitor(app.url).go('/library/change?kind=tv')).html).not.toContain('/data/tv');
 });
 
+it('keeps every copy that PrunerrXT has of a title', async () => {
+	for (const id of ['90', '91']) work.library.push({ ...work.library[0], id, status: 'queued' } as never);
+	const all = () => work.library.filter((k) => k.tmdbId === 9101);
+	await done('movie', [1], { cleanup: 'protected' });
+	expect(all().map((k) => k.isProtected)).toEqual([true, true, true]);
+	await done('movie', [1], { cleanup: 'free' });
+	expect(all().map((k) => k.status)).toEqual(['active', 'active', 'active']);
+});
 it('sets the library cleanup, and says what it left as it was', async () => {
 	expect(await done('movie', [1, 4], { cleanup: 30 })).toBe('2 movies were changed. PrunerrXT doesn’t know 1 yet.');
 	expect(work.kept).toEqual(['POST /api/library/80/mark-deletion {"gracePeriodDays":30}']);

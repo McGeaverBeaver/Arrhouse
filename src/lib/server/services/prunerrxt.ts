@@ -47,8 +47,8 @@ interface Wanted { /** Its own number, where that is known. */ copy?: string; ti
 /** With the same title more than once: the one that leaves, or else the one that is protected. */
 const rank = (k: Known) => (k.status === 'queued' ? 0 : k.isProtected ? 1 : 2);
 
-/** PrunerrXT's own entry for a title. Null when it isn't connected or doesn't know the title. */
-export async function entryOf(w: Wanted): Promise<Known | null> {
+/** PrunerrXT's own entries for a title, the one that counts first. It can have a title more than once, and doesn't know every title. */
+export async function entryOf(w: Wanted): Promise<Known[]> {
 	const { url, headers } = at();
 	const type = w.movie ? 'movie' : 'show';
 	// Plex's number can be an old one that another title has now, so it only counts where there is nothing better.
@@ -60,26 +60,35 @@ export async function entryOf(w: Wanted): Promise<Known | null> {
 	// By its name first, which is quick. The name can be written differently there, and then all of them are looked through.
 	let found = await look({ search: w.title, limit: '100' });
 	if (!found.length) found = await look({ limit: '20000' });
-	if (found.length < 2) return found[0] ?? null;
+	if (found.length < 2) return found;
 	const order = ((await leaving.get()).value ?? []).map((g) => g.mediaItemId);
 	const place = (k: Known) => (order.includes(k.id) ? order.indexOf(k.id) : order.length);
-	return found.find((k) => k.id === w.copy) ?? found.sort((a, b) => rank(a) - rank(b) || place(a) - place(b))[0];
+	const wanted = (k: Known) => (k.id === w.copy ? 0 : 1);
+	return found.sort((a, b) => wanted(a) - wanted(b) || rank(a) - rank(b) || place(a) - place(b));
 }
 /** The same for several at once, with a single question. */
-export async function entriesOf(movie: boolean): Promise<(w: Pick<Wanted, 'tmdb' | 'tvdb'>) => Known | undefined> {
+export async function entriesOf(movie: boolean): Promise<(w: Pick<Wanted, 'tmdb' | 'tvdb'>) => Known[]> {
 	const { url, headers } = at();
 	const { items } = (await getJson<{ data: { items: Known[] } }>(join(url, '/api/library', { type: movie ? 'movie' : 'show', limit: '20000' }), headers, 30_000)).data;
-	const by = new Map(items.filter((k) => (k.type === 'movie') === movie).sort((a, b) => rank(b) - rank(a)).map((k) => [movie ? k.tmdbId : k.tvdbId, k]));
-	return (w) => by.get((movie ? w.tmdb : w.tvdb) || -1);
+	const by = Map.groupBy(items.filter((k) => (k.type === 'movie') === movie).sort((a, b) => rank(a) - rank(b)), (k) => (movie ? k.tmdbId : k.tvdbId));
+	return (w) => by.get((movie ? w.tmdb : w.tvdb) || -1) ?? [];
 }
 const write = (path: string, method: string, body?: object) => {
 	const { url, headers } = at();
 	return request(join(url, path), { ...headers, ...(body && { 'content-type': 'application/json' }) }, 10_000, { method, ...(body && { body: JSON.stringify(body) }) });
 };
-export const protect = (k: Known, on: boolean, who: string) => write(`/api/library/${encodeURIComponent(k.id)}/protect`, on ? 'POST' : 'DELETE', on ? { reason: `Protected by ${who} in ${appearance().name}` } : undefined);
+const protect = (k: Known, on: boolean, who: string) => write(`/api/library/${encodeURIComponent(k.id)}/protect`, on ? 'POST' : 'DELETE', on ? { reason: `Protected by ${who} in ${appearance().name}` } : undefined);
 /** Only ever with a waiting time, so there is always a way back. What happens after it is set in PrunerrXT. */
 export const letGo = (k: Known, days: number) => write(`/api/library/${encodeURIComponent(k.id)}/mark-deletion`, 'POST', { gracePeriodDays: days });
-export const letStay = (k: Known) => write(`/api/queue/${encodeURIComponent(k.id)}`, 'DELETE');
+const letStay = (k: Known) => write(`/api/queue/${encodeURIComponent(k.id)}`, 'DELETE');
+/** What keeps a title is done to every entry of it, because one that is left could still remove it. What a collection protects stays as it is. */
+export async function protectAll(all: Known[], on: boolean, who: string) {
+	const some = all.filter((k) => (on ? !k.isProtected : k.isProtected && !k.protectedByCollection));
+	for (const k of some.length ? some : all.slice(0, 1)) await protect(k, on, who);
+}
+export async function stayAll(all: Known[]) {
+	for (const k of all) if (k.status === 'queued') await letStay(k);
+}
 
 /** A whole title is protected, so no rule picks it again. A single episode is only taken off the list. This app never deletes. */
 export async function keepIt(item: Leaving, who: string) {

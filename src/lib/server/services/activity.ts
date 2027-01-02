@@ -5,7 +5,7 @@ import { addFiles, ARRS, disks, drop, filesOf, isArr, lookAgain, queues, read, t
 import { connection, SERVICES, mediaServer, type ServiceId } from './connections.js';
 import { cameBack, clearHandled, handle, isHandled, refuseHandled, settle } from './handled.js';
 import { ServiceError } from './http.js';
-import { findByGuid, getItem, mediaReady, sectionsFor, type Item } from './media.js';
+import { findByGuid, getItem, known, mediaReady, sectionsFor, type Item } from './media.js';
 import { kindsOf, mayManage } from '#lib/rights.ts';
 import { keepIt, leaving, type Goodbye, type Known } from './prunerrxt.js';
 import { DOWNLOADER_IDS, DOWNLOADERS, isDownloader, SERVICE_OF, type DownloaderId } from './downloaders.js';
@@ -413,6 +413,8 @@ export async function activity(user: Pick<SessionUser, 'id' | 'email' | 'role'>)
 	const paused = running.length > 0 && running.every((q) => q.paused);
 	const speed = running.reduce((sum, q) => sum + (q.paused ? 0 : q.speed), 0);
 
+	const soon = (goodbyes.value ?? []).slice(0, HOLD_MOST);
+	const itemOf = itemsOf(soon, sections);
 	[stuck, looked] = [problems(all, all.whole), Date.now()];
 	const [troubles, downloads] = await Promise.all([asProblems(problems(all), sections), asDownloads(all, sections)]);
 
@@ -425,8 +427,8 @@ export async function activity(user: Pick<SessionUser, 'id' | 'email' | 'role'>)
 		space, problems: troubles, downloads, paused,
 		speed: speed >= 1e5 && !paused ? `${speed >= 1e6 ? Math.round(speed / 1e6) : (speed / 1e6).toFixed(1)} MB per second` : '',
 		watching: watched.list, capacity: watched.capacity,
-		leaving: await Promise.all((goodbyes.value ?? []).slice(0, HOLD_MOST).map(async (g) => {
-			const item = g.known && itemOf(g.known, sections);
+		leaving: await Promise.all(soon.map(async (g) => {
+			const item = g.known && itemOf(g.known);
 			const look = item ? fromItem(item) : g.known ? await lookOf(g.known.type === 'movie' ? 'movie' : 'tv', { tmdb: g.known.tmdbId, tvdb: g.known.tvdbId }, sections) : { poster: '', href: '' };
 			return { id: g.id, title: goodbyeName(g), note: goodbyeNote(g), ...look };
 		})),
@@ -434,37 +436,53 @@ export async function activity(user: Pick<SessionUser, 'id' | 'email' | 'role'>)
 	};
 }
 
-/** The title in the library that PrunerrXT means. Its number from Plex can be an old one, that another title has now. */
-function itemOf({ plexId, tmdbId, tvdbId, type }: Known, sections: string[]) {
-	const kind = type === 'movie' ? 'movie' : 'show';
-	const numbers = [...(tmdbId ? [`tmdb://${tmdbId}`] : []), ...(tvdbId && kind === 'show' ? [`tvdb://${tvdbId}`] : [])];
-	const item = plexId ? getItem(String(plexId), sections) : undefined;
-	const has = item?.guids.split(' ') ?? [];
-	const other = numbers.some((n) => has.some((g) => g.startsWith(n.slice(0, 7)))) && !numbers.some((n) => has.includes(n));
-	if (item && item.type === kind && !other) return item;
-	for (const n of numbers) {
-		const found = findByGuid(kind, n, sections);
-		if (found) return found;
+/**
+ * Finds the titles in the library that PrunerrXT means. Its number from Plex can be an old one, that another title has now.
+ * The library is read once, however long the list is.
+ */
+function itemsOf(list: Goodbye[], sections: string[]): (k: Known) => Item | undefined {
+	const [numbers, by] = [new Map<string, string[]>(), new Map<string, string>()];
+	for (const { key, type, guids } of list.some((g) => g.known) ? known(sections) : []) {
+		const all = guids.split(' ');
+		numbers.set(`${type} ${key}`, all);
+		for (const n of all) if (!by.has(`${type} ${n}`)) by.set(`${type} ${n}`, key);
 	}
+	return (k) => {
+		const type = k.type === 'movie' ? 'movie' : 'show';
+		const its = numbersOf(k);
+		const has = numbers.get(`${type} ${k.plexId}`);
+		const other = its.some((n) => has?.some((g) => g.startsWith(n.slice(0, 7)))) && !its.some((n) => has?.includes(n));
+		const key = has && !other ? String(k.plexId) : its.map((n) => by.get(`${type} ${n}`)).find(Boolean);
+		return key ? getItem(key, sections) : undefined;
+	};
 }
+const numbersOf = (k: Known) => [...(k.tmdbId ? [`tmdb://${k.tmdbId}`] : []), ...(k.tvdbId && k.type !== 'movie' ? [`tvdb://${k.tvdbId}`] : [])];
 
 /** Whether somebody has a row of what is about to leave. */
 export const seesLeaving = (rights: readonly Right[]) => connection('prunerrxt') !== null && kindsOf(rights).length > 0;
 let lastLeaving: Goodbye[] = [];
-/** Whole titles that are about to leave, only for whoever manages them. A page doesn't wait long for it. */
-export async function leavingFor(rights: readonly Right[], sections: string[]) {
+/** More than these doesn't fit in a row on Home. */
+const ROW_MOST = 20;
+/** Whole titles that are about to leave, the soonest first, only for whoever manages them. Or only this one title. A page doesn't wait long for it. */
+export async function leavingFor(rights: readonly Right[], sections: string[], one?: Pick<Item, 'key' | 'guids'>) {
 	if (!seesLeaving(rights)) return [];
 	const answer = leaving.get().then(({ value }) => (lastLeaving = value ?? []));
 	const list = await Promise.race([answer, new Promise<Goodbye[]>((r) => setTimeout(() => r(lastLeaving), 800))]);
 	// The same title can be on it more than once. The one that leaves first counts.
 	const seen = new Set<string>();
-	return list.flatMap((g) => {
-		if (g.kind === 'episode' || g.held || !g.known || g.daysRemaining === null) return [];
-		const item = itemOf(g.known, sections);
-		if (!item || seen.has(item.key) || !mayManage(rights, item.type === 'movie' ? 'movie' : 'tv')) return [];
+	const has = one?.guids.split(' ');
+	const mine = list.filter((g) => g.kind !== 'episode' && !g.held && g.known && g.daysRemaining !== null && mayManage(rights, g.known.type === 'movie' ? 'movie' : 'tv')
+		&& (!one || String(g.known.plexId) === one.key || numbersOf(g.known).some((n) => has!.includes(n))));
+	const itemOf = itemsOf(mine, sections);
+	const row = [];
+	for (const g of mine) {
+		const item = itemOf(g.known!);
+		if (!item || seen.has(item.key) || (one && item.key !== one.key)) continue;
 		seen.add(item.key);
-		return [{ key: item.key, title: item.title, poster: fromItem(item).poster, days: g.daysRemaining, when: inDays(g.daysRemaining), line: goodbyeNote(g) }];
-	});
+		row.push({ key: item.key, title: item.title, poster: fromItem(item).poster, days: g.daysRemaining!, when: inDays(g.daysRemaining), line: goodbyeNote(g) });
+		if (row.length === ROW_MOST) break;
+	}
+	return row;
 }
 
 // ---- What can be done. `whose` is what someone may touch, and an admin may touch everything. Every action looks the download up again first, so a page that was left open can't hit the wrong one.
