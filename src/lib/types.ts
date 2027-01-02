@@ -113,6 +113,8 @@ export interface Status {
 	step: number;
 	text: string;
 	percent: number | null;
+	/** It says when something comes out, which should catch the eye. */
+	soon?: boolean;
 }
 
 /** Where other apps answered, and the username that Sonarr or Radarr uses for NZBGet. */

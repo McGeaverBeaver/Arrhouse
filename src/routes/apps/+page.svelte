@@ -20,7 +20,7 @@
 	</div>
 	{#if data.arranging}
 		<div>
-			<p class="soft">Drag an app, or use the arrows. Only you see these changes. The order of your menu stays as it is, but an app you hide is gone from it too.</p>
+			<p class="soft">Hold and drag an app, or use the arrows. Only you see these changes. The order of your menu stays as it is, but an app you hide is gone from it too.</p>
 			<AppArrange groups={data.groups} own={data.own} said={form?.message} />
 		</div>
 	{:else}

@@ -75,6 +75,8 @@ it('names the season that is still to come, and offers the older ones', async ()
 	put(true, [off, off, off, off, [true, 0, 0, '', 1]], [5]);
 	await fresh();
 	expect(wordsOf(await page())).toContain('Season 5 isn’t out yet');
+	// On a badge that stands out.
+	expect(await page()).toMatch(/class="line warm pop[^"]*"/);
 	expect(rows(await page()).every(([, text, can]) => text === 'Not in the library' && can)).toBe(true);
 	resetSeerr();
 	put(true, [off, off, off, off, [true, 0, 0, '2099-05-13']], [5]);

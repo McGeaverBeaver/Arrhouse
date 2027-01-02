@@ -117,7 +117,7 @@ export function joinSeasons(have: { number: number; name: string; episodes: numb
 				: states.get(s.seasonNumber) === 2 ? { state: 'waiting', step: 1, text: 'Waiting for approval', percent: null }
 				: states.get(s.seasonNumber) === 3 && !rests
 					? stands === 'coming' ? { state: 'approved', step: 2, text: aim!.dateOf(s.seasonNumber) ? `Approved. It comes out ${longDate(aim!.dateOf(s.seasonNumber))}` : 'Approved. It isn’t out yet', percent: null } : { state: 'approved', step: 2, text: 'Approved', percent: null }
-					: { state: 'none', step: 0, text: s.airDate && notOutYet(s.airDate) ? 'Not out yet' : 'Not in the library', percent: null });
+					: { state: 'none', step: 0, ...(s.airDate && notOutYet(s.airDate) ? { text: 'Not out yet', soon: true } : { text: 'Not in the library' }), percent: null });
 		rows.push({ number: s.seasonNumber, name: `Season ${s.seasonNumber}`, episodes: s.episodeCount, url: '', status, canRequest: status.state === 'none' && (own ? single && !notOutYet(s.airDate ?? '') : may), pick: single && status.state === 'none', ...(own && { own }) });
 	}
 	return rows.sort((a, b) => (a.number < 1 ? 1e6 : a.number) - (b.number < 1 ? 1e6 : b.number));

@@ -7,7 +7,7 @@
 {#if !data.personal}<p class="soft">Sign in as yourself to arrange your Home.</p>
 {:else}
 <section class="panel">
-	<header><h2>Rows</h2><p>Drag to change the order.</p></header>
+	<header><h2>Rows</h2><p>Hold and drag to change the order.</p></header>
 	<ArrangeForm order={data.order} off={data.off} favorites={data.favorites} own={data.ownOrder} />
 </section>
 {/if}

@@ -197,6 +197,8 @@ see('arranges the Apps page by dragging, and the menu in one list of apps', asyn
 	const touch = await context.newCDPSession(phone);
 	const point = (y: number) => [{ x: 120, y }];
 	await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(from.y + 20) });
+	// It has to be held first.
+	await phone.waitForTimeout(500);
 	for (let i = 1; i <= 10; i++) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(from.y + 20 + ((to.y + to.height - 8 - from.y - 20) * i) / 10) });
 	await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 	await phone.waitForTimeout(250);

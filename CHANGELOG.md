@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.89
+
+- **Press and hold to move a row** on a phone or tablet, wherever a list can be put in order: Home, the menu and the apps. A swipe over the list only scrolls the page now. While you hold a row at the edge of the screen, the page comes along.
+- **"Season 3 isn't out yet"**, and when something comes out, stand on a bright badge on the page of a title.
+
 ## 1.0.88
 
 - **Approve only some seasons.** When somebody asks for a whole show, press **Choose seasons** and approve just the first ones. The others can be asked for later.

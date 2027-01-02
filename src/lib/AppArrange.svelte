@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import AppIcon from './AppIcon.svelte';
+	import { holding } from './holding.svelte.ts';
 	import { keep } from './keep.ts';
 	import type { AppGroup, Tile } from './types.js';
 	/** Groups of apps, to drag about. Someone does this for their own Apps page, or an admin for the one everybody starts with. */
@@ -30,9 +31,6 @@
 	const headings = $derived(lines.filter((l) => !l.id));
 
 	let list = $state<HTMLOListElement>();
-	let held = $state('');
-	let pointer = 0;
-	let y = 0;
 	let news = $state('');
 
 	/** Moves one app. The first heading always stays on top. */
@@ -70,34 +68,16 @@
 		lines = at > 0 ? lines.toSpliced(at, 1) : [lines[next], ...lines.slice(1, next), ...lines.slice(next + 1)];
 	}
 
-	function follow() {
+	function follow(held: string, y: number) {
 		// Where the rows will be, because they are still sliding there. The held one doesn't count.
 		const at = y - list!.getBoundingClientRect().top;
 		const rows = ([...list!.children] as HTMLElement[]).filter((li) => li.dataset.key !== held);
 		const over = rows.findIndex((li) => at < li.offsetTop + li.offsetHeight / 2);
 		put(held, over < 0 ? rows.length : over);
 	}
-	/** Near the top or bottom of the screen the page comes along. */
-	function creep() {
-		if (!held) return;
-		const speed = y < 110 ? y - 110 : y > innerHeight - 150 ? y - innerHeight + 150 : 0;
-		if (speed) {
-			scrollBy({ top: speed / 7, behavior: 'instant' });
-			follow();
-		}
-		requestAnimationFrame(creep);
-	}
-	function grab(e: PointerEvent, key: string) {
-		if (e.button) return;
-		e.preventDefault();
-		[held, pointer, y] = [key, e.pointerId, e.clientY];
-		requestAnimationFrame(creep);
-	}
-	const letGo = (e: PointerEvent) => { if (e.pointerId === pointer) held = ''; };
+	const rows = holding<string>(follow);
+	onDestroy(rows.stop);
 </script>
-
-<!-- On the window, because a row that moves in the page loses hold of the pointer. -->
-<svelte:window onpointermove={(e) => { if (held && e.pointerId === pointer) { y = e.clientY; follow(); } }} onpointerup={letGo} onpointercancel={letGo} />
 
 {#snippet icon(d: string)}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path {d} /></svg>{/snippet}
 
@@ -106,11 +86,10 @@
 	<input type="hidden" name="away" value={away.join()} />
 	<ol bind:this={list}>
 		{#each lines as l, i (l.key)}
-			<li data-key={l.key} class={{ head: !l.id, held: held === l.key, away: away.includes(l.id) }} animate:flip={{ duration: 160 }}>
+			<li data-key={l.key} class={{ head: !l.id, held: rows.held === l.key, away: away.includes(l.id) }} animate:flip={{ duration: 160 }}>
 				{#if l.id}
 					<!-- The arrows do the same without a mouse. -->
-					<!-- svelte-ignore a11y_no_static_element_interactions -->
-					<span class="grip" onpointerdown={(e) => grab(e, l.key)}>
+					<span class="grip" {@attach rows.grip(l.key)}>
 						<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 5h12M2 11h12" /></svg>
 						<AppIcon app={apps.get(l.id)!} /><span class="name">{nameOf(l)}</span>
 					</span>
@@ -185,6 +164,8 @@
 		position: relative;
 		z-index: 1;
 		background: var(--card2);
+		border-radius: 10px;
+		box-shadow: 0 0 0 2px var(--acc), 0 10px 28px rgba(0, 0, 0, 0.55);
 	}
 	.grip {
 		flex: 1;
@@ -195,7 +176,7 @@
 		min-height: 58px;
 		font-weight: 550;
 		cursor: grab;
-		touch-action: none;
+		touch-action: manipulation;
 		user-select: none;
 		-webkit-touch-callout: none;
 	}

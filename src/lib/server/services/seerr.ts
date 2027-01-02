@@ -503,11 +503,11 @@ export function titleStatus(t: Title, sections: string[]): Status {
 		const aim = busy ? null : aimOf(t.kind, t.media);
 		if (busy || !aim || aim.looking) return busy ?? coming(t.kind, t.id, t.date);
 		if (aim.next) return aim.older
-			? { state: 'none', step: 0, text: `Season ${aim.next.n} ${aim.next.date ? `comes out ${longDate(aim.next.date)}` : 'isn’t out yet'}`, percent: null }
+			? { state: 'none', step: 0, text: `Season ${aim.next.n} ${aim.next.date ? `comes out ${longDate(aim.next.date)}` : 'isn’t out yet'}`, percent: null, soon: true }
 			: { state: 'approved', step: 2, text: comesOut(aim.next.date), percent: null };
 		if (aim.have) return away(t, sections);
 	}
-	if (notOutYet(t.date)) return { state: 'none', step: 0, text: `Comes out ${longDate(t.date)}`, percent: null };
+	if (notOutYet(t.date)) return { state: 'none', step: 0, text: `Comes out ${longDate(t.date)}`, percent: null, soon: true };
 	return { state: 'none', step: 0, text: 'Not in the library', percent: null };
 }
 

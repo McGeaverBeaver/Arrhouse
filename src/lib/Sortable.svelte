@@ -1,6 +1,8 @@
 <script lang="ts" generics="T extends string | number">
 	import type { Snippet } from 'svelte';
+	import { onDestroy } from 'svelte';
 	import { flip } from 'svelte/animate';
+	import { holding } from './holding.svelte.ts';
 	let { ids = $bindable(), nameOf, row, extra, dropped }: {
 		ids: T[];
 		nameOf: (id: T) => string;
@@ -13,7 +15,6 @@
 	} = $props();
 
 	let list = $state<HTMLOListElement>();
-	let dragged = $state<T | null>(null);
 	let moved = false;
 	let said = $state('');
 
@@ -23,33 +24,26 @@
 		said = `${nameOf(id)} is now number ${to + 1}`;
 		moved = true;
 	}
-	function drag(e: PointerEvent) {
-		if (dragged === null) return;
+	function drag(id: T, at: number) {
 		// Measured in the list itself, because the rows are still sliding to their new places.
-		const y = e.clientY - list!.getBoundingClientRect().top;
+		const y = at - list!.getBoundingClientRect().top;
 		const over = [...list!.children].findIndex((li) => y < (li as HTMLElement).offsetTop + (li as HTMLElement).offsetHeight);
 		const to = over < 0 ? ids.length - 1 : over;
-		if (ids.indexOf(dragged) !== to) put(dragged, to);
+		if (ids.indexOf(id) !== to) put(id, to);
 	}
 	function done() {
-		dragged = null;
 		if (moved) dropped?.();
 		moved = false;
 	}
+	const rows = holding<T>(drag, done);
+	onDestroy(rows.stop);
 </script>
 
 <ol bind:this={list}>
 	{#each ids as id, i (id)}
-		<li class={{ held: dragged === id }} animate:flip={{ duration: 160 }}>
+		<li class={{ held: rows.held === id }} animate:flip={{ duration: 160 }}>
 			<!-- The arrows do the same without a mouse. -->
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<span
-				class="grip"
-				onpointerdown={(e) => { dragged = id; e.currentTarget.setPointerCapture(e.pointerId); }}
-				onpointermove={drag}
-				onpointerup={done}
-				onpointercancel={done}
-			>
+			<span class="grip" {@attach rows.grip(id)}>
 				<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h12M2 11h12" /></svg>{@render row(id, i)}
 			</span>
 			{@render extra?.(id)}
@@ -76,6 +70,11 @@
 		position: relative;
 		z-index: 1;
 		background: var(--card2);
+		border-radius: 10px;
+		box-shadow: 0 0 0 2px var(--acc), 0 10px 28px rgba(0, 0, 0, 0.55);
+	}
+	.held .grip {
+		cursor: grabbing;
 	}
 	.grip {
 		flex: 1;
@@ -86,8 +85,9 @@
 		min-height: 52px;
 		font-weight: 550;
 		cursor: grab;
-		touch-action: none;
+		touch-action: manipulation;
 		user-select: none;
+		-webkit-touch-callout: none;
 	}
 	svg {
 		flex: none;

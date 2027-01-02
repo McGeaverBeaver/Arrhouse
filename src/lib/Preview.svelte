@@ -61,7 +61,7 @@
 				<h2 id="peek">{#if at}<TitleLink href={at} title={peek.title} />{:else}{peek.title}{/if}</h2>
 				<div class="line"><p class="soft">{peek.line}</p>{#if run}<Running {run} />{/if}{#if typeof extras.bell === 'boolean'}{#key at}<Bell title={extras.slug || at.slice(7)} name={peek.title} on={extras.bell} small bind:note />{/key}{/if}</div>
 				{#if note}<p class="soft" role="status">{note}</p>{/if}
-				{#if peek.status}<StatusLine status={peek.status} />{/if}
+				{#if peek.status}<StatusLine status={peek.status} pop />{/if}
 				{#if peek.episode}<h3>{peek.episode}</h3>{/if}
 				<p class="text">{peek.text || 'There’s no description yet.'}</p>
 				<div class="acts">

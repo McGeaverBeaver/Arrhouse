@@ -9,7 +9,7 @@
 {#if !data.personal}<p class="soft">Sign in as yourself to arrange your apps.</p>
 {:else if data.tiles.length}
 	<section class="panel">
-		<header><h2>Order</h2><p>Drag to change it. The first ones are in your menu.</p></header>
+		<header><h2>Order</h2><p>Hold and drag to change it. The first ones are in your menu.</p></header>
 		<div class="stack">
 		<AppOrder apps={data.tiles} action="?/save" fits={menu.fits} />
 		{#if data.own}<form method="POST" action="?/reset" {@attach keep}><button class="txt">Use the default order</button></form>{/if}
