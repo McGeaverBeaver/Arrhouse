@@ -221,10 +221,12 @@ export function findByGuid(type: 'movie' | 'show', guid: string, sections: strin
  * few is better than one that nobody should know of.
  */
 export function movieHere(numbers: string[], titles: string[], year: number, sections: string[]): Item | 'hidden' | undefined {
-	const names = [...new Set(titles.map((t) => ' ' + normalise(t)))];
+	// A name of only signs leaves nothing to compare.
+	const names = [...new Set(titles.map(normalise).filter(Boolean).map((t) => ' ' + t))];
 	const found = db.prepare(`SELECT * FROM items WHERE type = 'movie' AND (${numbers.map(() => "(' ' || guids || ' ') LIKE ?").join(' OR ')}
 		OR (search IN (${names.map(() => '?').join()}) AND (coalesce(year, 0) = 0 OR ? = 0 OR abs(year - ?) < 2)))`)
 		.all(...numbers.map((n) => `% ${n} %`), ...names, year, year) as unknown as Item[];
+	if (!found.length) return undefined;
 	const may = filterFor(sections);
 	const has = (i: Item) => numbers.some((n) => ` ${i.guids} `.includes(` ${n} `));
 	const mine = found.filter((i) => may(i.key, i.section));

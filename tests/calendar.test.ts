@@ -108,9 +108,15 @@ it('goes by the other numbers and the name of a movie that Plex has from an old 
 		control.films = [{ tmdbId: 77, digitalRelease: mid(1), title: was.title, year: was.year - 20 }];
 		expect(await looks(friend)).toContain(was.title);
 		// Somebody's own movie leads to its page.
+		own.title = '!!!';
 		await old(own, 'tt101');
 		control.films = [{ tmdbId: 78, imdbId: 'tt101', digitalRelease: mid(1), title: own.title, year: own.year }];
 		expect(await looks(friend)).toContain(`/title/${own.ratingKey}`);
+		// Names of only signs aren't the same name.
+		control.films = [{ tmdbId: 79, digitalRelease: mid(1), title: '???', year: own.year }];
+		const signs = await looks(friend);
+		expect(signs).toContain('title:"???"');
+		expect(signs).not.toContain(`/title/${own.ratingKey}`);
 	} finally {
 		Object.assign(was, before[0]);
 		Object.assign(own, before[1]);

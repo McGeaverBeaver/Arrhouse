@@ -7,6 +7,7 @@
 - Two new rows on Home: **Upcoming movies** and **Upcoming TV shows**, with the date under each title. Move them or turn them off in **Settings > Home page**.
 - A title's page says where it's **streaming** in your country.
 - Change several titles at once in the Library, now with every option on one page: which episodes to monitor, new seasons, type, folder, tags, library cleanup and more.
+- The calendar is faster with Jellyfin when many new movies come out in a month.
 
 ## 1.0.79
 
