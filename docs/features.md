@@ -74,6 +74,7 @@ To change someone's libraries later, or to remove them, use Plex or Jellyfin its
 - **Search** keeps the movies of a series together, in the order they came out, with no other title in between, unless you choose another order. On the search page, a series with more than one movie among the results shows all of its movies, also the ones the search didn't find. First comes a title that is called exactly what was typed, then each series in a box, and then the rest under **Other titles**. Another order than the usual one has no such groups. Seerr's search doesn't say which series a movie is in, so Arrhouse asks about each movie it hasn't seen since it started, four at a time at most, and remembers it for everyone. Titles that nobody knows the year of come last. **Did you mean** only shows when nothing is called what you typed.
 - **More like this** is at the bottom of every title's page.
 - Everyone can see the full list in **Settings > Requests**. Only admins approve, decline or retry.
+
 ![Requests that wait for approval](images/requests.webp)
 
 - **Only some seasons:** when somebody asks for several seasons, **Choose seasons** approves just the ones you pick. Whoever asked hears which. The others aren't declined: they are free again, can be asked for later, and don't count for a limit.
@@ -135,6 +136,7 @@ They come from the [file of people](https://developer.themoviedb.org/docs/daily-
   - Some filters only work for one kind: age ratings, studios and a few genres for movies, a status and a few genres for shows. The other box can't be ticked then.
   - Favorites belong to one person, so they are never in the default home page.
   - Each row under Popular right now takes one question to Seerr for movies and one for shows. Answers are kept for an hour for everyone, and at most four are asked for at the same time.
+
 ![Popular right now, with its filters](images/genre.webp)
 
 - **Press the name of a row**, such as New movies or Popular right now, for its full page. There you can find a title, filter and sort, and request what isn't there yet:
@@ -153,6 +155,7 @@ They come from the [file of people](https://developer.themoviedb.org/docs/daily-
 - With Plex, these need Tautulli to know what was watched. Jellyfin keeps that itself.
 - **Upcoming movies** and **Upcoming TV shows** on Home are what most people are waiting for and isn't out yet, in the order it comes out, with the date under the title. They go by the languages of each person, like the other suggestions. Shows are only new ones, because TMDB knows the first date of a show. A new season of a show you have is in the Calendar. Turn them off or move them in **Settings > Home page**.
 - **Streaming on** is on a title's page when it's in the subscription of a service in your country, which is the streaming region set in Seerr. The data is from JustWatch, through TMDB and Seerr. Renting and buying are left out.
+
 ![A month in the calendar](images/calendar.webp)
 
 - The **Calendar** on Home shows a week, from Sonarr and Radarr. Press it for the whole month, and go up to two years back or ahead. Arrhouse keeps each month for ten minutes, so turning pages doesn't ask Sonarr and Radarr every time. **Ready to watch** means that Plex or Jellyfin has it already. It can take a few minutes to show up. An episode that isn't on yet gets it only when Sonarr has the episode too. The logos of channels come from TMDB through Seerr. Arrhouse draws them in white once and keeps them, and letters on a coloured tile are cut out of it, so they can be read. Without Seerr, without a logo, or when nothing could be recognized in white, the name of the channel is there.

@@ -209,7 +209,7 @@ it('tells whoever asked, once', async () => {
 	seerrState.next = 100;
 	asked('movie', 501, 2, 2);
 	await reload();
-	expect((await boss.go('/requests')).html.match(/hears:\w+/g)).toEqual(['hears:true']);
+	await expect.poll(async () => (await boss.go('/requests')).html.match(/hears:\w+/g), { timeout: 8000, interval: 200 }).toEqual(['hears:true']);
 	await boss.post('/requests?/end', { title: 'movie-501', block: 'on' });
 	await expect.poll(read).toEqual([{ to: 'dana', title: 'The Harp Maker', body: 'Your request was cancelled.', url: '/title/movie-501' }]);
 });

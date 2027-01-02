@@ -176,9 +176,9 @@ it('hides the logo in the menu only in an app window on a computer', async () =>
 		await ctx.addCookies([...robin.cookies].map(([name, value]) => ({ name, value, url: app.url })));
 		const p = ctx.pages()[0];
 		await p.goto(`${app.url}/settings/device`);
-		await p.waitForTimeout(400);
+		// A window of its own can take a moment to become one.
+		await expect.poll(() => p.locator('header .brand').isVisible(), { timeout: 8000, message: name }).toBe(shown);
 		if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/logo-${name}.png` });
-		expect(await p.locator('header .brand').isVisible(), name).toBe(shown);
 		// Without it the menu starts where the page does.
 		const from = await p.evaluate(() => document.querySelector('header .tab')!.getBoundingClientRect().left - parseFloat(getComputedStyle(document.querySelector('header')!).paddingLeft));
 		if (shown) expect(from).toBeGreaterThan(40);
