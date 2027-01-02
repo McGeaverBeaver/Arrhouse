@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { untrack, type Component } from 'svelte';
+	import { enhance } from '$app/forms';
+	import { fromAction, type Attachment } from 'svelte/attachments';
 	import { goto, refreshAll } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { between, noMarking } from '#lib/between.ts';
@@ -10,7 +12,6 @@
 	import Poster from '#lib/Poster.svelte';
 	import Tasks from '#lib/Tasks.svelte';
 	import Toast from '#lib/Toast.svelte';
-	import { keep } from '#lib/keep.ts';
 	import { gigabytes } from '#lib/size.ts';
 	import { VIEWS, type LibraryItem, type LibraryView, type Picked } from '#lib/types.ts';
 	let { data } = $props();
@@ -26,10 +27,14 @@
 	let text = $state(untrack(() => f.q));
 	/** What was typed when it was last sent. An answer to that leaves alone what was typed since. */
 	let sent = untrack(() => f.q);
+	let seen = untrack(() => f.q);
 	$effect(() => {
-		if (f.q === sent) return;
-		sent = text = f.q;
+		if (f.q === seen) return;
+		seen = f.q;
+		if (f.q !== sent) sent = text = f.q;
 	});
+	/** Only reads the page again. Going to the address the form was sent from would take back what was typed or chosen since. */
+	const turn: Attachment<HTMLFormElement> = fromAction(enhance, () => () => async ({ result, update }) => void (await (result.type === 'success' ? refreshAll() : update())));
 	/** What else has this name. The order and the page don't matter there. */
 	const more = $derived.by(() => {
 		if (f.q.length < 2) return '';
@@ -218,7 +223,7 @@
 			</p>
 			{#if filtered || f.q}<a class="txt" href="/library?kind={f.kind}">Clear</a>{/if}
 			{#if more && !selecting && toAdd && !shown.guessed && shown.items.length > 3}<a class="txt" href="#more">{toAdd} more to add</a>{/if}
-			<form class="looks" method="POST" action="?/view{page.url.search.replace(/^\?/, '&')}" aria-label="View" {@attach keep}>
+			<form class="looks" method="POST" action="?/view{page.url.search.replace(/^\?/, '&')}" aria-label="View" {@attach turn}>
 				{#each Object.entries(VIEWS) as [name, label] (name)}
 					<button name="view" value={name} aria-label={label} title={label} aria-pressed={view === name}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={LOOKS[name as LibraryView]} /></svg></button>
 				{/each}
@@ -376,6 +381,20 @@
 		gap: 18px;
 		min-height: 44px;
 		margin-block: -8px;
+	}
+	/* On a phone the links have a line of their own, below the count and the views. */
+	@media (max-width: 899px) {
+		.count {
+			flex-wrap: wrap;
+			row-gap: 0;
+		}
+		.count p {
+			flex: 1 0 calc(100% - 150px);
+			width: 0;
+		}
+		.count a {
+			order: 1;
+		}
 	}
 	.grid {
 		margin: 0;

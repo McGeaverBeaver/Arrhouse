@@ -1,5 +1,7 @@
 import { error, fail, type RequestEvent } from '@sveltejs/kit';
-import type { SectionId } from '#lib/home.ts';
+import { PAGES, type SectionId } from '#lib/home.ts';
+import { favoritePage, favoriteTitles } from '#lib/server/browse.ts';
+import { allFavorites } from '#lib/server/favorites.ts';
 import { text } from '#lib/server/form.ts';
 import { forYou, popularNow, showOthers, type Shown } from '#lib/server/foryou.ts';
 import { homeOrder } from '#lib/server/home.ts';
@@ -18,7 +20,8 @@ const ROW = 16;
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const [{ sections, matched }, asker] = await Promise.all([sectionsFor(locals.user!), askerFor(locals.user!)]);
-	const { order, off } = homeOrder(locals.user!);
+	const { order, off, favorites } = homeOrder(locals.user!);
+	const saved = new Map(favorites.some((f) => !off.includes(f.id)) ? allFavorites(locals.user!.id).map((f) => [`fav${f.id}`, f]) : []);
 	const toAsk = async (id: SectionId, row: typeof forYou) => {
 		const { titles, more }: Shown = off.includes(id) ? { titles: [], more: false } : await row(locals.user!, asker, ROW).catch(() => ({ titles: [], more: false }));
 		return { cards: titles.map((t) => fromTitle(t, asker, sections)), more };
@@ -31,6 +34,13 @@ export const load: PageServerLoad = async ({ locals }) => {
 		asked: await cards(own(asker).filter(isCurrent).slice(0, 3), asker, sections, false),
 		popular: toAsk('popular', popularNow),
 		forYou: toAsk('forYou', forYou),
+		favorites: favorites.filter((f) => !off.includes(f.id)).map((f) => {
+			const { page, query } = saved.get(f.id)!;
+			return {
+				id: f.id, name: f.name, href: `/browse/${PAGES[page]}?${favoritePage(page, query, f.shows)}&fav=${f.id.slice(3)}`,
+				cards: page === 'popular' && !seerrReady() ? Promise.resolve([]) : favoriteTitles(page, query, f.shows, ROW, locals.user!, asker, sections).catch(() => [])
+			};
+		}),
 		genres: off.includes('genres') || !seerrReady() ? Promise.resolve([]) : genrePictures().then((all) => all.map((g) => ({ key: String(g.id), title: g.name, backdrop: g.picture })), () => []),
 		connected: mediaReady(), known: sharesKnown(),
 		feature: top ? fromLibrary(top) : null,

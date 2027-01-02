@@ -1,6 +1,8 @@
 import { fail, type RequestEvent } from '@sveltejs/kit';
 import type { SessionUser } from '#lib/types.ts';
-import { arrange, SECTIONS, toSave, turnedOff } from '#lib/home.ts';
+import { arrange, SECTIONS, showsIn, toSave, turnedOff, type FavoriteId, type FavoriteRow } from '#lib/home.ts';
+import { allFavorites } from './favorites.js';
+import { kindsFor } from './browse.js';
 import { audit, db, getSetting, setSetting } from './db.js';
 import { text } from './form.js';
 
@@ -9,7 +11,21 @@ const ownOrder = (user: SessionUser) => (db.prepare('SELECT home_order FROM user
 export function homeOrder(user: SessionUser) {
 	const own = ownOrder(user);
 	const saved = own || getSetting('home_order');
-	return { order: arrange(saved), off: turnedOff(saved), own: own !== '' };
+	const favorites = favoriteRows(user, own);
+	const ids = favorites.map((f) => f.id);
+	return { order: arrange(saved, ids), off: turnedOff(saved, ids), own: own !== '', favorites };
+}
+/** The favorites of this person, each with what its row can show and what they chose. */
+function favoriteRows(user: SessionUser, saved: string): FavoriteRow[] {
+	return allFavorites(user.id).map((f) => {
+		const id: FavoriteId = `fav${f.id}`;
+		const { movie, tv, began, why } = kindsFor(f.page, f.query);
+		const may = { movie, tv };
+		const said = showsIn(saved, id);
+		const shows = said ? { movie: said.movie && movie, tv: said.tv && tv } : null;
+		// It was changed since, and doesn't work for that anymore.
+		return { id, name: f.name, may, why, shows: shows && (shows.movie || shows.tv) ? shows : { movie: began !== 'tv' && movie, tv: began !== 'movie' && tv } };
+	});
 }
 /** An empty order goes back to the one everybody gets. */
 const saveOwnOrder = (user: SessionUser, order: string) => void db.prepare('UPDATE users SET home_order = ? WHERE id = ?').run(order, user.id);
@@ -19,9 +35,12 @@ const saveSharedOrder = (order: string) => setSetting('home_order', order);
 export async function saveOrder({ request, locals }: RequestEvent) {
 	const user = locals.user!;
 	const data = await request.formData();
-	const sent = text(data, 'order', 300);
+	const sent = text(data, 'order', 3000);
 	const off = turnedOff(sent);
 	const order = toSave(arrange(sent), off);
+	const mine = favoriteRows(user, sent);
+	const ids = mine.map((f) => f.id);
+	const own = toSave(arrange(sent, ids), turnedOff(sent, ids), Object.fromEntries(mine.map((f) => [f.id, f.shows])));
 	switch (data.get('for')) {
 		case 'reset':
 			saveOwnOrder(user, '');
@@ -29,12 +48,12 @@ export async function saveOrder({ request, locals }: RequestEvent) {
 		case 'everyone':
 			if (user.role !== 'admin') return fail(403, { ok: false, message: 'Only admins can change the default order.' });
 			saveSharedOrder(order);
-			// Otherwise an older order of their own would hide what they just chose.
-			saveOwnOrder(user, '');
+			// Otherwise an older order of their own would hide what they just chose. Rows of their own favorites need one, and stay.
+			saveOwnOrder(user, mine.some((f) => !turnedOff(sent, ids).includes(f.id)) ? own : '');
 			audit(user.name, `Changed the default order of Home: ${arrange(order).map((id) => SECTIONS[id] + (off.includes(id) ? ' (off)' : '')).join(', ')}`);
 			return { ok: true, message: 'Saved. People who chose their own order keep it.' };
 		default:
-			saveOwnOrder(user, order);
+			saveOwnOrder(user, own);
 			return { ok: true, message: 'Saved. Only your Home changed.' };
 	}
 }

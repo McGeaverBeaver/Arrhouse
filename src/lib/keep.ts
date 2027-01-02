@@ -8,10 +8,13 @@ const send = (clear: boolean): Attachment<HTMLFormElement> =>
 		const focused = button !== null && document.activeElement === button;
 		if (button) button.disabled = true;
 		return async ({ result, update }) => {
+			// Somebody can be typing somewhere else by now. SvelteKit takes the focus away after a success.
+			const at = document.activeElement;
 			await update({ reset: clear && result.type === 'success' });
 			if (button) button.disabled = false;
-			// A button that is turned off loses the focus, and a keyboard would start at the top again.
-			if (focused && button!.isConnected && document.activeElement === document.body) button!.focus({ preventScroll: true });
+			// A button that is turned off loses the focus too, and a keyboard would start at the top again.
+			const back = at instanceof HTMLElement && at !== document.body ? at : focused ? button : null;
+			if (back?.isConnected && document.activeElement === document.body) back.focus({ preventScroll: true });
 		};
 	});
 

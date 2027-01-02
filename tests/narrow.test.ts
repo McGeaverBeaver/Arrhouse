@@ -24,6 +24,14 @@ afterAll(async () => {
 it.skipIf(!CHROME)('keeps the icons on one line', async () => {
 	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
 	try {
+		const demo = await browser.newContext({ viewport: { width: 320, height: 800 } });
+		await demo.addCookies([...owner.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
+		const search = await demo.newPage();
+		await search.goto(`${app.url}/library?kind=movie&sort=size&q=reel`);
+		const last = (await search.locator('.looks button').last().boundingBox())!;
+		expect(last.x + last.width).toBeLessThanOrEqual(320);
+		expect((await search.locator('.count p').boundingBox())!.height).toBeLessThan(50);
+		await demo.close();
 		for (const width of [430, 390, 360, 320]) {
 			const context = await browser.newContext({ viewport: { width, height: 800 } });
 			await context.addCookies([...owner.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
@@ -42,3 +50,32 @@ it.skipIf(!CHROME)('keeps the icons on one line', async () => {
 		await browser.close();
 	}
 }, 30_000);
+
+it.skipIf(!CHROME)('leaves alone what somebody types while the view is being changed', async () => {
+	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+	try {
+		for (const wait of [300, 900, 1600]) {
+			const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+			await context.addCookies([...owner.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
+			const page = await context.newPage();
+			await page.goto(`${app.url}/library?kind=movie`);
+			await page.waitForLoadState('networkidle');
+			await page.route(/\/view/, async (r) => {
+				await new Promise((done) => setTimeout(done, wait));
+				await r.continue();
+			});
+			await page.getByRole('button', { name: 'Overview', exact: true }).click();
+			const field = page.getByRole('searchbox', { name: 'Find or add a title' });
+			await field.click();
+			await page.keyboard.type('Reel 12', { delay: 100 });
+			await page.locator('ul.overview').waitFor();
+			await expect.poll(() => new URL(page.url()).searchParams.get('q'), { timeout: 5000 }).toBe('Reel 12');
+			await page.waitForTimeout(400);
+			expect(await field.inputValue()).toBe('Reel 12');
+			expect(await field.evaluate((f) => f === document.activeElement), String(wait)).toBe(true);
+			await context.close();
+		}
+	} finally {
+		await browser.close();
+	}
+}, 40_000);

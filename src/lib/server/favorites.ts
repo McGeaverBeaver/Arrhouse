@@ -1,4 +1,4 @@
-import type { PagedRow } from '#lib/home.ts';
+import { PAGES, type PagedRow } from '#lib/home.ts';
 import { MAX_FAVORITE, written, type Favorite } from '#lib/browse.ts';
 import { readBrowse } from './browse.js';
 import { db } from './db.js';
@@ -11,6 +11,10 @@ const no = (message: string): Answer => ({ ok: false, message });
 
 export const favorites = (user: string, row: PagedRow) =>
 	(db.prepare('SELECT id, name, query FROM favorites WHERE user_id = ? AND page = ?').all(user, row) as unknown as Favorite[]).map((f) => ({ ...f, query: written(readBrowse(new URL(`http://x/?${f.query}`), row)) })).sort((a, b) => a.name.localeCompare(b.name));
+
+/** Of every page, for the rows on Home. */
+export const allFavorites = (user: string): (Favorite & { page: PagedRow })[] =>
+	(Object.keys(PAGES) as PagedRow[]).flatMap((page) => favorites(user, page).map((f) => ({ ...f, page }))).sort((a, b) => a.name.localeCompare(b.name));
 
 function named(data: FormData, user: string, row: PagedRow, but: number): { name: string } | Answer {
 	const name = text(data, 'name', MAX_FAVORITE);

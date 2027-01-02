@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.76
+
+- **Your favorite filters can be rows on Home.** Turn them on in **Settings > Home page**, as many as you like, and choose movies, TV shows or both for each. A row has the name and the order of the favorite.
+- On phones, **Clear** and the line about more titles in the Library have a line of their own, and the buttons for the view stay together.
+- Fixed: what you were typing in the Library's search could be lost while the view changed.
+
 ## 1.0.75
 
 - New in the Library: switch between posters, a **list** and an **overview** with the summary. Each browser remembers its own.

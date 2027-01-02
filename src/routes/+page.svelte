@@ -7,6 +7,7 @@
 	import { plain } from '#lib/plain.ts';
 	import Channel from '#lib/Channel.svelte';
 	import NoLibrary from '#lib/NoLibrary.svelte';
+	import FavoriteHome from '#lib/FavoriteHome.svelte';
 	import Play from '#lib/Play.svelte';
 	import Preview from '#lib/Preview.svelte';
 	import RequestRow from '#lib/RequestRow.svelte';
@@ -31,7 +32,9 @@
 	let coming = $state.raw<Coming | null>(null);
 	/** Only the key is kept, so the preview follows along when a request goes in. */
 	let pickedKey = $state('');
-	const found = $derived([...(f ? [f] : []), ...data.movies, ...data.episodes, ...data.watched, ...(forYou.value?.cards ?? []), ...(popular.value?.cards ?? [])].find((c) => c.key === pickedKey));
+	/** What the rows of favorites have, as they come in. */
+	let mine = $state.raw<Record<string, Found[]>>({});
+	const found = $derived([...(f ? [f] : []), ...data.movies, ...data.episodes, ...data.watched, ...(forYou.value?.cards ?? []), ...(popular.value?.cards ?? []), ...data.favorites.flatMap((r) => mine[r.id] ?? [])].find((c) => c.key === pickedKey));
 
 	const pick = (c: Found) => (pickedKey = c.key);
 
@@ -150,6 +153,9 @@
 					{/snippet}
 				</Row>
 			</section>
+		{:else if id.startsWith('fav')}
+			{const row = $derived(data.favorites.find((r) => r.id === id))}
+			{#if row}<FavoriteHome {row} pick={(key) => (pickedKey = key)} came={(cards) => (mine = { ...mine, [row.id]: cards })} />{/if}
 		{/if}
 	{/each}
 </main>

@@ -63,6 +63,7 @@ export interface Request {
 export interface Account { id: number; email: string; plexId?: number | null; plexUsername?: string | null; jellyfinUserId?: string | null; jellyfinUsername?: string | null; username?: string | null; displayName?: string; permissions: number }
 interface Result {
 	id: number;
+	popularity?: number;
 	mediaType: string;
 	/** Two letters, for the language it was made in. */
 	originalLanguage?: string;
@@ -110,6 +111,8 @@ export interface Title {
 	/** What people at TMDB think, out of ten, and how many of them. */
 	rating: number;
 	votes: number;
+	/** As TMDB counts it, the same way for movies and shows. */
+	popularity: number;
 	/** The language it was made in, as two letters. Empty when that isn't known. */
 	language: string;
 	/** TMDB's numbers for them. Only what comes from a list has these. */
@@ -187,7 +190,7 @@ const alikeKept = remembered<Title[]>(24 * 60, 2000, PAUSE);
 const rottenKept = remembered<Rating[]>(24 * 60, 2000);
 const peopleKept = remembered<Person>(60);
 const studiosKept = remembered<Studio>(60);
-const foundKept = remembered<{ titles: Title[]; total: number }>(60, 300);
+const foundKept = remembered<{ titles: Title[]; total: number }>(60, 600);
 /** Lists that hardly ever change. */
 const genresKept = remembered<Genre[]>(24 * 60, 2, PAUSE);
 const sliderKept = remembered<{ id: number; name: string; picture: string }[]>(24 * 60, 1, PAUSE);
@@ -212,7 +215,7 @@ export function forgetSeerr() {
 // ---- When TMDB or Seerr is down.
 
 /** After a few failures in a row nothing of that sort is asked for a while, for anyone, and longer each time. */
-type Sort = 'languages' | 'lists' | 'alike' | 'runs';
+type Sort = 'languages' | 'lists' | 'alike' | 'runs' | 'favorites';
 const rests = new Map<Sort, { until: number; minutes: number; failures: number }>();
 export const FAILURES = 3;
 export const resting = (sort: Sort) => (rests.get(sort)?.until ?? 0) > Date.now();
@@ -471,6 +474,7 @@ export function toTitle(r: Result, kind: Kind): Title {
 		media: r.mediaInfo,
 		rating: r.voteAverage ?? 0,
 		votes: r.voteCount ?? 0,
+		popularity: r.popularity ?? 0,
 		language: languageOf(r),
 		genres: r.genreIds ?? []
 	};
@@ -531,9 +535,26 @@ export interface Genre { id: number; name: string }
 export interface Service { id: number; name: string; logo: string }
 const many = (kind: Kind) => (kind === 'tv' ? 'tv' : 'movies');
 
-/** Twenty titles that fit, and how many there are in all. */
-export const discover = (kind: Kind, query: Record<string, string>, page: number) => foundKept.get(`${kind} ${page} ${new URLSearchParams(query)}`, async () => {
-	const { results, totalResults } = await call<{ results: Result[]; totalResults?: number }>(`/discover/${many(kind)}`, { ...query, page: String(page) });
+/** Somebody can have many rows of favorites on Home, so only a few of those are asked for at the same time. */
+let inHand = 0;
+const line: (() => void)[] = [];
+async function inLine<T>(ask: () => Promise<T>): Promise<T> {
+	if (inHand < 4) inHand++;
+	else await new Promise<void>((go) => line.push(go));
+	try {
+		return await ask();
+	} finally {
+		// The next one takes over the place.
+		const next = line.shift();
+		if (next) next();
+		else inHand--;
+	}
+}
+
+/** Twenty titles that fit, and how many there are in all. `row` is for a row on Home, which nobody is waiting for. */
+export const discover = (kind: Kind, query: Record<string, string>, page: number, row = false) => foundKept.get(`${kind} ${page} ${new URLSearchParams(query)}`, async () => {
+	const ask = () => call<{ results: Result[]; totalResults?: number }>(`/discover/${many(kind)}`, { ...query, page: String(page) });
+	const { results, totalResults } = await (row ? inLine(() => gently('favorites', ask)) : ask());
 	return { titles: toTitles(results.map((r) => ({ ...r, mediaType: kind }))), total: totalResults ?? results.length };
 });
 

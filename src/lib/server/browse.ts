@@ -1,5 +1,5 @@
 import type { Found, Run, SessionUser } from '#lib/types.ts';
-import { AGES, KINDS, LIMITS, setBehind, STATES, type BrowseFilters, type BrowseKind, type Limit, type Named, type Option } from '#lib/browse.ts';
+import { AGES, KINDS, LIMITS, setBehind, STATES, written, type BrowseFilters, type BrowseKind, type Limit, type Named, type Option } from '#lib/browse.ts';
 import { SECTIONS, type PagedRow } from '#lib/home.ts';
 import { allForYou, allPopular, spokenBy } from './foryou.js';
 import { fromLibrary, fromTitle, runFor, type Asker } from './requests.js';
@@ -195,7 +195,7 @@ const marked = (titles: Title[], items: Found[]) => runsLater(titles.flatMap((t,
 /** Titles by name, wherever they are. */
 const search = async (q: string, asker: Asker, sections: string[], without: Set<string>) => toFound(await searchTitles(q), asker, sections).filter((t) => !without.has(t.key));
 
-export async function browse(row: PagedRow, f: BrowseFilters, user: SessionUser, asker: Asker, sections: string[]): Promise<Browse> {
+export async function browse(row: PagedRow, f: BrowseFilters, user: SessionUser, asker: Asker, sections: string[], forRow = false): Promise<Browse> {
 	const page = { row, title: SECTIONS[row] as string, filters: f, kinds: [] as BrowseKind[], items: [] as Found[], found: 0, pages: 1, genres: [] as Option[], years: [] as Option[], states: row === 'popular' && f.kind === 'tv' ? STATES : ([] as Option[]), looking: false, sorts: options(ORDER[row]), country: '', others: null, runs: null, problem: '' };
 	if (row === 'popular') {
 		page.kinds = ['movie', 'tv'];
@@ -239,7 +239,56 @@ export async function browse(row: PagedRow, f: BrowseFilters, user: SessionUser,
 		years: [...new Set(some.map((e) => e.date.slice(0, 4)).filter(Boolean))].sort().reverse().map((y) => ({ value: y, label: y })),
 		states: shows ? MARKS.filter((o) => seerrReady() || (o.value !== RUNS.cancelled && some.some((e) => e.run()))) : [], looking: f.state.length > 0 && lookingUp(numbers),
 		// Arrives after the page itself.
-		runs: row === 'forYou' ? runsLater(items.filter((i) => i.key.startsWith('tv-')).map(({ key }) => ({ key, id: Number(key.slice(3)) }))) : null,
+		runs: row === 'forYou' && !forRow ? runsLater(items.filter((i) => i.key.startsWith('tv-')).map(({ key }) => ({ key, id: Number(key.slice(3)) }))) : null,
 		others: f.q.length > 1 && seerrReady() ? search(f.q, asker, sections, names).catch(() => []) : null
 	};
+}
+
+// ---- A favorite as a row on Home.
+
+/** TMDB has other genres for shows. One without a counterpart isn't here: Horror, for instance. */
+const GENRES_TV: Record<string, string> = { 16: '16', 35: '35', 80: '80', 99: '99', 18: '18', 10751: '10751', 9648: '9648', 37: '37', 28: '10759', 12: '10759', 878: '10765', 14: '10765', 10752: '10768' };
+/** Empty when one of them has no counterpart. */
+const genresAs = (kind: Kind, genres: string[]) => {
+	const as = (g: string) => (kind === 'tv' ? [GENRES_TV[g]].filter(Boolean) : Object.keys(GENRES_TV).filter((m) => GENRES_TV[m] === g));
+	return genres.every((g) => as(g).length) ? [...new Set(genres.flatMap(as))] : [];
+};
+
+const readQuery = (query: string, row: PagedRow) => readBrowse(new URL(`http://x/?${query}`), row);
+/** What the filters of a favorite work for. A filter is never left out to make it fit, so some are only for movies or only for shows. */
+export function kindsFor(row: PagedRow, query: string): { movie: boolean; tv: boolean; began: BrowseKind; why: string } {
+	const f = readQuery(query, row);
+	const only = (kind: Kind, why: string) => ({ movie: kind === 'movie', tv: kind === 'tv', began: kind, why });
+	if (row === 'movies') return only('movie', '');
+	if (row === 'episodes') return only('tv', '');
+	if (f.state.length) return only('tv', 'Only shows have a status');
+	if (row !== 'popular') return { movie: true, tv: true, began: f.kind, why: '' };
+	if (f.age.length) return only('movie', 'Only movies have age ratings');
+	if (f.studio) return only('movie', 'Only movies have a studio');
+	if (f.genre.length && !genresAs(f.kind === 'tv' ? 'movie' : 'tv', f.genre).length) return only(f.kind as Kind, f.kind === 'tv' ? 'Movies don’t have this genre' : 'Shows don’t have this genre');
+	return { movie: true, tv: true, began: f.kind, why: '' };
+}
+
+/** The same filters for the other kind. */
+const as = (f: BrowseFilters, kind: Kind): BrowseFilters => (f.kind === kind ? f : { ...f, kind, genre: genresAs(kind, f.genre) });
+/** Its full page, which shows one kind at a time under Popular right now. */
+export function favoritePage(row: PagedRow, query: string, shows: { movie: boolean; tv: boolean }): string {
+	const f = readQuery(query, row);
+	const kind = shows.movie && shows.tv ? null : shows.tv ? 'tv' : 'movie';
+	if (!kind || f.kind === kind) return query;
+	return written(row === 'popular' ? as(f, kind) : { ...f, kind });
+}
+
+const BEST: Record<string, (a: Title, b: Title) => number> = {
+	'': (a, b) => b.popularity - a.popularity, new: (a, b) => b.date.localeCompare(a.date), old: (a, b) => (a.date || '9').localeCompare(b.date || '9'), score: (a, b) => b.rating - a.rating, title: (a, b) => a.title.localeCompare(b.title)
+};
+/** The first titles of a favorite, movies and shows together in the order that was saved with it. */
+export async function favoriteTitles(row: PagedRow, query: string, shows: { movie: boolean; tv: boolean }, most: number, user: SessionUser, asker: Asker, sections: string[]): Promise<Found[]> {
+	const f = readQuery(query, row);
+	const kinds = (['movie', 'tv'] as const).filter((k) => shows[k]);
+	if (row !== 'popular') return (await browse(row, { ...f, kind: kinds.length > 1 ? 'all' : kinds[0] }, user, asker, sections, true)).items.slice(0, most);
+	const [languages, country] = await Promise.all([f.language ? [] : spokenBy(user, asker), f.country || (f.service.length ? homeCountry() : '')]);
+	const lists = await Promise.all(kinds.map(async (kind) => (await discover(kind, toSeerr(kind, as(f, kind), languages, country), 1, true)).titles));
+	const titles = lists.length > 1 ? lists.flat().sort(BEST[f.sort]) : lists.flat();
+	return toFound(titles.slice(0, most), asker, sections);
 }
