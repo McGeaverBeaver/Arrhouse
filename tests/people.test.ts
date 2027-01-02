@@ -167,6 +167,12 @@ it('puts somebody well known before a title by that name which hardly anybody lo
 	expect(film.box.some((s) => s.key === 'person-91')).toBe(true);
 	expect(film.page).toMatch(/namesakes:\[\{name:"Little Jade"/);
 	expect(film.page).toContain('exact:null');
+	// What is in the library by that name comes right after them, also when they made more than fits.
+	const someone = (id: number, name: string, popularity: number) => ({ id, mediaType: 'person', name, adult: false, profilePath: '/ruth.jpg', popularity, knownFor: [worldTitle(501, 'movie', 'en')] });
+	world.called = { name: 'little foxes', results: [{ ...worldTitle(9202, 'tv', 'en'), title: 'Little Foxes', name: 'Little Foxes', popularity: 0.4 }, someone(71, 'Little Foxes', 9), someone(81, 'Little Foxes Junior', 1)] };
+	const both = JSON.parse((await (await as(PEOPLE.admin)).go('/search/suggest?q=little%20foxes&more')).html) as { key: string; top?: boolean }[];
+	expect(both.slice(0, 2).map((s) => s.key)).toEqual(['person-71', '202']);
+	expect(both.filter((s) => s.top).length).toBeLessThanOrEqual(7);
 	world.called = null;
 });
 

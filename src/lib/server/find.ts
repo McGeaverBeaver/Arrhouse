@@ -152,7 +152,10 @@ export async function suggest(user: SessionUser, q: string, more: boolean): Prom
 	if (!more) return [...byGenre, ...results.map(brief(false)), ...near.map(brief(true))].slice(0, FEW);
 	const { exact, titles, namesakes, people, near: guesses, places } = await outside();
 	const placed = (s: Suggestion) => ({ ...s, place: places[s.key] });
-	const top = exact ? [toSuggestion(exact.who, true), ...exact.titles.map((t) => ({ ...brief(false)(t), line: t.meta, top: true }))] : [];
+	// What has exactly that name keeps its place, however many titles they have. What is here goes first.
+	const named = exact ? [...results, ...titles].filter((t) => normalise(t.title) === normalise(q)).slice(0, 3) : [];
+	const theirs = (exact?.titles ?? []).filter((t) => !named.some((n) => n.key === t.key)).slice(0, THEIRS - named.length);
+	const top = exact ? [toSuggestion(exact.who, true), ...named.map((t) => ({ ...placed(brief(false)(t)), top: true })), ...theirs.map((t) => ({ ...brief(false)(t), line: t.meta, top: true }))] : [];
 	const others = [...namesakes, ...people].slice(0, exact ? 1 : 2).map((w) => toSuggestion(w, false));
 	return [...top, ...byGenre, ...results.map(brief(false)).slice(0, FEW).map(placed), ...titles.map(brief(false)).slice(0, FEW).map(placed), ...others, ...guesses.map(brief(true)).slice(0, FEW)];
 }
