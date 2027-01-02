@@ -10,6 +10,7 @@ import { findByGuid, onServer, accountNames, accountNumber, whereabouts } from '
 import { normalise } from '../text.js';
 import type { Outside } from '../images.js';
 import { nearest } from '../typos.js';
+import { aimOf } from './aims.js';
 import { waits } from './arr.js';
 import { onlyInCinemas } from './cinemas.js';
 import { isStale, learnShow, networksOf, runOf } from './running.js';
@@ -448,14 +449,30 @@ function coming(kind: Kind, id: number, date: string, what = kind === 'tv' ? 'ep
 	return { ...base, text: kind === 'movie' && onlyInCinemas(id) ? 'Approved. It’s only in cinemas so far' : `Approved. Looking for ${what}` };
 }
 
+/** Something that was approved this long ago has reached Radarr or Sonarr, and their lists here. */
+const SETTLED = 15 * 60_000;
+/** What Radarr or Sonarr isn't looking for, although it was approved. `season` is for one of them alone. */
+function idle(r: Request, season?: number): Status | null {
+	const aim = r.episodes || Date.now() - Date.parse(r.updatedAt) < SETTLED ? null : aimOf(r.type, r.media);
+	if (!aim || (r.type === 'movie' && (aim.looking || aim.have))) return null;
+	const base = { state: 'approved' as const, step: 2, percent: null };
+	const numbers = season === undefined ? (r.seasons ?? []).map((s) => s.seasonNumber) : [season];
+	const stands = numbers.map((n) => aim.season(n));
+	if (stands.includes('looking') || stands.includes('here')) return null;
+	const next = numbers[stands.indexOf('coming')];
+	if (next !== undefined) return { ...base, text: comesOut(aim.dateOf(next)) };
+	return { ...base, text: 'Approved, but nothing is looking for it now' };
+}
+const comesOut = (date: string) => `Approved. ${date ? `It comes out ${longDate(date)}` : 'It isn’t out yet'}`;
+
 /** Where one request stands, in words anyone can follow. */
-export function describe(r: Request, date = ''): Status {
+export function describe(r: Request, date = '', season?: number): Status {
 	if (isGone(r)) return { state: 'none', step: 0, text: 'Not in the library anymore', percent: null };
 	if (isReady(r)) return { state: 'ready', step: 4, text: 'Ready to watch', percent: null };
 	if (r.status === REQUEST.pending) return { state: 'waiting', step: 1, text: 'Waiting for approval', percent: null };
 	if (r.status === REQUEST.declined) return { state: 'declined', step: 0, text: 'This request was declined', percent: null };
 	if (r.status === REQUEST.failed) return { state: 'stuck', step: 2, text: 'Something went wrong after approval, and it needs a hand', percent: null };
-	return download(r.media.downloadStatus) ?? coming(r.type, r.media.tmdbId, date, r.episodes?.length === 1 ? 'the episode' : undefined);
+	return download(r.media.downloadStatus) ?? idle(r, season) ?? coming(r.type, r.media.tmdbId, date, r.episodes?.length === 1 ? 'the episode' : undefined);
 }
 
 const ORDER = ['stuck', 'downloading', 'approved', 'waiting'];
@@ -476,7 +493,15 @@ export function titleStatus(t: Title, sections: string[]): Status {
 	const s = t.media?.status;
 	if (s === MEDIA.available || s === MEDIA.partial) return away(t, sections);
 	if (s === MEDIA.blocked) return { state: 'blocked', step: 0, text: 'Can’t be requested', percent: null };
-	if (s === MEDIA.processing) return download(t.media?.downloadStatus) ?? coming(t.kind, t.id, t.date);
+	if (s === MEDIA.processing) {
+		const busy = download(t.media?.downloadStatus);
+		const aim = busy ? null : aimOf(t.kind, t.media);
+		if (busy || !aim || aim.looking) return busy ?? coming(t.kind, t.id, t.date);
+		if (aim.next) return aim.older
+			? { state: 'none', step: 0, text: `Season ${aim.next.n} ${aim.next.date ? `comes out ${longDate(aim.next.date)}` : 'isn’t out yet'}`, percent: null }
+			: { state: 'approved', step: 2, text: comesOut(aim.next.date), percent: null };
+		if (aim.have) return away(t, sections);
+	}
 	if (notOutYet(t.date)) return { state: 'none', step: 0, text: `Comes out ${longDate(t.date)}`, percent: null };
 	return { state: 'none', step: 0, text: 'Not in the library', percent: null };
 }
@@ -484,7 +509,7 @@ export function titleStatus(t: Title, sections: string[]): Status {
 /** Season numbers that are already on their way, from any person's request. */
 export function seasonsRequested(id: number): Map<number, Status> {
 	const map = new Map<number, Status>();
-	for (const r of requestsFor('tv', id).filter((r) => isOpen(r) && !isReady(r) && !r.episodes)) for (const s of r.seasons ?? []) map.set(s.seasonNumber, describe(r));
+	for (const r of requestsFor('tv', id).filter((r) => isOpen(r) && !isReady(r) && !r.episodes)) for (const s of r.seasons ?? []) map.set(s.seasonNumber, describe(r, '', s.seasonNumber));
 	return map;
 }
 

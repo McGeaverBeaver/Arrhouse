@@ -15,7 +15,7 @@
 	import { VIEWS, type Facts, type Found, type LibraryView } from '#lib/types.ts';
 	import { arrived } from '#lib/live.svelte.ts';
 	import NoLibrary from '#lib/NoLibrary.svelte';
-	import { inGroups } from '#lib/series.ts';
+	import { datedFirst, inGroups } from '#lib/series.ts';
 	import { toneOf } from '#lib/genres.ts';
 	import Series from '#lib/Series.svelte';
 	import Result from '#lib/Result.svelte';
@@ -26,11 +26,11 @@
 	const outside = $derived(later.value);
 	const looking = $derived(data.requests && data.q.length > 1 && !outside);
 	const f = $derived(data.f);
-	const guesses = $derived(outside?.exact ? [] : [...data.near, ...(outside?.near ?? [])]);
+	const guesses = $derived(outside?.exact || outside?.fits ? [] : [...data.near, ...(outside?.near ?? [])]);
 	const who = $derived(outside?.exact?.who);
 
 	// ---- Everything that was found, and what is left of it with the filters.
-	const all = $derived([...new Map([...(outside?.exact?.titles ?? []), ...data.results, ...(outside?.titles ?? [])].map((r) => [r.key, { ...r, place: outside?.places[r.key] ?? r.place }])).values()]);
+	const all = $derived([...new Map([...(outside?.exact?.titles ?? []), ...data.results, ...(outside?.titles ?? []), ...(outside?.rest ?? [])].map((r) => [r.key, { ...r, place: outside?.places[r.key] ?? r.place }])).values()]);
 	const NONE: Facts = { genres: [], date: '', language: '', score: 0 };
 	const facts = (r: Found): Facts => outside?.facts[r.key] ?? data.facts[r.key] ?? { ...NONE, date: r.meta.match(/\b(19|20)\d\d\b/)?.[0] ?? '' };
 	const isShow = (r: Found) => r.meta.startsWith('Show');
@@ -49,7 +49,7 @@
 	};
 	const fits = $derived.by(() => {
 		const some = ofKind.filter((r) => has(f.genre, ...facts(r).genres) && has(f.year, facts(r).date.slice(0, 4)) && has(f.language, facts(r).language) && (!f.where.length || f.where[0] === whereOf(r) || (f.where[0] === 'not' && whereOf(r) === 'asked')));
-		return Object.hasOwn(SORT, f.sort) ? some.sort(SORT[f.sort]) : some;
+		return Object.hasOwn(SORT, f.sort) ? some.sort(SORT[f.sort]) : datedFirst(some);
 	});
 	const set = $derived([f.genre, f.year, f.where, f.language].filter((x) => x.length).length);
 	const count = $derived(all.length + (outside?.people.length ?? 0) + (outside?.namesakes.length ?? 0) + (who ? 1 : 0));
@@ -58,6 +58,8 @@
 	);
 	/** A series stays in one piece, unless somebody chose another order. */
 	const groups = $derived(f.sort ? [{ series: null, titles: fits }] : inGroups(fits));
+	/** The series with a movie that can still be asked for, also when a filter hides it. */
+	const open = $derived(new Set(all.flatMap((r) => (r.place && r.request ? [r.place.id] : []))));
 	const showFresh = $derived(data.fresh.length > 0 && (!data.q || (!looking && !count && !guesses.length)));
 	const LOOKS: Record<LibraryView, string> = {
 		grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', list: 'M4 6h16M4 12h16M4 18h16', overview: 'M4 5h5v6H4zM4 14h5v6H4zM13 6h7M13 10h5M13 15h7M13 19h5'
@@ -132,7 +134,7 @@
 			{#each groups as g (g.titles[0]?.key)}
 				{#if g.series}
 					<section class="series" aria-label={g.series.name}>
-						<header><div><h2>{g.series.name}</h2><span class="soft">{g.series.of} movies</span></div>{#if outside?.mayAsk}<Series of={g.series} />{/if}</header>
+						<header><div><h2>{g.series.name}</h2><span class="soft">{g.series.of} movies</span></div>{#if outside?.mayAsk && open.has(g.series.id)}<Series of={g.series} />{/if}</header>
 						{@render titles(g.titles)}
 					</section>
 				{:else}{@render titles(g.titles)}{/if}

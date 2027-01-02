@@ -130,7 +130,8 @@ it('lists the biggest titles nobody watched, also after a title got another numb
 	const part = html.slice(html.indexOf('ready:true'));
 	expect(part).toContain('count:3,size:"102 GB"');
 	expect([...part.matchAll(/title:"([^"]+)"/g)].map((m) => m[1]).slice(0, 3)).toEqual(['Private Home Video', 'Kitchen Rivals', 'The Last Orchard']);
-	expect(part).toContain('note:"Never watched · added ');
+	expect(part).toContain('note:"Never watched"');
+	expect(part).toMatch(/out:"(?:[A-Z][a-z]+ )?\d{4}",size:"/);
 	expect(part).toContain('note:"Last watched ');
 	expect(html).not.toContain('Only in Radarr');
 	// A title without any number is found by its name and year, and not by its name alone.

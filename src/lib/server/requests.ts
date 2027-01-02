@@ -5,6 +5,7 @@ import { audit, getSetting, setSetting } from './db.js';
 import { agreeWithSeerr, rulesFor, takeRoom, used } from './rules.js';
 import { sawAccount, soonAccount } from './seerr-accounts.js';
 import { listeners, tellCancelled } from './request-news.js';
+import { aimOf } from './services/aims.js';
 import { ruleOf } from './services/permissions.js';
 import { text } from './form.js';
 import { faceAddress } from './images.js';
@@ -90,26 +91,33 @@ export interface SeasonRow {
 	canRequest: boolean;
 	/** Whether some of its episodes can be asked for. */
 	pick: boolean;
+	/** Seerr counts it as on its way, and it isn't. Seerr would refuse it, so it's asked for here, episode by episode. */
+	own?: boolean;
 }
 
 /** What Plex has, joined with what exists and what is on its way. */
 export function joinSeasons(have: { number: number; name: string; episodes: number; url: string }[], known: Details | null, onTheWay: Map<number, Status>, may: boolean, away: () => Status): SeasonRow[] {
 	const states = new Map(known?.mediaInfo?.seasons?.map((s) => [s.seasonNumber, s.status]));
 	const single = may && episodesReady();
+	const aim = known?.mediaInfo ? aimOf('tv', known.mediaInfo) : null;
 	const rows: SeasonRow[] = have.map((s) => ({ ...s, status: null, canRequest: false, pick: single && s.number > 0 && (known?.seasons?.find((k) => k.seasonNumber === s.number)?.episodeCount ?? 0) > s.episodes }));
 	for (const s of known?.seasons ?? []) {
 		if (s.seasonNumber < 1 || s.episodeCount < 1 || have.some((h) => h.number === s.seasonNumber)) continue;
 		const coming = onTheWay.get(s.seasonNumber);
 		const elsewhere = states.get(s.seasonNumber) === 5 || states.get(s.seasonNumber) === 4;
+		// Seerr only knows that it's marked in Sonarr.
+		const stands = states.get(s.seasonNumber) === 3 ? aim?.season(s.seasonNumber) : undefined;
+		const rests = stands === 'off' || (stands === 'coming' && !!s.airDate && !notOutYet(s.airDate));
+		const own = !coming && rests;
 		const status: Status =
 			coming ??
 			(elsewhere
 				? away()
 				: states.get(s.seasonNumber) === 2 ? { state: 'waiting', step: 1, text: 'Waiting for approval', percent: null }
-				: states.get(s.seasonNumber) === 3
-					? { state: 'approved', step: 2, text: 'Approved', percent: null }
+				: states.get(s.seasonNumber) === 3 && !rests
+					? stands === 'coming' ? { state: 'approved', step: 2, text: aim!.dateOf(s.seasonNumber) ? `Approved. It comes out ${longDate(aim!.dateOf(s.seasonNumber))}` : 'Approved. It isn’t out yet', percent: null } : { state: 'approved', step: 2, text: 'Approved', percent: null }
 					: { state: 'none', step: 0, text: s.airDate && notOutYet(s.airDate) ? 'Not out yet' : 'Not in the library', percent: null });
-		rows.push({ number: s.seasonNumber, name: `Season ${s.seasonNumber}`, episodes: s.episodeCount, url: '', status, canRequest: may && status.state === 'none', pick: single && status.state === 'none' });
+		rows.push({ number: s.seasonNumber, name: `Season ${s.seasonNumber}`, episodes: s.episodeCount, url: '', status, canRequest: status.state === 'none' && (own ? single && !notOutYet(s.airDate ?? '') : may), pick: single && status.state === 'none', ...(own && { own }) });
 	}
 	return rows.sort((a, b) => (a.number < 1 ? 1e6 : a.number) - (b.number < 1 ? 1e6 : b.number));
 }
@@ -361,7 +369,8 @@ function setBlocker(slug: string, name: string) {
 	setSetting('blocked_by', JSON.stringify(name ? { ...others, [slug]: name } : others));
 }
 
-export const own = (asker: Asker) => (asker.account ? allRequests().filter((r) => r.requestedBy.id === asker.account!.id) : []);
+/** The newest first. */
+export const own = (asker: Asker) => (asker.account ? allRequests().filter((r) => r.requestedBy.id === asker.account!.id).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id) : []);
 
 // ---- Actions, shared by every page with a button.
 
@@ -372,7 +381,9 @@ const readTitle = (value: string): { kind: Kind; id: number } | null => {
 export const parseSlug = readTitle;
 
 /** Asks for episodes, by season and number. What may be asked for is worked out again, as for seasons. */
-async function requestEpisodes(user: SessionUser, asker: Asker, id: number, picked: [season: number, episode: number][]): Promise<Outcome> {
+/** Every episode of a season that is out. */
+const ALL = -1;
+async function requestEpisodes(user: SessionUser, asker: Asker, id: number, picked: [season: number, episode: number][]): Promise<Outcome & { approved?: boolean }> {
 	const { sections } = await sectionsFor(user);
 	const item = inLibrary('tv', id, sections);
 	const rows = (item ? await moreAbout(item, asker) : (await outside('tv', id, asker)).more).seasons;
@@ -380,7 +391,7 @@ async function requestEpisodes(user: SessionUser, asker: Asker, id: number, pick
 	try {
 		for (const season of new Set(picked.map(([s]) => s))) {
 			if (!rows.find((s) => s.number === season)?.pick) continue;
-			const open = (await episodesToAsk(id, season, sections)).filter((e) => e.canRequest && picked.some(([s, n]) => s === season && n === e.number));
+			const open = (await episodesToAsk(id, season, sections)).filter((e) => e.canRequest && picked.some(([s, n]) => s === season && (n === ALL || n === e.number)));
 			if (!open.length) continue;
 			const result = await askEpisodes(user, asker.account!, id, season, open);
 			if (result.approved) audit(user.name, `Got ${plural(open.length, 'episode')} approved automatically`);
@@ -454,6 +465,7 @@ export const requestActions = {
 		if (!asker.account) return no(asker.problem === 'unmatched' ? 'Requests aren’t set up for your account yet.' : 'Requests aren’t working right now. Please try again in a few minutes.');
 		if (!asker.may[t.kind]) return no(`Your account isn’t allowed to request ${t.kind === 'movie' ? 'movies' : 'shows'}.`);
 		let seasons: number[] = [];
+		let waits = false;
 		const single = data.getAll('episode').map((e) => String(e).match(/^(\d{1,4})-(\d{1,5})$/));
 		if (single.length) {
 			if (t.kind !== 'tv' || single.length > 2000 || single.includes(null)) return no('That didn’t work. Reload the page and try again.');
@@ -469,6 +481,13 @@ export const requestActions = {
 			const picked = data.getAll('season').map(Number);
 			seasons = picked.length ? open.filter((n) => picked.includes(n)) : open;
 			if (!seasons.length) return no('There’s nothing left to request here.');
+			const own = more.seasons.filter((s) => s.own && seasons.includes(s.number)).map((s) => s.number);
+			if (own.length) {
+				const result = await requestEpisodes(locals.user!, asker, t.id, own.map((n) => [n, ALL]));
+				seasons = seasons.filter((n) => !own.includes(n));
+				if (!result.ok || !seasons.length) return result.ok ? { slug, ...result } : fail(400, { slug, ...result });
+				waits = !result.approved;
+			}
 		}
 		const { leave, most } = ruleOf(rulesFor(locals.user!), t.kind);
 		// Seerr decides for itself unless it was told otherwise, so without this a limit could be passed.
@@ -478,6 +497,7 @@ export const requestActions = {
 		if (!result.approved) room?.release();
 		else if (room) audit(locals.user!.name, `Got ${t.kind === 'tv' ? plural(seasons.length, 'season') : 'a movie'} approved automatically`);
 		if (result.ok && !result.approved && leave === 'auto' && most) result.message = 'Requested. It’s more than can be approved automatically right now, so it’s waiting for approval.';
+		if (result.ok && result.approved && waits) result.message = 'Requested. Some of it is waiting for approval.';
 		return result.ok ? { slug, ...result } : fail(400, { slug, ...result });
 	},
 	cancel: async ({ request, locals }: RequestEvent) => {

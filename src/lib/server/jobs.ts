@@ -17,7 +17,6 @@ import { afterReading, refreshRequests } from './services/seerr.js';
 import { refreshSeasons } from './services/seasons.js';
 import { refreshPopular } from './services/history.js';
 import { checkUpdateWhenDue } from './update.js';
-import { noticeWatched } from './watched.js';
 
 let started = false;
 
@@ -70,12 +69,5 @@ export function startJobs() {
 	every(15, refreshPopular);
 	every(5, async () => void (await agreeWithSeerr().catch((error) => console.error('Permissions in Seerr could not be checked:', error instanceof Error ? error.message : error))));
 	afterReading(() => void tellAboutRequests().catch((error) => console.error('Notifications failed:', error instanceof Error ? error.message : error)));
-	let noticed = 0;
-	every(1, async () => {
-		await refreshRequests();
-		if (Date.now() - noticed > 5 * 60_000 - 5000) {
-			noticed = Date.now();
-			void noticeWatched();
-		}
-	}, 5);
+	every(1, refreshRequests, 5);
 }

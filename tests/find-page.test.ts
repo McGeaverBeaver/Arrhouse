@@ -125,3 +125,10 @@ see('fits on a phone, and asks from a poster', async () => {
 		await expect.poll(() => seerrState.requests.map((r) => r.media.tmdbId)).toContain(501);
 	}, 390);
 });
+
+see('asks what somebody meant only when nothing is called that', async () => {
+	const meant = (q: string) => open(`/search?q=${encodeURIComponent(q)}`, (page) => page.getByRole('heading', { name: 'Did you mean one of these?' }).count());
+	// The first is outside the library only, and close to something in it.
+	for (const q of ['Hard Water', 'har', 'ruth hall']) expect(await meant(q), q).toBe(0);
+	expect(await meant('hrad watre')).toBe(1);
+});

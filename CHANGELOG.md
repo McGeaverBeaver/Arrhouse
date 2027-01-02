@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.81
+
+- **The real status of a show or movie.** Arrhouse now checks with Sonarr and Radarr. A show that is only waiting for its next season no longer says "requested": you see when that season comes out, and you can request the older ones.
+- **Your requests** on Home shows the three you asked for last, finished or not.
+- In search, the box of a movie series now has **every movie of that series**, also the ones the search didn't find. A person's movies are put together by series too.
+- **Request full series** only shows while there is a movie left to request.
+- **Did you mean** only shows when nothing is called what you typed, and titles without a year come last.
+- Analytics shows when a title was **released** in "Not watched in six months", instead of a date that was often wrong.
+- Shows without files say "No episodes here" instead of "No episodes yet".
+
 ## 1.0.80
 
 - Admins, and roles that approve requests, can now **cancel somebody else's request**. The download stops, files that are here stay, and the person gets a message.

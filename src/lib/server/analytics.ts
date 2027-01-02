@@ -149,7 +149,7 @@ async function cleanUp(last: LastPlays, sections: string[]) {
 	}
 	/** No title comes twice, because the page tells them apart by their address. */
 	const listed = new Set<string>();
-	const found: { key: string; size: number; at: number; added: number }[] = [];
+	const found: { key: string; size: number; at: number; out: string }[] = [];
 	for (const kind of ['movie', 'tv'] as const) {
 		const type = kind === 'movie' ? 'movie' : 'show';
 		const titles = on[kind] ? await filled(kind) : [];
@@ -162,18 +162,18 @@ async function cleanUp(last: LastPlays, sections: string[]) {
 			const copies = [...((t.ids && there.get(`${type} ${t.ids}`)) || []), ...((t.year && same.get(mark) === 1 && there.get(mark)) || [])];
 			if (!copies.length || listed.has(copies[0].key)) continue;
 			const at = Math.max(...copies.map((c) => Math.max(last.keys.get(c.key) ?? 0, last.titles.get(titleMark(type, c.title, c.year)) ?? 0)));
-			const added = Math.max(...copies.map((c) => c.added_at * 1000));
-			if (at >= since || added >= since) continue;
+			// Plex sometimes has the day a movie came out as the day it was added, so Radarr and Sonarr count too.
+			if (at >= since || Math.max(t.added, ...copies.map((c) => c.added_at * 1000)) >= since) continue;
 			listed.add(copies[0].key);
-			found.push({ key: copies[0].key, size: t.size, at, added });
+			found.push({ key: copies[0].key, size: t.size, at, out: t.out ? month(Date.parse(`${t.out}T12:00:00Z`)) : String(t.year || '') });
 		}
 	}
 	found.sort((a, b) => b.size - a.size);
 	return {
 		ready: true, any: items.length > 0, count: found.length, size: gigabytes(found.reduce((sum, t) => sum + t.size, 0)),
 		list: found.slice(0, 10).flatMap((t) => {
-			const shown = card(t.key, sections, t.at ? `Last watched ${month(t.at)}` : `Never watched · added ${month(t.added)}`);
-			return shown ? { ...shown, size: gigabytes(t.size) } : [];
+			const shown = card(t.key, sections, t.at ? `Last watched ${month(t.at)}` : 'Never watched');
+			return shown ? { ...shown, out: t.out, size: gigabytes(t.size) } : [];
 		})
 	};
 }

@@ -57,19 +57,6 @@ export async function watchedBy(user: Someone): Promise<{ key: string; title: st
 	return [...new Map(list.toReversed().map((m) => [m.SeriesId ?? m.Id, { key: m.SeriesId ?? m.Id, title: (m.SeriesId ? m.SeriesName : m.Name) ?? '', at: at(m) }])).values()].toReversed();
 }
 
-export async function finishedBy(user: Someone, kind: 'movie' | 'tv', keys: string[], since: number): Promise<Set<string>> {
-	const userId = await accountNumber(user);
-	if (!userId) return new Set();
-	const lists = await Promise.all(
-		(kind === 'movie' ? [api<List>('/Items', { userId, ids: keys.join(','), enableImages: 'false' })] : keys.map((key) => api<List>(`/Shows/${cut(key)}/Episodes`, { userId, isMissing: 'false', enableImages: 'false' }, 15_000))).map((asked) =>
-			// Something they may not see anymore isn't there for them.
-			asked.catch(orNone<List>({}))
-		)
-	);
-	const done = lists.flatMap((l) => l.Items ?? []).filter((m) => m.UserData?.Played && at(m) >= since);
-	return new Set(kind === 'movie' ? done.map(() => 'movie') : done.flatMap((m) => numbersOf(m).map((n) => `${m.ParentIndexNumber}x${n}`)));
-}
-
 export async function lastWatchedBy(user: Someone): Promise<Watched[] | null> {
 	const id = await accountNumber(user);
 	if (!id) return null;

@@ -218,7 +218,7 @@
 							</div>
 							{#if season === s.number}
 								{#if !list}<p class="soft wait" role="status">One moment…</p>
-								{:else if !list.length}<p class="soft wait">No episodes yet</p>
+								{:else if !list.length}<p class="soft wait">No episodes here</p>
 								{:else}
 									<ul class="episodes">
 										{#if selecting}

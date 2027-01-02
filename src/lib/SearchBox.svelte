@@ -79,8 +79,11 @@
 		const first = await ask('');
 		// A newer question took over.
 		if (mine.signal.aborted) return;
-		if (first?.length) show(words, first, false);
-		const all = [...(first ?? []), ...((await rest) ?? [])];
+		// Nobody is asked what they meant before all of it was looked through.
+		const sure = first?.filter((s) => !s.near);
+		if (sure?.length) show(words, sure, false);
+		const more = await rest;
+		const all = [...(more ? (sure ?? []) : (first ?? [])), ...(more ?? [])];
 		if (mine.signal.aborted) return;
 		const own = [...new Map(all.filter((s) => s.top).map((s) => [s.key, s])).values()];
 		const once = [...new Map([...own, ...all].map((s) => [s.key, s])).values()].map((s) => own.find((o) => o.key === s.key) ?? s);

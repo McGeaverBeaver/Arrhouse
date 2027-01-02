@@ -9,10 +9,11 @@
 <svelte:head><title>Analytics – {data.site.name}</title></svelte:head>
 
 {#snippet wait()}<p role="status" class="soft">Loading…</p>{/snippet}
-{#snippet row(t: Shown, size = '')}
+{#snippet row(t: Shown, size = '', out = '')}
 	<svelte:element this={t.href ? 'a' : 'div'} class="row" href={t.href || undefined}>
 		<span class="poster"><Poster src={t.poster} title={t.title} /></span>
 		<span class="words"><strong>{t.title}</strong><span class="soft">{t.note}</span></span>
+		{#if out}<span class="out soft">{out}</span>{/if}
 		{#if size}<span class="size">{size}</span>{/if}
 	</svelte:element>
 {/snippet}
@@ -107,7 +108,10 @@
 			{:else}
 				<p class="big">{c.size} <span class="soft">in {c.count} {c.count === 1 ? 'title' : 'titles'}</span></p>
 				{#if c.count > c.list.length}<h3>The biggest</h3>{/if}
-				<div class="many">{#each c.list as t (t.href)}{@render row(t, t.size)}{/each}</div>
+				<div class="list">
+					<p class="row soft" aria-hidden="true"><span class="words">Title</span><span class="out">Released</span><span class="size">Size</span></p>
+					{#each c.list as t (t.href)}{@render row(t, t.size, t.out)}{/each}
+				</div>
 			{/if}
 		{/await}
 	</section>
@@ -266,6 +270,24 @@
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 	}
+	.list {
+		max-width: 860px;
+	}
+	.list .size {
+		width: 76px;
+		text-align: right;
+	}
+	.list p {
+		font-size: 15px;
+	}
+	.list p .size {
+		font-weight: 400;
+	}
+	.out {
+		flex: none;
+		width: 124px;
+		font-size: 15px;
+	}
 	dl {
 		display: grid;
 		gap: 18px 40px;
@@ -299,11 +321,6 @@
 		.three,
 		dl {
 			grid-template-columns: repeat(3, 1fr);
-		}
-		.many {
-			display: grid;
-			grid-template-columns: 1fr 1fr;
-			gap: 0 56px;
 		}
 	}
 </style>

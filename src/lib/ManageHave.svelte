@@ -52,7 +52,7 @@
 				{#if season === s.number}
 					{#if problem}<p class="warn" role="alert">{problem}</p>
 					{:else if !list}<p class="soft" role="status">One moment…</p>
-					{:else if !list.length}<p class="soft">No episodes yet</p>
+					{:else if !list.length}<p class="soft">No episodes here</p>
 					{:else}
 						<ul>
 							{#each list as e (e.id)}

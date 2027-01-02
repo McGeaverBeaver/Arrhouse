@@ -4,7 +4,8 @@ import { fameOf } from './known.js';
 import { person, studio } from './people.js';
 import { askerFor, fromLibrary, fromTitle, type Asker } from './requests.js';
 import { getItem, nearItems, search, sectionsFor, type Item } from './services/media.js';
-import { genresOf, inLibrary, knowSeries, nearTitles, personOf, placeInSeries, searchAll, searchMore, searchStudios, seerrReady, studioOf, tmdbId, type Hit, type Title } from './services/seerr.js';
+import { genresOf, inLibrary, knowSeries, nearTitles, personOf, placeInSeries, series, searchAll, searchMore, searchStudios, seerrReady, studioOf, tmdbId, type Hit, type Title } from './services/seerr.js';
+import { datedFirst } from '#lib/series.ts';
 import { normalise } from './text.js';
 
 const MOST = 20;
@@ -29,12 +30,16 @@ export interface Outside {
 	people: Who[];
 	/** Which series the movies are in, also those from the library. */
 	places: Record<string, Place>;
+	/** The other movies of a series that has more than one here, which the search didn't find. */
+	rest: Found[];
+	/** Whether something is really called that, so nobody has to be asked what they meant. */
+	fits: boolean;
 	/** What the page can filter and sort by. */
 	facts: Record<string, Facts>;
 	/** Whether this person may ask for movies. */
 	mayAsk: boolean;
 }
-const NOTHING: Outside = { titles: [], near: [], partial: [], failed: false, exact: null, namesakes: [], people: [], places: {}, facts: {}, mayAsk: false };
+const NOTHING: Outside = { titles: [], near: [], partial: [], failed: false, exact: null, namesakes: [], people: [], places: {}, rest: [], fits: false, facts: {}, mayAsk: false };
 
 const toWho = (h: Hit, isStudio: boolean): Who => ({
 	name: h.name, photo: h.photo, role: isStudio ? 'Studio' : `Known for ${h.known.slice(0, 2).join(' and ')}`,
@@ -95,23 +100,42 @@ export async function find(user: SessionUser, q: string, few = false, wait = 600
 			const first = !same.length ? called[0] : star > 2 * Math.max(...same) ? called.find((w) => !w.studio) : undefined;
 			const exact = first ? await theirs(user, asker, sections, first, few ? THEIRS : 80) : null;
 			const own = new Set(exact?.titles.map((t) => t.key));
-			const titles = fresh(list).filter((t) => !own.has(t.key)).slice(0, few ? MOST : 60);
+			const titles = datedFirst(fresh(list)).filter((t) => !own.has(t.key)).slice(0, few ? MOST : 60);
 			const there = new Set(titles.map((t) => t.key));
-			const guesses = exact || found.length || titles.length >= PLENTY ? [] : fresh(await nearTitles(q)).filter((t) => !there.has(t.key));
-			const movies = new Map([...numbers, ...titles.flatMap((t) => (/^movie-\d+$/.test(t.key) ? [[t.key, Number(t.key.slice(6))] as const] : []))]);
-			await knowSeries([...movies.values()].slice(0, few ? FEW : 80), wait);
+			// Seerr also brings what only looks a little like it.
+			const fits = found.length > 0 || who.some((w) => ` ${normalise(w.name)}`.includes(` ${name}`)) || list.some((t) => ` ${normalise(t.title)}`.includes(` ${name}`));
+			const guesses = exact || fits || titles.length >= PLENTY ? [] : fresh(await nearTitles(q)).filter((t) => !there.has(t.key));
+			const movies = new Map([...numbers, ...[...titles, ...(few ? [] : (exact?.titles ?? []))].flatMap((t) => {
+				const item = /^movie-\d+$/.test(t.key) ? null : getItem(t.key, sections);
+				const id = item ? item.type === 'movie' && tmdbId(item.guids) : Number(t.key.match(/^movie-(\d+)$/)?.[1]);
+				return id ? [[t.key, id] as const] : [];
+			})]);
+			// Somebody's many movies may take a while, and what takes longer is known the next time.
+			await knowSeries([...movies.values()].slice(0, few ? FEW : 80), exact ? Math.min(wait, 3000) : wait);
+			const places = placed(movies);
+			const rest: Found[] = [];
 			const facts: Record<string, Facts> = {};
 			if (!few) {
 				const names = await genreNames();
 				const id = Number(first?.href.split('/').at(-1));
 				const credits = !first ? [] : first.studio ? (await studioOf('movie', id)).titles : (await personOf(id)).credits.map((c) => c.title);
-				for (const t of [...credits, ...list]) {
-					const item = inLibrary(t.kind, t.id, sections);
+				const learn = (t: Title, item = inLibrary(t.kind, t.id, sections)) => {
 					const from = factsAt(t, names);
 					facts[item?.key ?? `${t.kind}-${t.id}`] = item ? { ...from, genres: [...new Set([...from.genres, ...factsOf(item).genres])] } : from;
+				};
+				for (const t of [...credits, ...list]) learn(t);
+				const [shown, ids] = [new Set(movies.values()), Object.values(places).map((p) => p.id)];
+				for (const id of new Set(ids.filter((id, i) => ids.indexOf(id) !== i))) {
+					for (const t of (await series(id).catch(() => null))?.titles ?? []) {
+						if (shown.has(t.id)) continue;
+						const one = fromTitle(t, asker, sections);
+						rest.push(one);
+						places[one.key] = placeInSeries(t.id)!;
+						learn(t);
+					}
 				}
 			}
-			return { titles, near: guesses.slice(0, GUESSES), partial, failed: false, exact, namesakes: called.filter((w) => w !== first), people: who.filter((w) => w !== first && !called.includes(w)), places: placed(movies), facts, mayAsk: asker.may.movie };
+			return { titles, near: guesses.slice(0, GUESSES), partial, failed: false, exact, namesakes: called.filter((w) => w !== first), people: who.filter((w) => w !== first && !called.includes(w)), places, rest, fits, facts, mayAsk: asker.may.movie };
 		} catch {
 			return { ...NOTHING, failed: true };
 		}
@@ -150,12 +174,12 @@ export async function suggest(user: SessionUser, q: string, more: boolean): Prom
 	const { results, near, outside, genres } = await find(user, q, true, 1500);
 	const byGenre = genres.map((g): Suggestion => ({ key: `genre-${g.kind}-${g.name}`, title: genreTitle(g), line: 'Genre', poster: '', href: g.href, state: 'none', status: '', near: false, who: 'genre', top: g.exact }));
 	if (!more) return [...byGenre, ...results.map(brief(false)), ...near.map(brief(true))].slice(0, FEW);
-	const { exact, titles, namesakes, people, near: guesses, places } = await outside();
+	const { exact, titles, namesakes, people, near: guesses, places, fits } = await outside();
 	const placed = (s: Suggestion) => ({ ...s, place: places[s.key] });
 	// What has exactly that name keeps its place, however many titles they have. What is here goes first.
 	const named = exact ? [...results, ...titles].filter((t) => normalise(t.title) === normalise(q)).slice(0, 3) : [];
 	const theirs = (exact?.titles ?? []).filter((t) => !named.some((n) => n.key === t.key)).slice(0, THEIRS - named.length);
 	const top = exact ? [toSuggestion(exact.who, true), ...named.map((t) => ({ ...placed(brief(false)(t)), top: true })), ...theirs.map((t) => ({ ...brief(false)(t), line: t.meta, top: true }))] : [];
 	const others = [...namesakes, ...people].slice(0, exact ? 1 : 2).map((w) => toSuggestion(w, false));
-	return [...top, ...byGenre, ...results.map(brief(false)).slice(0, FEW).map(placed), ...titles.map(brief(false)).slice(0, FEW).map(placed), ...others, ...guesses.map(brief(true)).slice(0, FEW)];
+	return [...top, ...byGenre, ...results.map(brief(false)).slice(0, FEW).map(placed), ...titles.map(brief(false)).slice(0, FEW).map(placed), ...others, ...[...(fits || exact ? [] : near), ...guesses].map(brief(true)).slice(0, FEW)];
 }

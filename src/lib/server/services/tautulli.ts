@@ -82,20 +82,6 @@ export async function watchedBy(user: Pick<SessionUser, 'id' | 'email'>): Promis
 	return [...seen.values()];
 }
 
-/** What someone watched to the end since then: "2x4" for an episode, "movie" for a movie. Only for that same person's Home. */
-export async function finishedBy(user: Pick<SessionUser, 'id' | 'email'>, kind: 'movie' | 'tv', keys: string[], since: number): Promise<Set<string>> {
-	const id = await accountNumber(user);
-	const got = id
-		? await history({
-				user_id: id, [kind === 'movie' ? 'rating_key' : 'grandparent_rating_key']: keys.join(','), grouping: '0', length: '2000',
-				// Tautulli counts whole days, in its own time zone.
-				after: new Date(since - 86_400_000).toISOString().slice(0, 10)
-			})
-		: null;
-	const plays = (got?.data ?? []).filter((p) => Number(p.watched_status) === 1 && p.date * 1000 >= since);
-	return new Set(plays.map((p) => (kind === 'movie' ? 'movie' : `${p.parent_media_index}x${p.media_index}`)));
-}
-
 // ---- For admins only.
 
 /** What someone watched last. Null when it isn't known who they are on Plex. */

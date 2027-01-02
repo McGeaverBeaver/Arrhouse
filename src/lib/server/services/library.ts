@@ -3,6 +3,7 @@ import { MONITORS, MOST_SEARCHES, OPTIONS, type Added, type Bulk, type BulkChoic
 import { startTask, type Part } from '../tasks.js';
 import { gigabytes, normalise, plural } from '../text.js';
 import { distance } from '../typos.js';
+import { aimsFrom, type SeasonAim } from './aims.js';
 import { numberOf, read, send, type Arr } from './arr.js';
 import { connection, serverName } from './connections.js';
 import { forgetAsked } from './gone.js';
@@ -38,9 +39,14 @@ interface Raw {
 	/** Movies. */
 	hasFile?: boolean;
 	isAvailable?: boolean;
+	inCinemas?: string;
+	digitalRelease?: string;
+	physicalRelease?: string;
 	movieFile?: { quality?: { quality?: { name?: string } } };
 	/** Shows. An episode only counts here when it is monitored and has aired. */
 	statistics?: { episodeFileCount?: number; episodeCount?: number; sizeOnDisk?: number };
+	seasons?: { seasonNumber: number; monitored?: boolean; statistics?: { episodeFileCount?: number; episodeCount?: number; totalEpisodeCount?: number; nextAiring?: string } }[];
+	firstAired?: string;
 	overview?: string;
 	/** Only in what a lookup finds. */
 	remotePoster?: string;
@@ -48,8 +54,8 @@ interface Raw {
 	titleSlug?: string;
 }
 export interface Kept {
-	id: number; title: string; sort: string; words: string; year: number; /** At TMDB for a movie, at TheTVDB for a show. */ ids: number; tmdb: number; monitored: boolean; profile: number; genres: string[]; added: number;
-	size: number; have: number; want: number; missing: boolean; copy: string; stand: string; picture: string; summary: string;
+	id: number; title: string; sort: string; words: string; year: number; /** At TMDB for a movie, at TheTVDB for a show. */ ids: number; tmdb: number; monitored: boolean; profile: number; genres: string[]; added: number; /** The day it came out first, or ''. */ out: string;
+	size: number; have: number; want: number; missing: boolean; copy: string; stand: string; picture: string; summary: string; seasons: SeasonAim[];
 }
 
 function shorten(kind: Kind, r: Raw): Kept {
@@ -59,11 +65,12 @@ function shorten(kind: Kind, r: Raw): Kept {
 	const size = r.sizeOnDisk ?? r.statistics?.sizeOnDisk ?? 0;
 	const missing = movie ? !have && r.isAvailable !== false : have < want;
 	const quality = r.movieFile?.quality?.quality?.name ?? '';
-	const state = movie ? (have ? quality : missing ? 'Missing' : 'Not out yet') : missing ? `${have} of ${plural(want, 'episode')}` : have ? plural(have, 'episode') : 'No episodes yet';
+	const state = movie ? (have ? quality : missing ? 'Missing' : 'Not out yet') : missing ? `${have} of ${plural(want, 'episode')}` : have ? plural(have, 'episode') : 'No episodes here';
 	return {
 		id: r.id, title: r.title, sort: r.sortTitle || r.title.toLowerCase(), words: normalise(r.title), year: r.year ?? 0, ids: (movie ? r.tmdbId : r.tvdbId) ?? 0, tmdb: r.tmdbId ?? 0,
-		monitored: r.monitored, profile: r.qualityProfileId, genres: r.genres ?? [], added: Date.parse(r.added ?? '') || 0, size, have, want, missing,
+		monitored: r.monitored, profile: r.qualityProfileId, genres: r.genres ?? [], added: Date.parse(r.added ?? '') || 0, out: [r.inCinemas, r.digitalRelease, r.physicalRelease, r.firstAired].flatMap((d) => d?.slice(0, 10) || []).sort()[0] ?? '', size, have, want, missing,
 		stand: state, summary: r.overview ?? '',
+		seasons: (r.seasons ?? []).map(({ seasonNumber: n, monitored, statistics: s }) => ({ n, monitored: monitored ?? false, have: s?.episodeFileCount ?? 0, want: s?.episodeCount ?? 0, total: s?.totalEpisodeCount ?? 0, next: s?.nextAiring ? new Date(s.nextAiring).toLocaleDateString('en-CA') : '' })),
 		copy: [state, size ? gigabytes(size) : ''].filter(Boolean).join(' · '),
 		// Changes when the service gets another poster, so an old one isn't kept.
 		picture: r.images?.find((i) => i.coverType === 'poster')?.url?.replace(/^.*\?/, '') ?? ''
@@ -130,6 +137,9 @@ export const keptTitle = async (kind: Kind, id: number) => (await shelf(kind)).l
 export const filled = async (kind: Kind) => [...(await shelf(kind)).list.values()].filter((t) => t.have > 0 && t.size > 0);
 /** What there are files for, and a poster. */
 export const pictured = async (kind: Kind) => [...(await shelf(kind)).list.values()].filter((t) => t.have > 0 && t.picture);
+
+// What is known goes on counting while Radarr or Sonarr is away.
+for (const kind of ['movie', 'tv'] as const) aimsFrom(kind, { now: () => shelves[kind].kept, again: () => void (shelves[kind].running ?? load(kind).catch(() => {})) });
 
 // ---- Searching, filtering and sorting.
 

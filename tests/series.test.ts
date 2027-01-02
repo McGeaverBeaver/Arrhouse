@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { Server, type IncomingMessage, type ServerResponse } from 'node:http';
 import { chromium, type Browser } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { inGroups, together } from '../src/lib/series.ts';
+import { datedFirst, inGroups, together } from '../src/lib/series.ts';
 import type { SeriesList, Suggestion } from '../src/lib/types.ts';
 import { App, Visitor, shows, wordsOf } from './app.ts';
 import { control, KEYS, PEOPLE, resetSeerr, seerrState, startStandIns } from './stand-ins.ts';
@@ -289,3 +289,33 @@ it.skipIf(!CHROME)('shows genres in the empty search box, and a series in one pi
 		expect(await page.getByText('Drama movies').count()).toBe(1);
 	});
 }, 30_000);
+
+it.skipIf(!CHROME)('shows every movie of a series, also those that the search didn’t find', async () => {
+	SERIES[70].movies.push(9101);
+	SERIES[71].movies = [7022, 7020];
+	try {
+		const box = (q: string) => look(`/search?q=${q}`, (page) => page.locator('.series').first().evaluate((e) => ({ text: e.querySelector('header')!.textContent, movies: [...e.querySelectorAll('h3')].map((h) => h.textContent!.trim()) })));
+		const { text, movies } = await box('tin+fox');
+		expect(text).toContain('5 movies');
+		expect(movies).toEqual(['The Long Tide', 'Tin Fox', 'Tin Fox 2', 'Tin Fox Returns', 'Tin Fox 4']);
+		expect(text).toContain('Request full series');
+		// Nothing of it can be asked for anymore.
+		for (const id of [7003, 7004]) {
+			const media = { id, tmdbId: id, mediaType: 'movie', status: 3, seasons: [], downloadStatus: [] };
+			seerrState.media.push(media as never);
+			seerrState.requests.push({ id, status: 2, type: 'movie', is4k: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), media, seasons: [], requestedBy: seerrState.users[2] } as never);
+		}
+		expect((await ask([7001, 7002])).html).toContain('Requested 2 movies.');
+		expect((await list()).movies.map((m) => m.canRequest)).not.toContain(true);
+		expect((await box('tin+fox')).text).not.toContain('Request full series');
+	} finally {
+		SERIES[70].movies.pop();
+		SERIES[71].movies = [7022, 9101, 7020];
+	}
+});
+
+it('puts what nobody knows the year of at the end, but not what is here or in a series', () => {
+	const one = (title: string, meta: string, more: object = {}) => ({ title, meta, play: '', ...more });
+	const list = [one('a', 'Movie'), one('b', 'Movie · 1997'), one('c', 'Movie', { play: 'x' }), one('d', 'Movie', { place: { id: 1, name: 'x', at: 1, of: 2 } }), one('e', 'Show · 2099')];
+	expect(datedFirst(list).map((t) => t.title).join('')).toBe('bcdea');
+});

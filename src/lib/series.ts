@@ -1,4 +1,10 @@
-import type { Place } from './types.ts';
+import type { Found, Place } from './types.ts';
+
+/** What nobody knows the year of goes to the end, unless it can be watched here or belongs to a series. */
+export function datedFirst<T extends Pick<Found, 'meta' | 'play' | 'place'>>(list: T[]): T[] {
+	const last = (t: T) => !t.play && !t.place && !/\b(18|19|20|21)\d\d\b/.test(t.meta);
+	return [...list.filter((t) => !last(t)), ...list.filter(last)];
+}
 
 /** Puts the movies of a series next to each other, in the order they came out, where the first of them was found. Everything else keeps its order. */
 export function together<T extends { key: string; place?: Place }>(list: T[]): T[] {
