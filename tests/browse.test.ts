@@ -26,6 +26,8 @@ const query = (kind = 'movies') => {
 	return rest;
 };
 
+/** What was asked for the cards of genres, by the first looks at Home. */
+let pictures: string[] = [];
 beforeAll(async () => {
 	s = await startStandIns();
 	seerrState.requests = [];
@@ -39,6 +41,7 @@ beforeAll(async () => {
 	await v.post('/manage?/save', { id: 'tautulli', url: s.tautulli, key: KEYS.tautulli });
 	friend = await as(PEOPLE.friend);
 	boss = await as(PEOPLE.admin);
+	pictures = world.browsed.filter((b) => b.includes('genreslider'));
 }, 60_000);
 beforeEach(() => void (world.browsed = []));
 afterAll(async () => {
@@ -48,23 +51,27 @@ afterAll(async () => {
 	s?.close();
 });
 
-it('leaves genres off until somebody turns them on, also with an order from before', () => {
-	expect(turnedOff('')).toEqual(['genres']);
-	expect(turnedOff('week,-tv,movies')).toEqual(['tv', 'genres']);
+it('shows genres at the end until somebody turns them off, also with an order from before', () => {
+	expect(turnedOff('')).toEqual([]);
+	expect(turnedOff('week,-tv,movies')).toEqual(['tv']);
+	expect(turnedOff('week,-genres')).toEqual(['genres']);
 	expect(turnedOff('genres,week')).toEqual([]);
 	expect(arrange('week').at(-1)).toBe('genres');
 });
 
-it('shows the genres on Home once an admin turned them on, and asks for them once', async () => {
-	expect(shows((await friend.go('/')).html, 'Movie genres')).toBe(false);
+it('shows the genres on Home unless they are turned off, and asks for them once', async () => {
+	await boss.post('/settings/home?/order', { order: '-genres,movies,popular', for: 'everyone' });
+	expect(shows((await friend.go('/')).html, 'Genres')).toBe(false);
 	expect(world.browsed.filter((b) => b.includes('genreslider'))).toEqual([]);
 	await boss.post('/settings/home?/order', { order: 'genres,movies,popular', for: 'everyone' });
-	for (let i = 0; i < 3; i++) expect((await friend.go('/')).html).toContain('Movie genres');
+	for (let i = 0; i < 3; i++) expect((await friend.go('/')).html).toContain('>Genres<');
 	const { html } = await friend.go('/');
 	// Two genres never have the same picture.
 	expect(html).toContain('/img/new/wide/one.jpg');
 	expect(html).toContain('/img/new/wide/two.jpg');
-	expect(world.browsed.filter((b) => b.includes('genreslider'))).toHaveLength(1);
+	// Signing in showed Home already, and that was the only time.
+	expect(world.browsed.filter((b) => b.includes('genreslider'))).toEqual([]);
+	expect(pictures.sort()).toEqual(['/discover/genreslider/movie', '/discover/genreslider/tv']);
 	expect((await friend.go('/img/new/wide/one.jpg')).status).toBe(200);
 });
 

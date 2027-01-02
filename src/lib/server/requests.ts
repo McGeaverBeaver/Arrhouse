@@ -1,8 +1,8 @@
 import { error, fail, type RequestEvent } from '@sveltejs/kit';
-import type { Cancel, Extras, Found, Rating, RequestCard, Run, SessionUser, Status, Who } from '#lib/types.ts';
+import type { Cancel, Extras, Found, Left, Place, Rating, RequestCard, Run, SeriesList, SessionUser, Status, Who } from '#lib/types.ts';
 import { toCard } from './cards.js';
 import { audit } from './db.js';
-import { agreeWithSeerr, rulesFor, takeRoom } from './rules.js';
+import { agreeWithSeerr, rulesFor, takeRoom, used } from './rules.js';
 import { ruleOf } from './services/permissions.js';
 import { text } from './form.js';
 import { faceAddress } from './images.js';
@@ -10,7 +10,7 @@ import { fameOf, imdbRating } from './known.js';
 import { normalise, plural } from './text.js';
 import { inTurn } from './turns.js';
 import {
-	accountFor, accountName, allRequests, ask, away, decide, describe, furthest, inLibrary, isGone, isOpen, isPending, isReady, mayRequest, qualitiesFor, refreshAfterChange, removeRequests, requestsStatus, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
+	accountFor, accountName, allRequests, ask, asOne, away, decide, describe, furthest, inLibrary, isGone, isOpen, isPending, isReady, knowSeries, longDate, mayRequest, placeInSeries, quotas, series, titlesLike, qualitiesFor, refreshAfterChange, removeRequests, requestsStatus, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
 	type Account, type Company, type Details, type Kind, type Outcome, type Request, type Title
 } from './services/seerr.js';
 import { ServiceError } from './services/http.js';
@@ -138,7 +138,59 @@ const trailersOf = (d: Details | null): string[] => {
 /** The same for the preview, which shows before somebody goes to the page. */
 export async function extrasFor(kind: Kind, id: number | null): Promise<Extras> {
 	const d = id && seerrReady() ? await titleDetails(kind, id).catch(() => null) : null;
-	return { trailers: trailersOf(d), run: runFor(kind, id), year: (d?.releaseDate || d?.firstAirDate || '').slice(0, 4) };
+	return { trailers: trailersOf(d), run: runFor(kind, id), year: (d?.releaseDate || d?.firstAirDate || '').slice(0, 4), series: kind === 'movie' && id && d ? await placeOfMovie(id) : null };
+}
+
+// ---- Movies that belong together, and others like it.
+
+async function placeOfMovie(id: number): Promise<Place | null> {
+	await knowSeries([id], 8000);
+	return placeInSeries(id) ?? null;
+}
+/** The series of a movie with a poster for each, this one included. */
+export async function seriesRow(id: number | null, asker: Asker): Promise<{ place: Place; cards: Found[] } | null> {
+	const place = id && seerrReady() ? await placeOfMovie(id) : null;
+	if (!place) return null;
+	return { place, cards: (await series(place.id)).titles.map((t) => fromTitle(t, asker, asker.sections)) };
+}
+/** What people who like it also like. */
+export async function likeIt(kind: Kind, id: number | null, asker: Asker): Promise<Found[]> {
+	if (!id || !seerrReady()) return [];
+	return (await titlesLike(kind, id)).slice(0, 20).map((t) => fromTitle(t, asker, asker.sections));
+}
+
+/** How many somebody can still ask for. Seerr says no beyond the first, and beyond the second an admin has to look at it. */
+export async function leftFor(user: SessionUser, asker: Asker, kind: Kind): Promise<{ left: Left | null; sure: Left | null }> {
+	if (!asker.account) return { left: null, sure: null };
+	const day = 86_400_000;
+	const q = (await quotas(asker.account.id))[kind];
+	const rules = rulesFor(user);
+	const { leave, most } = ruleOf(rules, kind);
+	// Room comes back when the oldest one that counts is old enough.
+	const since = Date.now() - (q?.days ?? 0) * day;
+	const oldest = own(asker).filter((r) => r.type === kind && r.status !== 3 && Date.parse(r.createdAt) > since).map((r) => Date.parse(r.createdAt)).sort((a, b) => a - b)[0];
+	return {
+		left: q?.limit ? { most: q.limit, left: q.remaining ?? 0, days: q.days ?? 0, next: q.days && oldest ? longDate(new Date(oldest + q.days * day).toISOString()) : '' } : null,
+		sure: leave === 'auto' && most ? { most, left: Math.max(0, most - used(user.id, kind, rules.days)), days: rules.days, next: '' } : null
+	};
+}
+/** What the front page of Settings says about somebody's requests. */
+export async function tally(user: SessionUser) {
+	const asker = await askerFor(user);
+	if (!asker.account) return null;
+	const all = own(asker);
+	const now = new Date();
+	const [movie, tv] = await Promise.all((['movie', 'tv'] as const).map(async (kind) => (asker.may[kind] ? leftFor(user, asker, kind) : null)));
+	return { total: all.length, month: all.filter((r) => { const d = new Date(r.createdAt); return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth(); }).length, movie, tv };
+}
+export async function seriesFor(id: number, user: SessionUser, asker: Asker): Promise<SeriesList> {
+	const [{ name, titles }, room] = await Promise.all([series(id), leftFor(user, asker, 'movie').catch(() => ({ left: null, sure: null }))]);
+	return {
+		name, ...room, movies: titles.map((t) => {
+			const f = fromTitle(t, asker, asker.sections);
+			return { key: `movie-${t.id}`, title: t.title, year: t.year, poster: t.poster, status: f.status, canRequest: f.request !== '', soon: !t.date || notOutYet(t.date) };
+		})
+	};
 }
 
 const pageOf = (id?: number) => (id ? `/person/${id}` : '');
@@ -307,6 +359,41 @@ async function requestEpisodes(user: SessionUser, asker: Asker, id: number, pick
 	return done.find((r) => r.ok && !r.approved) ?? done.find((r) => r.ok) ?? done[0] ?? { ok: false, message: 'There’s nothing left to request here.' };
 }
 
+/** Several movies of a series, one after the other, until one of them can't be asked for. */
+async function requestMovies(user: SessionUser, asker: Asker, slug: string, picked: string[]) {
+	const no = (message: string) => fail(400, { slug, ok: false, message });
+	const ids = [...new Set(picked)].map((p) => parseSlug(p));
+	if (!ids.length || ids.length > 60 || ids.some((t) => t?.kind !== 'movie')) return no('That didn’t work. Reload the page and try again.');
+	if (!asker.account) return no(asker.problem === 'unmatched' ? 'Requests aren’t set up for your account yet.' : 'Requests aren’t working right now. Please try again in a few minutes.');
+	if (!asker.may.movie) return no('Your account isn’t allowed to request movies.');
+	const { leave } = ruleOf(rulesFor(user), 'movie');
+	if (leave !== 'seerr' && (await agreeWithSeerr(asker.account.id).catch(() => ({ failed: 1 }))).failed) return no('Requests aren’t working right now. Please try again in a few minutes.');
+	let [done, waits, problem] = [0, 0, ''];
+	const account = asker.account;
+	const start = Date.now();
+	await asOne(async () => {
+		for (const t of ids) {
+			// A proxy in between gives up after a while.
+			if (Date.now() - start > 60_000) return void (problem = 'That took long, so please request the rest again.');
+			if (inLibrary('movie', t!.id, asker.sections) || requestsFor('movie', t!.id).some(isActive)) continue;
+			const room = takeRoom(user, 'movie', 1);
+			const result = await ask(account, 'movie', t!.id, [], room !== null, true);
+			if (!result.approved) room?.release();
+			else if (room) audit(user.name, 'Got a movie approved automatically');
+			if (!result.ok) {
+				problem = result.message;
+				if (result.skip) continue;
+				break;
+			}
+			done++;
+			if (!result.approved) waits++;
+		}
+	});
+	if (!done) return no(problem || 'There’s nothing left to request here.');
+	const what = `Requested ${plural(done, 'movie')}.`;
+	return { slug, ok: true, message: problem ? `${what} ${problem}` : waits ? `${what} ${waits === done ? (done === 1 ? 'It’s' : 'They’re') : `${waits} of them ${waits === 1 ? 'is' : 'are'}`} waiting for approval.` : what };
+}
+
 /** Who approved or declined a request here. */
 export const decidedBy = new Map<number, string>();
 
@@ -316,6 +403,7 @@ export const requestActions = {
 		const slug = text(data, 'title');
 		const t = readTitle(slug);
 		const no = (message: string) => fail(400, { slug, ok: false, message });
+		if (data.has('movie')) return requestMovies(locals.user!, await askerFor(locals.user!), slug, data.getAll('movie').map(String));
 		if (!t) return no('That didn’t work. Reload the page and try again.');
 		const asker = await askerFor(locals.user!);
 		if (!asker.account) return no(asker.problem === 'unmatched' ? 'Requests aren’t set up for your account yet.' : 'Requests aren’t working right now. Please try again in a few minutes.');

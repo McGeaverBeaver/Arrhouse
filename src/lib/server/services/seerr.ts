@@ -1,4 +1,4 @@
-import type { SessionUser, Status } from '#lib/types.ts';
+import type { Place, SessionUser, Status } from '#lib/types.ts';
 import { db } from '../db.js';
 import { isServerOnly } from '../roles.js';
 import { connection, mediaServer, serverName } from './connections.js';
@@ -96,6 +96,8 @@ export interface Details extends Result {
 	imdbId?: string | null;
 	externalIds?: { imdbId?: string | null; tvdbId?: number | null };
 	keywords?: { id: number }[];
+	/** The series that a movie is a part of. */
+	collection?: { id: number; name: string } | null;
 	relatedVideos?: { site?: string; type?: string; key?: string; name?: string }[];
 }
 export interface Title {
@@ -177,6 +179,8 @@ function remembered<T>(minutes: number, limit = 500, pause = 0) {
 
 const accountsKept = remembered<Account[]>(5);
 const detailsKept = remembered<Details>(10);
+const seriesKept = remembered<Series>(10, 200);
+const quotaKept = remembered<{ movie?: Quota; tv?: Quota }>(1);
 const searchesKept = remembered<{ titles: Title[]; people: Hit[] }>(5);
 const companiesKept = remembered<Hit[]>(60);
 const qualitiesKept = remembered<Qualities>(5);
@@ -193,7 +197,7 @@ const studiosKept = remembered<Studio>(60);
 const foundKept = remembered<{ titles: Title[]; total: number }>(60, 600);
 /** Lists that hardly ever change. */
 const genresKept = remembered<Genre[]>(24 * 60, 2, PAUSE);
-const sliderKept = remembered<{ id: number; name: string; picture: string }[]>(24 * 60, 1, PAUSE);
+const sliderKept = remembered<{ id: number; name: string; picture: string }[]>(24 * 60, 2, PAUSE);
 const servicesKept = remembered<Service[]>(24 * 60, 100);
 const placesKept = remembered<{ code: string; name: string }[]>(24 * 60, 2);
 const countryKept = remembered<string>(60, 1, PAUSE);
@@ -202,7 +206,7 @@ const wordsKept = remembered<{ id: number; name: string }[]>(60, 200);
 export const seerrReady = () => connection('seerr') !== null;
 
 export function forgetSeerr() {
-	for (const kept of [accountsKept, detailsKept, episodesKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, companiesKept, qualitiesKept, peopleKept, studiosKept, foundKept, genresKept, sliderKept, servicesKept, placesKept, countryKept, wordsKept]) kept.clear();
+	for (const kept of [accountsKept, detailsKept, seriesKept, quotaKept, episodesKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, companiesKept, qualitiesKept, peopleKept, studiosKept, foundKept, genresKept, sliderKept, servicesKept, placesKept, countryKept, wordsKept]) kept.clear();
 	snapshot = { at: 0, from: '', list: [], error: '' };
 	latest = { at: -Infinity, open: '', list: [] };
 	lastAccounts = null;
@@ -560,10 +564,10 @@ export const discover = (kind: Kind, query: Record<string, string>, page: number
 
 export const genresOf = (kind: Kind) => genresKept.get(kind, async () => (await call<Genre[]>(`/genres/${kind}`)).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)));
 
-/** Each genre of movies with a picture of something popular, and no picture twice. Seerr asks TMDB for every one of them, so it is asked once a day. */
-export const genrePictures = () => sliderKept.get('movie', async () => {
+/** Each genre with a picture of something popular, and no picture twice. Seerr asks TMDB for every one of them, so it is asked once a day. */
+export const genrePictures = (kind: Kind = 'movie') => sliderKept.get(kind, async () => {
 	const used = new Set<string>();
-	return (await call<(Genre & { backdrops: string[] })[]>('/discover/genreslider/movie', {}, { timeout: 30_000 })).map(({ id, name, backdrops }) => {
+	return (await call<(Genre & { backdrops: string[] })[]>(`/discover/genreslider/${kind}`, {}, { timeout: 30_000 })).map(({ id, name, backdrops }) => {
 		const path = backdrops.find((b) => !used.has(b)) ?? backdrops[0] ?? '';
 		used.add(path);
 		return { id, name, picture: picture('wide', path) };
@@ -658,8 +662,83 @@ export async function nearTitles(q: string): Promise<Title[]> {
 export const titleDetails = (kind: Kind, id: number) => detailsKept.get(`${kind}-${id}`, async () => {
 	const d = await call<Details>(`/${kind}/${id}`);
 	if (kind === 'tv') learnShow(id, d);
+	else partOfSeries.set(id, d.collection?.id ?? 0);
 	return d;
 });
+
+// ---- Movies that belong together.
+
+export interface Series { id: number; name: string; titles: Title[] }
+/** Which series a movie is in, and zero for none. That hardly ever changes, so it is kept until a restart. Searches don't say it. */
+const partOfSeries = new Map<number, number>();
+const knownSeries = new Map<number, { name: string; movies: number[] }>();
+/** "Home Alone Collection" is what TMDB says, and "Home Alone series" is what people say. */
+export const seriesName = (name: string) => {
+	const own = name.replace(/\s*[-–(\[]*\s*collection\s*[)\]]*$/i, '').trim() || name;
+	return /(series|saga|trilogy|universe|films)$/i.test(own) ? own : `${own} series`;
+};
+/** A series with its movies in the order they came out. Those without a date come last. */
+export const series = (id: number) => seriesKept.get(String(id), async () => {
+	const { name, parts } = await call<{ name: string; parts: Result[] }>(`/collection/${id}`);
+	const titles = toTitles(parts.map((r) => ({ ...r, mediaType: 'movie' as const }))).sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
+	for (const t of titles) partOfSeries.set(t.id, id);
+	knownSeries.set(id, { name: seriesName(name), movies: titles.map((t) => t.id) });
+	return { id, name: seriesName(name), titles };
+});
+/** Where a movie is in its series, as far as that is known. A series of one isn't one. */
+export function placeInSeries(movie: number): Place | undefined {
+	const id = partOfSeries.get(movie);
+	const s = id ? knownSeries.get(id) : undefined;
+	return s && s.movies.length > 1 && s.movies.includes(movie) ? { id: id!, name: s.name, at: s.movies.indexOf(movie), of: s.movies.length } : undefined;
+}
+/** Movies to look up for that, never more than four at a time for everybody together. What was typed last goes first. */
+const movieLooks = new Map<number, { done: Promise<void>; finish: () => void }>();
+const movieQueue: number[] = [];
+/** These couldn't be looked up, and rest for a while. */
+const movieRests = new Map<number, number>();
+let lookers = 0;
+async function lookUpMovie(id: number): Promise<void> {
+	// One movie tells about all the others of its series.
+	if (!partOfSeries.has(id)) await titleDetails('movie', id);
+	const s = partOfSeries.get(id);
+	if (s && !knownSeries.has(s)) await series(s);
+}
+async function nextMovies(): Promise<void> {
+	if (lookers >= 4) return;
+	lookers++;
+	for (let id = movieQueue.pop(); id !== undefined; id = movieQueue.pop()) {
+		await lookUpMovie(id).catch(() => movieRests.set(id!, Date.now()));
+		movieLooks.get(id)?.finish();
+		movieLooks.delete(id);
+	}
+	lookers--;
+}
+/** Looks up which series these are in, and waits for that no longer than `wait`. What takes longer is known the next time. */
+export async function knowSeries(movies: number[], wait: number): Promise<void> {
+	const due = movies.filter((id) => {
+		const s = partOfSeries.get(id);
+		return (s === undefined || (s && !knownSeries.has(s))) && Date.now() - (movieRests.get(id) ?? -Infinity) > PAUSE * 60_000;
+	});
+	if (!due.length) return;
+	const all = due.toReversed().map((id) => {
+		const now = movieLooks.get(id);
+		if (now) return now.done;
+		const { promise: done, resolve: finish } = Promise.withResolvers<void>();
+		movieLooks.set(id, { done, finish });
+		movieQueue.push(id);
+		// Somebody who types on leaves a lot behind.
+		if (movieQueue.length > 100) {
+			const old = movieQueue.shift()!;
+			movieLooks.get(old)?.finish();
+			movieLooks.delete(old);
+		}
+		return done;
+	});
+	for (let i = 0; i < 4; i++) void nextMovies();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	await Promise.race([Promise.all(all), new Promise((go) => (timer = setTimeout(go, wait)))]);
+	clearTimeout(timer);
+}
 
 /** Shows to look up, a few at a time. Lists of titles don't say whether a show goes on. */
 const toLook = new Map<number, { done: Promise<void>; finish: () => void }>();
@@ -737,6 +816,17 @@ export function tmdbId(guids: string): number | null {
 
 export type Outcome = { ok: boolean; message: string };
 
+/** For several requests in a row. What they changed is read once, at the end. */
+export async function asOne<T>(work: () => Promise<T>): Promise<T> {
+	asking++;
+	try {
+		return await work();
+	} finally {
+		await refreshAfterChange();
+		if (!--asking) heard();
+	}
+}
+
 /**
  * Makes one account's permissions fit the rules, or gives back what it had when there are none. `keep` stores what was
  * there before the first change. False when nothing had to change.
@@ -755,9 +845,9 @@ export async function givePermissions(account: number, rules: Rules | null, befo
 
 /**
  * Asks for a title under the person's own account, so Seerr applies their limits and approval rules.
- * `approve` is for a request that fits what an admin lets through by itself.
+ * `approve` is for a request that fits what an admin lets through by itself. `skip` says that another movie may still work.
  */
-export async function ask(account: Account, kind: Kind, id: number, seasons: number[], approve = false): Promise<Outcome & { approved?: boolean }> {
+export async function ask(account: Account, kind: Kind, id: number, seasons: number[], approve = false, more = false): Promise<Outcome & { approved?: boolean; skip?: boolean }> {
 	asking++;
 	try {
 		const made = await call<Partial<Request>>('/request', {}, {
@@ -778,15 +868,15 @@ export async function ask(account: Account, kind: Kind, id: number, seasons: num
 				const now = await call<Request>(`/request/${made.id}`).catch(() => null);
 				waiting = !now || now.status === REQUEST.pending;
 			}
-		detailsKept.clear();
-		await refreshAfterChange();
+		for (const kept of [detailsKept, seriesKept, quotaKept]) kept.clear();
+		if (!more) await refreshAfterChange();
 		return { ok: true, approved: !waiting || late, message: waiting ? 'Requested. It’s waiting for approval.' : 'Requested and approved.' };
 	} catch (error) {
 		console.error('A request failed:', error instanceof Error ? error.message : error);
 		if (error instanceof ServiceError) {
-			if (error.status === 409) return { ok: false, message: 'Someone has already asked for this one.' };
+			if (error.status === 409) return { ok: false, skip: true, message: 'Someone has already asked for this one.' };
 			if (error.status === 403 && /quota/i.test(error.detail)) return { ok: false, message: 'You’ve reached your request limit for now. Try again in a few days.' };
-			if (error.status === 403 && /block|blacklist/i.test(error.detail)) return { ok: false, message: 'This one can’t be requested.' };
+			if (error.status === 403 && /block|blacklist/i.test(error.detail)) return { ok: false, skip: true, message: 'This one can’t be requested.' };
 			if (error.status === 403) return { ok: false, message: 'Your account isn’t allowed to request this.' };
 		}
 		return { ok: false, message: 'Requests aren’t working right now. Please try again in a few minutes.' };
@@ -862,7 +952,10 @@ interface Server { id: number; is4k: boolean; isDefault: boolean; activeProfileI
 /** Where Seerr puts shows, and in which quality. */
 export const usualSonarr = async () => (await call<Server[]>('/service/sonarr')).find((s) => s.isDefault && !s.is4k) ?? null;
 /** How many seasons somebody may ask for in Seerr. Without a limit there is no number. */
-export const showQuota = async (account: number) => (await call<{ tv?: { limit?: number; restricted?: boolean } }>(`/user/${account}/quota`)).tv ?? {};
+export const showQuota = async (account: number) => (await call<{ tv?: Quota }>(`/user/${account}/quota`)).tv ?? {};
+export interface Quota { limit?: number; used?: number; remaining?: number; days?: number; restricted?: boolean }
+/** The same for movies and shows, for showing it. */
+export const quotas = (account: number) => quotaKept.get(String(account), () => call<{ movie?: Quota; tv?: Quota }>(`/user/${account}/quota`));
 export interface Qualities { server: number; usual: number; list: { id: number; name: string }[] }
 
 /** The qualities a waiting request can get, from the server that will download it. */

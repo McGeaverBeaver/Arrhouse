@@ -6,7 +6,7 @@
 	import { glide, step } from './glide.ts';
 	import { plain } from './plain.ts';
 	import Poster from './Poster.svelte';
-	let { title, cards, side, pick, wide = false, others = '', href = '', tile }: { title: string; /** The whole list. */ href?: string; /** Instead of a poster with the title under it. */ tile?: Snippet<[T]>; cards: T[] | null; /** To the right of the title. */ side?: Snippet<[T]>; pick?: (card: T) => void; wide?: boolean; /** Which row to show others in, when there are any. */ others?: string } = $props();
+	let { title, cards, side, pick, beside, wide = false, others = '', href = '', tile }: { title: string; /** The whole list. */ href?: string; /** Next to the name. */ beside?: Snippet; /** Instead of a poster with the title under it. */ tile?: Snippet<[T]>; cards: T[] | null; /** To the right of the title. */ side?: Snippet<[T]>; pick?: (card: T) => void; wide?: boolean; /** Which row to show others in, when there are any. */ others?: string } = $props();
 	let busy = $state(false);
 	const again = () => {
 		busy = true;
@@ -34,6 +34,7 @@
 <div class="pad head">
 	<div class="name">
 		<h2>{#if href}<a class="all" {href} data-sveltekit-preload-data="off">{title}<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></a>{:else}{title}{/if}</h2>
+		{@render beside?.()}
 		{#if others}
 			<form
 				method="POST"

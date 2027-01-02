@@ -769,10 +769,11 @@ const seerr: Handler = (req, res, url, body) => {
 		if (world.titles.length) return void json(res, { results: world.titles.filter((_, i) => i % 4 === Number(by[2]) % 4).sort((a, b) => like(b) - like(a)).map(withInfo) });
 		return void json(res, { results: (ALIKE[`${by[1]}-${by[2]}`] ?? []).flatMap((id) => OUTSIDE.find((t) => t.id === id) ?? []).map(withInfo) });
 	}
-	if (/^\/(genres|watchproviders|languages|settings\/public|search\/keyword|discover\/(movies|tv|genreslider\/movie))/.test(path)) world.browsed.push(path + decodeURIComponent(url.search));
+	if (/^\/(genres|watchproviders|languages|settings\/public|search\/keyword|discover\/(movies|tv|genreslider\/\w+))/.test(path)) world.browsed.push(path + decodeURIComponent(url.search));
 	if (path === '/genres/movie') return void json(res, [{ id: 28, name: 'Action' }, { id: 18, name: 'Drama' }, { id: 10770, name: 'TV Movie' }]);
 	if (path === '/genres/tv') return void json(res, [{ id: 10759, name: 'Action & Adventure' }]);
 	if (path === '/discover/genreslider/movie') return void json(res, [{ id: 28, name: 'Action', backdrops: ['/one.jpg', '/two.jpg'] }, { id: 18, name: 'Drama', backdrops: ['/one.jpg', '/two.jpg'] }]);
+	if (path === '/discover/genreslider/tv') return void json(res, [{ id: 10759, name: 'Action & Adventure', backdrops: ['/three.jpg'] }]);
 	if (path === '/settings/public') return void json(res, { streamingRegion: 'CA', discoverRegion: 'US' });
 	if (path === '/watchproviders/regions') return void json(res, [{ iso_3166_1: 'US', english_name: 'United States of America' }, { iso_3166_1: 'CA', english_name: 'Canada' }]);
 	if (/^\/watchproviders\/(movies|tv)$/.test(path)) return void json(res, [{ id: 9, name: 'Second Stream', logoPath: '/second.jpg', displayPriority: 5 }, { id: 8, name: 'First Stream', logoPath: '/first.jpg', displayPriority: 1 }]);

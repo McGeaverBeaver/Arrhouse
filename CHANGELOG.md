@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.77
+
+- **Request full series**, beside Request on a movie that belongs to a series. You see all of its movies, which ones you have already, and how many requests it takes.
+- Search keeps the movies of a series together, in the order they came out.
+- **More like this** at the bottom of every title's page.
+- **Settings** shows how many requests you made in total and this month, and how many you have left.
+- **Genres are easier to find**: press the empty search box, type one such as "comedy", or use the row on Home. That row now has TV genres too and is on by default. If you saved your own order of Home before, turn it on in **Settings > Home page**.
+
 ## 1.0.76
 
 - **Your favorite filters can be rows on Home.** Turn them on in **Settings > Home page**, as many as you like, and choose movies, TV shows or both for each. A row has the name and the order of the favorite.

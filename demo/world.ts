@@ -573,6 +573,7 @@ const sabnzbd: Service = ({ q }) => {
 const trending = ['moon', 'cafe', 'deep', 'nightbus', 'octopus', 'harbour', 'glass', 'whale', 'campfire', 'heist', 'parcel', 'submarine', 'honey', 'kitchen', 'candle', 'pizza', 'maze', 'cat', 'longtide', 'book'].map(called);
 const genresIn = (kind: string) => GENRES.filter((g) => ALL.some((t) => t.kind === kind && t.genres.includes(g))).map((name) => ({ id: genreId(name), name }));
 const STREAMERS = ['Lanternfish Plus', 'Kite', 'Harbour TV Go', 'Nightjar Now', 'Tin Roof Play', 'Puffin', 'Moonbeam', 'Cinema Club', 'Bright Box', 'Channel North', 'Oak & Ivy', 'Sofa', 'Teapot TV', 'Matinee', 'Night Owl', 'Family Room', 'Snowglobe', 'Paper Lantern'];
+const SERIES = ['robotone', 'robot', 'robottwo', 'robotthree'];
 const WORDS = ['lighthouse', 'heist', 'road trip', 'small town', 'detective', 'space travel', 'friendship', 'based on true story'];
 /** What a list on Seerr shows with these filters. */
 function browse(q: URLSearchParams, kind: string): Known[] {
@@ -609,7 +610,9 @@ const seerr: Service = (a) => {
 	if (path === '/discover/trending') return page([...trending, ...ALL.filter((t) => !trending.includes(t))]);
 	if (/^\/discover\/(movies|tv)(\/language\/en)?$/.test(path)) return page(browse(q, path.startsWith('/discover/tv') ? 'tv' : 'movie'));
 	if (/^\/genres\/(movie|tv)$/.test(path)) return json(genresIn(path.endsWith('tv') ? 'tv' : 'movie'));
-	if (path === '/discover/genreslider/movie') return json(genresIn('movie').map((g) => ({ ...g, backdrops: ALL.filter((t) => t.kind === 'movie' && t.genres.includes(g.name)).map((t) => `/${t.art}-wide.jpg`) })));
+	const slider = path.match(/^\/discover\/genreslider\/(movie|tv)$/)?.[1];
+	if (slider) return json(genresIn(slider).map((g) => ({ ...g, backdrops: ALL.filter((t) => t.kind === slider && t.genres.includes(g.name)).map((t) => `/${t.art}-wide.jpg`) })));
+	if (path === '/collection/1') return json({ id: 1, name: 'Rusty & June Collection', parts: SERIES.map((art) => result(called(art))) });
 	if (path === '/settings/public') return json({ streamingRegion: 'CA', discoverRegion: '', originalLanguage: '' });
 	if (path === '/watchproviders/regions') return json([['CA', 'Canada'], ['NO', 'Norway'], ['PT', 'Portugal'], ['GB', 'United Kingdom'], ['US', 'United States of America']].map(([iso_3166_1, english_name]) => ({ iso_3166_1, english_name })));
 	if (/^\/watchproviders\/(movies|tv)$/.test(path)) return json(STREAMERS.map((name, i) => ({ id: i + 1, name, logoPath: null, displayPriority: i })));
@@ -626,7 +629,7 @@ const seerr: Service = (a) => {
 	if (t && more === '/ratings') return json({ title: t.title, criticsScore: Math.round(t.rating * 10 + (t.n % 11)), audienceScore: Math.round(t.rating * 10 - (t.n % 7)) });
 	if (t && more) return list(alike(t));
 	if (t) return json({
-		...result(t), imdbId: `tt${t.tmdb}`, externalIds: { imdbId: `tt${t.tmdb}`, ...(t.kind === 'tv' ? { tvdbId: t.tvdb } : {}) }, genres: t.genres.map((name) => ({ name })), credits: { cast: castOf(t.n).map((c) => ({ id: c.id, name: c.name, character: c.role, profilePath: photoOf(c, true) })), crew: crewOf(t.n).map((c) => ({ id: c.id, name: c.name, job: c.job, profilePath: photoOf(c, true) })) },
+		...result(t), ...(SERIES.includes(t.art) ? { collection: { id: 1, name: 'Rusty & June Collection' } } : {}), imdbId: `tt${t.tmdb}`, externalIds: { imdbId: `tt${t.tmdb}`, ...(t.kind === 'tv' ? { tvdbId: t.tvdb } : {}) }, genres: t.genres.map((name) => ({ name })), credits: { cast: castOf(t.n).map((c) => ({ id: c.id, name: c.name, character: c.role, profilePath: photoOf(c, true) })), crew: crewOf(t.n).map((c) => ({ id: c.id, name: c.name, job: c.job, profilePath: photoOf(c, true) })) },
 		...(t.kind === 'tv' ? { networks: [company(studioOf(t.n))] } : { productionCompanies: [company(studioOf(t.n))] }),
 		...(t.kind === 'movie' ? { runtime: t.minutes } : { status: statusOf(t), numberOfSeasons: t.seasons.length, seasons: t.seasons.map((episodeCount, i) => ({ seasonNumber: i + 1, name: `Season ${i + 1}`, episodeCount, airDate: day(episodes(t).find((e) => e.season === i + 1)!.at) })) })
 	});
@@ -638,7 +641,8 @@ const seerr: Service = (a) => {
 		if (method === 'POST') may.set(Number(limits[1]), (parsed(a) as { permissions: number }).permissions);
 		return json({ permissions: may.get(Number(limits[1])) ?? 0 });
 	}
-	if (/^\/user\/\d+\/quota$/.test(path)) return json({ movie: {}, tv: {} });
+	const whose = Number(path.match(/^\/user\/(\d+)\/quota$/)?.[1]);
+	if (whose) return json(whose === 2 ? { movie: { limit: 5, used: 3, remaining: 2, days: 7, restricted: false }, tv: {} } : { movie: {}, tv: {} });
 	if (path === '/settings/jobs/availability-sync/run') return json({});
 	const about = path.match(/^\/media\/(\d+)(?:\/unknown)?$/);
 	if (about) return (requests = requests.filter((r) => method !== 'DELETE' || r.t.n + 1 !== Number(about[1]))), json({});

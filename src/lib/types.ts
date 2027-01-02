@@ -70,7 +70,7 @@ export interface Peek extends Omit<Coming, 'time' | 'channel' | 'logo' | 'number
 }
 
 /** What the preview looks up once it's open. */
-export interface Extras { /** Keys of YouTube. */ trailers: string[]; run: Run | ''; /** For looking for a trailer, when there is none. */ year: string }
+export interface Extras { /** Keys of YouTube. */ trailers: string[]; run: Run | ''; /** For looking for a trailer, when there is none. */ year: string; series?: Place | null }
 
 /** Apps for phones that can be opened from a link. */
 export const NATIVES = ['plex', 'immich', 'nextcloud', 'homeassistant', 'bitwarden'] as const;
@@ -125,7 +125,8 @@ export interface Suggestion {
 	state: Status['state'];
 	status: string;
 	/** A person or a studio, with a page of their own. */
-	who?: 'person' | 'studio';
+	who?: 'person' | 'studio' | 'genre';
+	place?: Place;
 	/** It is exactly what was typed, or belongs to that. */
 	top?: boolean;
 	/** It only comes close to what was typed. */
@@ -136,7 +137,15 @@ export interface Suggestion {
 export type Run = 'running' | 'ended' | 'cancelled';
 
 /** A title from the library or from outside it, ready to show in a list. */
+/** Where a movie is in its series. */
+export interface Place { id: number; name: string; at: number; of: number }
+/** What somebody can still ask for. `null` is without a limit. */
+export interface Left { most: number; left: number; days: number; /** When there is room again, as a date. */ next: string }
+export interface SeriesMovie { key: string; title: string; year: string; poster: string; status: Status; canRequest: boolean; /** It has no date yet, or one in the future. */ soon: boolean }
+export interface SeriesList { name: string; movies: SeriesMovie[]; left: Left | null; /** How many of them don't wait for an admin. `null` when that isn't counted. */ sure: Left | null }
+
 export interface Found extends Card {
+	place?: Place;
 	href: string;
 	status: Status;
 	/** Set when it can be played. */

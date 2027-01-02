@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Suggestion } from './types.ts';
+	import { toneOf } from './genres.ts';
+	import { together } from './series.ts';
 	import Photo from './Photo.svelte';
 	import Poster from './Poster.svelte';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
@@ -23,6 +25,14 @@
 	const ALL = 'all';
 	const text = $derived(q.trim());
 	const shown = $derived(open && about !== '' && text !== '');
+	/** Before anything is typed, the genres are there to choose from. */
+	let genres = $state.raw<Record<'movie' | 'tv', { id: number; name: string }[]> | null>(null);
+	let kind = $state<'movie' | 'tv'>('movie');
+	const choosing = $derived(open && text === '' && genres !== null && genres.movie.length + genres.tv.length > 0);
+	function offer() {
+		open = true;
+		if (!genres) void fetch('/search/genres', { redirect: 'error' }).then((r) => (r.ok ? r.json() : null)).then((got) => (genres = got), () => {});
+	}
 	const near = $derived(list.findIndex((s) => s.near));
 	const keys = $derived([...list.map((s) => s.key), ALL]);
 	const resultsOf = (words: string) => `/search?q=${encodeURIComponent(words)}`;
@@ -71,10 +81,10 @@
 		if (first?.length) show(words, first, false);
 		const all = [...(first ?? []), ...((await rest) ?? [])];
 		if (mine.signal.aborted) return;
-		const own = all.filter((s) => s.top);
+		const own = [...new Map(all.filter((s) => s.top).map((s) => [s.key, s])).values()];
 		const once = [...new Map([...own, ...all].map((s) => [s.key, s])).values()].map((s) => own.find((o) => o.key === s.key) ?? s);
 		const others = once.filter((s) => s.who && !s.top);
-		const titles = once.filter((s) => !s.who && !s.top && !s.near);
+		const titles = together(once.filter((s) => !s.who && !s.top && !s.near).map((s) => all.findLast((o) => o.key === s.key)!));
 		// There's always room for people, however many titles there are.
 		show(words, [...own, ...titles.slice(0, Math.max(0, 8 - own.length - others.length)), ...others, ...(own.length ? [] : once.filter((s) => s.near))].slice(0, 8), true);
 	}
@@ -106,6 +116,7 @@
 	function pressed(e: KeyboardEvent) {
 		if (e.isComposing) return;
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			if (!text && e.key === 'ArrowDown') return e.preventDefault(), offer();
 			if (!text || !about) return;
 			e.preventDefault();
 			if (!open) return void (open = true);
@@ -114,7 +125,7 @@
 			// Past either end it is back in the box.
 			on = (at < 0 ? keys.at(step > 0 ? 0 : -1) : keys[at + step]) ?? '';
 			document.getElementById(`found-${on}`)?.scrollIntoView({ block: 'nearest' });
-		} else if (e.key === 'Escape' && shown) {
+		} else if (e.key === 'Escape' && (shown || choosing)) {
 			e.preventDefault();
 			close();
 		} else if (e.key === 'Enter' && shown && on && on !== ALL) {
@@ -131,7 +142,7 @@
 		if (form && view) room = Math.round(view.height + view.offsetTop - form.getBoundingClientRect().bottom - 20);
 	}
 	$effect(() => {
-		if (!shown) return;
+		if (!shown && !choosing) return;
 		measure();
 		const view = window.visualViewport;
 		view?.addEventListener('resize', measure);
@@ -141,7 +152,7 @@
 
 {#snippet option(s: Suggestion)}
 	<a id="found-{s.key}" role="option" aria-selected={on === s.key} tabindex="-1" class={['one', on === s.key && 'at']} href={s.href} data-sveltekit-preload-data={s.who ? 'off' : undefined} onpointermove={() => (on = s.key)}>
-		{#if s.who}<Photo name={s.title} photo={s.poster} studio={s.who === 'studio'} small />{:else}<span class="pic"><Poster src={s.poster} title="" /></span>{/if}
+		{#if s.who === 'genre'}<span class="genre" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4zM4 10h16M8 5v5M13 5v5M18 5v5" /></svg></span>{:else if s.who}<Photo name={s.title} photo={s.poster} studio={s.who === 'studio'} small />{:else}<span class="pic"><Poster src={s.poster} title="" /></span>{/if}
 		<span class="what">
 			<strong>{s.title}</strong>
 			<span class="soft">{s.line}</span>
@@ -164,7 +175,7 @@
 		bind:value={q}
 		oninput={typed}
 		onkeydown={pressed}
-		onclick={() => { if (about === text) open = true; }}
+		onclick={() => { if (!text) offer(); else if (about === text) open = true; }}
 		name="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Find a movie, show or person" aria-label="Find a movie, show or person"
 		role="combobox" aria-expanded={shown} aria-controls="suggestions" aria-autocomplete="list" aria-activedescendant={shown && on ? `found-${on}` : undefined}
 	/>
@@ -172,6 +183,13 @@
 		<button type="button" class="clear" aria-label="Clear search" onclick={() => { q = ''; typed(); input?.focus(); }}>
 			<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
 		</button>
+	{/if}
+	{#if choosing && genres}
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div id="suggestions" class="pick" style:max-height="{room}px" onmousedown={(e) => e.preventDefault()}>
+			<div class="switcher">{#each [['movie', 'Movies'], ['tv', 'TV shows']] as const as [k, label] (k)}<button type="button" aria-pressed={kind === k} onclick={() => (kind = k)}>{label}</button>{/each}</div>
+			<div>{#each genres[kind] as g (g.id)}<a href="/browse/popular?kind={kind}&genre={g.id}" style:--tone={toneOf(g.id)} data-sveltekit-preload-data="off" onclick={close}>{g.name}</a>{/each}</div>
+		</div>
 	{/if}
 	{#if shown}
 		<!-- Pressing something in the list keeps the cursor in the box, or the list would close first. -->
@@ -253,6 +271,48 @@
 	}
 	.at {
 		background: rgb(255 255 255 / 0.1);
+	}
+	.genre {
+		width: 44px;
+		height: 44px;
+		display: grid;
+		place-items: center;
+		border-radius: 12px;
+		background: rgb(255 255 255 / 0.1);
+		color: var(--acc);
+	}
+	.pick {
+		padding: 6px 10px 12px;
+	}
+	.switcher {
+		display: flex;
+		gap: 8px;
+		margin-bottom: 12px;
+	}
+	.switcher button {
+		min-height: 44px;
+		padding: 0 16px;
+		border-radius: 22px;
+		font-weight: 600;
+		color: var(--soft);
+	}
+	.switcher [aria-pressed='true'] {
+		background: rgb(255 255 255 / 0.12);
+		color: var(--ink);
+	}
+	.pick div:last-child {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.pick a {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0 14px;
+		border-radius: 12px;
+		background: color-mix(in srgb, var(--tone) 32%, #232327);
+		font-weight: 600;
 	}
 	.what {
 		display: grid;

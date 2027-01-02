@@ -259,6 +259,15 @@
 		.one nav {
 			display: none;
 		}
+		/* Who is signed in and what they have left come before the list. */
+		.index {
+			display: flex;
+			flex-direction: column;
+		}
+		.index nav {
+			order: 1;
+			margin-top: 26px;
+		}
 	}
 	@media (min-width: 900px) {
 		.all {

@@ -7,6 +7,7 @@
 	import AskSeasons from './AskSeasons.svelte';
 	import Manage from './Manage.svelte';
 	import Play from './Play.svelte';
+	import Series from './Series.svelte';
 	import Running from './Running.svelte';
 	import TitleLink from './TitleLink.svelte';
 	import StatusLine from './StatusLine.svelte';
@@ -61,6 +62,7 @@
 					{#if peek.play}<Play href={peek.play} />{/if}
 					{#if peek.request}<Ask title={peek.request} name={peek.title} />{/if}
 					{#if peek.seasons}{#key peek.seasons}<AskSeasons title={peek.seasons} name={peek.title} />{/key}{/if}
+					{#if extras.series && peek.request}{#key at}<Series of={extras.series} />{/key}{/if}
 					{#if peek.href}<a class={['btn', peek.play || peek.request || peek.seasons ? 'sec' : 'pri']} href={peek.href}>{peek.more}</a>{/if}
 					{#if trailers.length}<Trailer keys={trailers} title={peek.title} />
 					{:else if looked}<a class="btn sec" href={findTrailer(peek.title, extras.year)} target="_blank" rel="noreferrer">Find a trailer</a>{/if}

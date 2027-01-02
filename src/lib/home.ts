@@ -8,7 +8,7 @@ export const SECTIONS = {
 	week: 'Coming this week',
 	watched: 'Popular here',
 	popular: 'Popular right now',
-	genres: 'Movie genres'
+	genres: 'Genres'
 } as const;
 export type SectionId = keyof typeof SECTIONS;
 
@@ -16,7 +16,7 @@ export type SectionId = keyof typeof SECTIONS;
 export const PAGES = { movies: 'new-movies', episodes: 'new-episodes', forYou: 'for-you', watched: 'popular-here', popular: 'popular' } as const;
 export type PagedRow = keyof typeof PAGES;
 /** These stay off until somebody turns them on. */
-const OFF: readonly SectionId[] = ['genres'];
+const OFF: readonly SectionId[] = [];
 
 /** A favorite filter of somebody as a row on their Home. */
 export type FavoriteId = `fav${number}`;

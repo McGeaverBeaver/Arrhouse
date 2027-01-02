@@ -20,6 +20,9 @@
 	const popular = arrived(() => data.popular, () => 'popular');
 	const forYou = arrived(() => data.forYou, () => 'forYou');
 	const genres = arrived(() => data.genres, () => 'genres');
+	const showGenres = arrived(() => data.showGenres, () => 'genres');
+	let genresOf = $state<'movie' | 'tv'>('movie');
+	const tiles = $derived(genresOf === 'tv' ? showGenres.value : genres.value);
 	const moving = $derived(data.asked.some((r) => r.status.step > 0 && r.status.step < 4));
 	live(() => moving);
 	// A new report shows up by itself.
@@ -147,7 +150,8 @@
 			{@render toAsk('popular', popular.value)}
 		{:else if id === 'genres' && data.requests && (!genres.value || genres.value.length)}
 			<section>
-				<Row title={SECTIONS.genres} cards={genres.value?.map((g) => ({ ...g, meta: '', note: '', summary: '', poster: '', href: `/browse/${PAGES.popular}?kind=movie&genre=${g.key}` })) ?? null} wide>
+				<Row title={SECTIONS.genres} cards={tiles?.map((g) => ({ ...g, meta: '', note: '', summary: '', poster: '', href: `/browse/${PAGES.popular}?kind=${genresOf}&genre=${g.key}` })) ?? null} wide>
+					{#snippet beside()}<span class="kinds">{#each [['movie', 'Movies'], ['tv', 'TV shows']] as const as [k, label] (k)}<button aria-pressed={genresOf === k} onclick={() => (genresOf = k)}>{label}</button>{/each}</span>{/snippet}
 					{#snippet tile(g)}
 						<span class="genre" style:--tone={toneOf(Number(g.key))}>{#if g.backdrop}<img src={g.backdrop} alt="" loading="lazy" decoding="async" />{/if}<strong>{g.title}</strong></span>
 					{/snippet}
@@ -164,6 +168,22 @@
 <Toast {form} />
 
 <style>
+	.kinds {
+		display: flex;
+		gap: 4px;
+		margin-left: 14px;
+	}
+	.kinds button {
+		min-height: 44px;
+		padding: 0 14px;
+		border-radius: 22px;
+		font-weight: 600;
+		color: var(--soft);
+	}
+	.kinds [aria-pressed='true'] {
+		background: var(--card2);
+		color: var(--ink);
+	}
 	.hidden {
 		position: absolute;
 		width: 1px;

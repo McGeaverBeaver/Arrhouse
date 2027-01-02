@@ -1,13 +1,15 @@
-import type { Found, SessionUser, Suggestion, Who } from '#lib/types.ts';
+import type { Found, Place, SessionUser, Suggestion, Who } from '#lib/types.ts';
 import { shortOf } from '#lib/short.ts';
 import { fameOf } from './known.js';
 import { person, studio } from './people.js';
 import { askerFor, fromLibrary, fromTitle, type Asker } from './requests.js';
 import { getItem, nearItems, search, sectionsFor } from './services/media.js';
-import { inLibrary, nearTitles, searchAll, searchStudios, seerrReady, type Hit } from './services/seerr.js';
+import { genresOf, inLibrary, knowSeries, nearTitles, placeInSeries, searchAll, searchStudios, seerrReady, tmdbId, type Hit } from './services/seerr.js';
 import { normalise } from './text.js';
 
 const MOST = 20;
+/** The library doesn't wait for a slow Seerr. */
+const soon = <T>(list: Promise<T[]>): Promise<T[]> => Promise.race([list, new Promise<T[]>((go) => setTimeout(go, 400, []))]);
 const GUESSES = 6;
 /** With this many titles that do match, nobody needs to be asked what they meant. */
 const PLENTY = 5;
@@ -23,8 +25,12 @@ export interface Outside {
 	exact: { who: Who; titles: Found[] } | null;
 	/** Others whose name fits. */
 	people: Who[];
+	/** Which series the movies are in, also those from the library. */
+	places: Record<string, Place>;
+	/** Whether this person may ask for movies. */
+	mayAsk: boolean;
 }
-const NOTHING: Outside = { titles: [], near: [], partial: [], failed: false, exact: null, people: [] };
+const NOTHING: Outside = { titles: [], near: [], partial: [], failed: false, exact: null, people: [], places: {}, mayAsk: false };
 
 const toWho = (h: Hit, isStudio: boolean): Who => ({
 	name: h.name, photo: h.photo, role: isStudio ? 'Studio' : `Known for ${h.known.slice(0, 2).join(' and ')}`,
@@ -45,11 +51,13 @@ async function theirs(user: SessionUser, asker: Asker, sections: string[], who: 
  * What matches, in the library and outside it. What only comes close is kept apart as `near`.
  * Titles from outside arrive later, because the library answers much quicker.
  */
-export async function find(user: SessionUser, q: string) {
+export async function find(user: SessionUser, q: string, most = MOST, wait = 6000) {
 	const { sections, matched } = await sectionsFor(user);
 	const found = search(q, sections);
 	const near = found.length ? [] : nearItems(q, sections, GUESSES);
 	const here = new Set([...found, ...near].map((i) => i.key));
+	const numbers = new Map(found.flatMap((i) => { const id = i.type === 'movie' && tmdbId(i.guids); return id ? [[i.key, id] as const] : []; }));
+	const placed = (numbers: Map<string, number>) => Object.fromEntries([...numbers].flatMap(([key, id]) => { const place = placeInSeries(id); return place ? [[key, place]] : []; }));
 
 	async function outside(): Promise<Outside> {
 		if (q.length < 2 || !seerrReady()) return NOTHING;
@@ -70,25 +78,50 @@ export async function find(user: SessionUser, q: string) {
 			const titles = fresh(list).filter((t) => !own.has(t.key)).slice(0, MOST);
 			const known = new Set(titles.map((t) => t.key));
 			const guesses = exact || found.length || titles.length >= PLENTY ? [] : fresh(await nearTitles(q)).filter((t) => !known.has(t.key));
-			return { titles, near: guesses.slice(0, GUESSES), partial, failed: false, exact, people: who.filter((w) => w !== first) };
+			const movies = new Map([...numbers, ...titles.flatMap((t) => (/^movie-\d+$/.test(t.key) ? [[t.key, Number(t.key.slice(6))] as const] : []))]);
+			await knowSeries([...movies.values()].slice(0, most), wait);
+			return { titles, near: guesses.slice(0, GUESSES), partial, failed: false, exact, people: who.filter((w) => w !== first), places: placed(movies), mayAsk: asker.may.movie };
 		} catch {
 			return { ...NOTHING, failed: true };
 		}
 	}
-	return { sections, matched, results: found.map(fromLibrary), near: near.map(fromLibrary), outside };
+	// What is known already, so the list moves less once the rest is there.
+	const known = placed(numbers);
+	return { sections, matched, genres: seerrReady() ? await soon(genresLike(q)) : [], results: found.map((i) => ({ ...fromLibrary(i), place: known[i.key] })), near: near.map(fromLibrary), outside };
 }
 
+// ---- Genres by name.
+
+export interface GenreHit { name: string; kind: 'movie' | 'tv'; href: string; exact: boolean }
+/** What people type instead. */
+const ALSO: Record<string, string> = { scifi: 'science fiction', 'sci fi': 'science fiction', romcom: 'romance', cartoon: 'animation', cartoons: 'animation', kids: 'family', scary: 'horror', funny: 'comedy', comedies: 'comedy', documentaries: 'documentary', thrillers: 'thriller', westerns: 'western' };
+async function genresLike(q: string): Promise<GenreHit[]> {
+	const words = normalise(q).replace(/ (movies|movie|shows|show|series|films)$/, '');
+	const name = ALSO[words] ?? words;
+	if (name.length < 3) return [];
+	const lists = await Promise.all((['movie', 'tv'] as const).map(async (kind) => (await genresOf(kind).catch(() => [])).map((g) => ({ ...g, kind }))));
+	// "Sci-Fi & Fantasy" goes by both of its names.
+	const fits = lists.flat().flatMap((g) => {
+		const names = [normalise(g.name), ...g.name.split('&').map(normalise), ...(/^sci-fi/i.test(g.name) ? ['science fiction'] : [])];
+		return names.some((n) => n.startsWith(name)) ? [{ name: g.name, kind: g.kind, href: `/browse/popular?kind=${g.kind}&genre=${g.id}`, exact: names.includes(name) }] : [];
+	});
+	return fits.some((g) => g.exact) ? fits.filter((g) => g.exact) : fits.slice(0, 2);
+}
+export const genreTitle = (g: Pick<GenreHit, 'name' | 'kind'>) => (g.kind === 'tv' ? `${g.name} shows` : / movie$/i.test(g.name) ? `${g.name}s` : `${g.name} movies`);
+
 const FEW = 8;
-const brief = (near: boolean) => (f: Found): Suggestion => ({ key: f.key, title: f.title, line: f.meta.split(' · ').slice(0, 2).join(' · '), poster: f.poster, href: f.href, state: f.status.state, status: shortOf(f.status), near });
+const brief = (near: boolean) => (f: Found): Suggestion => ({ place: f.place, key: f.key, title: f.title, line: f.meta.split(' · ').slice(0, 2).join(' · '), poster: f.poster, href: f.href, state: f.status.state, status: shortOf(f.status), near });
 
 const toSuggestion = (w: Who, top: boolean): Suggestion => ({ key: w.href.slice(1).replace('/', '-'), title: w.name, line: w.role, poster: w.photo, href: w.href, state: 'none', status: '', near: false, who: w.studio ? 'studio' : 'person', top });
 
 /** What drops down under the search box. The library comes first, and `more` asks for the rest. */
 export async function suggest(user: SessionUser, q: string, more: boolean): Promise<Suggestion[]> {
-	const { results, near, outside } = await find(user, q);
-	if (!more) return [...results.map(brief(false)), ...near.map(brief(true))].slice(0, FEW);
-	const { exact, titles, people, near: guesses } = await outside();
+	const { results, near, outside, genres } = await find(user, q, FEW, 1500);
+	const byGenre = genres.map((g): Suggestion => ({ key: `genre-${g.kind}-${g.name}`, title: genreTitle(g), line: 'Genre', poster: '', href: g.href, state: 'none', status: '', near: false, who: 'genre', top: g.exact }));
+	if (!more) return [...byGenre, ...results.map(brief(false)), ...near.map(brief(true))].slice(0, FEW);
+	const { exact, titles, people, near: guesses, places } = await outside();
+	const placed = (s: Suggestion) => ({ ...s, place: places[s.key] });
 	const top = exact ? [toSuggestion(exact.who, true), ...exact.titles.map((t) => ({ ...brief(false)(t), line: t.meta, top: true }))] : [];
 	const others = people.slice(0, exact ? 1 : 2).map((w) => toSuggestion(w, false));
-	return [...top, ...titles.map(brief(false)).slice(0, FEW), ...others, ...guesses.map(brief(true)).slice(0, FEW)];
+	return [...top, ...byGenre, ...results.map(brief(false)).slice(0, FEW).map(placed), ...titles.map(brief(false)).slice(0, FEW).map(placed), ...others, ...guesses.map(brief(true)).slice(0, FEW)];
 }

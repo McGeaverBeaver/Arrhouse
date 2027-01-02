@@ -94,7 +94,13 @@ export const TITLES: Title[] = [
 	show('nightbus', 'Night Bus', 0, 'Drama', [6], 7.7, null, 'The driver knows where everybody gets off, except one.'),
 	show('campfire', 'Ghost Stories for Beginners', 1, 'Comedy Mystery', [10, 10], 7.6, null, 'A summer camp for people who are scared of everything. The ghosts are new as well.'),
 	show('parcel', 'The Island Post', 1, 'Comedy Drama', [8, 8, 6], 7.8, null, 'One postman, two hundred islanders and a parcel nobody wants to open.'),
-	show('maze', 'Hedge Maze', 2, 'Sci-Fi Mystery', [8, 8], 7.5, null, 'It was a garden in spring. By autumn it has streets.')
+	show('maze', 'Hedge Maze', 2, 'Sci-Fi Mystery', [8, 8], 7.5, null, 'It was a garden in spring. By autumn it has streets.'),
+	// A series, with two others that go by nearly the same name.
+	movie('robotone', 'Rusty & June: First Bolt', 4, 'Family Sci-Fi', 88, 7.6, null, 'Before the summer there was a shed, a spark and a great deal of oil.'),
+	movie('robottwo', 'Rusty & June 2: Spare Parts', 0, 'Family Sci-Fi', 97, 7.8, null, 'Rusty needs a new arm. June knows somebody who knows a lighthouse.'),
+	movie('robotthree', 'Rusty & June 3: The Long Winter', 0, 'Family Sci-Fi', 102, 7.9, null, 'Snow up to the antenna, and no way home but on foot.', 210),
+	movie('robotbugs', 'Rusty June Bugs', 1, 'Family Comedy', 84, 6.9, null, 'A garden, a jar and a very small orchestra.'),
+	show('robotshow', 'Rusty & June', 2, 'Family Comedy', [12, 12], 7.5, null, 'Short adventures from the workshop.')
 ];
 
 /** The people of this world. The ones with a photo were cut from the posters. */

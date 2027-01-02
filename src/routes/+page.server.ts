@@ -17,6 +17,7 @@ import { isCurrent } from '#lib/server/watched.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const ROW = 16;
+const genresFor = (kind: 'movie' | 'tv') => genrePictures(kind).then((all) => all.map((g) => ({ key: String(g.id), title: g.name, backdrop: g.picture })), () => []);
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const [{ sections, matched }, asker] = await Promise.all([sectionsFor(locals.user!), askerFor(locals.user!)]);
@@ -41,7 +42,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 				cards: page === 'popular' && !seerrReady() ? Promise.resolve([]) : favoriteTitles(page, query, f.shows, ROW, locals.user!, asker, sections).catch(() => [])
 			};
 		}),
-		genres: off.includes('genres') || !seerrReady() ? Promise.resolve([]) : genrePictures().then((all) => all.map((g) => ({ key: String(g.id), title: g.name, backdrop: g.picture })), () => []),
+		genres: off.includes('genres') || !seerrReady() ? Promise.resolve([]) : genresFor('movie'),
+		showGenres: off.includes('genres') || !seerrReady() ? Promise.resolve([]) : genresFor('tv'),
 		connected: mediaReady(), known: sharesKnown(),
 		feature: top ? fromLibrary(top) : null,
 		movies: movies.filter((m) => m !== top).slice(0, ROW).map((m) => fromLibrary(m)),

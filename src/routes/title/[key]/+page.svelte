@@ -18,11 +18,22 @@
 	import Trailer from '#lib/Trailer.svelte';
 	import Toast from '#lib/Toast.svelte';
 	import Who from '#lib/Who.svelte';
+	import { fromFound } from '#lib/found.ts';
+	import Preview from '#lib/Preview.svelte';
+	import Series from '#lib/Series.svelte';
+	import ToAsk from '#lib/ToAsk.svelte';
 	let { data, form } = $props();
 	const later = arrived(() => data.more, () => data.item.key);
 	const more = $derived(later.value);
 	const rotten = arrived(() => data.rotten, () => data.item.key);
 	const ratings = $derived([...data.imdb, ...(rotten.value ?? [])]);
+	const series = arrived(() => data.series, () => data.item.key);
+	const like = arrived(() => data.like, () => data.item.key);
+	const missing = $derived(series.value?.cards.some((c) => c.request) ?? false);
+	/** The movies of the series are in a row of their own. */
+	const others = $derived(like.value?.filter((c) => !series.value?.cards.some((s) => s.key === c.key)) ?? null);
+	let pickedKey = $state('');
+	const picked = $derived([...(series.value?.cards ?? []), ...(others ?? [])].find((c) => c.key === pickedKey));
 	const moving = (step: number) => step > 0 && step < 4;
 	live(() => moving(data.status.step) || (more?.seasons.some((s) => moving(s.status?.step ?? 0)) ?? false));
 	const t = $derived(data.item);
@@ -99,6 +110,7 @@
 			{#if data.play}<Play href={data.play} big />{/if}
 			{#if data.request}<Ask title={data.request} name={t.title} label={(more?.seasons.length ?? 0) > 1 ? (more?.seasons.every((s) => s.canRequest) ? 'Request all seasons' : 'Request the rest') : 'Request'} big />
 			{:else if more?.request}<Ask title={more.request} name={t.title} label="Request the rest" kind="sec" big />{/if}
+			{#if series.value && missing}{#key data.item.key}<Series of={series.value.place} big />{/key}{/if}
 			{#if more?.trailers.length}<Trailer keys={more.trailers} title={t.title} label="Watch the trailer" big />
 			{:else}<a class="btn sec big" href={data.trailer} target="_blank" rel="noreferrer">Find a trailer</a>{/if}
 			{#if may}<a class="btn sec big" href="?manage" aria-label="Manage {t.title}" data-sveltekit-preload-data="off" data-sveltekit-replacestate data-sveltekit-reset="false">{@render sliders()}Manage</a>{/if}
@@ -123,6 +135,7 @@
 			</div>
 		</section>
 	{/if}
+	{#if series.value}<section class="shelf"><ToAsk title={series.value.place.name} cards={series.value.cards} pick={(key) => (pickedKey = key)} /></section>{/if}
 	{#if more && (more.cast.length || more.made.length || more.seasons.length)}
 			<div class={['pad cols', !more.seasons.length && 'one']}>
 				{#if more.seasons.length}
@@ -158,8 +171,10 @@
 				{/if}
 			</div>
 	{/if}
+	{#if others?.length}<section class="shelf"><ToAsk title="More like this" cards={others} pick={(key) => (pickedKey = key)} /></section>{/if}
 	{/if}
 </main>
+<Preview bind:peek={() => (picked ? fromFound(picked) : null), () => (pickedKey = '')} />
 <Toast {form} />
 
 <style>
@@ -219,6 +234,11 @@
 	}
 	.long {
 		font-size: 18px;
+	}
+	.shelf {
+		position: relative;
+		z-index: 1;
+		margin-top: 36px;
 	}
 	.progress {
 		position: relative;
