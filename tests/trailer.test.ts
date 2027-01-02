@@ -258,9 +258,12 @@ it.skipIf(!CHROME)('offers Request, its page and the trailer for what is not in 
 		await show.click();
 		await expect.poll(buttons).toEqual(['Request', 'Go to the show', 'Trailer']);
 		await popup.getByRole('button', { name: /^Request / }).click();
-		await popup.getByRole('button', { name: /^Request all seasons/ }).waitFor();
+		await popup.getByRole('button', { name: /^Choose seasons/ }).click();
+		await popup.getByRole('button', { name: /^Request 2 seasons/ }).waitFor();
 		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ask-390.png`, animations: 'disabled' });
 		const all = popup.getByRole('checkbox', { name: 'All seasons' });
+		await all.click();
+		await popup.getByRole('button', { name: /^Request all seasons/ }).waitFor();
 		await all.click();
 		expect(await popup.getByRole('button', { name: /^Request / }).isDisabled()).toBe(true);
 		await popup.getByText('Season 2', { exact: true }).click();

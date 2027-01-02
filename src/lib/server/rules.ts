@@ -1,4 +1,5 @@
-import type { Leave, Role, Rules } from '#lib/types.ts';
+import { fits } from '#lib/fits.ts';
+import type { Leave, Role, Room, Rules } from '#lib/types.ts';
 import { LEAVES } from '#lib/types.ts';
 import { db, getSetting, setSetting } from './db.js';
 import { approvesItself, followed, isAboveRules, permissionsFor, ruleOf } from './services/permissions.js';
@@ -100,21 +101,18 @@ export function takeMovie(user: { id: string; role: Role }): { release: () => vo
 /** The seasons of a show that were approved by themselves lately. */
 const seasonsUsed = (user: string, tmdb: number, days: number) =>
 	new Set((db.prepare("SELECT seasons FROM approvals WHERE user_id = ? AND kind = 'tv' AND tmdb = ? AND at > ?").all(user, tmdb, Date.now() - days * DAY) as { seasons: string }[]).flatMap((r) => JSON.parse(r.seasons) as number[]));
-/** Which of these seasons still fit, the lowest first. */
-export function fitting(user: { id: string; role: Role }, tmdb: number, seasons: number[]): number[] {
+/** What is approved by itself of a show. */
+export function roomFor(user: { id: string; role: Role }, account: Account, tmdb: number): Room {
+	const { itself, held } = standing(user, account, 'tv');
+	return held ? { ...roomHeld(user, tmdb), itself } : { itself, had: [], show: 0, left: null };
+}
+function roomHeld(user: { id: string; role: Role }, tmdb: number): Room {
 	const { seasonMax, showMax, days } = rulesFor(user);
-	const had = seasonsUsed(user.id, tmdb, days);
-	let left = seasonMax ? seasonMax - used(user.id, 'tv', days) : Infinity;
-	return seasons.toSorted((a, b) => a - b).filter((n) => {
-		if (left < 1 || (showMax && !had.has(n) && had.size >= showMax)) return false;
-		had.add(n);
-		left--;
-		return true;
-	});
+	return { itself: true, had: [...seasonsUsed(user.id, tmdb, days)], show: showMax, left: seasonMax ? seasonMax - used(user.id, 'tv', days) : null };
 }
 /** The same as for a movie, for some seasons. Null when none of them fits. */
 export function takeSeasons(user: { id: string; role: Role }, tmdb: number, seasons: number[]): { fit: number[]; release: () => void } | null {
-	const fit = fitting(user, tmdb, seasons);
+	const fit = fits(roomHeld(user, tmdb), seasons);
 	return fit.length ? { fit, ...pay(user.id, 'tv', fit.length, tmdb, fit) } : null;
 }
 

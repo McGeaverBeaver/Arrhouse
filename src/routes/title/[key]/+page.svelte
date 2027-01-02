@@ -3,6 +3,7 @@
 	import type { Status } from '#lib/types.ts';
 	import { out } from '#lib/phone.svelte.ts';
 	import Ask from '#lib/Ask.svelte';
+	import AskSeasons from '#lib/AskSeasons.svelte';
 	import AskEpisodes from '#lib/AskEpisodes.svelte';
 	import Back from '#lib/Back.svelte';
 	import Bell from '#lib/Bell.svelte';
@@ -130,8 +131,9 @@
 				<a class="btn pri" href={data.only ? '/library' : page.url.pathname} data-sveltekit-preload-data="off" data-sveltekit-replacestate={data.only ? undefined : ''} data-sveltekit-reset="false">{@render tick()}Done</a>
 			{:else}
 			{#if data.play}<Play href={data.play} big />{/if}
-			{#if data.request}<Ask title={data.request} name={t.title} label={(more?.seasons.length ?? 0) > 1 ? (more?.seasons.every((s) => s.canRequest) ? 'Request all seasons' : 'Request the rest') : 'Request'} big />
-			{:else if more?.request}<Ask title={more.request} name={t.title} label="Request the rest" kind="sec" big />{/if}
+			{#if data.request && data.show}{#key data.request}<AskSeasons title={data.request} name={t.title} sheet words={more && !more.seasons.every((s) => s.canRequest) ? 'Request the rest' : 'Request'} />{/key}
+			{:else if data.request}<Ask title={data.request} name={t.title} big />
+			{:else if more?.request}{#key more.request}<AskSeasons title={more.request} name={t.title} sheet words="Request the rest" kind="sec" />{/key}{/if}
 			{#if series.value && missing}{#key data.item.key}<Series of={series.value.place} big />{/key}{/if}
 			{#if more?.trailers.length}<Trailer keys={more.trailers} title={t.title} label="Watch the trailer" big />
 			{:else}<a class="btn sec big" href={data.trailer} target="_blank" rel="noreferrer">Find a trailer</a>{/if}

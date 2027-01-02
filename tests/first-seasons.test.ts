@@ -206,6 +206,41 @@ it('reminds the admins after three days, and not again for three more', async ()
 	expect((await remind()).status).toBe(400);
 }, 40_000);
 
+it.skipIf(!CHROME).for([1440, 390])('asks what to watch first, %i wide', { timeout: 40_000 }, async (width) => {
+	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--no-proxy-server'] });
+	try {
+		const context = await browser.newContext({ viewport: { width, height: 800 }, serviceWorkers: 'block', reducedMotion: 'reduce' });
+		await context.addCookies([...friend.cookies].map(([name, value]) => ({ name, value, url: app.url })));
+		const page = await context.newPage();
+		const popup = page.locator('dialog[open]');
+		const open = async (name: RegExp) => {
+			await page.goto(`${app.url}/title/tv-502`, { waitUntil: 'networkidle' });
+			await page.getByRole('button', { name }).click();
+			return wordsOf(await popup.innerHTML());
+		};
+		expect(await open(/^Request Harbourmouth$/)).toMatch(/Start with seasons 1 and 2\s*Approved right away\s*Latest season\s*Season 4, 20\d\d.*Choose seasons/s);
+		expect(await popup.getByRole('radio').first().isChecked()).toBe(true);
+		await popup.getByText('Latest season').click();
+		await popup.getByRole('button', { name: /^Request season 4/ }).click();
+		await expect.poll(made).toEqual([['4', 'approved']]);
+		await expect.poll(() => popup.count()).toBe(0);
+		// One more goes through now, so that is what it offers.
+		expect(await open(/^Request the rest/)).toMatch(/Start with season 1\s*Approved right away/);
+		await popup.getByRole('button', { name: /^Request season 1/ }).click();
+		await expect.poll(made).toEqual([['4', 'approved'], ['1', 'approved']]);
+		expect(await open(/^Request the rest/)).toMatch(/Continue with seasons 2 and 3\s*Waits for approval/);
+		await clear();
+		await open(/^Request Harbourmouth$/);
+		await popup.getByRole('button', { name: /^Choose seasons/ }).click();
+		await popup.getByRole('checkbox', { name: 'All seasons' }).check();
+		await popup.getByText('Seasons 1 and 2 are approved right away. The others wait for approval.').waitFor();
+		await popup.getByRole('button', { name: /^Request all seasons/ }).click();
+		await expect.poll(made).toEqual([['1,2', 'approved'], ['3,4', 'waits']]);
+	} finally {
+		await browser.close();
+	}
+});
+
 it.skipIf(!CHROME).for([1440, 390, 320])('shows all numbers and the reminder, %i wide', { timeout: 40_000 }, async (width) => {
 	await ask();
 	seerrState.requests.find((r) => r.status === 1)!.createdAt = new Date(Date.now() - 5 * DAY).toISOString();

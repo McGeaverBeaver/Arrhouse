@@ -70,6 +70,11 @@ it('shows the button that sends the request once the seasons are there', async (
 		try {
 			await look(5);
 			await ask.click();
+			await popup.getByRole('radio', { name: /^Start with seasons 1 and 2/ }).waitFor();
+			await page.waitForTimeout(500);
+			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ways-${width}-${height}.png` });
+			expect((await ask.boundingBox())!.y + (await ask.boundingBox())!.height, `${width} by ${height}`).toBeLessThanOrEqual(height);
+			await popup.getByRole('button', { name: /^Choose seasons/ }).click();
 			await popup.getByRole('checkbox', { name: 'All seasons' }).waitFor();
 			await page.waitForTimeout(500);
 			const [button, sheet] = [(await ask.boundingBox())!, (await popup.boundingBox())!];
@@ -89,6 +94,11 @@ it('keeps that button in sight under a very long name too', async () => {
 			await page.locator('.grid a[href^="/title/tv-"]').filter({ hasText: 'Extraordinarily' }).first().click();
 			await page.waitForTimeout(300);
 			await ask.click();
+			await popup.getByRole('radio', { name: /^Start with seasons 1 and 2/ }).waitFor();
+			await page.waitForTimeout(500);
+			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ways-${width}-${height}.png` });
+			expect((await ask.boundingBox())!.y + (await ask.boundingBox())!.height, `${width} by ${height}`).toBeLessThanOrEqual(height);
+			await popup.getByRole('button', { name: /^Choose seasons/ }).click();
 			await popup.getByRole('checkbox', { name: 'All seasons' }).waitFor();
 			await page.waitForTimeout(500);
 			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/long-${width}.png` });
@@ -106,7 +116,7 @@ it('puts the focus on the first choice', async () => {
 		await look(6);
 		await ask.focus();
 		await page.keyboard.press('Enter');
-		await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLInputElement).type), { timeout: 2000 }).toBe('checkbox');
+		await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLInputElement).type), { timeout: 2000 }).toBe('radio');
 	} finally {
 		await browser.close();
 	}
@@ -115,7 +125,7 @@ it('puts the focus on the first choice', async () => {
 it('asks once for a show with one season, also when somebody presses again', async () => {
 	const { browser, page, look, ask } = await visit(1280, 900);
 	try {
-		await page.route('**/seasons', (r) => r.fulfill({ json: [{ number: 1, name: 'Season 1', episodes: 8, text: '', canRequest: true }] }));
+		await page.route('**/seasons', (r) => r.fulfill({ json: { room: { itself: true, had: [], show: 0, left: null }, seasons: [{ number: 1, name: 'Season 1', episodes: 8, text: '', canRequest: true, pick: false, year: '2024' }] } }));
 		await look(7);
 		wait = 900;
 		const before = seerrState.requests.length;

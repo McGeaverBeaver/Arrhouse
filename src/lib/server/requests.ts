@@ -96,6 +96,8 @@ export interface SeasonRow {
 	pick: boolean;
 	/** Seerr counts it as on its way, and it isn't. Seerr would refuse it, so it's asked for here, episode by episode. */
 	own?: boolean;
+	/** When it came out. Empty while it hasn't. */
+	year?: string;
 }
 
 /** What Plex has, joined with what exists and what is on its way. */
@@ -120,7 +122,7 @@ export function joinSeasons(have: { number: number; name: string; episodes: numb
 				: states.get(s.seasonNumber) === 3 && !rests
 					? stands === 'coming' ? { state: 'approved', step: 2, text: aim!.dateOf(s.seasonNumber) ? `Approved. It comes out ${longDate(aim!.dateOf(s.seasonNumber))}` : 'Approved. It isn’t out yet', percent: null } : { state: 'approved', step: 2, text: 'Approved', percent: null }
 					: { state: 'none', step: 0, ...(s.airDate && notOutYet(s.airDate) ? { text: 'Not out yet', soon: true } : { text: 'Not in the library' }), percent: null });
-		rows.push({ number: s.seasonNumber, name: `Season ${s.seasonNumber}`, episodes: s.episodeCount, url: '', status, canRequest: status.state === 'none' && (own ? single && !notOutYet(s.airDate ?? '') : may), pick: single && status.state === 'none', ...(own && { own }) });
+		rows.push({ number: s.seasonNumber, name: `Season ${s.seasonNumber}`, episodes: s.episodeCount, url: '', status, canRequest: status.state === 'none' && (own ? single && !notOutYet(s.airDate ?? '') : may), pick: single && status.state === 'none', ...(own && { own }), year: s.airDate && !notOutYet(s.airDate) ? s.airDate.slice(0, 4) : '' });
 	}
 	return rows.sort((a, b) => (a.number < 1 ? 1e6 : a.number) - (b.number < 1 ? 1e6 : b.number));
 }

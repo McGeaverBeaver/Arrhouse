@@ -313,10 +313,11 @@ it('is picked in the preview, and on the page of the show', async () => {
 			const box = (name: string) => popup.getByRole('checkbox', { name, exact: true });
 			const button = (name: RegExp) => popup.getByRole('button', { name });
 			await button(/^Request/).click();
+			await button(/^Choose seasons or episodes/).click();
 			await button(/of Season 2$/).click();
 			// As a whole first. Without one episode it isn't the season anymore.
 			await box('3. Part 3').uncheck();
-			await button(/^Request 3 seasons and 6 episodes/).waitFor();
+			await button(/^Request season 1 and 6 episodes/).waitFor();
 			expect(await box('Season 2').isChecked()).toBe(false);
 			await box('All seasons').check();
 			await button(/^Request all seasons/).waitFor();
