@@ -12,7 +12,7 @@
 	import Preview from '#lib/Preview.svelte';
 	import Running from '#lib/Running.svelte';
 	import StatusLine from '#lib/StatusLine.svelte';
-	import { VIEWS, type Facts, type Found, type LibraryView } from '#lib/types.ts';
+	import { VIEWS, type Facts, type Found, type LibraryView, type OnTvShow } from '#lib/types.ts';
 	import { arrived } from '#lib/live.svelte.ts';
 	import NoLibrary from '#lib/NoLibrary.svelte';
 	import { arranged, datedFirst } from '#lib/series.ts';
@@ -20,12 +20,27 @@
 	import Series from '#lib/Series.svelte';
 	import Result from '#lib/Result.svelte';
 	import Toast from '#lib/Toast.svelte';
+	import OnTv from '#lib/OnTv.svelte';
 	import Who from '#lib/Who.svelte';
 	let { data, form } = $props();
 	const later = arrived(() => data.outside, () => data.q);
 	const outside = $derived(later.value);
 	const looking = $derived(data.requests && data.q.length > 1 && !outside);
 	const f = $derived(data.f);
+	// ---- The TV guide comes last, and only when it has something.
+	let onTv = $state.raw<{ q: string; shows: OnTvShow[]; may: 'record' | 'ask' | '' } | null>(null);
+	const tv = $derived(onTv?.q === data.q ? onTv : null);
+	$effect(() => {
+		const q = data.q;
+		// Again after something was pressed.
+		void form;
+		if (!data.tv || q.length < 2 || data.person || looking) return;
+		const stop = new AbortController();
+		void fetch(`/search/tv?${new URLSearchParams({ q })}`, { signal: stop.signal }).then(async (r) => r.ok && (onTv = { q, ...(await r.json()) })).catch(() => {});
+		return () => stop.abort();
+	});
+	/** Only what is on TV. */
+	const guideOnly = $derived(f.kind === 'guide' && !!tv?.shows.length);
 	const guesses = $derived(outside?.exact || outside?.fits ? [] : [...data.near, ...(outside?.near ?? [])]);
 	const who = $derived(outside?.exact?.who);
 
@@ -34,11 +49,11 @@
 	const NONE: Facts = { genres: [], date: '', language: '', score: 0 };
 	const facts = (r: Found): Facts => outside?.facts[r.key] ?? data.facts[r.key] ?? { ...NONE, date: r.meta.match(/\b(19|20)\d\d\b/)?.[0] ?? '' };
 	const isShow = (r: Found) => r.meta.startsWith('Show');
-	const KINDS = { all: 'All', movie: 'Movies', tv: 'TV shows' };
+	const KINDS = $derived({ all: 'All', movie: 'Movies', tv: 'TV shows', ...(tv?.shows.length ? { guide: 'On TV' } : {}) });
 	const WHERE = { here: 'In the library', not: 'Not in the library', asked: 'Requested' };
 	const SORTS = [['', 'Best match'], ['new', 'Newest first'], ['old', 'Oldest first'], ['score', 'Highest rated'], ['title', 'By title']].map(([value, label]) => ({ value, label }));
 	const whereOf = (r: Found) => (r.play || ['ready', 'partial', 'elsewhere'].includes(r.status.state) ? 'here' : r.status.step > 0 ? 'asked' : 'not');
-	const ofKind = $derived(all.filter((r) => f.kind === 'all' || isShow(r) === (f.kind === 'tv')));
+	const ofKind = $derived(all.filter((r) => !['movie', 'tv'].includes(f.kind) || isShow(r) === (f.kind === 'tv')));
 	const many = (values: string[]) => [...new Set(values.filter(Boolean))].sort().map((v) => ({ value: v, label: v }));
 	const genres = $derived(many(ofKind.flatMap((r) => facts(r).genres)));
 	const years = $derived(many(ofKind.map((r) => facts(r).date.slice(0, 4))).reverse());
@@ -55,7 +70,7 @@
 		return Object.hasOwn(SORT, f.sort) ? some.sort(SORT[f.sort]) : datedFirst(some);
 	});
 	const set = $derived([f.role, f.genre, f.year, f.where, f.language].filter((x) => x.length).length);
-	const count = $derived(all.length + (outside?.people.length ?? 0) + (outside?.namesakes.length ?? 0) + (who ? 1 : 0));
+	const count = $derived(all.length + (outside?.people.length ?? 0) + (outside?.namesakes.length ?? 0) + (who ? 1 : 0) + (tv?.shows.length ?? 0));
 	const head = $derived(
 		data.person && who ? `Everything with ${who.name}` : !data.q ? 'New in the library' : count ? `Results for “${data.q}”` : looking ? `Looking for “${data.q}”…` : guesses.length ? `Nothing is called “${data.q}”` : outside?.failed ? `“${data.q}” isn’t in the library` : `Nothing found for “${data.q}”`
 	);
@@ -111,6 +126,7 @@
 		{#if data.q && !count && !looking && !guesses.length && !outside?.failed}
 			<p class="soft hint">Try fewer words, or just the first few letters.{showFresh ? ' Here is what’s new instead.' : ''}</p>
 		{/if}
+		{#if !guideOnly}
 		{#if data.genres.length}<div class="genres">{#each data.genres as g (g.href)}<a href={g.href} style:--tone={toneOf(Number(g.tone))} data-sveltekit-preload-data="off"><span class="soft">Genre</span>{g.title}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></a>{/each}</div>{/if}
 		{#if who}<div class="person"><Who {who} /><a class="btn sec" href={who.href} data-sveltekit-preload-data="off">About {who.name}</a></div>{/if}
 		{#each outside?.namesakes ?? [] as w (w.href)}<div class="person"><Who who={w} /><a class="btn sec" href={w.href} data-sveltekit-preload-data="off">About {w.name}</a></div>{/each}
@@ -150,6 +166,12 @@
 			{#if !fits.length}<p class="hint">Nothing matches these filters.</p>{/if}
 		{/if}
 		{#if showFresh}{@render titles(data.fresh)}{/if}
+		{/if}
+		{#if tv?.shows.length}
+			{#if !guideOnly}<h2 class="others">On TV</h2>{/if}
+			<OnTv shows={tv.shows} may={tv.may} />
+		{/if}
+		{#if !guideOnly}
 		{#if outside?.people.length}
 			<h2>People and studios</h2>
 			<ul class="people">{#each outside.people as who (who.href)}<li><Who {who} /></li>{/each}</ul>
@@ -157,6 +179,7 @@
 		{#if guesses.length && !looking}
 			<h2>Did you mean one of these?</h2>
 			{@render titles(guesses)}
+		{/if}
 		{/if}
 		{#if outside?.failed}<p class="soft hint">We can’t look beyond the library right now. Please try again in a few minutes.</p>{/if}
 	{/if}

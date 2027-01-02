@@ -156,7 +156,7 @@ export function backUp(): Promise<string> {
 			setSetting('backup_tried', String(Date.now()));
 			if (!before) {
 				audit('Arrhouse', `A backup didn’t work: ${message}`);
-				void tellAdmins({ title: 'A backup didn’t work', body: message, url: '/activity' }, '').catch(() => {});
+				void tellAdmins({ kind: 'backups', title: 'A backup didn’t work', body: message, url: '/activity' }, '').catch(() => {});
 			}
 			return message;
 		}

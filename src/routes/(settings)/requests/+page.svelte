@@ -4,10 +4,11 @@
 	import Notify from '#lib/Notify.svelte';
 	import Poster from '#lib/Poster.svelte';
 	import RequestRow from '#lib/RequestRow.svelte';
+	import TvRow from '#lib/TvRow.svelte';
 	import Toast from '#lib/Toast.svelte';
 	let { data, form } = $props();
 	live(() => true);
-	const nothing = $derived(!data.waiting.length && !data.active.length && !data.done.length && !data.mine.length && data.show !== 'blocked');
+	const nothing = $derived(!data.tv.waiting.length && !data.tv.active.length && !data.tv.done.length && !data.tv.mine.length && !data.waiting.length && !data.active.length && !data.done.length && !data.mine.length && data.show !== 'blocked');
 </script>
 
 <div class="all">
@@ -46,21 +47,22 @@
 				{#if data.blocked.total > data.blocked.list.length}<p class="soft">These are the newest {data.blocked.list.length}.</p>{/if}
 			{:else}<p class="soft big-text">Nothing is blocked.</p>{/if}
 		{/if}
-		{#if data.waiting.length}
-			<section><h2>Waiting for you</h2>{#each data.waiting as r (r.id)}<RequestRow {r} who actions />{/each}</section>
+		{#if data.waiting.length || data.tv.waiting.length}
+			<section><h2>Waiting for you</h2>{#each data.tv.waiting as r (r.id)}<TvRow {r} who />{/each}{#each data.waiting as r (r.id)}<RequestRow {r} who actions />{/each}</section>
 		{/if}
-		{#if data.active.length}
+		{#if data.active.length || data.tv.active.length}
 			<section>
-				<h2>Not here yet <span class="soft">{data.activeCount}</span></h2>
+				<h2>Not here yet <span class="soft">{data.activeCount + data.tv.active.length}</span></h2>
+				{#each data.tv.active as r (r.id)}<TvRow {r} who />{/each}
 				{#each data.active as r (r.id)}<RequestRow {r} who actions />{/each}
-				{#if data.active.length < data.activeCount}<div><a class="btn sec" href="/requests?every" data-sveltekit-noscroll>Show all {data.activeCount}</a></div>{/if}
+				{#if data.active.length < data.activeCount}<div><a class="btn sec" href="/requests?every" data-sveltekit-noscroll>Show all {data.activeCount + data.tv.active.length}</a></div>{/if}
 			</section>
 		{/if}
-		{#if data.mine.length}
-			<section>{#each data.mine as r (r.id)}<RequestRow {r} actions />{/each}</section>
+		{#if data.mine.length || data.tv.mine.length}
+			<section>{#each data.tv.mine as r (r.id)}<TvRow {r} />{/each}{#each data.mine as r (r.id)}<RequestRow {r} actions />{/each}</section>
 		{/if}
-		{#if data.done.length}
-			<section><h2>Finished lately</h2>{#each data.done as r (r.id)}<RequestRow {r} who actions />{/each}</section>
+		{#if data.done.length || data.tv.done.length}
+			<section><h2>Finished lately</h2>{#each data.tv.done as r (r.id)}<TvRow {r} who />{/each}{#each data.done as r (r.id)}<RequestRow {r} who actions />{/each}</section>
 		{/if}
 		{#if nothing && !data.problem && !data.late}
 			<p class="soft big-text">{data.show === 'all' ? 'Nobody has asked for anything yet.' : 'You haven’t asked for anything yet.'}</p>

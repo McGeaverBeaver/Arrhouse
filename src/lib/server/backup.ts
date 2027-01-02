@@ -6,7 +6,7 @@ import { PAGES } from '#lib/home.ts';
 import { motionOf } from '#lib/motion.ts';
 import { isDay } from '#lib/schedule.ts';
 import { areRights } from '#lib/rights.ts';
-import { LEAVES, NATIVES, RIGHTS, SITE_PARTS, TROUBLES } from '#lib/types.ts';
+import { LEAVES, NATIVES, RIGHTS, SITE_PARTS, TROUBLES, TV_STATES } from '#lib/types.ts';
 import { atomically, db, getSecret, getSetting, setSecret, setSetting } from './db.js';
 import { dropGone } from './favorites.js';
 import { iconType, MAX_ICON } from './icons.js';
@@ -26,7 +26,7 @@ import { isBare } from './tester.js';
  */
 
 /** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
-export const FORMAT = 20;
+export const FORMAT = 21;
 const MAGIC = Buffer.from('ARRHOUSE');
 const HEAD = MAGIC.length + 1 + 16 + 12;
 const TAG = 16;
@@ -78,7 +78,7 @@ const appGroups = listOf((g) => typeof g === 'object' && g !== null && text()((g
 export const TABLES: Record<string, Record<string, Check>> = {
 	users: {
 		id: (v) => text(500)(v) && v !== '', name: text(), email: text(), role: like(ROLE_ID), plex_account: text(), last_seen: whole, seerr_user: whole, seerr_made: whole, home_order: text(), genre_defaults: orEmpty(json((v) => typeof v === 'object' && v !== null && Object.values(v).every(text()))), rules: orEmpty(json(limits)), signed_in: whole,
-		parts: orEmpty(json(listOf(oneOf([...SITE_PARTS, 'library', '-library'])))), plex_id: like(/^(\d*|[\da-f]{32})$/), plex_role: like(ROLE_ID), app_groups: orEmpty(json(appGroups)), app_order: orEmpty(json(listOf(whole)))
+		parts: orEmpty(json(listOf(oneOf([...SITE_PARTS, 'library', '-library'])))), plex_id: like(/^(\d*|[\da-f]{32})$/), plex_role: like(ROLE_ID), alerts: orEmpty(json((v) => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.entries(v).every(([k, on]) => /^[a-z]{1,20}$/.test(k) && typeof on === 'boolean'))), app_groups: orEmpty(json(appGroups)), app_order: orEmpty(json(listOf(whole)))
 	},
 	tiles: {
 		id, name: text(), description: text(), url: webAddress, grp: text(), min_role: oneOf(['viewer', 'family', 'admin']), hidden: flag, position: whole, only_groups: json(listOf(text())), only_people: json(listOf(like(/^(id|email):./))), seen_by: orEmpty(json(listOf(like(SEEN)))),
@@ -96,6 +96,7 @@ export const TABLES: Record<string, Record<string, Check>> = {
 		id, user_id: text(500), who: text(), tmdb: id, season: id, episodes: json(listOf((e) => typeof e === 'object' && e !== null && id((e as Row).number) && like(/^(\d{4}-\d\d-\d\d.*)?$/)((e as Row).date))), status: oneOf([1, 2, 3, 4, 5]),
 		paid: whole, series: whole, whole: oneOf([0, 1]), ids: json(listOf(id)), made: whole, changed: whole
 	},
+	tv_requests: { id, user_id: text(500), who: text(), title: text(), series: text(), channel: text(), place: text(), airing: whole, ending: whole, status: oneOf(TV_STATES), made: whole, changed: whole },
 	seerr_before: { account: id, permissions: whole },
 	audit: { id, at: whole, who: text(), action: text() }
 };

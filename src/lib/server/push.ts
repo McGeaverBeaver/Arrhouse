@@ -1,6 +1,6 @@
 import * as webpush from 'web-push';
 import { db, getSecret, getSetting, setSecret, setSetting } from './db.js';
-import type { Right, Role } from '#lib/types.ts';
+import type { AlertKind, Right, Role } from '#lib/types.ts';
 import { accessOf, rightsFor } from './owner.js';
 import { stillSignedIn } from './sessions.js';
 
@@ -45,9 +45,12 @@ async function send(row: { endpoint: string; keys: string }, message: object) {
 	}
 }
 
-type Message = { title: string; body: string; url: string };
+type Message = { kind: AlertKind; title: string; body: string; url: string };
+/** Each kind can be turned off. */
+const wants = (userId: string, kind: AlertKind) => db.prepare("SELECT 1 FROM users WHERE id = ? AND alerts != '' AND json_extract(alerts, '$.' || ?) = 0").get(userId, kind) === undefined;
 /** Only to devices where they are still signed in, and still may be. An account can be switched off without them ever coming back. */
-export async function tell(userId: string, message: Message, only?: 'admins' | Right) {
+export async function tell(userId: string, { kind, ...message }: Message, only?: 'admins' | Right) {
+	if (!wants(userId, kind)) return;
 	const rows = db.prepare('SELECT endpoint, keys, session FROM pushes WHERE user_id = ?').all(userId) as { endpoint: string; keys: string; session: string }[];
 	await Promise.all(rows.map(async (row) => {
 		const user = await stillSignedIn(row.session);

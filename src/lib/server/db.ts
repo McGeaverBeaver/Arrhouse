@@ -159,6 +159,22 @@ CREATE TABLE IF NOT EXISTS episode_requests (
 	changed INTEGER NOT NULL
 );
 
+-- Recordings that somebody asked for. Without an airing it is every new episode.
+CREATE TABLE IF NOT EXISTS tv_requests (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id TEXT NOT NULL,
+	who TEXT NOT NULL,
+	title TEXT NOT NULL,
+	series TEXT NOT NULL DEFAULT '',
+	channel TEXT NOT NULL DEFAULT '',
+	place TEXT NOT NULL DEFAULT '',
+	airing INTEGER NOT NULL DEFAULT 0,
+	ending INTEGER NOT NULL DEFAULT 0,
+	status TEXT NOT NULL,
+	made INTEGER NOT NULL,
+	changed INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS seerr_before (account INTEGER PRIMARY KEY, permissions INTEGER NOT NULL);
 
 -- How the streaming test went, for admins. The newest few hundred.
@@ -225,6 +241,8 @@ if (!(db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'home_or
 	db.exec("ALTER TABLE users ADD COLUMN home_order TEXT NOT NULL DEFAULT ''");
 if (!(db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'genre_defaults'").get()))
 	db.exec("ALTER TABLE users ADD COLUMN genre_defaults TEXT NOT NULL DEFAULT ''");
+if (!(db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'alerts'").get()))
+	db.exec("ALTER TABLE users ADD COLUMN alerts TEXT NOT NULL DEFAULT ''");
 
 if (!(db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'rules'").get()))
 	db.exec("ALTER TABLE users ADD COLUMN rules TEXT NOT NULL DEFAULT ''");

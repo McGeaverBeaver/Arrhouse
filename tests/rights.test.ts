@@ -96,6 +96,7 @@ const DOORS: Record<string, (v: Visitor) => Promise<{ status: number }>> = {
 	'reports: aside': (v) => v.post('/?/aside', { id: 'x' }),
 	'tv: page': (v) => v.go('/activity/tv'),
 	'tv: record': (v) => v.post('/activity/tv?/record', { channel: '', airing: '' }),
+	'tv: decide': (v) => v.post('/requests?/decideTv', { id: '999', choice: 'no' }),
 	'tv: cancel': (v) => v.post('/activity/tv?/cancel', { id: '' }),
 	'analytics: page': (v) => v.go('/activity/analytics'),
 	'analytics: numbers': (v) => v.go('/activity/analytics/__data.json'),

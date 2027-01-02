@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Alerts from '#lib/Alerts.svelte';
 	import type { Left } from '#lib/types.ts';
 	import { arrived } from '#lib/live.svelte.ts';
 	let { data } = $props();
@@ -31,6 +32,7 @@
 		<a class="btn sec" href="/requests?show=mine">Your requests</a>
 	</section>
 {/if}
+{#if data.alerts.length}<Alerts key={data.pushKey} rows={data.alerts} />{/if}
 {#if data.ownerIs && !data.ownerIs.known}
 	<p class={data.ownerIs.named ? 'warn' : 'soft'}>
 		{#if data.ownerIs.named}The container names {data.ownerIs.named} as the owner, but no admin has signed in with that email address yet. Until then every admin can change the site’s settings.

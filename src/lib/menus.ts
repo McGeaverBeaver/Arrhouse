@@ -8,7 +8,7 @@ const YOU: Record<'menu' | 'requests' | 'home' | 'genres' | 'device' | 'test' | 
 	requests: { href: '/requests', art: 'requests', name: 'Requests', about: 'Everything that was asked for, by you and others', icon: 'M5 4h14v16l-7-4-7 4z' },
 	home: { href: '/settings/home', art: 'home', lead: 'Only your own Home.', name: 'Home page', about: 'What comes first on your Home', icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
 	genres: { href: '/settings/genres', lead: 'What every genre shows first. Only for you.', name: 'Genre defaults', about: 'What a genre shows first', icon: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M8 19.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5' },
-	device: { href: '/settings/device', art: 'device', lead: 'Only for this device.', name: 'This device', about: 'Notifications and opening apps', icon: 'M8 3h8a1.500 1.500 0 0 1 1.500 1.500v15A1.500 1.500 0 0 1 16 21H8a1.500 1.500 0 0 1-1.500-1.500v-15A1.500 1.500 0 0 1 8 3zM11 18h2' },
+	device: { href: '/settings/device', art: 'device', lead: 'Only for this device.', name: 'This device', about: 'Installing the app, and opening others', icon: 'M8 3h8a1.500 1.500 0 0 1 1.500 1.500v15A1.500 1.500 0 0 1 16 21H8a1.500 1.500 0 0 1-1.500-1.500v-15A1.500 1.500 0 0 1 8 3zM11 18h2' },
 	test: { href: '/settings/test', name: 'Streaming test', about: 'How well movies should play on this device', icon: 'M3 5h18v12H3zM8 21h8M10 8.500l4.500 2.500-4.500 2.500z' },
 	account: { href: '/settings/account', art: 'account', name: 'My account', about: 'The ways you sign in', icon: 'M12 11.500a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21v-1.500a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5V21' }
 };

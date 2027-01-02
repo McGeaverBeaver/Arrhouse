@@ -177,10 +177,11 @@ With **Library posters on the sign-in page**, posters from Radarr and Sonarr mov
 ## Notifications
 
 - **For the person who asked:** when a request is approved or declined, and when it's ready to watch.
-- **For admins:** when a request waits for approval, when someone reports a problem, and when a backup fails.
+- **For admins:** when a request waits for approval, when someone reports a problem, and when a backup fails. A role with one of those rights gets that one too.
+- **Everyone chooses which ones they get**, on the first page of **Settings**. It only lists what that person can get, and counts for all of their devices. At first all of them are on.
 - **For the person who reported a problem:** when it's fixed.
 - It doesn't matter whether a request was approved here or in Seerr. Nobody is told twice, or about what they just did themselves, and a request that is approved right away stays quiet.
-- Everyone turns them on for each device, in **Settings > This device** or **Settings > Requests**. They need HTTPS. On an iPhone, the site has to be on the Home Screen first.
+- Everyone turns them on for each device, on the first page of **Settings** or in **Settings > Requests**. They need HTTPS. On an iPhone, the site has to be on the Home Screen first.
 
 ## Activity
 
@@ -192,6 +193,9 @@ With **Library posters on the sign-in page**, posters from Radarr and Sonarr mov
 - Removing a download only removes what was still on its way.
 - Each app is asked once for everyone who is looking: Sonarr and Radarr twice a minute, SABnzbd or NZBGet every ten seconds while something downloads. With nobody here, only a few background checks go on.
 - **Keep it** protects a title in PrunerrXT.
+- **On TV** in the search shows what OpenDVR's TV guide has with that name, one line per show, after the movies and shows. Channels that can't be recorded are left out. It comes a little later than the rest, and is left out while OpenDVR doesn't answer. Answers are kept for ten minutes.
+- **Who may record** has Record and Record series there. Everyone else who may ask for shows has **Request recording** and **Request series**. Arrhouse keeps these requests itself, and whoever may record gets them in **Settings > Requests**. Approving one does the same as recording it yourself, and says so when no tuner is free.
+- A recording nobody answered ends when the program does, and a series after 30 days. Whoever asked hears when it's approved, declined, recorded, not recorded or not answered in time. Asking needs Seerr to be connected, because its rules for shows count here too.
 - TV recordings from OpenDVR have their own tab. On Home, their row follows one of your apps: the same people see it.
 
 ## Analytics

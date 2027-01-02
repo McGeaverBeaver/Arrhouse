@@ -19,7 +19,7 @@ const whose = (locals: App.Locals) => queueOf(isAdmin(locals), locals.rights);
 export const load: PageServerLoad = async ({ locals, url }) => ({
 	activity: await (isAdmin(locals) ? activity(locals.user!) : queueFor(locals.user!, whose(locals))), added: url.searchParams.has('added'),
 	tasks: tasksFor(locals),
-	waiting: locals.rights.includes('requests') ? waitingCount() : 0,
+	waiting: waitingCount(locals.rights),
 	backup: isAdmin(locals) && backupFailed() ? { why: lastBackup().error, mine: locals.owner } : null,
 	reports: locals.rights.includes('reports') ? reports((await sectionsFor(locals.user!)).sections) : []
 });

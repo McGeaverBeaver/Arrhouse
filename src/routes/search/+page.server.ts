@@ -4,7 +4,9 @@ import { VIEWS, type LibraryView } from '#lib/types.ts';
 import { find, genreTitle } from '#lib/server/find.ts';
 import { ROLE_ORDER } from '#lib/server/people.ts';
 import { fromLibrary, requestActions } from '#lib/server/requests.ts';
+import { askTv, recordTv } from '#lib/server/tv-requests.ts';
 import { connection } from '#lib/server/services/connections.ts';
+import { ServiceError } from '#lib/server/services/http.ts';
 import { newest, sharesKnown } from '#lib/server/services/media.ts';
 import { seerrReady } from '#lib/server/services/seerr.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -23,7 +25,7 @@ export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 		genres: person ? [] : genres.filter((g) => g.exact).map((g) => ({ title: genreTitle(g), href: g.href, tone: g.href.match(/genre=(\d+)/)![1] })),
 		q, matched, results, near,
 		connected: connection('plex') !== null, known: sharesKnown(),
-		requests: seerrReady(),
+		requests: seerrReady(), tv: connection('opendvr') !== null,
 		fresh: results.length && q ? [] : [...newest('movie', sections, 4), ...newest('show', sections, 4)].map(fromLibrary),
 		outside: outside()
 	};
@@ -31,6 +33,17 @@ export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 
 export const actions: Actions = {
 	request: requestActions.request,
+	/** Records something from the TV guide, or asks for it. */
+	tv: async ({ request, locals }) => {
+		const data = await request.formData();
+		try {
+			const said = await (locals.rights.includes('tv') ? recordTv(locals.user!, data) : askTv(locals.user!, data));
+			return said.ok ? { slug: '', ...said } : fail(400, { slug: '', ...said });
+		} catch (error) {
+			if (!(error instanceof ServiceError)) throw error;
+			return fail(400, { slug: '', ok: false, message: locals.rights.includes('tv') ? error.message : 'That didn’t work. Please try again in a few minutes.' });
+		}
+	},
 	/** Each browser remembers its own, as in the Library. */
 	view: async ({ request, cookies, url }) => {
 		const view = text(await request.formData(), 'view');

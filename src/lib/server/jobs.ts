@@ -16,6 +16,7 @@ import { syncLibrary } from './services/media.js';
 import { afterReading, refreshRequests } from './services/seerr.js';
 import { refreshSeasons } from './services/seasons.js';
 import { refreshPopular } from './services/history.js';
+import { settleTv } from './tv-requests.js';
 import { checkUpdateWhenDue } from './update.js';
 
 const tellNews = () => void tellAboutRequests().catch((error) => console.error('Notifications failed:', error instanceof Error ? error.message : error));
@@ -67,7 +68,10 @@ export function startJobs() {
 	every(60, async () => void markAddress());
 	every(30, refreshKnown);
 	void prepareLibrary().then(() => every(60, () => keepPosters().catch((error) => console.error('The posters could not be kept:', error instanceof Error ? error.message : error))));
-	every(2, refreshRecordings, 10);
+	every(2, async () => {
+		await refreshRecordings();
+		settleTv();
+	}, 10);
 	every(15, refreshPopular);
 	every(5, async () => void (await agreeWithSeerr().catch((error) => console.error('Permissions in Seerr could not be checked:', error instanceof Error ? error.message : error))));
 	afterReading(tellNews);

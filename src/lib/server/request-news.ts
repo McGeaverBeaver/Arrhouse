@@ -57,17 +57,17 @@ export async function tellAboutRequests() {
 	for (const person of people) {
 		const account = await accountFor(person).catch(() => null);
 		const mine = (r: Request) => account !== null && r.requestedBy.id === account.id;
-		for (const { r, here } of ready.filter(({ r }) => mine(r))) await tell(person.id, { ...(await about(r)), body: here ? 'It’s ready to watch.' : `It’s downloaded, but not in ${serverName()} yet.` });
+		for (const { r, here } of ready.filter(({ r }) => mine(r))) await tell(person.id, { kind: 'ready', ...(await about(r)), body: here ? 'It’s ready to watch.' : `It’s downloaded, but not in ${serverName()} yet.` });
 		for (const { r, news } of decided) {
 			if (news === 'waiting' || !mine(r) || decidedBy.get(r.id) === person.id) continue;
-			await tell(person.id, { ...(await about(r)), body: news === 'approved' ? 'Your request was approved. You’ll hear when it’s ready to watch.' : 'Your request was declined.' });
+			await tell(person.id, { kind: 'decided', ...(await about(r)), body: news === 'approved' ? 'Your request was approved. You’ll hear when it’s ready to watch.' : 'Your request was declined.' });
 		}
 		if (!couldHave(person, 'requests')) continue;
 		const waiting = decided.filter(({ r, news }) => news === 'waiting' && !mine(r)).map(({ r }) => r);
-		if (waiting.length > MOST) await tell(person.id, { title: `${waiting.length} new requests`, body: 'They wait for approval.', url: '/requests' }, 'requests');
+		if (waiting.length > MOST) await tell(person.id, { kind: 'requests', title: `${waiting.length} new requests`, body: 'They wait for approval.', url: '/requests' }, 'requests');
 		else for (const r of waiting) {
 			const which = partOf(r);
-			await tell(person.id, { title: (await about(r)).title, body: `${nameOf(r)} asked for ${which ? which.replace(/^S/, 's') : 'it'}. It’s waiting for your approval.`, url: '/requests' }, 'requests');
+			await tell(person.id, { kind: 'requests', title: (await about(r)).title, body: `${nameOf(r)} asked for ${which ? which.replace(/^S/, 's') : 'it'}. It’s waiting for your approval.`, url: '/requests' }, 'requests');
 		}
 	}
 	for (const { r } of decided) decidedBy.delete(r.id);
@@ -83,6 +83,6 @@ export async function tellCancelled(list: Request[], title: string, except: stri
 	const accounts = new Set(list.map((r) => r.requestedBy.id));
 	for (const person of subscribers()) {
 		const account = await accountFor(person).catch(() => null);
-		if (account && accounts.has(account.id) && person.id !== except) await tell(person.id, { title, body: 'Your request was cancelled.', url: `/title/${list[0].type}-${list[0].media.tmdbId}` });
+		if (account && accounts.has(account.id) && person.id !== except) await tell(person.id, { kind: 'decided', title, body: 'Your request was cancelled.', url: `/title/${list[0].type}-${list[0].media.tmdbId}` });
 	}
 }

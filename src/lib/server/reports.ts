@@ -65,7 +65,7 @@ export function report(user: SessionUser, key: string, sections: string[], data:
 	if (mine.length >= MOST) return no('You have reported a lot already. Please wait until some of it is fixed.');
 	db.prepare('INSERT INTO reports (user_id, who, key, title, what, note, season, episode, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(user.id, user.name, key, item.title, what, note, season, episode, Date.now());
 	// Sending may take a while, and the person doesn't have to wait for it.
-	void tellThose('reports', { title: whole({ title: item.title, season, episode }), body: `${user.name}: ${TROUBLES[what as keyof typeof TROUBLES]}`, url: '/activity' }, user.id);
+	void tellThose('reports', { kind: 'reports', title: whole({ title: item.title, season, episode }), body: `${user.name}: ${TROUBLES[what as keyof typeof TROUBLES]}`, url: '/activity' }, user.id);
 	return { ok: true, message: 'Thank you. It was passed on, and someone will look at it.' };
 }
 
@@ -75,6 +75,6 @@ export function closeReport(id: number, fixed: boolean, admin: string): Said {
 	if (!r) return { ok: false, message: 'Someone already took care of that one.' };
 	db.prepare('UPDATE reports SET done = ? WHERE id = ?').run(Date.now(), id);
 	audit(admin, `${fixed ? 'Fixed' : 'Dismissed'} the problem ${r.who} reported with ${whole(r)}`);
-	if (fixed) void tell(r.user_id, { title: whole(r), body: 'The problem you reported is fixed.', url: `/title/${r.key}` });
+	if (fixed) void tell(r.user_id, { kind: 'fixed', title: whole(r), body: 'The problem you reported is fixed.', url: `/title/${r.key}` });
 	return { ok: true, message: fixed ? `Done. ${r.who} hears about it if their notifications are on.` : 'Taken off the list.' };
 }

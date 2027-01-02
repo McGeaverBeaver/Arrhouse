@@ -1,10 +1,12 @@
 import { fail, type RequestEvent } from '@sveltejs/kit';
 import { audit } from '#lib/server/db.ts';
 import { text } from '#lib/server/form.ts';
+import type { SessionUser } from '#lib/types.ts';
 import type { Done } from '#lib/server/services/activity.ts';
 import { connection } from '#lib/server/services/connections.ts';
 import { ServiceError } from '#lib/server/services/http.ts';
-import { cancelOne, findOnTv, recordOne, recordSeries, stopSeries, tvPlan } from '#lib/server/services/tv.ts';
+import { cancelOne, findOnTv, stopSeries, tvPlan } from '#lib/server/services/tv.ts';
+import { recordFor } from '#lib/server/tv-requests.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const or = <T>(work: Promise<T>) =>
@@ -24,13 +26,13 @@ export const load: PageServerLoad = async ({ url }) => {
 	};
 };
 
-const act = (work: (data: FormData) => Promise<Done> | null) => async ({ request, locals }: RequestEvent) => {
-	const done = work(await request.formData());
+const act = (work: (data: FormData, user: SessionUser) => Promise<Done | { ok: boolean; message: string }> | null) => async ({ request, locals }: RequestEvent) => {
+	const done = work(await request.formData(), locals.user!);
 	if (!done) return fail(400, { ok: false, message: 'That didn’t work. Reload the page and try again.' });
 	try {
-		const { message, log } = await done;
-		audit(locals.user!.name, log);
-		return { ok: true, message };
+		const said = await done;
+		if ('log' in said) audit(locals.user!.name, said.log);
+		return { ok: true, message: said.message };
 	} catch (error) {
 		if (!(error instanceof ServiceError)) throw error;
 		return fail(400, { ok: false, message: error.message });
@@ -38,13 +40,13 @@ const act = (work: (data: FormData) => Promise<Done> | null) => async ({ request
 };
 
 export const actions: Actions = {
-	record: act((d) => {
+	record: act((d, user) => {
 		const [channel, airing] = [text(d, 'channel'), Number(text(d, 'airing'))];
-		return /^[\w.-]{1,20}$/.test(channel) && Number.isInteger(airing) && airing > 0 ? recordOne(channel, airing) : null;
+		return /^[\w.-]{1,20}$/.test(channel) && Number.isInteger(airing) && airing > 0 ? recordFor(user, { title: '', series: '', channel, airing }) : null;
 	}),
-	series: act((d) => {
+	series: act((d, user) => {
 		const [title, series] = [text(d, 'title'), text(d, 'series')];
-		return title && title.length < 300 && series.length < 100 ? recordSeries(title, series) : null;
+		return title && title.length < 300 && series.length < 100 ? recordFor(user, { title, series, channel: '', airing: 0 }) : null;
 	}),
 	cancel: act((d) => (text(d, 'id') ? cancelOne(text(d, 'id')) : null)),
 	stop: act((d) => (text(d, 'id') ? stopSeries(text(d, 'id')) : null))

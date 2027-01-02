@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.85
+
+- **On TV** in the search. With OpenDVR connected, the results also show what is coming up on TV with that name, and you can record it there.
+- **Request recording.** People who can't record themselves can ask for an episode or a whole series. Whoever may record approves it in Requests, and the person hears what came of it.
+- **Choose your notifications** on the first page of Settings, with a switch for each kind.
+
 ## 1.0.84
 
 - **Leaving soon** on Home, for admins and whoever manages movies or shows, when PrunerrXT is connected. It shows what is about to be removed and when. Press a title to keep it, always keep it, or delete it now. Its own page says it too. Nobody else sees any of this.

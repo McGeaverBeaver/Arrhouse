@@ -1,3 +1,4 @@
+import type { OnTvShow } from '#lib/types.ts';
 import { runtime } from '../text.js';
 import type { Done } from './activity.js';
 import { connection } from './connections.js';
@@ -10,9 +11,9 @@ import { askDvr, clock, complete, listDvr, readRecordings, refreshRecordings, ty
  * finished is ever passed on.
  */
 
-interface Pass { id: string; title?: string; seriesId?: string; channel?: string; newOnly?: boolean; paused?: boolean; kind?: string; days?: number[]; date?: string; timeOfDay?: string }
+export interface Pass { id: string; title?: string; seriesId?: string; channel?: string; newOnly?: boolean; paused?: boolean; kind?: string; days?: number[]; date?: string; timeOfDay?: string }
 interface Program { start: number; end: number; title: string; episodeTitle?: string; episodeNumber?: string; synopsis?: string; seriesId?: string; new?: boolean }
-interface Hit { channel: string; channelName?: string; program: Program }
+export interface Hit { channel: string; channelName?: string; program: Program }
 interface Channel { guideNumber: string; drm?: boolean }
 
 export interface Airing { channel: string; airing: number; title: string; line: string; text: string; series: string; /** Already on the list. */ planned: boolean }
@@ -38,7 +39,7 @@ const passes = async () => listDvr<Pass>(...dvr(), RULES);
 const locked = async () => new Set((await listDvr<Channel>(...dvr(), '/api/channels')).filter((c) => c.drm).map((c) => c.guideNumber));
 
 /** "Tomorrow, 8:00 PM" */
-function when(at: number): string {
+export function when(at: number): string {
 	const [then, today] = [new Date(at), new Date()];
 	const days = Math.round((+new Date(then.getFullYear(), then.getMonth(), then.getDate()) - +new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 864e5);
 	const day = days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : then.toLocaleDateString('en-US', days < 7 ? { weekday: 'long' } : { weekday: 'short', month: 'short', day: 'numeric' });
@@ -67,6 +68,7 @@ export async function tvPlan(): Promise<{ planned: Planned[]; series: Series[] }
 	};
 }
 
+const lineOf = (channel: string, name: string | undefined, p: Program) => words(p.start * 1000 <= Date.now() ? `On now, until ${clock(p.end * 1000)}` : when(p.start * 1000), name || channel, runtime((p.end - p.start) * 1000), p.new && 'New', [p.episodeNumber, p.episodeTitle].filter(Boolean).join(' '));
 const MOST = 40;
 export async function findOnTv(q: string): Promise<{ list: Airing[]; more: boolean }> {
 	// The first search of the day can make it fetch the guide.
@@ -80,15 +82,69 @@ export async function findOnTv(q: string): Promise<{ list: Airing[]; more: boole
 		more: hits.length > MOST,
 		list: hits.slice(0, MOST).map(({ channel, channelName, program: p }) => ({
 			channel, airing: p.start, title: p.title, series: p.seriesId ?? '', text: p.synopsis ?? '',
-			line: words(p.start * 1000 <= Date.now() ? `On now, until ${clock(p.end * 1000)}` : when(p.start * 1000), channelName || channel, runtime((p.end - p.start) * 1000), p.new && 'New', [p.episodeNumber, p.episodeTitle].filter(Boolean).join(' ')),
+			line: lineOf(channel, channelName, p),
 			planned: planned.some((r) => r.channel === channel && r.airing === p.start)
 		}))
 	};
 }
 
+// ---- For the search page, where everyone looks.
+
+/** The guide hardly changes within minutes, and many people can look for the same. */
+const GOOD = 10 * 60_000;
+const REST = 60_000;
+const guides = new Map<string, { until: number; value: Promise<Hit[]> }>();
+/** What can be recorded, and is called that. */
+export function guide(q: string): Promise<Hit[]> {
+	const [url, token] = dvr();
+	const wanted = q.toLowerCase().split(/\s+/).filter(Boolean);
+	const key = JSON.stringify([url, token, wanted]);
+	const old = guides.get(key);
+	if (old && Date.now() < old.until) return old.value;
+	const value = Promise.all([listDvr<Hit>(url, token, '/api/guide/search', { query: { q, limit: '100' }, timeout: 60_000 }), locked()]).then(([found, closed]) => {
+		const once = new Map(found.filter((h) => !closed.has(h.channel) && wanted.every((w) => h.program.title.toLowerCase().includes(w))).map((h) => [`${h.channel} ${h.program.start}`, h]));
+		return [...once.values()].sort((a, b) => a.program.start - b.program.start);
+	});
+	const mine = { until: Date.now() + GOOD, value };
+	guides.delete(key);
+	guides.set(key, mine);
+	if (guides.size > 100) guides.delete(guides.keys().next().value!);
+	value.catch(() => void (mine.until = Date.now() + REST));
+	return value;
+}
+/** What is on the list already. */
+let lists: { until: number; of: string; value: Promise<{ planned: Recording[]; rules: Pass[] }> } | null = null;
+export function onTheList() {
+	const of = dvr().join(' ');
+	if (lists && lists.of === of && Date.now() < lists.until) return lists.value;
+	const value = Promise.all([upcoming(), passes()]).then(([planned, rules]) => ({ planned, rules }));
+	value.catch(() => {});
+	lists = { until: Date.now() + 30_000, of, value };
+	return value;
+}
+export const isPlanned = (planned: Recording[], channel: string, airing: number) => planned.find((r) => r.channel === channel && r.airing === airing);
+
+const SHOWS = 20;
+const TIMES = 12;
+const PLANNED = 'Will be recorded';
+/** One line per show, with the times it is on. */
+export async function onTv(q: string): Promise<OnTvShow[]> {
+	const [hits, { planned, rules }] = await Promise.all([guide(q), onTheList()]);
+	const shows = new Map<string, OnTvShow>();
+	for (const { channel, channelName, program: p } of hits) {
+		if (p.end * 1000 <= Date.now()) continue;
+		const key = p.seriesId || p.title.toLowerCase();
+		const show = shows.get(key) ?? { title: p.title, series: p.seriesId ?? '', state: rules.some((r) => brings(r, p.title, p.seriesId ?? '')) ? 'New episodes are recorded' : '', times: [] };
+		shows.set(key, show);
+		if (show.times.length < TIMES) show.times.push({ channel, airing: p.start, line: lineOf(channel, channelName, p), state: isPlanned(planned, channel, p.start) ? PLANNED : '' });
+	}
+	return [...shows.values()].slice(0, SHOWS);
+}
+
 export async function recordOne(channel: string, airing: number): Promise<Done> {
 	if ((await locked()).has(channel)) throw new ServiceError('That channel is copy-protected, so it can’t be recorded.');
 	const answer = await askDvr<Recording>(...dvr(), RECORDINGS, { method: 'POST', body: { channel, airing } });
+	lists = null;
 	if (!answer?.id) throw new ServiceError('OpenDVR didn’t say whether that worked. Look under Coming up.');
 	const r = complete(answer);
 	void refreshRecordings();
@@ -104,10 +160,11 @@ export async function recordOne(channel: string, airing: number): Promise<Done> 
 	return { message, log: `Set ${r.title} on ${r.channelName || r.channel || channel} to record` };
 }
 
+const brings = (p: Pass, title: string, seriesId: string) => !p.paused && ((seriesId !== '' && p.seriesId === seriesId) || p.title?.toLowerCase() === title.toLowerCase());
 export async function recordSeries(title: string, seriesId: string): Promise<Done> {
-	const same = (p: Pass) => !p.paused && ((seriesId !== '' && p.seriesId === seriesId) || p.title?.toLowerCase() === title.toLowerCase());
-	if ((await passes()).some(same)) throw new ServiceError(`New episodes of ${title} are already recorded.`);
+	if ((await passes()).some((p) => brings(p, title, seriesId))) throw new ServiceError(`New episodes of ${title} are already recorded.`);
 	await askDvr(...dvr(), RULES, { method: 'POST', body: { title, newOnly: true, keep: 0, ...(seriesId && { seriesId }) } });
+	lists = null;
 	return { message: `Every new episode of ${title} will be recorded.`, log: `Set every new episode of ${title} to record` };
 }
 
@@ -126,6 +183,7 @@ export async function cancelOne(id: string): Promise<Done> {
 	// It could finish while we ask, and then its file would be deleted.
 	if (r.end * 1000 - Date.now() < 60_000) throw new ServiceError(`${r.title} is almost done, so it was left to finish.`);
 	await askDvr(...dvr(), path, { method: 'DELETE' });
+	lists = null;
 	void refreshRecordings();
 	return r.status === 'recording'
 		? { message: `${r.title} stopped recording, and what was recorded so far is gone.`, log: `Stopped recording ${r.title}` }
@@ -136,6 +194,7 @@ export async function stopSeries(id: string): Promise<Done> {
 	const p = (await passes()).find((x) => x.id === id);
 	if (!p) throw new ServiceError('That series isn’t on the list anymore.');
 	await askDvr(...dvr(), one(RULES, id), { method: 'DELETE' });
+	lists = null;
 	void refreshRecordings();
 	const title = p.title || 'That series';
 	return { message: `${title} isn’t recorded anymore. What was already recorded stays.`, log: `Stopped recording the series ${title}` };

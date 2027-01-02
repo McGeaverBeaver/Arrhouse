@@ -99,12 +99,17 @@ export async function tryDvr(url: string, token: string): Promise<string> {
 }
 
 let kept: Recording[] = [];
+/** When that was read, or 0 after it couldn't be. */
+let readAt = 0;
+export const recordings = () => ({ list: kept, at: readAt });
 
 export async function refreshRecordings() {
 	const c = connection('opendvr');
 	try {
 		kept = c ? await readRecordings(c.url, c.key, 'library') : [];
+		readAt = c ? Date.now() : 0;
 	} catch (error) {
+		readAt = 0;
 		console.error('Recordings could not be updated:', error instanceof Error ? error.message : error);
 	}
 }

@@ -459,3 +459,15 @@ export interface LastPlays {
 	/** By `titleMark`, for a title that was added again and got another key. */
 	titles: Map<string, number>;
 }
+
+export type AlertKind = 'decided' | 'ready' | 'recordings' | 'fixed' | 'requests' | 'tv' | 'reports' | 'backups';
+/** One of the notifications in Settings. */
+export interface AlertRow { kind: AlertKind; name: string; /** For running the site, and not about what they asked for themselves. */ site: boolean; on: boolean }
+
+/** How a recording that somebody asked for stands. */
+export const TV_STATES = ['waiting', 'approved', 'declined', 'recorded', 'late', 'failed'] as const;
+export type TvState = (typeof TV_STATES)[number];
+export interface TvCardRow { id: number; title: string; line: string; who: string; state: TvState; text: string; /** Only while it waits for them. */ canDecide: boolean; canCancel: boolean }
+/** What the TV guide has for a search. */
+export interface OnTvTime { channel: string; airing: number; line: string; /** Empty when it can be recorded or asked for. */ state: string }
+export interface OnTvShow { title: string; series: string; /** The same for every new episode. */ state: string; times: OnTvTime[] }
