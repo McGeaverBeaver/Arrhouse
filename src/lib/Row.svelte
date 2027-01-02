@@ -1,13 +1,14 @@
-<script lang="ts" generics="T extends Card & { href?: string; badge?: string }">
+<script lang="ts" generics="T extends Card & { href?: string; badge?: string; run?: Run | '' }">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import type { Snippet } from 'svelte';
 	import { fromAction } from 'svelte/attachments';
-	import type { Card } from './types.js';
+	import type { Card, Run } from './types.js';
 	import { glide, step } from './glide.ts';
 	import { plain } from './plain.ts';
 	import KindMark from './KindMark.svelte';
 	import Poster from './Poster.svelte';
-	let { title, cards, side, pick, beside, wide = false, others = '', href = '', tile, mixed = false }: { title: string; /** The whole list. */ href?: string; /** Whether movies and shows can both be in it. */ mixed?: boolean; /** Next to the name. */ beside?: Snippet; /** Instead of a poster with the title under it. */ tile?: Snippet<[T]>; cards: T[] | null; /** To the right of the title. */ side?: Snippet<[T]>; pick?: (card: T) => void; wide?: boolean; /** Which row to show others in, when there are any. */ others?: string } = $props();
+	import Running from './Running.svelte';
+	let { title, cards, side, pick, beside, wide = false, dated = false, others = '', href = '', tile, mixed = false }: { title: string; /** The whole list. */ href?: string; /** Whether movies and shows can both be in it. */ mixed?: boolean; /** Next to the name. */ beside?: Snippet; /** Instead of a poster with the title under it. */ tile?: Snippet<[T]>; cards: T[] | null; /** To the right of the title. */ side?: Snippet<[T]>; pick?: (card: T) => void; wide?: boolean; /** Says "Movie · 2012" under the title, as the search does. */ dated?: boolean; /** Which row to show others in, when there are any. */ others?: string } = $props();
 	let busy = $state(false);
 	const again = () => {
 		busy = true;
@@ -61,6 +62,7 @@
 				{#if tile}<span class="pic">{@render tile(c)}</span>{:else}
 				<span class="pic"><Poster src={wide ? c.backdrop : c.poster} title={c.title} {wide} />{#if c.badge}<span class="badge">{c.badge}</span>{/if}{#if mixed}<KindMark of={c} />{/if}</span>
 				<span class="title"><h3>{c.title}</h3>{@render side?.(c)}</span>
+				{#if dated}<span class="note dated"><span>{c.meta.split(' · ').slice(0, 2).join(' · ')}</span>{#if c.run}<Running run={c.run} small />{/if}</span>{/if}
 				{#if c.note}<span class="note">{c.note}</span>{/if}
 				{/if}
 			</a>
@@ -190,6 +192,10 @@
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
+	}
+	.dated {
+		display: flex;
+		gap: 8px;
 	}
 	.title {
 		display: flex;

@@ -2,6 +2,8 @@
 
 ## 1.0.83
 
+- **Ready to watch** now only shows once a title really is in Plex or Jellyfin, and the notification waits for that too. Until then your requests say "Downloaded, but not in Plex yet", the same as the page of the title.
+- The **year** is under every title on the page of an actor or a studio, in a movie series and in More like this.
 - **See all movies and shows** on the page of an actor or director shows everything they were in or worked on, with the filters of the search page. A new **Role** filter has what that person did, such as actor, producer or stunts. Searching for their name shows the same titles.
 - The **Actor or director** filter also counts what somebody only produced, wrote or did another job for, and says which.
 - Studios and channels have a button for all of their movies or shows.

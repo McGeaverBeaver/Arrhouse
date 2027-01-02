@@ -136,7 +136,7 @@
 			</div>
 		</section>
 	{/if}
-	{#if series.value}<section class="shelf"><ToAsk title={series.value.place.name} cards={series.value.cards} pick={(key) => (pickedKey = key)} /></section>{/if}
+	{#if series.value}<section class="shelf"><ToAsk title={series.value.place.name} cards={series.value.cards} dated pick={(key) => (pickedKey = key)} /></section>{/if}
 	{#if more && (more.cast.length || more.made.length || more.seasons.length)}
 			<div class={['pad cols', !more.seasons.length && 'one']}>
 				{#if more.seasons.length}
@@ -172,7 +172,7 @@
 				{/if}
 			</div>
 	{/if}
-	{#if others?.length}<section class="shelf"><ToAsk title="More like this" cards={others} pick={(key) => (pickedKey = key)} /></section>{/if}
+	{#if others?.length}<section class="shelf"><ToAsk title="More like this" cards={others} dated pick={(key) => (pickedKey = key)} /></section>{/if}
 	{/if}
 </main>
 <Preview bind:peek={() => (picked ? fromFound(picked) : null), () => (pickedKey = '')} />

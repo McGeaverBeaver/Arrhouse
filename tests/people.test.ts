@@ -56,7 +56,7 @@ it('shows a person with what is here, what is popular, and what is like it', asy
 	const v = await as(PEOPLE.friend);
 	const { html, status } = await v.go('/person/71');
 	expect(status).toBe(200);
-	for (const words of ['Ruth Hallam', 'Actor and director · Born 1984', 'She began on stage.', '/img/new/portrait/ruth.jpg', 'Popular with Ruth Hallam']) expect(html).toContain(words);
+	for (const words of ['Ruth Hallam', 'Actor and director · Born 1984', 'She began on stage.', '/img/new/portrait/ruth.jpg', 'Popular with Ruth Hallam', 'Movie · 2026']) expect(html).toContain(words);
 	// One evening as a guest comes last, and isn't what somebody is popular for.
 	expect(keys(html, 'ready')).toEqual(['101', '201']);
 	expect(html).toContain('note:"Ada"');

@@ -13,7 +13,7 @@ import { fameOf, imdbRating } from './known.js';
 import { normalise, plural } from './text.js';
 import { inTurn } from './turns.js';
 import {
-	accountFor, accountName, allowAgain, allRequests, ask, asOne, away, block, blockedTitles, isBlocked, isDeclined, decide, describe, furthest, inLibrary, isGone, isOpen, isPending, isReady, knowSeries, longDate, mayRequest, placeInSeries, quotas, series, titlesLike, qualitiesFor, refreshAfterChange, removeRequests, requestsStatus, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, streamsOf, titleDetails, titleStatus, tmdbId, toTitle,
+	accountFor, accountName, allowAgain, allRequests, ask, asOne, away, block, blockedTitles, isBlocked, isDeclined, decide, describe, furthest, inLibrary, isGone, isOpen, isPending, isReady, knowSeries, notInYet, longDate, mayRequest, placeInSeries, quotas, series, titlesLike, qualitiesFor, refreshAfterChange, removeRequests, requestsStatus, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, streamsOf, titleDetails, titleStatus, tmdbId, toTitle,
 	type Account, type Company, type Details, type Kind, type Outcome, type Request, type Title
 } from './services/seerr.js';
 import { ServiceError } from './services/http.js';
@@ -21,7 +21,8 @@ import { askEpisodes, decideEpisodes, episodesReady, episodesToAsk, takeBackEpis
 import { canStop, stop } from './services/gone.js';
 import { runOf } from './services/running.js';
 import { learnSeasons, runOfItem } from './services/seasons.js';
-import { details, playUrl, sectionsFor, type Item } from './services/media.js';
+import { details, libraryKnown, playUrl, sectionsFor, type Item } from './services/media.js';
+import { isLanding } from './landing.js';
 
 /** Who a person is to Seerr, and why not when they can't request. */
 export interface Asker { account: Account | null; problem: '' | 'off' | 'down' | 'unmatched'; may: Record<Kind, boolean>; /** What they may see of the library. */ sections: string[] }
@@ -301,6 +302,17 @@ function part(list: Request[]): string {
 	].join(' · ');
 }
 
+/** What a request says in a list, the same as the page of its title. */
+function standing(r: Request, t: Title, plays: boolean, mine: boolean, sections: string[]): Status {
+	const status = describe(r, t.date);
+	if (status.state !== 'ready') return status;
+	if (isLanding(r)) return notInYet();
+	if (plays || !libraryKnown()) return status;
+	const there = away(t, sections);
+	// It may be in a part of the library that isn't shared with this person.
+	return there.state === 'approved' ? there : mine ? status : { ...status, text: 'In the library' };
+}
+
 export async function cards(list: Request[], asker: Asker, sections: string[], decides: boolean): Promise<RequestCard[]> {
 	const made = await Promise.all(
 		list.map(async (r) => {
@@ -314,8 +326,7 @@ export async function cards(list: Request[], asker: Asker, sections: string[], d
 			return {
 				id: r.id, href: `/title/${item?.key ?? `${r.type}-${t.id}`}`, title: t.title, poster: t.poster, part: partOf(r),
 				who: r.requestedBy.id === asker.account?.id ? 'you' : nameOf(r),
-				// It may be in a part of the library that isn't shared with this person.
-				status: isReady(r) && !isGone(r) && !item && r.requestedBy.id !== asker.account?.id ? { ...describe(r), text: 'In the library' } : describe(r, t.date),
+				status: standing(r, t, item !== undefined, r.requestedBy.id === asker.account?.id, sections),
 				canStop: deciding ? slugOf(r) : '', hears: false,
 				canCancel: r.requestedBy.id === asker.account?.id && canStop(r), started: !isPending(r),
 				canDecide: deciding, qualities: q?.list ?? [], usual: q?.list.find((x) => x.id === (r.profileId || q.usual))?.name ?? '',
@@ -327,15 +338,17 @@ export async function cards(list: Request[], asker: Asker, sections: string[], d
 }
 
 export const isActive = (r: Request) => isOpen(r) && !isReady(r);
+/** Somebody is still waiting for it, if only for Plex or Jellyfin. */
+export const isAwaited = (r: Request) => isActive(r) || isLanding(r);
 
 /** One card per title that someone is still waiting for, with everyone who asked for it. */
 export async function activeCards(asker: Asker, sections: string[], admin: boolean, most: number): Promise<{ list: RequestCard[]; total: number }> {
 	const titles = new Map<string, Request[]>();
-	for (const r of allRequests().filter(isActive)) titles.set(`${r.type}-${r.media.tmdbId}`, [...(titles.get(`${r.type}-${r.media.tmdbId}`) ?? []), r]);
+	for (const r of allRequests().filter(isAwaited)) titles.set(`${r.type}-${r.media.tmdbId}`, [...(titles.get(`${r.type}-${r.media.tmdbId}`) ?? []), r]);
 	const groups = [...titles.values()]
 		// Those are right above, with their buttons.
 		.filter((all) => !admin || !all.every(isPending))
-		.map((all) => all.map((r) => ({ r, status: describe(r) })).sort((a, b) => furthest(a.status, b.status)))
+		.map((all) => all.map((r) => ({ r, status: isLanding(r) ? { ...notInYet(), state: 'downloading' as const } : describe(r) })).sort((a, b) => furthest(a.status, b.status)))
 		.sort((a, b) => furthest(a[0].status, b[0].status) || Date.parse(b[0].r.createdAt) - Date.parse(a[0].r.createdAt) || b[0].r.id - a[0].r.id);
 	const made = await cards(groups.slice(0, most).map((g) => g[0].r), asker, sections, admin);
 	const hear = admin ? await listeners() : new Set<number>();

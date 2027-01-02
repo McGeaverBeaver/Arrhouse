@@ -480,10 +480,12 @@ export function describe(r: Request, date = '', season?: number): Status {
 const ORDER = ['stuck', 'downloading', 'approved', 'waiting'];
 export const furthest = (a: Status, b: Status) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state);
 
+/** The file is there, and Plex or Jellyfin hasn't added it yet. */
+export const notInYet = (): Status => ({ state: 'approved', step: 3, text: `Downloaded, but not in ${serverName()} yet`, percent: null });
 /** Seerr says that there is a copy, and this person can't watch it. */
 export function away(t: Pick<Title, 'kind' | 'id' | 'title' | 'year'>, sections: string[]): Status {
 	const at = whereabouts(t.kind === 'movie' ? 'movie' : 'show', t.id, t.title, Number(t.year), sections);
-	if (at === 'absent') return { state: 'approved', step: 3, text: `Downloaded, but not in ${serverName()} yet`, percent: null };
+	if (at === 'absent') return notInYet();
 	return { state: 'elsewhere', step: 0, text: at === 'hidden' ? 'Not shared with you' : 'In the library', percent: null };
 }
 

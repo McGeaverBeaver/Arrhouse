@@ -309,6 +309,13 @@ export const onServer = (type: 'movie' | 'show', tmdb: number, title: string, ye
 	db.prepare("SELECT 1 FROM items WHERE type = ? AND ((' ' || guids || ' ') LIKE ? OR (search = ? AND abs(coalesce(year, 0) - ?) < 2)) LIMIT 1")
 		.get(type, `% tmdb://${tmdb} %`, ' ' + normalise(title), year || 0) !== undefined;
 
+/** Every copy of a title, in any library. Without a number from TMDB it goes by its name, when that is given. */
+export const onShelf = (type: 'movie' | 'show', tmdb: number, title = '', year = 0): string[] =>
+	(db.prepare("SELECT key FROM items WHERE type = ? AND ((' ' || guids || ' ') LIKE ? OR (? != '' AND guids NOT LIKE '%tmdb://%' AND search = ? AND abs(coalesce(year, 0) - ?) < 2))")
+		.all(type, `% tmdb://${tmdb} %`, title, ' ' + normalise(title), year || 0) as { key: string }[]).map((i) => i.key);
+/** Before the library was read for the first time, nothing can be said about what is missing in it. */
+export const libraryKnown = () => mediaReady() && db.prepare('SELECT 1 FROM items LIMIT 1').get() !== undefined;
+
 /**
  * Where a title is that this person can't watch, although a copy of it is said to be there: in a library that isn't shared
  * with them, or not on the server as far as it knows. One without any number from TMDB goes by its name.

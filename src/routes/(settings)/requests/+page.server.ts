@@ -1,5 +1,6 @@
 import { publicKey } from '#lib/server/push.ts';
 import { activeCards, askerFor, blockedCards, cards, isActive, own, requestActions } from '#lib/server/requests.ts';
+import { isLanding } from '#lib/server/landing.ts';
 import { sectionsFor } from '#lib/server/services/media.ts';
 import { allRequests, isPending, isReady, requestsStatus } from '#lib/server/services/seerr.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -18,7 +19,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const [waiting, active, done, yours, blocked] = await Promise.all([
 		decides && all ? make(allRequests().filter(isPending)) : [],
 		all ? activeCards(asker, sections, decides, url.searchParams.has('every') ? Infinity : MOST) : { list: [], total: 0 },
-		all ? cards(allRequests().filter((r) => (decides ? !isActive(r) : isReady(r))).slice(0, 12), asker, sections, decides) : [],
+		all ? cards(allRequests().filter((r) => !isLanding(r) && (decides ? !isActive(r) : isReady(r))).slice(0, 12), asker, sections, decides) : [],
 		show === 'mine' ? make(mine) : [],
 		// Null when Seerr doesn't answer.
 		show === 'blocked' && asker.problem !== 'off' ? blockedCards(asker).catch(() => null) : { list: [], total: 0 }

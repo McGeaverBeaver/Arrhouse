@@ -701,7 +701,8 @@ describe('requests', () => {
 		harp.media.status = 5;
 		harp.status = 5;
 		await reload();
-		expect((await v.go('/requests')).html).toContain('Ready to watch');
+		// Until it is in Plex, which tests/landing.test.ts goes on with.
+		expect((await v.go('/requests')).html).toContain('Downloaded, but not in Plex yet');
 	});
 
 	it('takes back a waiting request, but not an approved one', async () => {
@@ -890,8 +891,11 @@ describe('requests', () => {
 		const { v } = await as(PEOPLE.friend);
 		await v.post('/title/movie-504?/request', { title: 'movie-504' });
 		Object.assign(seerrState.requests.at(-1)!, { status: 5 }).media.status = 5;
+		const here = LIBRARY['1'].items;
+		LIBRARY['1'].items = [...here, { ...here[0], ratingKey: '150', title: 'Harlan’s Crossing', Guid: [{ id: 'tmdb://504' }] }];
 		await restart();
 		await restart();
+		LIBRARY['1'].items = here;
 		expect(pushed().map((p) => p.path)).toEqual(['/fcm/send/dana']);
 		const message = ece.decrypt(Buffer.from(pushed()[0].body, 'base64'), { version: 'aes128gcm', privateKey: phone, authSecret: auth.toString('base64url') });
 		expect(JSON.parse(String(message))).toEqual({ title: 'Harlan’s Crossing', body: 'It’s ready to watch.', url: '/title/movie-504' });

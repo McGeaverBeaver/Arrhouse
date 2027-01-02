@@ -1,9 +1,11 @@
 <script lang="ts">
 	import type { Status } from './types.js';
 	let { status }: { status: Status } = $props();
-	const did = (i: number) => i + 1 < status.step || status.step === 4;
+	const did = (i: number) => i + 1 < status.step || status.step === 4 || (landing && i === 2);
 	const now = (i: number) => i + 1 === status.step && !did(i);
-	const names = ['Requested', 'Approved', 'Downloading', 'Ready'];
+	/** The file is there, and it only has to show up in the library. */
+	const landing = $derived(status.state === 'approved' && status.step === 3);
+	const names = $derived(['Requested', 'Approved', landing ? 'Downloaded' : 'Downloading', 'Ready']);
 </script>
 
 <ol>

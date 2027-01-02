@@ -1,7 +1,8 @@
 import { atomically, db, getSetting, setSetting } from './db.js';
 import { couldHave, tell } from './push.js';
 import { decidedBy, nameOf, partOf } from './requests.js';
-import { connection } from './services/connections.js';
+import { newlyReady } from './landing.js';
+import { connection, serverName } from './services/connections.js';
 import { accountFor, allRequests, isDeclined, isPending, isReady, requestsStatus, titleDetails, type Request } from './services/seerr.js';
 
 /**
@@ -12,15 +13,6 @@ import { accountFor, allRequests, isDeclined, isPending, isReady, requestsStatus
 
 type News = 'waiting' | 'approved' | 'declined';
 const stateOf = (r: Request): News => (isPending(r) ? 'waiting' : isDeclined(r) ? 'declined' : 'approved');
-
-/** Requests that became ready since the last look. The first look only takes note, so old ones stay quiet. */
-function newlyReady(): Request[] {
-	const add = db.prepare('INSERT OR IGNORE INTO ready (request_id) VALUES (?)');
-	const fresh = allRequests().filter(isReady).filter((r) => add.run(r.id).changes > 0);
-	const first = !getSetting('ready_seeded');
-	setSetting('ready_seeded', '1');
-	return first ? [] : fresh;
-}
 
 /** What changed for the others. Another Seerr has its own numbers, so then it starts again. */
 function newlyDecided(): { r: Request; news: News }[] {
@@ -53,9 +45,9 @@ const MOST = 3;
 export async function tellAboutRequests() {
 	const { at, error, current } = requestsStatus();
 	if (error || !at || !current) return;
-	let ready: Request[] = [];
 	let decided: { r: Request; news: News }[] = [];
-	atomically(() => ([ready, decided] = [newlyReady(), newlyDecided()]));
+	atomically(() => (decided = newlyDecided()));
+	const ready = await newlyReady();
 	if (!ready.length && !decided.length) return;
 	const people = subscribers();
 	const about = async (r: Request) => {
@@ -65,7 +57,7 @@ export async function tellAboutRequests() {
 	for (const person of people) {
 		const account = await accountFor(person).catch(() => null);
 		const mine = (r: Request) => account !== null && r.requestedBy.id === account.id;
-		for (const r of ready.filter(mine)) await tell(person.id, { ...(await about(r)), body: 'It’s ready to watch.' });
+		for (const { r, here } of ready.filter(({ r }) => mine(r))) await tell(person.id, { ...(await about(r)), body: here ? 'It’s ready to watch.' : `It’s downloaded, but not in ${serverName()} yet.` });
 		for (const { r, news } of decided) {
 			if (news === 'waiting' || !mine(r) || decidedBy.get(r.id) === person.id) continue;
 			await tell(person.id, { ...(await about(r)), body: news === 'approved' ? 'Your request was approved. You’ll hear when it’s ready to watch.' : 'Your request was declined.' });

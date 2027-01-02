@@ -110,6 +110,8 @@ CREATE TABLE IF NOT EXISTS favorites (
 );
 
 CREATE TABLE IF NOT EXISTS ready (request_id INTEGER PRIMARY KEY);
+-- Downloaded, and since when it is waited for in the library.
+CREATE TABLE IF NOT EXISTS landing (request_id INTEGER PRIMARY KEY, at INTEGER NOT NULL);
 -- What was noticed about each request: that it waits, was approved, or was declined.
 CREATE TABLE IF NOT EXISTS news (request_id INTEGER NOT NULL, what TEXT NOT NULL, PRIMARY KEY (request_id, what));
 
