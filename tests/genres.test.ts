@@ -81,7 +81,7 @@ it('leads to both genres when somebody looks for romcoms', async () => {
 	}
 });
 
-it('shows what somebody was in or directed, with the filters that work on that', async () => {
+it('shows what somebody was in or worked on, with the filters that work on that', async () => {
 	const [a, b, c, d, e] = [made(11, 'movie', [COMEDY], 1, { voteAverage: 5 }), made(12, 'movie', [COMEDY, CRIME], 20), made(13, 'movie', [CRIME], 2), made(14, 'movie', [COMEDY], 3), made(15, 'tv', [COMEDY], 2)];
 	world.credits = {
 		801: { name: 'Nora Vale', cast: [{ ...a, character: 'Ida' }, { ...b, character: 'Mo' }, { ...c, character: 'Jo' }, { ...e, character: 'Self', episodeCount: 1 }], crew: [{ ...d, job: 'Producer' }] },
@@ -89,18 +89,20 @@ it('shows what somebody was in or directed, with the filters that work on that',
 	};
 	const look = async (rest: string) => (await friend.go(`/browse/popular?kind=movie&who=801-Nora+Vale${rest}`)).html;
 	const page = await look('');
-	expect(titles(page)).toEqual(['movie-11', 'movie-12', 'movie-13']);
+	expect(titles(page)).toEqual(['movie-11', 'movie-12', 'movie-13', 'movie-14']);
+	// It says what they did when they aren't in it.
+	expect(shows(page, `${now - 3} · Producer`)).toBe(true);
 	expect(shows(page, 'Movies with Nora Vale')).toBe(true);
-	expect(titles(await look(`&genre=${COMEDY}`))).toEqual(['movie-11', 'movie-12']);
+	expect(titles(await look(`&genre=${COMEDY}`))).toEqual(['movie-11', 'movie-12', 'movie-14']);
 	expect(titles(await look(`&genre=${COMEDY}&genre=${CRIME}&mix=all`))).toEqual(['movie-12']);
-	expect(titles(await look('&young=5'))).toEqual(['movie-11', 'movie-13']);
-	expect(titles(await look('&score=6-10'))).toEqual(['movie-12', 'movie-13']);
-	expect(titles(await look(`&skip=${CRIME}`))).toEqual(['movie-11']);
-	expect(titles(await look('&sort=new'))).toEqual(['movie-11', 'movie-13', 'movie-12']);
+	expect(titles(await look('&young=5'))).toEqual(['movie-11', 'movie-13', 'movie-14']);
+	expect(titles(await look('&score=6-10'))).toEqual(['movie-12', 'movie-13', 'movie-14']);
+	expect(titles(await look(`&skip=${CRIME}`))).toEqual(['movie-11', 'movie-14']);
+	expect(titles(await look('&sort=new'))).toEqual(['movie-11', 'movie-13', 'movie-14', 'movie-12']);
 	expect(titles(await look(`&year=${now - 2}`))).toEqual(['movie-13']);
 	// Both of them in one title, whoever did what.
 	const both = await look('&who=802-Otto+Brandt');
-	expect(titles(both)).toEqual(['movie-12', 'movie-13']);
+	expect(titles(both)).toEqual(['movie-12', 'movie-13', 'movie-14']);
 	expect(shows(both, 'Movies with Nora Vale and Otto Brandt')).toBe(true);
 	// A director with a genre.
 	expect(titles((await friend.go(`/browse/popular?kind=movie&who=802-Otto+Brandt&genre=${COMEDY}`)).html)).toEqual(['movie-12', 'movie-14']);
@@ -108,7 +110,7 @@ it('shows what somebody was in or directed, with the filters that work on that',
 	expect(titles((await friend.go('/browse/popular?kind=tv&who=801-Nora+Vale')).html)).toEqual([]);
 	// What can't be told there is no filter.
 	const odd = await look('&service=8&country=CA&length=0-90&age=PG&with=77-sea&studio=5-Tide');
-	expect(titles(odd)).toEqual(['movie-11', 'movie-12', 'movie-13']);
+	expect(titles(odd)).toEqual(['movie-11', 'movie-12', 'movie-13', 'movie-14']);
 	for (const word of ['service:[8]', 'age:["PG"]', 'name:"sea"', 'name:"Tide"']) expect(odd).not.toContain(word);
 	expect(world.browsed.filter((x) => x.startsWith('/discover/movies?'))).toEqual([]);
 });

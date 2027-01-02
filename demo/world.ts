@@ -231,14 +231,14 @@ const json = (value: unknown, status = 200) => Response.json(value, { status });
 const empty = (status = 204) => new Response(null, { status });
 const xml = (text: string) => new Response(`<?xml version="1.0" encoding="UTF-8"?>${text}`, { headers: { 'content-type': 'application/xml' } });
 const ART = new URL('art/', import.meta.url);
-function picture(name: string, light = false): Response {
+function picture(name: string): Response {
 	const other = [...TROUPE.map((p) => p.photo), 'ruth-face'].includes(name) ? 'people/' : [...STUDIOS, ...NETWORKS].some((s) => s.logo === name) ? 'studios/' : '';
-	if (other && name) return new Response(readFileSync(new URL(`${other}${name}${light ? '-light' : ''}.webp`, ART)), { headers: { 'content-type': 'image/webp' } });
+	if (other && name) return new Response(readFileSync(new URL(`${other}${name}.webp`, ART)), { headers: { 'content-type': 'image/webp' } });
 	const known = /^([a-z]+)(-wide)?$/.exec(name);
 	return known && ALL.some((t) => t.art === known[1]) ? new Response(readFileSync(new URL(`${name}.webp`, ART)), { headers: { 'content-type': 'image/webp' } }) : empty(404);
 }
 /** The name of a picture at the end of an address. */
-const pictureAt = (path: string) => picture(path.split('/').at(-1)!.replace(/\.\w+$/, ''), path.includes('duotone,ffffff'));
+const pictureAt = (path: string) => picture(path.split('/').at(-1)!.replace(/\.\w+$/, ''));
 const parsed = (a: Asked): unknown => (a.body ? JSON.parse(a.body) : {});
 const has = (text: string, q: string) => q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => text.toLowerCase().includes(w));
 
@@ -630,7 +630,7 @@ const seerr: Service = (a) => {
 	if (path === '/search/keyword') return json({ results: WORDS.filter((w) => has(w, q.get('query') ?? '')).map((name) => ({ id: WORDS.indexOf(name) + 1, name })) });
 	const [, field, number, all] = path.match(/^\/(person|discover\/movies\/studio|discover\/tv\/network)\/(\d+)(\/combined_credits)?$/) ?? [];
 	const who = field === 'person' && TROUPE.find((p) => p.id === Number(number));
-	if (who && all) return json({ cast: ALL.flatMap((t) => castOf(t.n).filter((c) => c.id === who.id).map((c) => ({ ...result(t), character: c.role, episodeCount: 8 }))), crew: ALL.flatMap((t) => crewOf(t.n).filter((c) => c.id === who.id).map((c) => ({ ...result(t), job: c.job }))) });
+	if (who && all) return json({ cast: ALL.flatMap((t) => castOf(t.n).filter((c) => c.id === who.id).map((c) => ({ ...result(t), character: c.role, episodeCount: 8 }))), crew: ALL.flatMap((t) => crewOf(t.n).filter((c) => c.id === who.id).map((c) => ({ ...result(t), job: c.job }))).concat(who.field === 'Acting' ? ALL.filter((t) => t.n % 9 === who.id % 9 && !castOf(t.n).some((c) => c.id === who.id)).map((t, i) => ({ ...result(t), job: ['Producer', 'Stunt Coordinator', 'Executive Producer', 'Writer'][i % 4] })) : []) });
 	if (who) return json({ id: who.id, name: who.name, birthday: `${who.born}-05-04`, knownForDepartment: who.field, biography: bioOf(who), profilePath: photoOf(who), adult: false });
 	const from = field && field !== 'person' && (field.includes('tv') ? NETWORKS : STUDIOS).find((s) => s.id === Number(number));
 	if (from) return json({ [field.includes('tv') ? 'network' : 'studio']: company(from), results: q.get('page') === '1' ? ALL.filter((t) => t.kind === (field.includes('tv') ? 'tv' : 'movie') && studioOf(t.n) === from).toSorted((x, y) => y.rating - x.rating).map(result) : [] });

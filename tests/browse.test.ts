@@ -60,10 +60,10 @@ it('shows genres at the end until somebody turns them off, also with an order fr
 });
 
 it('shows the genres on Home unless they are turned off, and asks for them once', async () => {
-	await boss.post('/settings/home?/order', { order: '-genres,movies,popular', for: 'everyone' });
+	await boss.post('/manage/home?/order', { order: '-genres,movies,popular' });
 	expect(shows((await friend.go('/')).html, 'Genres')).toBe(false);
 	expect(world.browsed.filter((b) => b.includes('genreslider'))).toEqual([]);
-	await boss.post('/settings/home?/order', { order: 'genres,movies,popular', for: 'everyone' });
+	await boss.post('/manage/home?/order', { order: 'genres,movies,popular' });
 	for (let i = 0; i < 3; i++) expect((await friend.go('/')).html).toContain('>Genres<');
 	const { html } = await friend.go('/');
 	// Two genres never have the same picture.

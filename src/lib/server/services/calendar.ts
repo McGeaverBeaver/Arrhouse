@@ -123,7 +123,7 @@ function channelOf(u: Upcoming): { channel: string; logo: string } {
 	const same = all.filter((n) => bare(n.name) === bare(u.channel));
 	const one = same.find((n) => n.name === u.channel) ?? same[0];
 	const only = !one && all.length === 1 ? all[0] : undefined;
-	const logo = picture('channel', (one ?? only)?.logo);
+	const logo = picture('station', (one ?? only)?.logo);
 	return { channel: (logo && only?.name) || u.channel, logo };
 }
 

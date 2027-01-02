@@ -6,6 +6,7 @@ import { fromLibrary, fromTitle, runFor, type Asker } from './requests.js';
 import { popularHere } from './services/history.js';
 import { PATIENCE, seenBy } from './services/seen.js';
 import { allMovies, findNumbers, newEpisodes, type Item } from './services/media.js';
+import { jobOf } from './people.js';
 import { discover, discoverSoon, genresOf, homeCountry, knowRuns, lookingUp, personOf, searchTitles, seerrReady, tmdbId, newKept, type Kind, type Title } from './services/seerr.js';
 import { runOf } from './services/running.js';
 import { runOfItem } from './services/seasons.js';
@@ -203,10 +204,13 @@ function together(a: List, b: List, sort: string): List {
 }
 
 /** What somebody did for a title that makes it one of theirs: a part in it, or directing it. */
-const MADE = ['Director', 'Creator'];
-/** What they all were in or directed. Seerr has that as a list for each of them, so the filters are applied here. */
-async function byPeople(kind: Kind, f: BrowseFilters): Promise<List> {
-	const lists = await Promise.all(f.who.map(async (w) => new Map((await personOf(w.id)).credits.filter((c) => c.title.kind === kind && ((c.part && !c.guest) || c.jobs.some((j) => MADE.includes(j)))).map((c) => [c.title.id, c.title]))));
+/** What they all were in or worked on. Seerr has that as a list for each of them, so the filters are applied here. */
+async function byPeople(kind: Kind, f: BrowseFilters, jobs: Map<number, string>): Promise<List> {
+	const lists = await Promise.all(f.who.map(async (w) => new Map((await personOf(w.id)).credits.filter((c) => c.title.kind === kind && !c.guest).map((c) => {
+		// With several people there is no room to say who did what.
+		if (f.who.length === 1) jobs.set(c.title.id, jobOf(c));
+		return [c.title.id, c.title];
+	}))));
 	const { from, to } = daysOf(f);
 	const edge = f.young ? since(f.young) : '';
 	const old = (t: Title) => t.date < edge && !(f.still && runFor('tv', t.id) === 'running');
@@ -236,7 +240,8 @@ async function keep(titles: Title[], f: BrowseFilters, { user, asker, sections }
 }
 async function gather(kind: Kind, f: BrowseFilters, viewer: Viewer, enough: number, forRow = false): Promise<{ found: { t: Title; c: Found }[]; all: boolean; failed: boolean; /** Whether everything that was watched is left out. */ sure: boolean }> {
 	let list: List;
-	if (f.who.length) list = await byPeople(kind, f);
+	const jobs = new Map<number, string>();
+	if (f.who.length) list = await byPeople(kind, f, jobs);
 	else {
 		const [languages, country] = await Promise.all([f.language ? [] : spokenBy(viewer.user, viewer.asker), f.country || (f.service.length ? homeCountry() : '')]);
 		const from = (older: boolean) => { const q = toSeerr(kind, f, languages, country, older); return pagesOf((page) => discover(kind, q, page, forRow), forRow ? ROW_DEEP : DEEP); };
@@ -256,7 +261,7 @@ async function gather(kind: Kind, f: BrowseFilters, viewer: Viewer, enough: numb
 		const begun = Date.now();
 		const kept = await keep(some, f, viewer, begun + left);
 		sure &&= kept.sure;
-		for (const x of kept.left) found.set(`${x.t.kind}-${x.t.id}`, x);
+		for (const x of kept.left) found.set(`${x.t.kind}-${x.t.id}`, jobs.get(x.t.id) ? { t: x.t, c: { ...x.c, job: jobs.get(x.t.id) } } : x);
 		left -= Date.now() - begun;
 	}
 	// A page that failed isn't the end of the list.

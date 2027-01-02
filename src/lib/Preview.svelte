@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { failed } from './failed.ts';
 	import { page } from '$app/state';
 	import { mayManage } from './rights.ts';
 	import { findTrailer } from './trailer.ts';
@@ -13,6 +14,7 @@
 	import StatusLine from './StatusLine.svelte';
 	import Trailer from './Trailer.svelte';
 	let { peek = $bindable() }: { peek: Peek | null } = $props();
+	let broken = $state('');
 	let dialog = $state<HTMLDialogElement>();
 	$effect(() => {
 		if (peek) dialog?.showModal();
@@ -52,7 +54,7 @@
 			</button>
 			{#if peek.backdrop}<div class="art"><img src={peek.backdrop} alt="" /></div>{/if}
 			<div class={['words', !peek.backdrop && 'bare']}>
-				{#if peek.poster && !peek.backdrop}<img class="poster" src={peek.poster} alt="" width="110" height="165" />{/if}
+				{#if peek.poster && !peek.backdrop && broken !== peek.poster}<img class="poster" src={peek.poster} alt="" width="110" height="165" {@attach failed(() => (broken = peek?.poster ?? ''))} />{/if}
 				<h2 id="peek">{#if at}<TitleLink href={at} title={peek.title} />{:else}{peek.title}{/if}</h2>
 				<div class="line"><p class="soft">{peek.line}</p>{#if run}<Running {run} />{/if}</div>
 				{#if peek.status}<StatusLine status={peek.status} />{/if}

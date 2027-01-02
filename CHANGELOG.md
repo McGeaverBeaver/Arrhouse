@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.83
+
+- **See all movies and shows** on the page of an actor or director shows everything they were in or worked on, with the filters of the search page. A new **Role** filter has what that person did, such as actor, producer or stunts. Searching for their name shows the same titles.
+- The **Actor or director** filter also counts what somebody only produced, wrote or did another job for, and says which.
+- Studios and channels have a button for all of their movies or shows.
+- **Default home page**, under Site in Settings, sets what everyone starts with. **Home page** is now only your own.
+- **Missing posters.** A show that TMDB has no poster of gets the one from TheTVDB, through Sonarr. Titles without any poster show their name instead of a single letter.
+- Logos of channels in the calendar are easier to read, such as white letters on a coloured tile.
+- Press the word **Calendar** on Home for the whole month.
+
 ## 1.0.82
 
 - **Genre defaults.** Choose what every genre shows you first: newest first, nothing older than ten years, a better score, no horror, or only certain studios. Everyone has their own, under **Genre defaults** on a genre's page or in Settings. **Show everything** is one press away.

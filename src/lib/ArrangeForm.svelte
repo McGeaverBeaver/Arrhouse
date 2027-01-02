@@ -2,7 +2,7 @@
 	import { keep } from './keep.ts';
 	import Sortable from './Sortable.svelte';
 	import { SECTIONS, toSave, type FavoriteRow, type RowId, type SectionId, type Shows } from './home.ts';
-	let { order, off, favorites, own, admin, personal }: { order: RowId[]; off: RowId[]; favorites: FavoriteRow[]; own: boolean; admin: boolean; personal: boolean } = $props();
+	let { order, off, favorites = [], own = false }: { order: RowId[]; off: RowId[]; /** Only for somebody's own Home. */ favorites?: FavoriteRow[]; /** Whether somebody can go back to the default. */ own?: boolean } = $props();
 
 	// Only a different order counts, so refreshing the page doesn't undo what someone is doing.
 	const saved = $derived(order.join());
@@ -48,8 +48,7 @@
 		{/snippet}
 	</Sortable>
 	<div class="acts">
-		{#if personal}<button class="btn pri" name="for" value="me">Save for me</button>{/if}
-		{#if admin}<button class={['btn', personal ? 'sec' : 'pri']} name="for" value="everyone">Save as everyone’s default</button>{/if}
+		<button class="btn pri">Save</button>
 		{#if own}<button class="txt" name="for" value="reset">Use the default order</button>{/if}
 	</div>
 </form>

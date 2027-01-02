@@ -43,18 +43,21 @@
 	const genres = $derived(many(ofKind.flatMap((r) => facts(r).genres)));
 	const years = $derived(many(ofKind.map((r) => facts(r).date.slice(0, 4))).reverse());
 	const languages = $derived(many(ofKind.map((r) => facts(r).language)));
+	/** Only what was found for this person, in a fixed order. */
+	const roles = $derived(data.roles.filter((role) => ofKind.some((r) => facts(r).roles?.includes(role))).map((value) => ({ value, label: value })));
+	const line = (r: Found) => { const [kind, year] = r.meta.split(' · '); return [...(r.job ? [] : [kind]), year, r.job].filter(Boolean).join(' · '); };
 	const has = (list: string[], ...values: string[]) => !list.length || values.some((v) => list.includes(v));
 	const SORT: Record<string, (a: Found, b: Found) => number> = {
 		new: (a, b) => facts(b).date.localeCompare(facts(a).date), old: (a, b) => (facts(a).date || '9').localeCompare(facts(b).date || '9'), score: (a, b) => facts(b).score - facts(a).score, title: (a, b) => a.title.localeCompare(b.title)
 	};
 	const fits = $derived.by(() => {
-		const some = ofKind.filter((r) => has(f.genre, ...facts(r).genres) && has(f.year, facts(r).date.slice(0, 4)) && has(f.language, facts(r).language) && (!f.where.length || f.where[0] === whereOf(r) || (f.where[0] === 'not' && whereOf(r) === 'asked')));
+		const some = ofKind.filter((r) => has(f.role, ...(facts(r).roles ?? [])) && has(f.genre, ...facts(r).genres) && has(f.year, facts(r).date.slice(0, 4)) && has(f.language, facts(r).language) && (!f.where.length || f.where[0] === whereOf(r) || (f.where[0] === 'not' && whereOf(r) === 'asked')));
 		return Object.hasOwn(SORT, f.sort) ? some.sort(SORT[f.sort]) : datedFirst(some);
 	});
-	const set = $derived([f.genre, f.year, f.where, f.language].filter((x) => x.length).length);
+	const set = $derived([f.role, f.genre, f.year, f.where, f.language].filter((x) => x.length).length);
 	const count = $derived(all.length + (outside?.people.length ?? 0) + (outside?.namesakes.length ?? 0) + (who ? 1 : 0));
 	const head = $derived(
-		!data.q ? 'New in the library' : count ? `Results for “${data.q}”` : looking ? `Looking for “${data.q}”…` : guesses.length ? `Nothing is called “${data.q}”` : outside?.failed ? `“${data.q}” isn’t in the library` : `Nothing found for “${data.q}”`
+		data.person && who ? `Everything with ${who.name}` : !data.q ? 'New in the library' : count ? `Results for “${data.q}”` : looking ? `Looking for “${data.q}”…` : guesses.length ? `Nothing is called “${data.q}”` : outside?.failed ? `“${data.q}” isn’t in the library` : `Nothing found for “${data.q}”`
 	);
 	/** A series stays in one piece, unless somebody chose another order. */
 	const groups = $derived(f.sort ? [{ series: null, titles: fits }] : inGroups(fits));
@@ -66,7 +69,7 @@
 	};
 	let bar = $state<HTMLFormElement>();
 	let unfolded = $state(false);
-	const at = (kind: string) => `?${new URLSearchParams([['q', data.q], ...(kind === 'all' ? [] : [['kind', kind]]), ...f.where.map((w) => ['where', w]), ...(f.sort ? [['sort', f.sort]] : [])])}`;
+	const at = (kind: string) => `?${new URLSearchParams([['q', data.q], ...(data.person ? [['person', String(data.person)]] : []), ...f.role.map((r) => ['role', r]), ...(kind === 'all' ? [] : [['kind', kind]]), ...f.where.map((w) => ['where', w]), ...(f.sort ? [['sort', f.sort]] : [])])}`;
 	const send = () => void goto(`/search?${new URLSearchParams([...new FormData(bar!)].filter(([, v]) => v !== '') as [string, string][])}`, { replace: true, reset: false });
 	const turn: Attachment<HTMLFormElement> = fromAction(enhance, () => () => async ({ result, update }) => void (await (result.type === 'success' ? refreshAll() : update())));
 	let pickedKey = $state('');
@@ -84,11 +87,11 @@
 				<li>
 					<a href={r.href} aria-haspopup="dialog" data-sveltekit-preload-data="off" onclick={(e) => plain(e) && (pickedKey = r.key)}>
 						{#if data.view === 'list'}
-							<strong>{r.title}</strong><span class="soft">{r.meta.split(' · ').slice(0, 2).join(' · ')}</span><span class="soft wide">{facts(r).genres.slice(0, 2).join(', ')}</span><span class="stand"><StatusLine status={r.status} /></span>
+							<strong>{r.title}</strong><span class="soft">{line(r)}</span><span class="soft wide">{facts(r).genres.slice(0, 2).join(', ')}</span><span class="stand"><StatusLine status={r.status} /></span>
 						{:else}
 							<span class="pic"><Poster src={r.poster} title={r.title} />{#if f.kind === 'all'}<KindMark of={r} />{/if}</span>
 							<span class="title"><h3>{r.title}</h3><Mark of={r} /></span>
-							<span class="soft line"><span>{r.meta.split(' · ').slice(0, 2).join(' · ')}</span>{#if r.run}<Running run={r.run} small />{/if}</span>
+							<span class="soft line"><span>{line(r)}</span>{#if r.run}<Running run={r.run} small />{/if}</span>
 						{/if}
 					</a>
 				</li>
@@ -114,9 +117,11 @@
 		{#if all.length}
 			<form bind:this={bar} class="bar" onchange={send} onsubmit={(e) => e.preventDefault()}>
 				<input type="hidden" name="q" value={data.q} />
+				{#if data.person}<input type="hidden" name="person" value={data.person} />{/if}
 				{#if f.kind !== 'all'}<input type="hidden" name="kind" value={f.kind} />{/if}
 				<button type="button" class="btn sec phone-only small" aria-expanded={unfolded} onclick={() => (unfolded = !unfolded)}>Filters{set ? ` (${set})` : ''}</button>
 				<div class={['menus', unfolded && 'open']}>
+					{#if who && (roles.length > 1 || f.role.length)}<Choose name="role" label="Role" any="Any role" many="roles" options={roles} picked={f.role} />{/if}
 					<Choose name="genre" label="Genre" any="Any genre" many="genres" options={genres} picked={f.genre} />
 					<Choose name="year" label="Year" any="Any year" many="years" options={years} picked={f.year} />
 					<Choose name="where" label="Show" any="Everything" options={[{ value: '', label: 'Everything' }, ...Object.entries(WHERE).map(([value, label]) => ({ value, label }))]} picked={[f.where[0] ?? '']} single filters />
@@ -126,7 +131,7 @@
 			</form>
 			<div class="count">
 				<p class="soft" role="status">{fits.length} {fits.length === 1 ? 'title' : 'titles'}{looking ? ', still looking…' : ''}</p>
-				{#if set}<a class="txt" href={`?q=${encodeURIComponent(data.q)}${f.kind === 'all' ? '' : `&kind=${f.kind}`}`} data-sveltekit-replacestate>Clear</a>{/if}
+				{#if set}<a class="txt" href={`?q=${encodeURIComponent(data.q)}${data.person ? `&person=${data.person}` : ''}${f.kind === 'all' ? '' : `&kind=${f.kind}`}`} data-sveltekit-replacestate>Clear</a>{/if}
 				<form class="looks" method="POST" action="?/view{page.url.search.replace(/^\?/, '&')}" aria-label="View" {@attach turn}>
 					{#each Object.entries(VIEWS) as [name, label] (name)}<button name="view" value={name} aria-label={label} title={label} aria-pressed={data.view === name}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={LOOKS[name as LibraryView]} /></svg></button>{/each}
 				</form>

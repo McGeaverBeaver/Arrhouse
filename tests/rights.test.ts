@@ -108,6 +108,7 @@ const DOORS: Record<string, (v: Visitor) => Promise<{ status: number }>> = {
 	'nobody: apps': (v) => v.go('/manage/apps'),
 	'nobody: sign-in': (v) => v.go('/manage/sign-in'),
 	'nobody: appearance': (v) => v.go('/manage/appearance'),
+	'nobody: default home page': (v) => v.go('/manage/home'),
 	'nobody: changes': (v) => v.go('/manage/changes'),
 	'nobody: backup': (v) => v.go('/manage/backup'),
 	'nobody: version': (v) => v.go('/manage/version')

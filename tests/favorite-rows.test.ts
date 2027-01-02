@@ -146,7 +146,9 @@ it('never leaves out a filter that only one of the two kinds has', async () => {
 
 it('keeps them to the person who saved them', async () => {
 	const id = await save(boss, 'Mine', 'kind=movie&genre=18');
-	expect((await order(boss, `week,fav${id}.m,movies`, 'everyone')).status).toBe(200);
+	expect((await boss.post('/manage/home?/order', { order: `week,fav${id}.m,movies` })).status).toBe(200);
+	expect((await boss.go('/manage/home')).html).not.toContain(`fav${id}`);
+	await order(boss, `week,fav${id}.m,movies`);
 	// It stays for who saved it, where it was put, and nobody else gets it.
 	expect((await saved(boss)).slice(0, 3)).toEqual(['week', `fav${id}.m`, 'movies']);
 	expect((await boss.go('/')).html).toContain('name:"Mine"');
@@ -215,7 +217,7 @@ it.skipIf(!CHROME)('is set with a switch and two boxes, where the last box turns
 		await box('TV shows').check();
 		await box('Movies').uncheck();
 		expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-		await page.getByRole('button', { name: 'Save for me' }).click();
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect.poll(() => saved(boss)).toContain(`fav${id}.t`);
 		await page.reload({ waitUntil: 'networkidle' });
 		expect([await on.isChecked(), await box('Movies').isChecked(), await box('TV shows').isChecked()]).toEqual([true, false, true]);

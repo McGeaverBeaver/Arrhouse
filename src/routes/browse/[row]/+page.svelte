@@ -48,8 +48,10 @@
 	const active = $derived(bare && !same(began) ? undefined : same(began) ? began : (data.favorites.find(same) ?? began));
 	const unsaved = $derived(!bare && !same(active));
 	const why = $derived(active?.also && active.query !== query && active.also.query === query ? active.also.why : '');
+	/** One studio or channel and nothing else, as from its page. */
+	const only = $derived(set === 1 && f.studio.length === 1 ? `Movies by ${f.studio[0].name}` : set === 1 && f.channel ? `Shows from ${f.channel.name}` : '');
 	/** A favorite goes by its own name. */
-	const title = $derived(active ? active.name : popular && data.title === SECTIONS.popular && set && !f.q ? 'Custom search' : data.title);
+	const title = $derived(active ? active.name : popular && data.title === SECTIONS.popular && set && !f.q ? only || 'Custom search' : data.title);
 	let saving = $state.raw<{ edit?: Favorite } | null>(null);
 
 	let form = $state<HTMLFormElement>();
@@ -148,7 +150,7 @@
 					<span class="pic"><Poster src={c.poster} title={c.title} />{#if f.kind === 'all' || f.q}<KindMark of={c} />{/if}</span>
 					<span class="title"><h3>{c.title}</h3>{#if stands}<Mark of={c} />{/if}</span>
 					{const run = $derived(stands ? runOf(c) : undefined)}
-					<span class="soft line"><span>{c.note && !stands ? c.note : c.meta.split(' · ').slice(f.kind === 'all' || f.q ? 0 : 1, 2).join(' · ')}</span>{#if run}<Running {run} small />{/if}</span>
+					<span class="soft line"><span>{c.note && !stands ? c.note : c.meta.split(' · ').slice(f.kind === 'all' || f.q ? 0 : 1, 2).concat(c.job ?? []).join(' · ')}</span>{#if run}<Running {run} small />{/if}</span>
 				</a>
 			</li>
 		{/each}

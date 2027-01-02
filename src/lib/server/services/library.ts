@@ -11,7 +11,7 @@ import { ServiceError } from './http.js';
 import { entriesOf, leaving, letGo, letStay, protect } from './prunerrxt.js';
 import { readTags } from './tags.js';
 import { told } from './told.js';
-import { fromTmdb, nearTitles, seerrReady } from './seerr.js';
+import { fromTmdb, nearTitles, seerrReady, titleDetails } from './seerr.js';
 
 /**
  * Every movie in Radarr and every show in Sonarr, for the Library. hooks.server.ts lets only library managers through.
@@ -399,6 +399,13 @@ const poster = (r: Raw) => {
 	const url = r.remotePoster || r.images?.find((i) => i.coverType === 'poster')?.remoteUrl;
 	return fromTmdb('poster', url) || fromTvdb(url);
 };
+/** Where TheTVDB has the poster of a show, by its number at TMDB. Empty when there is none. */
+export async function coverOf(tmdb: number): Promise<string> {
+	const tvdb = (await titleDetails('tv', tmdb)).externalIds?.tvdbId;
+	if (!tvdb) return '';
+	const [show] = (await lookup('tv', `tvdb:${tvdb}`)).filter((r) => r.tvdbId === tvdb);
+	return show ? poster(show).replace(/^\/img\/tvdb\/|^\/img\/new\/.*/, '') : '';
+}
 const lookup = (kind: Kind, term: string) => told(read<Raw[]>(ARR[kind], kind === 'movie' ? '/movie/lookup' : '/series/lookup', { term }, 30_000));
 
 /** What was found for a name, for a few minutes, so another filter or another person doesn't ask TMDB or TheTVDB again. Also while it is still being looked up. */

@@ -3,7 +3,7 @@ import type { Found, SessionUser } from '#lib/types.ts';
 import { fitsThem } from './foryou.js';
 import { fromLibrary, fromTitle, together, type Asker } from './requests.js';
 import { byStudio, findNumbers, type Item } from './services/media.js';
-import { isHere, personOf, seerrReady, studioOf, titlesLike, type Credit, type Kind, type Title } from './services/seerr.js';
+import { isHere, personOf, seerrReady, studioOf, titlesLike, type Credit, type Kind, type Person, type Title } from './services/seerr.js';
 
 /** The pages of people and studios: what the server has of them, what is popular, and what else somebody may like. */
 const ROW = 20;
@@ -56,6 +56,10 @@ function whatTheyDo(field: string, credits: Credit[]): string {
 	if (field !== 'Acting' && jobs.length < 2 && credits.filter((c) => c.part && !c.guest).length > 4) jobs.push('Actor');
 	return together(jobs.filter(Boolean));
 }
+function lineOf(p: Person): string {
+	const [born, died] = [p.born.slice(0, 4), p.died.slice(0, 4)];
+	return [whatTheyDo(p.field, p.credits), born && died ? `${born} to ${died}` : born && `Born ${born}`].filter(Boolean).join(' · ');
+}
 /** Known by many people, and what is new counts for more. */
 function weight({ title: t }: Credit): number {
 	const age = new Date().getFullYear() - Number(t.year || 0);
@@ -70,16 +74,44 @@ export async function person(user: SessionUser, asker: Asker, sections: string[]
 	const by = new Set(p.credits.filter((c) => !c.part).flatMap((c) => [slug(c.title), own.get(slug(c.title))?.key ?? '']));
 	const role = (c: Credit) => (c.part && (p.field === 'Acting' || !c.jobs.length) ? c.part : together(c.jobs.slice(0, 2)));
 	const best = p.credits.filter((c) => !c.guest).sort((a, b) => weight(b) - weight(a)).map((c) => c.title);
-	const [born, died] = [p.born.slice(0, 4), p.died.slice(0, 4)];
 	return {
 		name: p.name, bio: p.bio, photo: p.photo,
-		line: [whatTheyDo(p.field, p.credits), born && died ? `${born} to ${died}` : born && `Born ${born}`].filter(Boolean).join(' · '),
+		line: lineOf(p),
 		ready: p.credits.filter((c) => own.has(slug(c.title)))
 			.sort((a, b) => Number(a.guest) - Number(b.guest) || b.title.date.localeCompare(a.title.date))
 			.slice(0, MOST_HERE).map((c) => ({ ...fromLibrary(own.get(slug(c.title))!), note: role(c) })),
 		popular: missing(best, own, asker, sections), by,
 		like: () => alike(user, asker, sections, best, new Set(titles.map(slug))).catch(() => [])
 	};
+}
+
+const ROLES: [string, RegExp][] = [
+	['Director', /^(co-)?director$/i], ['Producer', /producer/i], ['Writer', /writer|screenplay|story|novel|teleplay|characters|author|creator/i],
+	['Stunts', /stunt|martial arts|fight/i], ['Music', /music|composer|songs/i]
+];
+/** What the filter on the results page calls it. */
+function rolesOf(c: Credit): string[] {
+	const roles = c.part ? [/\(voice/i.test(c.part) ? 'Voice' : 'Actor'] : [];
+	for (const j of c.jobs) roles.push(ROLES.find(([, is]) => is.test(j))?.[0] ?? 'Other');
+	return [...new Set(roles)];
+}
+/** In the order of the menu. */
+export const ROLE_ORDER = ['Actor', 'Voice', ...ROLES.map(([name]) => name), 'Other'];
+
+/** What somebody did for a title they aren't in. */
+export const jobOf = (c: Credit) => (c.part ? '' : together(c.jobs.slice(0, 2)));
+
+/** Everything somebody was in or worked on, what is ready first. Talk shows only when they are in the library. */
+export async function worksOf(asker: Asker, sections: string[], id: number): Promise<{ line: string; works: { card: Found; title: Title; roles: string[] }[] }> {
+	const p = await personOf(id);
+	const own = here(p.credits.map((c) => c.title), sections);
+	const works = p.credits.toSorted((a, b) => Number(own.has(slug(b.title))) - Number(own.has(slug(a.title))) || Number(a.guest) - Number(b.guest) || weight(b) - weight(a)).flatMap((c) => {
+		const item = own.get(slug(c.title));
+		// Nobody hears of what is there but not shared with them.
+		if (!item && (c.self || isHere(c.title))) return [];
+		return [{ card: { ...(item ? fromLibrary(item) : fromTitle(c.title, asker, sections, null)), job: jobOf(c) }, title: c.title, roles: rolesOf(c) }];
+	});
+	return { line: lineOf(p), works };
 }
 
 // ---- Studios, and the networks of shows.

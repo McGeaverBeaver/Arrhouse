@@ -8,6 +8,10 @@ import { fetchImage, type SIZES } from './services/media.js';
 import { posterOf, type Arr } from './services/arr.js';
 import { connection } from './services/connections.js';
 import { request } from './services/http.js';
+import { whiteLogo } from './logos.js';
+import { coverOf } from './services/library.js';
+import { gently } from './services/seerr.js';
+import { inTurn } from './turns.js';
 
 const folder = join(CONFIG_DIR, 'cache');
 mkdirSync(folder, { recursive: true });
@@ -48,13 +52,40 @@ export const faceAddress = (path: string) => (path ? `/img/face/${hide(path)}` :
 
 const TVDB = process.env.TVDB_IMAGE_URL || 'https://artworks.thetvdb.com';
 const TMDB = process.env.TMDB_IMAGE_URL || 'https://image.tmdb.org';
-/** Logos are drawn in dark greys, because many of them are white, and they stand on something light. Those of channels stand on a dark card, so they are light. */
-const TMDB_SIZES = { poster: 'w342', backdrop: 'w1280', wide: 'w780', service: 'w92', face: 'w185', portrait: 'h632', logo: 'w300_filter(duotone,111113,6b6b70)', channel: 'w300_filter(duotone,ffffff,bababa)' };
+/** Logos are drawn in dark greys, because many of them are white, and they stand on something light. Those of channels stand on a dark card, so they are made white here. */
+const TMDB_SIZES = { poster: 'w342', backdrop: 'w1280', wide: 'w780', service: 'w92', face: 'w185', portrait: 'h632', logo: 'w300_filter(duotone,111113,6b6b70)', station: 'w300' };
 export type Outside = keyof typeof TMDB_SIZES;
 export const isOutside = (kind: string): kind is Outside => Object.hasOwn(TMDB_SIZES, kind);
 /** Pictures of titles that aren't in the library, and of people. They come through here so browsers only talk to this site. */
 export const outsideImage = (file: string, kind: Outside) =>
-	cached(`tmdb:${kind}:${file}`, () => request(new URL(`${TMDB}/t/p/${TMDB_SIZES[kind]}/${file}`), {}, 15_000));
+	cached(`tmdb:${kind}:${file}`, async () => {
+		if (unclear.has(file)) throw new Error('That logo says nothing in white');
+		const got = await request(new URL(`${TMDB}/t/p/${TMDB_SIZES[kind]}/${file}`), {}, 15_000);
+		if (kind !== 'station' || !got.headers.get('content-type')?.startsWith('image/')) return got;
+		if (Number(got.headers.get('content-length')) > BIGGEST) throw new Error('That picture is too big');
+		const white = await whiteLogo(Buffer.from(await got.arrayBuffer()));
+		if (!white) unclear.add(file);
+		return new Response(white && new Uint8Array(white), { headers: { 'content-type': white ? 'image/png' : '' } });
+	});
+/** Logos that can't be recognized in white, so the name of the channel stands there. */
+const unclear = new Set<string>();
+
+/** The poster of a show that TMDB has none of. Looked up one at a time, and only once a page shows it. */
+export const coverImage = (tmdb: number) =>
+	cached(`cover:${tmdb}`, async () => {
+		const none = () => new Error('There is no poster of that show');
+		if ((noCover.get(tmdb) ?? 0) > Date.now() || looks >= 40) throw none();
+		looks++;
+		const path = await inTurn('covers', () => gently('covers', () => coverOf(tmdb))).finally(() => looks--);
+		if (!path) {
+			noCover.set(tmdb, Date.now() + 7 * 86_400_000);
+			throw none();
+		}
+		return request(new URL(`${TVDB}/${path}`), {}, 15_000);
+	});
+const noCover = new Map<number, number>();
+/** How many are waited for. */
+let looks = 0;
 
 export const guideImage = (url: URL) => cached(`guide:${url.href}`, () => request(url, {}, 15_000));
 

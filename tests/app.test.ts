@@ -459,7 +459,7 @@ describe('what each person can see', () => {
 		expect(settings).toMatch(/My apps[^]*Home page[^]*This device[^]*Dana Friend[^]*Sign out/);
 		for (const path of ['/settings', '/settings/menu', '/settings/home', '/settings/device']) expect((await friend.go(path)).html).not.toMatch(/href="\/(manage|activity)|>Site</);
 		expect((await friend.go('/settings/menu')).html).toContain('Show Photos');
-		expect((await friend.go('/settings/home')).html).toContain('Save for me');
+		expect((await friend.go('/settings/home')).html).toContain('Only your own Home.');
 		const own = (await admin.go('/settings')).html;
 		for (const path of ['/activity', '/manage', '/manage/people', '/manage/apps', '/manage/sign-in', '/manage/appearance']) expect(own).toContain(`href="${path}"`);
 		// Older notifications and bookmarks.
@@ -475,8 +475,8 @@ describe('what each person can see', () => {
 		const apps = (await friend.go('/apps')).html;
 		expect(apps).toContain('href="https://photos.example.com/"');
 		expect(apps).not.toContain('Sign out');
-		expect((await friend.post('/settings/home?/order', { order: 'week', for: 'everyone' })).status).toBe(403);
-		expect((await friend.post('/settings/home?/order', { order: 'week', for: 'me' })).html).toContain('Only your Home changed.');
+		expect((await friend.post('/manage/home?/order', { order: 'week' })).status).toBe(403);
+		expect((await friend.post('/settings/home?/order', { order: 'week' })).html).toContain('Saved.');
 		await friend.post('/settings/home?/order', { for: 'reset' });
 		await admin.post('/manage?/phone', {});
 		expect((await friend.go('/')).html).toMatch(/plexApp:\s*false/);
@@ -1727,9 +1727,9 @@ describe('home', () => {
 		const friend = (await as(PEOPLE.friend)).v;
 		const admin = (await as(PEOPLE.admin)).v;
 		expect(headings((await friend.go('/')).html)).toEqual(['New movies', 'New episodes', 'Calendar']);
-		expect((await friend.post('/settings/home?/order', { order: 'week,movies', for: 'everyone' })).status).toBe(403);
+		expect((await friend.post('/manage/home?/order', { order: 'week,movies' })).status).toBe(403);
 
-		expect((await admin.post('/settings/home?/order', { order: 'week,episodes,nonsense,week', for: 'everyone' })).html).toContain('People who chose their own order keep it');
+		expect((await admin.post('/manage/home?/order', { order: 'week,episodes,nonsense,week,fav1.mt' })).html).toContain('People who chose their own order keep it');
 		expect(headings((await friend.go('/')).html)).toEqual(['Calendar', 'New episodes', 'New movies']);
 		await friend.post('/settings/home?/order', { order: 'episodes,movies,week', for: 'me' });
 		expect(headings((await friend.go('/')).html)).toEqual(['New episodes', 'New movies', 'Calendar']);

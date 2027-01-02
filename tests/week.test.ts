@@ -26,7 +26,7 @@ const guide = async (list: object[]) => {
 	const { html } = await owner.go('/');
 	return visible(html).slice(visible(html).indexOf('href="/calendar"'));
 };
-const logos = (html: string) => [...html.matchAll(/<img src="(\/img\/new\/channel\/[^"]+)" alt="([^"]+)" title="([^"]+)"/g)].map((m) => m.slice(1).join(' | '));
+const logos = (html: string) => [...html.matchAll(/<img src="(\/img\/new\/station\/[^"]+)" alt="([^"]+)" title="([^"]+)"/g)].map((m) => m.slice(1).join(' | '));
 const ready = (html: string) => wordsOf(html).includes('Ready to watch');
 
 beforeAll(async () => {
@@ -48,8 +48,8 @@ afterAll(async () => {
 
 it('shows the logo of the channel Sonarr names, with its name for who can’t see it', async () => {
 	// Once for a computer, once in the short line for phones.
-	expect(logos(await guide([ep('Bay')]))).toEqual(Array(2).fill('/img/new/channel/bay.png | Bay | Bay'));
-	expect(logos(await guide([ep('NORDIC NINE', {}, { tmdbId: 9201 })]))).toEqual(Array(2).fill('/img/new/channel/nine.png | NORDIC NINE | NORDIC NINE'));
+	expect(logos(await guide([ep('Bay')]))).toEqual(Array(2).fill('/img/new/station/bay.png | Bay | Bay'));
+	expect(logos(await guide([ep('NORDIC NINE', {}, { tmdbId: 9201 })]))).toEqual(Array(2).fill('/img/new/station/nine.png | NORDIC NINE | NORDIC NINE'));
 });
 
 it('keeps the name where no logo fits', async () => {
@@ -81,7 +81,7 @@ it('never shows the logo of another channel', async () => {
 	}
 	// With only one network the two mean the same, and the logo goes with its own name.
 	await on([['Streamflix', '/streamflix.png']]);
-	expect(logos(await guide([ep('Streamflix Max Originals')]))).toEqual(Array(2).fill('/img/new/channel/streamflix.png | Streamflix | Streamflix'));
+	expect(logos(await guide([ep('Streamflix Max Originals')]))).toEqual(Array(2).fill('/img/new/station/streamflix.png | Streamflix | Streamflix'));
 	await on(usual[9201].map((n) => [n.name, n.logoPath]));
 }, 60_000);
 
@@ -114,7 +114,7 @@ it.skipIf(!CHROME)('puts the name back when a logo doesn’t load', async () => 
 		await page.context().addCookies([...owner.cookies].map(([name, value]) => ({ name, value, url: app.url })));
 		await page.goto(app.url);
 		await expect.poll(() => page.locator('.when img[alt="Bay"]').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
-		await page.route('**/img/new/channel/**', (r) => r.abort());
+		await page.route('**/img/new/station/**', (r) => r.abort());
 		await page.reload();
 		await expect.poll(async () => page.locator('.when').first().innerText()).toMatch(/Bay/);
 		expect(await page.locator('.when img').count()).toBe(0);

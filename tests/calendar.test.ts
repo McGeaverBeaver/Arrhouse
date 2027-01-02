@@ -134,7 +134,7 @@ it.for(['sonarr', 'radarr'] as const)('waits for nobody while %s hangs', { timeo
 });
 
 it.skipIf(!CHROME)('has the calendar in the search box, also for somebody without its row on Home', { timeout: 30_000 }, async () => {
-	await owner.post('/settings/home?/order', { order: '-week', for: 'everyone' });
+	await owner.post('/manage/home?/order', { order: '-week' });
 	expect((await owner.go('/')).html).not.toContain('href="/calendar"');
 	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
 	try {
@@ -146,7 +146,7 @@ it.skipIf(!CHROME)('has the calendar in the search box, also for somebody withou
 		await expect.poll(() => page.getByRole('heading', { level: 1 }).innerText()).toContain(name(0));
 	} finally {
 		await browser.close();
-		await owner.post('/settings/home?/order', { order: 'week', for: 'everyone' });
+		await owner.post('/manage/home?/order', { order: 'week' });
 	}
 });
 

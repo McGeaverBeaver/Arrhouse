@@ -107,7 +107,7 @@
 			</section>
 		{:else if id === 'week' && (data.calendar || data.weekProblem)}
 			<section class="pad">
-				<h2 class="line"><a class="cal" href="/calendar">Calendar<span>Whole month</span></a></h2>
+				<h2 class="line"><a class="cal" href="/calendar">Calendar<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></a></h2>
 				{#if data.weekProblem}<p class="soft">{data.weekProblem}</p>{:else if !data.week.length}<p class="soft">Nothing new this week.</p>{/if}
 				{#if data.week.length}<div class="strip phone-only" role="group" aria-label="Days">
 					{#each data.week as d (d.date)}
@@ -370,19 +370,15 @@
 		min-height: 44px;
 		display: inline-flex;
 		align-items: center;
-		gap: 14px;
+		gap: 4px;
 	}
-	.cal span {
-		padding: 4px 13px;
-		border-radius: 99px;
-		background: var(--card2);
-		font-size: 15px;
-		font-weight: 600;
-		letter-spacing: 0;
+	.cal svg {
+		color: var(--soft);
 	}
 	@media (hover: hover) {
-		.cal:hover span {
-			background: #3a3a40;
+		.cal:hover svg {
+			color: var(--acc);
+			translate: 3px 0;
 		}
 	}
 	.days {

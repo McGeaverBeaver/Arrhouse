@@ -1,7 +1,7 @@
 import type { Facts, Found, Place, SessionUser, Suggestion, Who } from '#lib/types.ts';
 import { shortOf } from '#lib/short.ts';
 import { fameOf } from './known.js';
-import { person, studio } from './people.js';
+import { person, studio, worksOf } from './people.js';
 import { askerFor, fromLibrary, fromTitle, type Asker } from './requests.js';
 import { getItem, nearItems, search, sectionsFor, type Item } from './services/media.js';
 import { genresOf, inLibrary, knowSeries, nearTitles, personOf, placeInSeries, series, searchAll, searchMore, searchStudios, seerrReady, studioOf, tmdbId, type Hit, type Title } from './services/seerr.js';
@@ -55,8 +55,13 @@ async function genreNames(): Promise<Map<number, string>> {
 const factsAt = (t: Title, names: Map<number, string>): Facts => ({ genres: t.genres.flatMap((g) => names.get(g) ?? []), date: t.date, language: t.language ? (LANGUAGE.of(t.language) ?? '') : '', score: t.rating });
 
 /** Someone's own titles, the ones that are ready first. */
-async function theirs(user: SessionUser, asker: Asker, sections: string[], who: Who, most: number): Promise<Outside['exact']> {
+async function theirs(user: SessionUser, asker: Asker, sections: string[], who: Who, most: number): Promise<{ who: Who; titles: Found[]; did?: Map<string, { roles: string[] }> }> {
 	const id = Number(who.href.split('/').at(-1));
+	if (most > THEIRS && !who.studio) {
+		const all = await worksOf(asker, sections, id).catch(() => null);
+		const words = ({ card }: { card: Found }) => `${card.meta.split(' · ').slice(0, 2).join(' · ')} · ${card.job || `with ${who.name}`}`;
+		return { who: { ...who, role: all?.line ?? who.role }, titles: all?.works.map((w) => ({ ...w.card, meta: words(w) })) ?? [], did: new Map(all?.works.map((w) => [w.card.key, w])) };
+	}
 	const about = await (who.studio ? studio(user, asker, sections, 'movie', id) : person(user, asker, sections, id)).catch(() => null);
 	if (!about) return { who, titles: [] };
 	const ready = about.ready.slice(0, most).flatMap((c) => getItem(c.key, sections) ?? []).map(fromLibrary);
@@ -68,18 +73,19 @@ async function theirs(user: SessionUser, asker: Asker, sections: string[], who: 
  * What matches, in the library and outside it. What only comes close is kept apart as `near`.
  * Titles from outside arrive later, because the library answers much quicker.
  */
-export async function find(user: SessionUser, q: string, few = false, wait = 6000) {
+export async function find(user: SessionUser, q: string, few = false, wait = 6000, only = 0) {
 	const { sections, matched } = await sectionsFor(user);
-	const found = search(q, sections);
-	const near = found.length ? [] : nearItems(q, sections, GUESSES);
+	const found = only ? [] : search(q, sections);
+	const near = only || found.length ? [] : nearItems(q, sections, GUESSES);
 	const here = new Set([...found, ...near].map((i) => i.key));
 	const numbers = new Map(found.flatMap((i) => { const id = i.type === 'movie' && tmdbId(i.guids); return id ? [[i.key, id] as const] : []; }));
 	const placed = (numbers: Map<string, number>) => Object.fromEntries([...numbers].flatMap(([key, id]) => { const place = placeInSeries(id); return place ? [[key, place]] : []; }));
 
 	async function outside(): Promise<Outside> {
-		if (q.length < 2 || !seerrReady()) return NOTHING;
+		if ((q.length < 2 && !only) || !seerrReady()) return NOTHING;
 		try {
-			const [{ titles: list, people }, studios, asker] = await Promise.all([few ? searchAll(q) : searchMore(q), q.length > 2 ? searchStudios(q).catch(() => []) : [], askerFor(user)]);
+			const alone = only ? await personOf(only) : null;
+			const [{ titles: list, people }, studios, asker] = await Promise.all([alone ? { titles: [], people: [] } : few ? searchAll(q) : searchMore(q), !only && q.length > 2 ? searchStudios(q).catch(() => []) : [], askerFor(user)]);
 			const partial: string[] = [];
 			const fresh = (titles: typeof list) => titles.flatMap((t) => {
 				const item = inLibrary(t.kind, t.id, sections);
@@ -97,21 +103,21 @@ export async function find(user: SessionUser, q: string, few = false, wait = 600
 			const called = name ? who.filter((w) => isName(w.name)) : [];
 			// Unless hardly anybody looks for that title, and many do for the person.
 			const star = people.find((p) => isName(p.name))?.popularity ?? 0;
-			const first = !same.length ? called[0] : star > 2 * Math.max(...same) ? called.find((w) => !w.studio) : undefined;
-			const exact = first ? await theirs(user, asker, sections, first, few ? THEIRS : 80) : null;
-			const own = new Set(exact?.titles.map((t) => t.key));
+			const first: Who | undefined = alone ? { name: alone.name, photo: alone.photo, role: '', fame: '', href: `/person/${only}` } : !same.length ? called[0] : star > 2 * Math.max(...same) ? called.find((w) => !w.studio) : undefined;
+			const { did, ...exact } = first ? await theirs(user, asker, sections, first, few ? THEIRS : 80) : { did: undefined, who: undefined, titles: [] };
+			const own = new Set(exact.titles.map((t) => t.key));
 			const titles = datedFirst(fresh(list)).filter((t) => !own.has(t.key)).slice(0, few ? MOST : 60);
 			const there = new Set(titles.map((t) => t.key));
 			// Seerr also brings what only looks a little like it.
 			const fits = found.length > 0 || who.some((w) => ` ${normalise(w.name)}`.includes(` ${name}`)) || list.some((t) => ` ${normalise(t.title)}`.includes(` ${name}`));
-			const guesses = exact || fits || titles.length >= PLENTY ? [] : fresh(await nearTitles(q)).filter((t) => !there.has(t.key));
-			const movies = new Map([...numbers, ...[...titles, ...(few ? [] : (exact?.titles ?? []))].flatMap((t) => {
+			const guesses = first || fits || titles.length >= PLENTY ? [] : fresh(await nearTitles(q)).filter((t) => !there.has(t.key));
+			const movies = new Map([...numbers, ...[...titles, ...(few ? [] : exact.titles)].flatMap((t) => {
 				const item = /^movie-\d+$/.test(t.key) ? null : getItem(t.key, sections);
 				const id = item ? item.type === 'movie' && tmdbId(item.guids) : Number(t.key.match(/^movie-(\d+)$/)?.[1]);
 				return id ? [[t.key, id] as const] : [];
 			})]);
 			// Somebody's many movies may take a while, and what takes longer is known the next time.
-			await knowSeries([...movies.values()].slice(0, few ? FEW : 80), exact ? Math.min(wait, 3000) : wait);
+			await knowSeries([...movies.values()], first ? Math.min(wait, 3000) : wait, few ? FEW : 80);
 			const places = placed(movies);
 			const rest: Found[] = [];
 			const facts: Record<string, Facts> = {};
@@ -121,7 +127,10 @@ export async function find(user: SessionUser, q: string, few = false, wait = 600
 				const credits = !first ? [] : first.studio ? (await studioOf('movie', id)).titles : (await personOf(id)).credits.map((c) => c.title);
 				const learn = (t: Title, item = inLibrary(t.kind, t.id, sections)) => {
 					const from = factsAt(t, names);
-					facts[item?.key ?? `${t.kind}-${t.id}`] = item ? { ...from, genres: [...new Set([...from.genres, ...factsOf(item).genres])] } : from;
+					const key = item?.key ?? `${t.kind}-${t.id}`;
+					const work = did?.get(key);
+					if (work) from.roles = work.roles;
+					facts[key] = item ? { ...from, genres: [...new Set([...from.genres, ...factsOf(item).genres])] } : from;
 				};
 				for (const t of [...credits, ...list]) learn(t);
 				const [shown, ids] = [new Set(movies.values()), Object.values(places).map((p) => p.id)];
@@ -135,7 +144,7 @@ export async function find(user: SessionUser, q: string, few = false, wait = 600
 					}
 				}
 			}
-			return { titles, near: guesses.slice(0, GUESSES), partial, failed: false, exact, namesakes: called.filter((w) => w !== first), people: who.filter((w) => w !== first && !called.includes(w)), places, rest, fits, facts, mayAsk: asker.may.movie };
+			return { titles, near: guesses.slice(0, GUESSES), partial, failed: false, exact: exact.who ? { who: exact.who, titles: exact.titles } : null, namesakes: called.filter((w) => w !== first), people: who.filter((w) => w !== first && !called.includes(w)), places, rest, fits, facts, mayAsk: asker.may.movie };
 		} catch {
 			return { ...NOTHING, failed: true };
 		}

@@ -5,6 +5,8 @@ import type { AddressInfo } from 'node:net';
 /** Pretend Plex, plex.tv, Sonarr, Radarr and authentik, close enough to run the whole app against. */
 
 /** One dot. A browser ignores what comes after it in a file. */
+/** The logo of a channel, a bar with nothing around it. */
+const LOGO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAMAAACEE47CAAAABlBMVEVMaXHdAAAfDQd+AAAAAXRSTlMAQObYZgAAAAlwSFlzAAALEwAACxMBAJqcGAAAABFJREFUCNdjYIADRjBAZkABAAD8AA0ls7CGAAAAAElFTkSuQmCC', 'base64');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 export const KEYS = { plex: 'plex-secret-token', sonarr: 'sonarr-secret-key', radarr: 'radarr-secret-key', oidc: 'oidc-secret', seerr: 'seerr-secret-key', sabnzbd: 'sab-secret-key', nzbget: 'boss:nzb:sécret', prunerrxt: 'prune-secret-key', opendvr: 'odvr_secret-token', tautulli: 'tautulli-secret-key' };
@@ -723,6 +725,7 @@ const seerr: Handler = (req, res, url, body) => {
 		if (!signedIn && req.headers['x-api-key'] !== KEYS.seerr) return void json(res, { message: 'No.' }, 403);
 		return void json(res, settings[1] === 'main' ? { apiKey: KEYS.seerr } : (seerrState[settings[1] as 'sonarr' | 'radarr' | 'jellyfin'] ?? {}));
 	}
+	if (url.pathname.startsWith('/t/p/w300/')) return void res.writeHead(200, { 'content-type': 'image/png' }).end(LOGO);
 	if (url.pathname.startsWith('/t/p/')) return void res.writeHead(200, { 'content-type': 'image/jpeg' }).end(control.picture?.(url.pathname.split('/').pop()!.replace('.jpg', '')) ?? DOT);
 	const s = seerrState;
 	const named = req.headers['x-api-user'];
@@ -825,7 +828,7 @@ const seerr: Handler = (req, res, url, body) => {
 		const made = world.library[path];
 		// Two of the library are gone from TMDB, the others that a test doesn't name have no language.
 		const gone = ['/movie/9106', '/tv/9202'].includes(path);
-		if (made || (world.titles.length && !t && !gone)) return void json(res, { ...title(Number(one[2]), one[1] as 'movie', 'In the library', 'x'), ...status, originalLanguage: made, relatedVideos: world.videos, ...(one[1] === 'tv' && !made ? { seasons: [1, 2, 3, 4].map((n) => ({ seasonNumber: n, name: `Season ${n}`, episodeCount: 8, airDate: '2024-01-01' })) } : {}) });
+		if (made || (world.titles.length && !t && !gone)) return void json(res, { ...title(Number(one[2]), one[1] as 'movie', 'In the library', 'x'), ...status, ...(seerrState.tvdb[Number(one[2])] ? { externalIds: { tvdbId: seerrState.tvdb[Number(one[2])] } } : {}), originalLanguage: made, relatedVideos: world.videos, ...(one[1] === 'tv' && !made ? { seasons: [1, 2, 3, 4].map((n) => ({ seasonNumber: n, name: `Season ${n}`, episodeCount: 8, airDate: '2024-01-01' })) } : {}) });
 		if (!t) return void no(500, 'Unable to retrieve');
 		return void json(res, {
 			...withInfo(t), ...status, watchProviders: world.streams, runtime: 104, genres: [{ name: 'Drama' }], credits: { cast: [{ id: 71, name: 'Ruth Hallam', character: 'Ada', profilePath: '/ruth.jpg' }, { id: 72, name: 'Mara Ellison', character: 'Captain', profilePath: '/mara.jpg' }, { id: 73, name: 'Priya Nair', profilePath: null }], crew: [{ id: 74, name: 'Hanne Beck', job: 'Producer', profilePath: '/hanne.jpg' }, { id: 74, name: 'Hanne Beck', job: 'Director', profilePath: '/hanne.jpg' }, { id: 75, name: 'Oskar Varga', job: 'Editor' }, { id: 76, name: 'Wren Ito', job: 'Producer' }] },

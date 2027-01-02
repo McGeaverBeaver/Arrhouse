@@ -10,7 +10,7 @@
 	import Toast from './Toast.svelte';
 	import ToAsk from './ToAsk.svelte';
 	/** A person or a studio, with what the server has of them and what else there is. */
-	let { about: a, later, join, form }: { about: { name: string; line: string; bio: string; photo: string; ready: Found[]; popular: Found[] }; later: Promise<Found[]>; join: 'with' | 'from'; form: { ok: boolean; message: string } | null } = $props();
+	let { about: a, later, join, all, form }: { about: { name: string; line: string; bio: string; photo: string; ready: Found[]; popular: Found[] }; later: Promise<Found[]>; join: 'with' | 'from'; /** A page with every title, to filter. */ all: string; form: { ok: boolean; message: string } | null } = $props();
 	const like = arrived(() => later, () => page.url.pathname);
 	let pickedKey = $state('');
 	const picked = $derived([...a.ready, ...a.popular, ...(like.value ?? [])].find((c) => c.key === pickedKey));
@@ -50,6 +50,7 @@
 				{#if cut}<button class="txt" aria-expanded={whole} onclick={() => (whole = !whole)}>{whole ? 'Show less' : 'Read more'}</button>{/if}
 			</div>
 		{/if}
+		<div class="all"><a class="btn pri" href={all} data-sveltekit-preload-data="off">{page.params.id?.startsWith('tv-') ? 'See all shows' : studio ? 'See all movies' : 'See all movies and shows'}</a></div>
 	</div>
 	<div class="shelves">
 		{#if a.ready.length}<section><Row title="Ready to watch" cards={a.ready} mixed pick={(c) => (pickedKey = c.key)} /></section>{/if}
@@ -112,7 +113,7 @@
 		font-size: 15px;
 		font-weight: 500;
 	}
-	.bio {
+	.bio, .all {
 		grid-column: 1 / -1;
 	}
 	.bio p {
@@ -144,16 +145,22 @@
 			width: 240px;
 			font-size: 64px;
 		}
-		.told .photo {
+		.photo {
 			grid-row: 1 / 3;
 		}
-		.told .name {
+		.told .photo {
+			grid-row: 1 / 4;
+		}
+		.name {
 			align-self: end;
 		}
 		.bio {
 			grid-column: 2;
-			align-self: start;
 			font-size: 18px;
+		}
+		.all {
+			grid-column: 2;
+			align-self: start;
 		}
 		.studio .photo {
 			width: 150px;

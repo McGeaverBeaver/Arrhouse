@@ -141,7 +141,7 @@ export type Run = 'running' | 'ended' | 'cancelled';
 
 /** A title from the library or from outside it, ready to show in a list. */
 /** What a list of results can be filtered and sorted by. */
-export interface Facts { genres: string[]; date: string; language: string; score: number }
+export interface Facts { genres: string[]; date: string; language: string; score: number; /** What the person who was searched for did for it, such as "Actor". */ roles?: string[]; }
 /** Where a movie is in its series. */
 export interface Place { id: number; name: string; at: number; of: number }
 /** What somebody can still ask for. `null` is without a limit. */
@@ -163,6 +163,8 @@ export interface Found extends Card {
 	asked?: string;
 	/** Only for shows. Empty as long as that isn't known. */
 	run?: Run | '';
+	/** What the person somebody looks for did there, when they aren't in it. */
+	job?: string;
 }
 
 /** A season to ask for. `text` says where it stands. */

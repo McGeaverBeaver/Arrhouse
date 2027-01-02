@@ -231,7 +231,7 @@ export function forgetSeerr() {
 // ---- When TMDB or Seerr is down.
 
 /** After a few failures in a row nothing of that sort is asked for a while, for anyone, and longer each time. */
-type Sort = 'languages' | 'lists' | 'alike' | 'runs' | 'favorites';
+type Sort = 'languages' | 'lists' | 'alike' | 'runs' | 'favorites' | 'covers';
 const rests = new Map<Sort, { until: number; minutes: number; failures: number }>();
 export const FAILURES = 3;
 export const resting = (sort: Sort) => (rests.get(sort)?.until ?? 0) > Date.now();
@@ -530,7 +530,8 @@ export function toTitle(r: Result, kind: Kind): Title {
 		kind, id: r.id, date, year: date.slice(0, 4),
 		title: r.title || r.name || 'Untitled',
 		summary: r.overview ?? '',
-		poster: picture('poster', r.posterPath),
+		// TheTVDB may have one for a show, and Sonarr knows where.
+		poster: picture('poster', r.posterPath) || (kind === 'tv' && connection('sonarr') ? `/img/cover/${r.id}` : ''),
 		backdrop: picture('backdrop', r.backdropPath),
 		media: r.mediaInfo,
 		rating: r.voteAverage ?? 0,
@@ -689,12 +690,15 @@ export const searchKeywords = (q: string) => wordsKept.get(q.toLowerCase(), asyn
 
 interface Part extends Result { character?: string; job?: string; episodeCount?: number }
 /** What somebody did for a title. */
-export interface Credit { title: Title; /** The part they play, empty behind the camera. */ part: string; jobs: string[]; /** One evening as a guest, or as themselves. */ guest: boolean }
+export interface Credit { title: Title; /** The part they play, empty behind the camera. */ part: string; jobs: string[]; /** One evening as a guest, or as themselves. */ guest: boolean; /** On a talk show or as themselves, and nothing else. */ self: boolean }
 export interface Person { name: string; born: string; died: string; /** Such as "Acting" or "Directing". */ field: string; bio: string; photo: string; credits: Credit[] }
 export interface Studio { name: string; place: string; logo: string; /** Most popular first. */ titles: Title[] }
 
 const TALK = [10763, 10767];
-const isGuest = (c: Part) => c.mediaType === 'tv' && ((c.episodeCount ?? 9) < 3 || (c.genreIds ?? []).some((g) => TALK.includes(g)) || /^(self|himself|herself|themselves)\b/i.test(c.character ?? ''));
+const isSelf = (c: Part) => c.mediaType === 'tv' && ((c.genreIds ?? []).some((g) => TALK.includes(g)) || /^(self|himself|herself|themselves)\b/i.test(c.character ?? ''));
+const isGuest = (c: Part) => isSelf(c) || (c.mediaType === 'tv' && (c.episodeCount ?? 9) < 3);
+/** Named in the credits without having worked on it. */
+const THANKS = /^(special )?thanks$|^in memory of$/i;
 
 export const personOf = (id: number) => peopleKept.get(String(id), async () => {
 	const [p, all] = await Promise.all([
@@ -708,16 +712,17 @@ export const personOf = (id: number) => peopleKept.get(String(id), async () => {
 			const [title] = toTitles([p]);
 			if (!title) continue;
 			const key = `${title.kind}-${title.id}`;
-			see(credits.get(key) ?? credits.set(key, { title, part: '', jobs: [], guest: true }).get(key)!, p);
+			see(credits.get(key) ?? credits.set(key, { title, part: '', jobs: [], guest: true, self: true }).get(key)!, p);
 		}
 	};
 	add(all.cast, (c, p) => {
 		c.part ||= p.character ?? '';
 		c.guest &&= isGuest(p);
+		c.self &&= isSelf(p);
 	});
-	add(all.crew, (c, p) => {
+	add(all.crew?.filter((p) => !THANKS.test(p.job ?? '')), (c, p) => {
 		if (p.job && !c.jobs.includes(p.job)) c.jobs.push(p.job);
-		c.guest = false;
+		c.guest = c.self = false;
 	});
 	return { name: namesOf(p)[0], born: p.birthday ?? '', died: p.deathday ?? '', field: p.knownForDepartment ?? '', bio: p.biography ?? '', photo: picture('portrait', p.profilePath), credits: [...credits.values()] };
 });
@@ -811,11 +816,11 @@ async function nextMovies(): Promise<void> {
 	lookers--;
 }
 /** Looks up which series these are in, and waits for that no longer than `wait`. What takes longer is known the next time. */
-export async function knowSeries(movies: number[], wait: number): Promise<void> {
+export async function knowSeries(movies: number[], wait: number, most = 80): Promise<void> {
 	const due = movies.filter((id) => {
 		const s = partOfSeries.get(id);
 		return (s === undefined || (s && !knownSeries.has(s))) && Date.now() - (movieRests.get(id) ?? -Infinity) > PAUSE * 60_000;
-	});
+	}).slice(0, most);
 	if (!due.length) return;
 	const all = due.toReversed().map((id) => {
 		const now = movieLooks.get(id);

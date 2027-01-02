@@ -413,8 +413,8 @@ see('suggests titles while typing, with the keys and with the mouse', async () =
 see('turns a row of Home off and on', async () => {
 	const page = await open(owner, '/settings/home');
 	await page.getByLabel('Show New movies').uncheck();
-	await page.getByRole('button', { name: 'Save for me' }).click();
-	await page.getByText('Only your Home changed').waitFor();
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await page.getByText('Saved.').waitFor();
 	await page.goto(app.url + '/');
 	expect(await page.getByRole('heading', { name: 'New movies' }).count()).toBe(0);
 	await page.goto(app.url + '/settings/home');

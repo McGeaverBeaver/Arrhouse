@@ -192,7 +192,7 @@ async function fillHouse(first: Copy, folder: string): Promise<Jar> {
 	// Answers when the posters are there, and then every copy has them from the start.
 	await first.open('/manage/appearance/posters');
 	await first.fill('/manage/sign-in?/ways', { way: 'server', on: '1' });
-	await first.fill('/settings/home?/order', { order: 'requests,week,episodes,movies,forYou,popular,watched,tv', for: 'everyone' });
+	await first.fill('/manage/home?/order', { order: 'requests,week,episodes,movies,forYou,popular,watched,tv' });
 	// Everyone has used both ways in, so either button on the sign-in page leads to the same person.
 	for (const p of PEOPLE.toReversed()) {
 		if (p.sub) await first.become(p.name);
