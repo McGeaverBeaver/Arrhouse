@@ -193,6 +193,8 @@ export interface RequestCard {
 	/** It was approved already, so cancelling stops something. */
 	started: boolean;
 	canDecide: boolean;
+	/** For approving only some of them. Empty when there is nothing to choose. */
+	seasons: number[];
 	canRetry: boolean;
 	/** For approving with another quality. Empty when nothing can be picked. */
 	qualities: { id: number; name: string }[];

@@ -223,6 +223,14 @@ it('tells whoever runs the site of downloads that stay stuck, once', async () =>
 	await then('alex: 4 stuck downloads. They need a look in Activity.');
 }, 60_000);
 
+it('says which seasons were approved', async () => {
+	seerrState.requests.push({ id: round + 9, type: 'tv', status: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), requestedBy: seerrState.users[1], seasons: [1, 2, 3].map((seasonNumber) => ({ seasonNumber, status: 1 })), media: { id: round + 9, tmdbId: 502, mediaType: 'tv', status: 2, seasons: [], downloadStatus: [] } } as never);
+	await then('alex: Harbourmouth. Dana asked for seasons 1, 2 and 3. It’s waiting for your approval.');
+	writeFileSync(file(), '');
+	expect((await boss.post('/requests?/decide', { id: String(round + 9), choice: 'approve', season: ['1', '2'] })).status).toBe(200);
+	await expect.poll(pushed, { timeout: 5000 }).toEqual(['dana: Harbourmouth. Seasons 1 and 2 were approved. You can ask for the others later.']);
+}, 30_000);
+
 it('tells admins of a full disk once, until there is clearly more room', async () => {
 	work.free = 100e9;
 	await then('alex: Disk almost full. Movies and shows have 100 GB left.');

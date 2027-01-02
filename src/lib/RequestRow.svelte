@@ -5,9 +5,12 @@
 	import More from './More.svelte';
 	import Poster from './Poster.svelte';
 	import Remove from './Remove.svelte';
+	import SomeSeasons from './SomeSeasons.svelte';
 	import StatusLine from './StatusLine.svelte';
 	let { r, who = false, actions = false }: { r: RequestCard; who?: boolean; actions?: boolean } = $props();
 	let ending = $state(false);
+	let choosing = $state(false);
+	let quality = $state('');
 </script>
 
 <article>
@@ -24,12 +27,13 @@
 			<input type="hidden" name="id" value={r.id} />
 			{#if r.canDecide}
 				{#if r.qualities.length > 1}
-					<select name="quality" aria-label="Quality for {r.title}">
+					<select name="quality" onchange={(e) => (quality = e.currentTarget.value)} aria-label="Quality for {r.title}">
 						<option value="">{r.usual || 'Usual quality'}</option>
 						{#each r.qualities.filter((q) => q.name !== r.usual) as q (q.id)}<option value={q.id}>{q.name}</option>{/each}
 					</select>
 				{/if}
 				<button class="btn pri" name="choice" value="approve" aria-label="Approve {r.title}">Approve</button>
+				{#if r.seasons.length}<button type="button" class="btn sec" aria-haspopup="dialog" aria-label="Choose seasons of {r.title}" onclick={() => (choosing = true)}>Choose seasons</button>{/if}
 				<button class="btn sec" name="choice" value="decline" aria-label="Decline {r.title}">Decline</button>
 				{#if r.canStop}<More label="More for {r.title}" items={[{ name: 'Decline and block', bad: true, press: () => (ending = true) }]} />{/if}
 			{:else}
@@ -46,6 +50,7 @@
 		</form>
 	{/if}
 </article>
+{#if choosing}<SomeSeasons {r} {quality} onclose={() => (choosing = false)} />{/if}
 {#if ending}<EndRequest {r} onclose={() => (ending = false)} />{/if}
 
 <style>

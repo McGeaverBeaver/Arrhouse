@@ -129,6 +129,8 @@ export interface More {
 	/** Who asked for what is still on its way. */
 	asked: string;
 	cast: Who[];
+	/** With the page of each. */
+	genres: GenreLink[];
 	/** The director, the producer and the studio, or what a show has instead. */
 	made: Who[];
 	seasons: SeasonRow[];
@@ -142,6 +144,9 @@ export interface More {
 	/** Where it's streaming. */
 	streams: { name: string; logo: string }[];
 }
+
+export interface GenreLink { name: string; href: string }
+export const genreLinks = (kind: Kind, d: Details | null): GenreLink[] => (d?.genres ?? []).filter((g) => g.id).slice(0, 3).map((g) => ({ name: g.name, href: `/browse/popular?kind=${kind}&genre=${g.id}` }));
 
 /** What YouTube calls the trailers, the likeliest first. Some can't be played on other sites, so there are a few to try. */
 const trailersOf = (d: Details | null): string[] => {
@@ -261,7 +266,7 @@ export async function moreAbout(item: Item, asker: Asker): Promise<More> {
 	// Without Plex's own list every season would look missing, so nothing is offered then.
 	const seasons = kind === 'tv' && own ? joinSeasons(own.seasons, known, id ? seasonsRequested(id) : new Map(), asker.may.tv && !no, () => missing(id!, known!, asker)) : [];
 	if (kind === 'tv' && id && known) learnSeasons(id, known);
-	return { streams: await streamsOf(known), meta: toCard(item).meta, asked: askedBy(kind, id, asker), cast, made: madeBy(known, kind), seasons, trailers: trailersOf(known), run: runOfItem(item), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '', single: seasons.some((s) => s.pick) ? `tv-${id}` : '' };
+	return { streams: await streamsOf(known), genres: genreLinks(kind, known), meta: toCard(item).meta, asked: askedBy(kind, id, asker), cast, made: madeBy(known, kind), seasons, trailers: trailersOf(known), run: runOfItem(item), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '', single: seasons.some((s) => s.pick) ? `tv-${id}` : '' };
 }
 
 /** By IMDb, which is known right away. */
@@ -285,8 +290,8 @@ export async function outside(kind: Kind, id: number, asker: Asker): Promise<{ t
 	return {
 		title: toTitle(d, kind), details: d,
 		more: {
-			streams: await streamsOf(d), meta: '', asked: askedBy(kind, id, asker),
-			cast: (d.credits?.cast ?? []).slice(0, 8).map((c) => ({ name: c.name, role: c.character ?? '', photo: picture('face', c.profilePath), fame: fameOf(c.id), href: pageOf(c.id) })), made: madeBy(d, kind),
+			streams: await streamsOf(d), genres: genreLinks(kind, d), meta: '', asked: askedBy(kind, id, asker),
+			cast: (d.credits?.cast ?? []).map((c) => ({ name: c.name, role: c.character ?? '', photo: picture('face', c.profilePath), fame: fameOf(c.id), href: pageOf(c.id) })), made: madeBy(d, kind),
 			seasons, trailers: trailersOf(d), run: runFor(kind, id), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '', single: seasons.some((s) => s.pick) ? `tv-${id}` : ''
 		}
 	};
@@ -335,7 +340,7 @@ export async function cards(list: Request[], asker: Asker, sections: string[], d
 				status: standing(r, t, item !== undefined, r.requestedBy.id === asker.account?.id, sections),
 				canStop: deciding ? slugOf(r) : '', hears: false,
 				canCancel: r.requestedBy.id === asker.account?.id && canStop(r), started: !isPending(r),
-				canDecide: deciding, qualities: q?.list ?? [], usual: q?.list.find((x) => x.id === (r.profileId || q.usual))?.name ?? '',
+				canDecide: deciding, seasons: deciding && r.type === 'tv' && !r.episodes && (r.seasons?.length ?? 0) > 1 ? once(r.seasons!.map((s) => s.seasonNumber)) : [], qualities: q?.list ?? [], usual: q?.list.find((x) => x.id === (r.profileId || q.usual))?.name ?? '',
 				canRetry: decides && r.status === 4
 			};
 		})
@@ -471,6 +476,9 @@ async function requestMovies(user: SessionUser, asker: Asker, slug: string, pick
 
 /** Who approved or declined a request here. */
 export const decidedBy = new Map<number, string>();
+/** When only some seasons of it were approved here: which ones. */
+export const approvedOnly = new Map<number, number[]>();
+export const seasonNames = (n: number[]) => few('Season', n);
 
 export const requestActions = {
 	request: async ({ request, locals }: RequestEvent) => {
@@ -563,13 +571,19 @@ export const requestActions = {
 		const r = allRequests().find((x) => x.id === id);
 		const profile = Number(text(data, 'quality') || 0);
 		if (!Number.isInteger(profile) || profile < 0) return fail(400, { slug: '', ok: false, message: 'That didn’t work.' });
+		const all = once(r?.seasons?.map((s) => s.seasonNumber) ?? []);
+		const picked = once(data.getAll('season').map(Number));
+		if (picked.length && (choice !== 'approve' || id < 0 || picked.some((n) => !all.includes(n)))) return fail(400, { slug: '', ok: false, message: 'That didn’t work. It may have changed in the meantime.' });
+		const some = picked.length < all.length ? picked : [];
 		// Nobody has to be told what they just did themselves.
 		decidedBy.set(id, locals.user.id);
-		const result = id < 0 ? await decideEpisodes(id, choice) : await decide(id, choice, profile);
-		if (!result.ok) decidedBy.delete(id);
+		if (some.length) approvedOnly.set(id, some);
+		const result = id < 0 ? await decideEpisodes(id, choice) : await decide(id, choice, profile, some);
+		if (!result.ok) for (const kept of [decidedBy, approvedOnly]) kept.delete(id);
+		if (result.ok && some.length) result.message = `${seasonNames(some)} approved.`;
 		if (result.ok) {
 			const d = r && (await titleDetails(r.type, r.media.tmdbId).catch(() => null));
-			audit(locals.user.name, `${{ approve: 'Approved', decline: 'Declined', retry: 'Retried' }[choice]} the request for ${d ? (d.title ?? d.name) : `number ${id}`}${r?.requestedBy.displayName ? ` by ${r.requestedBy.displayName}` : ''}`);
+			audit(locals.user.name, `${{ approve: 'Approved', decline: 'Declined', retry: 'Retried' }[choice]} ${some.length ? `${seasonNames(some).replace(/^S/, 's')} of ` : ''}the request for ${d ? (d.title ?? d.name) : `number ${id}`}${r?.requestedBy.displayName ? ` by ${r.requestedBy.displayName}` : ''}`);
 		}
 		return result.ok ? { slug: String(id), ...result } : fail(400, { slug: String(id), ...result });
 	}

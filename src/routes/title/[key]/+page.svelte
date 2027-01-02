@@ -25,10 +25,16 @@
 	import Series from '#lib/Series.svelte';
 	import ToAsk from '#lib/ToAsk.svelte';
 	let { data, form } = $props();
+	/** The title whose whole cast shows. */
+	let whole = $state('');
+	const FEW = 8;
 	/** What came of the bell. */
 	let heard = $state('');
 	const later = arrived(() => data.more, () => data.item.key);
 	const more = $derived(later.value);
+	/** In place of the genre in the line under the title. */
+	const genres = $derived(more?.genres.length ? more.genres : data.genres);
+	const facts = $derived((more?.meta || data.item.meta).split(' · '));
 	const rotten = arrived(() => data.rotten, () => data.item.key);
 	const ratings = $derived([...data.imdb, ...(rotten.value ?? [])]);
 	const series = arrived(() => data.series, () => data.item.key);
@@ -95,7 +101,7 @@
 	<Back />
 	<div class={['pad about', t.backdrop && 'low', managing && 'managed']}>
 		<h1>{t.title}</h1>
-		<div class="line"><p class="soft">{more?.meta || t.meta}</p>{#if run}<Running {run} />{/if}</div>
+		<div class="line"><p class="soft">{#each facts as fact, i (i)}{i ? ' · ' : ''}{#if genres.length && fact === data.genre}{#each genres as g, n (g.href)}{n ? ' · ' : ''}<a class="genre" href={g.href} data-sveltekit-preload-data="off">{g.name}</a>{/each}{:else}{fact}{/if}{/each}</p>{#if run}<Running {run} />{/if}</div>
 		{#if !managing}
 		{#if ratings.length}
 			<p class="ratings">
@@ -172,7 +178,8 @@
 							{#if list.length}
 								<section>
 									<h2>{name}</h2>
-									<ul>{#each list as who, i (i)}<li><Who {who} /></li>{/each}</ul>
+									<ul>{#each name === 'Cast' && whole !== t.key ? list.slice(0, FEW) : list as who, i (i)}<li><Who {who} /></li>{/each}</ul>
+									{#if name === 'Cast' && list.length > FEW}<button class="btn sec every" aria-expanded={whole === t.key} onclick={() => (whole = whole === t.key ? '' : t.key)}>{whole === t.key ? 'Show fewer' : `Show all ${list.length}`}</button>{/if}
 								</section>
 							{/if}
 						{/each}
@@ -187,6 +194,18 @@
 <Toast {form} />
 
 <style>
+	/* Easy to press, without making the line taller. */
+	.genre {
+		margin: -12px 0;
+		padding: 12px 0;
+		color: var(--ink);
+		text-decoration: underline;
+		text-decoration-color: #6b6b72;
+		text-underline-offset: 4px;
+	}
+	.every {
+		margin-top: 18px;
+	}
 	.stands {
 		display: flex;
 		flex-wrap: wrap;

@@ -296,7 +296,7 @@ export async function details(item: Item): Promise<Details> {
 	]);
 	const count = (s: Meta) => episodes.filter((e) => (e.SeasonId ? e.SeasonId === s.Id : e.ParentIndexNumber === s.IndexNumber)).reduce((n, e) => n + numbersOf(e).length, 0);
 	return {
-		cast: (meta.Items?.[0]?.People ?? []).filter((p) => p.Name && (p.Type === 'Actor' || p.Type === 'GuestStar')).slice(0, 8).map((p) => ({ name: p.Name!, role: p.Role ?? '', photo: p.Id && p.PrimaryImageTag ? `/Items/${encodeURIComponent(p.Id)}/Images/Primary?tag=${p.PrimaryImageTag}` : '' })),
+		cast: (meta.Items?.[0]?.People ?? []).filter((p) => p.Name && (p.Type === 'Actor' || p.Type === 'GuestStar')).map((p) => ({ name: p.Name!, role: p.Role ?? '', photo: p.Id && p.PrimaryImageTag ? `/Items/${encodeURIComponent(p.Id)}/Images/Primary?tag=${p.PrimaryImageTag}` : '' })),
 		seasons: (seasons?.Items ?? []).map((s) => ({ number: s.IndexNumber ?? -1, name: s.Name, episodes: count(s), url: playUrl(s.Id) })).filter((s) => s.episodes > 0)
 	};
 }

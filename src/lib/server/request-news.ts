@@ -1,6 +1,6 @@
 import { atomically, db, getSetting, setSetting } from './db.js';
 import { couldHave, tell, wants } from './push.js';
-import { decidedBy, nameOf, partOf } from './requests.js';
+import { approvedOnly, decidedBy, nameOf, partOf, seasonNames } from './requests.js';
 import { newlyReady } from './landing.js';
 import { connection, serverName } from './services/connections.js';
 import { accountFor, allRequests, isDeclined, isPending, isReady, requestsStatus, titleDetails, type Request } from './services/seerr.js';
@@ -67,7 +67,8 @@ export async function tellAboutRequests() {
 		}
 		for (const { r, news } of decided) {
 			if (news === 'waiting' || !mine(r) || decidedBy.get(r.id) === person.id) continue;
-			await tell(person.id, { kind: 'decided', ...(await about(r)), body: news === 'approved' ? 'Your request was approved. You’ll hear when it’s ready to watch.' : 'Your request was declined.' });
+			const some = approvedOnly.get(r.id);
+			await tell(person.id, { kind: 'decided', ...(await about(r)), body: news === 'declined' ? 'Your request was declined.' : some ? `${seasonNames(some)} ${some.length > 1 ? 'were' : 'was'} approved. You can ask for the others later.` : 'Your request was approved. You’ll hear when it’s ready to watch.' });
 		}
 		if (!couldHave(person, 'requests')) continue;
 		const waiting = decided.filter(({ r, news }) => news === 'waiting' && !mine(r)).map(({ r }) => r);
@@ -77,7 +78,7 @@ export async function tellAboutRequests() {
 			await tell(person.id, { kind: 'requests', title: (await about(r)).title, body: `${nameOf(r)} asked for ${which ? which.replace(/^S/, 's') : 'it'}. It’s waiting for your approval.`, url: '/requests' }, 'requests');
 		}
 	}
-	for (const { r } of decided) decidedBy.delete(r.id);
+	for (const { r } of decided) for (const kept of [decidedBy, approvedOnly]) kept.delete(r.id);
 }
 
 /** The accounts of those who turned notifications on. */

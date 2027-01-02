@@ -1,0 +1,105 @@
+<script lang="ts">
+	import { fromAction } from 'svelte/attachments';
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import Poster from './Poster.svelte';
+	import type { RequestCard } from './types.ts';
+	/** Approves only some of the seasons that were asked for. */
+	let { r, quality = '', onclose }: { r: RequestCard; quality?: string | number; onclose: () => void } = $props();
+	let dialog = $state<HTMLDialogElement>();
+	let picked = $state<number[]>([]);
+	let trouble = $state('');
+	let busy = $state(false);
+	$effect(() => dialog?.showModal());
+	const id = $props.id();
+	const sending = fromAction(enhance, (): SubmitFunction<Record<string, unknown> | undefined, Record<string, unknown> | undefined> => () => {
+		busy = true;
+		trouble = '';
+		return async ({ result, update }) => {
+			busy = false;
+			if (result.type === 'failure') return void (trouble = String(result.data?.message ?? ''));
+			dialog?.close();
+			await update({ reset: false, navigate: false });
+		};
+	});
+</script>
+
+<!-- A click on the dimmed page around the dialog lands on the dialog itself. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<dialog class="sheet" bind:this={dialog} aria-labelledby={id} {onclose} onclick={(e) => e.target === dialog && dialog?.close()}>
+	<form method="POST" action="/requests?/decide" {@attach sending}>
+		<input type="hidden" name="id" value={r.id} />
+		<input type="hidden" name="quality" value={quality} />
+		<div class="top">
+			<span class="pic"><Poster src={r.poster} title={r.title} /></span>
+			<div><h2 {id}>{r.title}</h2><p class="soft">Asked for by {r.who}</p></div>
+		</div>
+		<div class="grid">
+			{#each r.seasons as n (n)}<label><input type="checkbox" name="season" value={n} bind:group={picked} /><span>Season {n}</span></label>{/each}
+		</div>
+		<p class="soft">The others can be asked for later.</p>
+		{#if trouble}<p class="warn" role="alert">{trouble}</p>{/if}
+		<div class="acts">
+			<button class="btn pri" name="choice" value="approve" disabled={!picked.length || busy}>Approve{picked.length === r.seasons.length ? ' all' : picked.length ? ` ${picked.length} of ${r.seasons.length}` : ''}</button>
+			<button type="button" class="btn sec" onclick={() => dialog?.close()}>Cancel</button>
+		</div>
+	</form>
+</dialog>
+
+<style>
+	form {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 18px;
+		padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
+	}
+	.top {
+		display: grid;
+		grid-template-columns: 74px minmax(0, 1fr);
+		gap: 16px;
+		align-items: center;
+		overflow-wrap: anywhere;
+	}
+	h2 {
+		font-size: 28px;
+		line-height: 1.1;
+	}
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+		gap: 10px;
+	}
+	label {
+		position: relative;
+		display: grid;
+		place-items: center;
+		min-height: 46px;
+		border: 1px solid #55555b;
+		border-radius: 10px;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	label:has(:checked) {
+		border-color: var(--acc);
+		background: color-mix(in srgb, var(--acc) 18%, transparent);
+	}
+	label:has(:focus-visible) {
+		outline: 3px solid var(--acc);
+	}
+	input {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		margin: 0;
+		opacity: 0;
+		cursor: pointer;
+	}
+	@media (min-width: 700px) {
+		dialog {
+			width: 560px;
+		}
+		form {
+			padding: 26px 28px 28px;
+		}
+	}
+</style>

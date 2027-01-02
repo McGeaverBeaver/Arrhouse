@@ -639,7 +639,7 @@ const seerr: Service = (a) => {
 	if (t && more === '/ratings') return json({ title: t.title, criticsScore: Math.round(t.rating * 10 + (t.n % 11)), audienceScore: Math.round(t.rating * 10 - (t.n % 7)) });
 	if (t && more) return list(alike(t));
 	if (t) return json({
-		...result(t), ...(SERIES.includes(t.art) ? { collection: { id: 1, name: 'Rusty & June Collection' } } : {}), imdbId: `tt${t.tmdb}`, externalIds: { imdbId: `tt${t.tmdb}`, ...(t.kind === 'tv' ? { tvdbId: t.tvdb } : {}) }, genres: t.genres.map((name) => ({ name })), credits: { cast: castOf(t.n).map((c) => ({ id: c.id, name: c.name, character: c.role, profilePath: photoOf(c, true) })), crew: crewOf(t.n).map((c) => ({ id: c.id, name: c.name, job: c.job, profilePath: photoOf(c, true) })) },
+		...result(t), ...(SERIES.includes(t.art) ? { collection: { id: 1, name: 'Rusty & June Collection' } } : {}), imdbId: `tt${t.tmdb}`, externalIds: { imdbId: `tt${t.tmdb}`, ...(t.kind === 'tv' ? { tvdbId: t.tvdb } : {}) }, genres: t.genres.map((name) => ({ id: genreId(name), name })), credits: { cast: castOf(t.n).map((c) => ({ id: c.id, name: c.name, character: c.role, profilePath: photoOf(c, true) })), crew: crewOf(t.n).map((c) => ({ id: c.id, name: c.name, job: c.job, profilePath: photoOf(c, true) })) },
 		...(t.soon ? {} : { watchProviders: [{ iso_3166_1: 'CA', flatrate: [t.n % STREAMERS.length, (t.n * 7) % STREAMERS.length].map((i) => ({ id: i + 1, name: STREAMERS[i], logoPath: null, displayPriority: i })) }] }),
 		...(t.kind === 'tv' ? { networks: [company(studioOf(t.n))] } : { productionCompanies: [company(studioOf(t.n))] }),
 		...(t.kind === 'movie' ? { runtime: t.minutes } : { status: statusOf(t), numberOfSeasons: t.seasons.length, seasons: t.seasons.map((episodeCount, i) => ({ seasonNumber: i + 1, name: `Season ${i + 1}`, episodeCount, airDate: day(episodes(t).find((e) => e.season === i + 1)!.at) })) })
@@ -684,7 +684,10 @@ const seerr: Service = (a) => {
 	const r = act && requests.find((r) => r.id === Number(act[1]));
 	if (!r) return json({ message: 'Not found' }, 404);
 	if (method === 'DELETE') return (requests = requests.filter((x) => x !== r)), empty();
-	if (method === 'PUT') r.profile = (parsed(a) as { profileId: number }).profileId;
+	if (method === 'PUT') {
+		const sent = parsed(a) as { profileId?: number; seasons?: number[] };
+		Object.assign(r, { profile: sent.profileId ?? r.profile, seasons: sent.seasons ?? r.seasons });
+	}
 	if (act[2] === 'decline') Object.assign(r, { status: 3, changed: Date.now() });
 	else if (act[2]) approve(r);
 	return json(asked(r));

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.88
+
+- **Approve only some seasons.** When somebody asks for a whole show, press **Choose seasons** and approve just the first ones. The others can be asked for later.
+- The **whole cast** of a movie or show, behind a button.
+- The **genres** on the page of a title lead to more of the same.
+
 ## 1.0.87
 
 - **Notify me.** A bell on every show tells you about new episodes, and on a title somebody else asked for, when it's ready. **What I follow** in Settings lists them.

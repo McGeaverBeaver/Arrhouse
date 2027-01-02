@@ -707,7 +707,7 @@ export const OUTSIDE = [
 /** What TMDB suggests to people who like a title. 605 is on the server under its name only. */
 export const ALIKE: Record<string, number[]> = { 'movie-9101': [602, 9102, 601, 604, 504, 605, 501, 603], 'tv-9201': [611, 9201, 610] };
 /** Titles for tests about languages: those out in the world, and what the library's own were made in. */
-export const world = { /** What else a search finds, when somebody types exactly this name. */ called: null as null | { name: string; results: object[] }, /** Looks the way TMDB does, for tests about that. */ find: null as null | ((kind: 'movie' | 'tv', query: URLSearchParams) => object[]), /** Somebody's work, by their number. */ credits: {} as Record<number, { name: string; cast: object[]; crew: object[] }>, /** Where every title is streaming. */ streams: [] as object[], /** What TMDB says of a show. The others go on. */ runs: {} as Record<number, string>, /** Where shows are on, by TMDB. */ networks: {} as Record<number, { id: number; name: string; logoPath: string | null }[]>, titles: [] as (typeof OUTSIDE)[number][], library: {} as Record<string, string>, asked: [] as string[], /** What somebody browsed for, with everything it was asked with. */ videos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }] as { site: string; type: string; key: string; name?: string }[], browsed: [] as string[] };
+export const world = { /** What else a search finds, when somebody types exactly this name. */ called: null as null | { name: string; results: object[] }, /** Looks the way TMDB does, for tests about that. */ find: null as null | ((kind: 'movie' | 'tv', query: URLSearchParams) => object[]), /** Somebody's work, by their number. */ credits: {} as Record<number, { name: string; cast: object[]; crew: object[] }>, /** Seerr says it changed the seasons of a request, and didn't. */ keepsSeasons: false, /** Nothing can be approved. */ noApproval: false, /** How many more are in every cast. */ extras: 0, /** Where every title is streaming. */ streams: [] as object[], /** What TMDB says of a show. The others go on. */ runs: {} as Record<number, string>, /** Where shows are on, by TMDB. */ networks: {} as Record<number, { id: number; name: string; logoPath: string | null }[]>, titles: [] as (typeof OUTSIDE)[number][], library: {} as Record<string, string>, asked: [] as string[], /** What somebody browsed for, with everything it was asked with. */ videos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }] as { site: string; type: string; key: string; name?: string }[], browsed: [] as string[] };
 export const worldTitle = (id: number, mediaType: 'movie' | 'tv', originalLanguage: string) => title(id, mediaType, `Title ${id}`, 'x', { originalLanguage });
 export const seerrState = { /** Whom Seerr can find on the media server, and whom it was asked to take over. */ friends: [] as { id: string; name: string; email: string }[], imports: [] as string[], /** Accounts with a limit of their own there, and how often it was told to look at the library. */ limited: [] as number[], checks: 0, /** Shows that TVDB knows. */ tvdb: {} as Record<number, number>, /** By Rotten Tomatoes, and which ones were asked for. */ scores: {} as Record<string, object>, scored: [] as string[], /** A fifth season of every show that hasn't begun. */ announced: false, jellyfin: null as null | { serverId: string }, sonarr: [] as object[], radarr: [] as object[], session: '', users: [] as SeerrUser[], media: [] as Media[], requests: [] as Ask[], /** Nobody may ask for these. Before Seerr 3 the list had another name. */ blocked: [] as { tmdbId: number; mediaType: string; title?: string; user: SeerrUser; createdAt: string }[], old: false, /** It can't block anything right now. */ jammed: false, next: 1, alike: [] as string[], searches: [] as string[] };
 export function resetSeerr() {
@@ -844,7 +844,7 @@ const seerr: Handler = (req, res, url, body) => {
 		if (made || (world.titles.length && !t && !gone)) return void json(res, { ...title(Number(one[2]), one[1] as 'movie', 'In the library', 'x'), ...status, ...(seerrState.tvdb[Number(one[2])] ? { externalIds: { tvdbId: seerrState.tvdb[Number(one[2])] } } : {}), originalLanguage: made, relatedVideos: world.videos, ...(one[1] === 'tv' && !made ? { seasons: [1, 2, 3, 4].map((n) => ({ seasonNumber: n, name: `Season ${n}`, episodeCount: 8, airDate: '2024-01-01' })) } : {}) });
 		if (!t) return void no(500, 'Unable to retrieve');
 		return void json(res, {
-			...withInfo(t), ...status, watchProviders: world.streams, runtime: 104, genres: [{ name: 'Drama' }], credits: { cast: [{ id: 71, name: 'Ruth Hallam', character: 'Ada', profilePath: '/ruth.jpg' }, { id: 72, name: 'Mara Ellison', character: 'Captain', profilePath: '/mara.jpg' }, { id: 73, name: 'Priya Nair', profilePath: null }], crew: [{ id: 74, name: 'Hanne Beck', job: 'Producer', profilePath: '/hanne.jpg' }, { id: 74, name: 'Hanne Beck', job: 'Director', profilePath: '/hanne.jpg' }, { id: 75, name: 'Oskar Varga', job: 'Editor' }, { id: 76, name: 'Wren Ito', job: 'Producer' }] },
+			...withInfo(t), ...status, watchProviders: world.streams, runtime: 104, genres: [{ id: 18, name: 'Drama' }, { id: 35, name: 'Comedy' }], credits: { cast: [{ id: 71, name: 'Ruth Hallam', character: 'Ada', profilePath: '/ruth.jpg' }, { id: 72, name: 'Mara Ellison', character: 'Captain', profilePath: '/mara.jpg' }, { id: 73, name: 'Priya Nair', profilePath: null }, ...Array.from({ length: world.extras }, (_, i) => ({ id: 800 + i, name: `Extra ${i + 1}`, profilePath: null }))], crew: [{ id: 74, name: 'Hanne Beck', job: 'Producer', profilePath: '/hanne.jpg' }, { id: 74, name: 'Hanne Beck', job: 'Director', profilePath: '/hanne.jpg' }, { id: 75, name: 'Oskar Varga', job: 'Editor' }, { id: 76, name: 'Wren Ito', job: 'Producer' }] },
 			productionCompanies: [{ id: 420, name: 'Tidewater Films', logoPath: '/tidewater.png' }], ...(t.mediaType === 'tv' ? { createdBy: [{ id: 77, name: 'Joon Santos', profile_path: '/joon.jpg' }], networks: [{ id: 49, name: 'Harbour TV', logoPath: null }] } : {}), ...(t.mediaType === 'tv' ? { externalIds: { imdbId: `tt${t.id}`, ...(s.tvdb[t.id] ? { tvdbId: s.tvdb[t.id] } : {}) } } : { imdbId: `tt${t.id}` }), relatedVideos: world.videos,
 			...(t.mediaType === 'tv' ? { numberOfSeasons: s.announced ? 5 : 4, seasons: [0, 1, 2, 3, 4, ...(s.announced ? [5] : [])].map((n) => ({ seasonNumber: n, name: `Season ${n}`, episodeCount: 8, airDate: n === 5 ? '2099-01-01' : '2024-01-01' })) } : {})
 		});
@@ -937,9 +937,20 @@ const seerr: Handler = (req, res, url, body) => {
 	if (req.method === 'GET') return void json(res, r);
 	if (req.method === 'PUT') {
 		if (r.status !== 1) return void no(409, 'Only pending requests can be modified.');
-		return void ((r.changed = JSON.parse(body)), json(res, r));
+		const sent = JSON.parse(body) as { seasons?: number[] };
+		r.changed = sent;
+		if (r.type === 'tv') {
+			if (!sent.seasons?.length) return void no(400, 'Missing seasons. If you want to cancel a series request, use the DELETE method.');
+			// The real one leaves out what somebody else asked for, and answers 202 when nothing is left.
+			const taken = s.requests.filter((x) => x !== r && x.media === r.media && x.status !== 3 && x.status !== 5).flatMap((x) => x.seasons.map((q) => q.seasonNumber));
+			const keep = sent.seasons.filter((n) => !taken.includes(n));
+			if (!keep.length || world.keepsSeasons) return void json(res, { message: 'No seasons available to request' }, 202);
+			r.seasons = keep.map((seasonNumber) => ({ seasonNumber, status: 1 }));
+		}
+		return void json(res, r);
 	}
 	if (act[2] !== 'retry' && r.status !== 1) return void no(409, 'Only pending requests can be approved or declined.');
+	if (act[2] === 'approve' && world.noApproval) return void no(500, 'Something went wrong');
 	r.status = act[2] === 'decline' ? 3 : 2;
 	json(res, r);
 };

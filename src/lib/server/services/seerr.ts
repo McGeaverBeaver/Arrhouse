@@ -89,7 +89,7 @@ export interface Details extends Result {
 	/** Of a show, such as "Returning Series" or "Ended". */
 	status?: string;
 	numberOfSeasons?: number;
-	genres?: { name: string }[];
+	genres?: { id?: number; name: string }[];
 	seasons?: { seasonNumber: number; name: string; episodeCount: number; airDate?: string | null }[];
 	credits?: { cast?: { id?: number; name: string; character?: string; profilePath?: string | null }[]; crew?: { id?: number; name: string; job?: string; profilePath?: string | null }[] };
 	/** Of a show. Seerr passes this on as TMDB wrote it. */
@@ -1131,25 +1131,41 @@ export function qualitiesFor(r: Request): Promise<Qualities> {
 	});
 }
 
-/** Changes only the quality. Seerr empties whatever is left out, so the rest goes back as it came. */
-async function setQuality(requestId: number, profile: number) {
-	const r = await call<Request>(`/request/${requestId}`);
-	const { server, list } = await qualitiesFor(r);
-	if (!list.some((q) => q.id === profile)) throw new ServiceError('That quality isn’t there anymore.');
-	await call(`/request/${requestId}`, {}, {
+/**
+ * Changes the quality, and keeps only these seasons. Without either, that stays as it is. Seerr empties whatever is left out, so the
+ * rest goes back as it came. Seasons that are taken out are free again, and don't count for anyone's limit. It answers with a way back.
+ */
+async function prepare(requestId: number, profile: number, seasons: number[]): Promise<() => Promise<unknown>> {
+	const read = () => call<Request>(`/request/${requestId}`);
+	const r = await read();
+	const all = (r.seasons ?? []).map((s) => s.seasonNumber);
+	if (r.status !== REQUEST.pending || seasons.some((n) => !all.includes(n))) throw new ServiceError('The request changed.');
+	const q = profile ? await qualitiesFor(r) : null;
+	if (q && !q.list.some((x) => x.id === profile)) throw new ServiceError('That quality isn’t there anymore.');
+	const write = (keep: number[], server = r.serverId, quality = r.profileId) => call(`/request/${requestId}`, {}, {
 		method: 'PUT', timeout: 20_000,
 		body: {
-			mediaType: r.type, serverId: server, profileId: profile, rootFolder: r.rootFolder ?? undefined, languageProfileId: r.languageProfileId ?? undefined, tags: r.tags ?? undefined,
-			...(r.type === 'tv' ? { seasons: (r.seasons ?? []).map((s) => s.seasonNumber) } : {})
+			mediaType: r.type, serverId: server ?? undefined, profileId: quality ?? undefined, rootFolder: r.rootFolder ?? undefined, languageProfileId: r.languageProfileId ?? undefined, tags: r.tags ?? undefined,
+			...(r.type === 'tv' ? { seasons: keep } : {})
 		}
 	});
+	const back = async () => seasons.length && write(all).catch((error) => console.error('The seasons of a request could not be put back:', error instanceof Error ? error.message : error));
+	await write(seasons.length ? seasons : all, q?.server, q ? profile : undefined);
+	// Seerr can also say that it went well and change nothing.
+	if (seasons.length && !(await read()).seasons?.every((s) => seasons.includes(s.seasonNumber))) throw new ServiceError('Seerr kept the other seasons.');
+	return back;
 }
 
-/** Admins only; the pages that call this check the role. */
-export const decide = (requestId: number, choice: 'approve' | 'decline' | 'retry', profile = 0): Promise<Outcome> =>
+/** Admins only; the pages that call this check the role. `seasons` approves only those. */
+export const decide = (requestId: number, choice: 'approve' | 'decline' | 'retry', profile = 0, seasons: number[] = []): Promise<Outcome> =>
 	change(async () => {
-		if (choice === 'approve' && profile) await setQuality(requestId, profile);
-		await call(`/request/${requestId}/${choice}`, {}, { method: 'POST' });
+		const back = choice === 'approve' && (profile || seasons.length) ? await prepare(requestId, profile, seasons) : null;
+		try {
+			await call(`/request/${requestId}/${choice}`, {}, { method: 'POST' });
+		} catch (error) {
+			await back?.();
+			throw error;
+		}
 	}, { approve: 'Approved.', decline: 'Declined.', retry: 'Trying again.' }[choice]);
 
 async function change(work: () => Promise<unknown>, done: string): Promise<Outcome> {
