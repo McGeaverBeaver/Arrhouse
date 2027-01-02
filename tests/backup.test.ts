@@ -50,7 +50,7 @@ const state = (site: App) => {
 		settings: own("SELECT name, value FROM settings WHERE name NOT LIKE 'secret:%' AND name NOT IN ('setup', 'logo_version', 'background_version', 'plex_machine', 'plex_shares', 'owner_id', 'owner_named') AND name NOT LIKE 'backup_%' ORDER BY name"),
 		secrets: own("SELECT name FROM settings WHERE name LIKE 'secret:%' ORDER BY name"),
 		...Object.fromEntries(['tiles', 'choices', 'put_away', 'favorites', 'reports', 'approvals', 'seerr_before', 'ready', 'news'].map((t) => [t, own(`SELECT * FROM ${t} ORDER BY 1`)])),
-		icons: own('SELECT tile_id, hex(bytes) FROM icons WHERE uploaded = 1'), users: own('SELECT id, name, email, role, rules, home_order, app_groups, app_order, parts FROM users ORDER BY id')
+		icons: own('SELECT tile_id, hex(bytes) FROM icons WHERE uploaded = 1'), users: own('SELECT id, name, email, role, rules, home_order, genre_defaults, app_groups, app_order, parts FROM users ORDER BY id')
 	};
 };
 const download = async (who: Visitor, fields: Record<string, string> = { password: PASSWORD, again: PASSWORD }) => {
@@ -112,7 +112,7 @@ beforeAll(async () => {
 	robin = await signIn(ROBIN);
 	write(app, `INSERT INTO reports (user_id, who, key, title, what, note, season, at) VALUES ('u-dana', 'Dana Reed', '101', 'Low Orbit', 'sound', 'It’s in “French”', 2, 5);
 		INSERT INTO approvals (user_id, kind, n, at) VALUES ('u-dana', 'movie', 1, 5); INSERT INTO seerr_before VALUES (4, 32); INSERT INTO ready VALUES (77); INSERT INTO news VALUES (77, 'waiting'), (77, 'approved');
-		INSERT INTO put_away VALUES ('u-dana', 2); INSERT INTO favorites VALUES (3, 'u-dana', 'popular', 'Friday & co', 'kind=movie&genre=35'); INSERT INTO choices VALUES ('u-dana', 1, 'out', 5); UPDATE users SET rules = '{"apps":true,"movies":"auto","shows":"no","movieMax":2}' WHERE id = 'u-dana';`);
+		INSERT INTO put_away VALUES ('u-dana', 2); INSERT INTO favorites VALUES (3, 'u-dana', 'popular', 'Friday & co', 'kind=movie&genre=35'); INSERT INTO choices VALUES ('u-dana', 1, 'out', 5); UPDATE users SET genre_defaults = '{"movie":"sort=new&young=5","tv":"still=1"}', rules = '{"apps":true,"movies":"auto","shows":"no","movieMax":2}' WHERE id = 'u-dana';`);
 }, 60_000);
 afterAll(async () => {
 	await app.stop();

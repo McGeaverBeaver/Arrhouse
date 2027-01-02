@@ -344,10 +344,12 @@
 	}
 	.count {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 18px;
+		gap: 0 18px;
 		min-height: 44px;
 		margin-block: -8px;
+		white-space: nowrap;
 	}
 	.grid {
 		margin: 0;

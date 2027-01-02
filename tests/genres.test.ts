@@ -131,6 +131,12 @@ it('hides what somebody watched, and only for them', async () => {
 	expect(await look(boss, 'tv')).toHaveLength(2);
 	// As a row on Home too, where what one of them gets isn't kept for the other.
 	for (const v of [boss, friend]) await v.post('/browse/popular?/save', { name: 'Fresh', query: 'kind=movie&score=1-10&where=unseen' });
+	for (const v of [boss, friend, boss]) {
+		const id = (await v.go('/browse/popular')).html.match(/fav=(\d+)"[^>]*>Fresh</)![1];
+		expect((await v.post('/settings/home?/order', { order: `fav${id}.m`, for: 'me' })).status).toBe(200);
+		const row = (await v.go('/')).html.match(/\{name:"Fresh",[^]*?\]/)![0];
+		expect([row.includes('movie-21'), /9101|\/title\/101/.test(row)], row.slice(0, 600)).toEqual([true, v === boss]);
+	}
 	// Without an answer nothing is hidden.
 	control.down.tautulli = true;
 	try {
@@ -167,7 +173,7 @@ it('begins a genre with somebody’s own defaults, and with everything when they
 	expect(titles((await friend.go('/browse/popular?kind=movie')).html).length).toBeGreaterThan(4);
 	expect(titles((await friend.go(`${plain}&fav=1`)).html)).toHaveLength(5);
 	expect(titles((await boss.go(plain)).html)).toHaveLength(5);
-	// They go into a backup and off again.
+	// They go off again.
 	expect((await friend.post('/settings/genres?/save', { off: '1', 'movie.sort': 'new' })).status).toBe(200);
 	expect(titles((await friend.go(plain)).html)).toHaveLength(5);
 });

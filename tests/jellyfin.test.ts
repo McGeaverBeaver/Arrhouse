@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { App, Visitor } from './app.ts';
 import { startJellyfin } from './jellyfin-stand-in.ts';
-import { control, KEYS, PEOPLE, seerrState, startStandIns, type Persona } from './stand-ins.ts';
+import { control, KEYS, PEOPLE, seerrState, startStandIns, type Persona, world } from './stand-ins.ts';
 
 /**
  * A site with Jellyfin, from its setup on. JELLYFIN_REAL=file.json#name runs the same against a real one. The file
@@ -366,6 +366,23 @@ it('has Seerr make an account for who signs in, when it knows them on Jellyfin',
 	await app.start();
 	await expect.poll(() => seerrState.imports, { timeout: 8000 }).toEqual([jelly.users.kid]);
 	seerrState.friends = [];
+});
+
+it.skipIf(Boolean(real))('leaves out what somebody watched, and only for them', async () => {
+	const foxes = await keyOf('Little Foxes');
+	world.find = (kind) => (kind === 'movie' ? [9108, 9101, 21] : [9202, 9203]).map((id) => ({ id, mediaType: kind, title: `Title ${id}`, name: `Title ${id}`, releaseDate: '2026-01-02', firstAirDate: '2026-01-02', genreIds: [18], popularity: 5, overview: '', posterPath: '/x.jpg', voteAverage: 7, voteCount: 300, originalLanguage: 'en' }));
+	await ask('POST', `/UserPlayedItems/${foxes}?userId=${jelly.users.dana}`);
+	try {
+		await restart();
+		const count = async (who: Visitor, kind: string) => [...(await who.go(`/browse/popular?kind=${kind}&score=1-10&where=unseen`)).html.matchAll(/href="\/title\/[\w-]+" aria-haspopup/g)].length;
+		const [{ v: dana }, { v: alex }] = [await enter('dana'), await enter('alex')];
+		// Low Orbit to its end, The Long Tide only half, and every episode of Little Foxes.
+		expect([await count(dana, 'movie'), await count(dana, 'tv')]).toEqual([2, 1]);
+		expect([await count(alex, 'movie'), await count(alex, 'tv')]).toEqual([3, 2]);
+	} finally {
+		world.find = null;
+		await ask('DELETE', `/UserPlayedItems/${foxes}?userId=${jelly.users.dana}`);
+	}
 });
 
 it('opens one account here from Jellyfin and from authentik', async () => {

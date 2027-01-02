@@ -198,7 +198,7 @@ export async function startJellyfin() {
 		if (at !== '/Items') return stop(404);
 		const types = q('includeItemTypes').split(',').filter(Boolean);
 		if (state.mute && u && types.includes('Episode')) return stop(500);
-		const found = TITLES.filter((t) => sees(u, t) && (!types.length || types.includes(t.Type)) && (!q('ids') || q('ids').split(',').includes(t.Id)) && (!q('parentId') || t.folder === q('parentId') || t.SeriesId === q('parentId')) && (!q('searchTerm') || t.Name.includes(q('searchTerm'))));
+		const found = TITLES.filter((t) => sees(u, t) && (!types.length || types.includes(t.Type)) && (q('isPlayed') !== 'true' || played.get(`${who} ${t.Id}`)?.Played) && (!q('ids') || q('ids').split(',').includes(t.Id)) && (!q('parentId') || t.folder === q('parentId') || t.SeriesId === q('parentId')) && (!q('searchTerm') || t.Name.includes(q('searchTerm'))));
 		const last = (t: Title) => Date.parse(played.get(`${who} ${t.Id}`)?.LastPlayedDate ?? '') || 0;
 		if (q('sortBy') === 'DatePlayed') found.sort((a, b) => last(b) - last(a));
 		if (q('sortBy') === 'DateCreated') found.sort((a, b) => b.made - a.made);
