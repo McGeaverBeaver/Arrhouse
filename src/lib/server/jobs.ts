@@ -8,6 +8,7 @@ import { refreshKnown } from './known.js';
 import { keepPosters } from './posters.js';
 import { tellAboutRequests } from './request-news.js';
 import { agreeWithSeerr } from './rules.js';
+import { lookForAccounts } from './seerr-accounts.js';
 import { prepareLibrary } from './services/library.js';
 import { refreshRecordings } from './services/opendvr.js';
 import { clearLeftBehind } from './services/gone.js';
@@ -60,6 +61,7 @@ export function startJobs() {
 	every(10, () => checkUpdateWhenDue().catch((error) => console.error('Updates could not be checked:', error instanceof Error ? error.message : error)));
 	every(10, () => refreshSeasons().catch((error) => console.error('The seasons could not be counted:', error instanceof Error ? error.message : error)));
 	every(60, () => saveStorage().catch((error) => console.error('The free space could not be saved:', error instanceof Error ? error.message : error)));
+	every(60, () => lookForAccounts().catch((error) => console.error('Accounts in Seerr could not be read:', error instanceof Error ? error.message : error)));
 	every(60, refreshIcons);
 	every(60, async () => void markAddress());
 	every(30, refreshKnown);

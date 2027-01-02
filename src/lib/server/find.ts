@@ -89,7 +89,7 @@ export async function find(user: SessionUser, q: string, few = false, wait = 600
 			const known = new Set(titles.map((t) => t.key));
 			const guesses = exact || found.length || titles.length >= PLENTY ? [] : fresh(await nearTitles(q)).filter((t) => !known.has(t.key));
 			const movies = new Map([...numbers, ...titles.flatMap((t) => (/^movie-\d+$/.test(t.key) ? [[t.key, Number(t.key.slice(6))] as const] : []))]);
-			await knowSeries([...movies.values()].slice(0, few ? FEW : MOST), wait);
+			await knowSeries([...movies.values()].slice(0, few ? FEW : 80), wait);
 			const facts: Record<string, Facts> = {};
 			if (!few) {
 				const names = await genreNames();

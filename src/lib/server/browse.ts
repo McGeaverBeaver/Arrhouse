@@ -5,7 +5,7 @@ import { allForYou, allPopular, spokenBy } from './foryou.js';
 import { fromLibrary, fromTitle, runFor, type Asker } from './requests.js';
 import { popularHere } from './services/history.js';
 import { allMovies, findNumbers, newEpisodes, type Item } from './services/media.js';
-import { discover, genresOf, homeCountry, knowRuns, lookingUp, searchTitles, seerrReady, tmdbId, type Kind, type Title } from './services/seerr.js';
+import { discover, genresOf, homeCountry, knowRuns, lookingUp, searchTitles, seerrReady, tmdbId, newKept, type Kind, type Title } from './services/seerr.js';
 import { runOf } from './services/running.js';
 import { runOfItem } from './services/seasons.js';
 import { normalise, plural } from './text.js';
@@ -123,13 +123,17 @@ const filtered = (f: BrowseFilters) => setBehind(f) + (f.where ? 1 : 0) + [f.gen
 const isNew = (c: Found) => !['ready', 'partial', 'elsewhere'].includes(c.status.state) && !c.play;
 /** Seerr can't leave out what is here, so its lists are gone through until there are enough. */
 const DEEP = 40;
-async function notHere(get: (page: number) => Promise<{ titles: Title[]; total: number }>, enough: number, asker: Asker, sections: string[]): Promise<{ found: { t: Title; c: Found }[]; all: boolean }> {
+/** There can be many rows on Home. */
+const ROW_DEEP = 12;
+async function notHere(get: (page: number) => Promise<{ titles: Title[]; total: number }>, enough: number, asker: Asker, sections: string[], deep = DEEP): Promise<{ found: { t: Title; c: Found }[]; all: boolean }> {
 	const found = new Map<string, { t: Title; c: Found }>();
-	for (let at = 1; at <= DEEP; at += 3) {
-		const got = await Promise.all([at, at + 1, at + 2].map((page) => (page === at ? get(page) : get(page).catch(() => ({ titles: [], total: 0 })))));
+	let failed = false;
+	for (let at = 1; at <= deep; at += 3) {
+		const got = await Promise.all([at, at + 1, at + 2].map((page) => (page === at ? get(page) : get(page).catch(() => ((failed = true), { titles: [], total: 0 })))));
 		const titles = got.flatMap((g) => g.titles);
 		toFound(titles, asker, sections).forEach((c, i) => isNew(c) && found.set(`${titles[i].kind}-${titles[i].id}`, { t: titles[i], c }));
-		if (titles.length < 3 * THEIRS) return { found: [...found.values()], all: true };
+		// A page that failed isn't the end of the list.
+		if ((at + 2) * THEIRS >= got[0].total) return { found: [...found.values()], all: !failed };
 		if (found.size > enough) break;
 	}
 	return { found: [...found.values()], all: false };
@@ -325,11 +329,16 @@ export async function favoriteTitles(row: PagedRow, query: string, shows: { movi
 	const kinds = (['movie', 'tv'] as const).filter((k) => shows[k]);
 	if (row !== 'popular') return (await browse(row, { ...f, kind: kinds.length > 1 ? 'all' : kinds[0] }, user, asker, sections, true)).items.slice(0, most);
 	const [languages, country] = await Promise.all([f.language ? [] : spokenBy(user, asker), f.country || (f.service.length ? homeCountry() : '')]);
-	const lists = await Promise.all(kinds.map(async (kind) => (await discover(kind, toSeerr(kind, as(f, kind), languages, country), 1, true)).titles));
 	if (f.where) {
-		const more = await Promise.all(kinds.map(async (kind) => (await notHere((n) => discover(kind, toSeerr(kind, as(f, kind), languages, country), n, true), most, asker, sections)).found));
+		const more = await Promise.all(kinds.map(async (kind) => {
+			const q = toSeerr(kind, as(f, kind), languages, country);
+			// Which ones were new is kept, and how they stand now is looked at each time.
+			const titles = await newKept.get([kind, new URLSearchParams(q), most, ...sections.toSorted()].join(' '), async () => (await notHere((n) => discover(kind, q, n, true), most, asker, sections, ROW_DEEP)).found.map((x) => x.t));
+			return toFound(titles, asker, sections).flatMap((c, i) => (isNew(c) ? [{ t: titles[i], c }] : []));
+		}));
 		return more.flat().sort((a, b) => (more.length > 1 ? BEST[f.sort](a.t, b.t) : 0)).slice(0, most).map((x) => x.c);
 	}
+	const lists = await Promise.all(kinds.map(async (kind) => (await discover(kind, toSeerr(kind, as(f, kind), languages, country), 1, true)).titles));
 	const titles = lists.length > 1 ? lists.flat().sort(BEST[f.sort]) : lists.flat();
 	return toFound(titles.slice(0, most), asker, sections);
 }

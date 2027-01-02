@@ -195,6 +195,8 @@ const rottenKept = remembered<Rating[]>(24 * 60, 2000);
 const peopleKept = remembered<Person>(60);
 const namesKept = remembered<string[]>(60);
 const studiosKept = remembered<Studio>(60);
+/** What of a list isn't in the library, for the rows on Home. */
+export const newKept = remembered<Title[]>(60, 400);
 const foundKept = remembered<{ titles: Title[]; total: number }>(60, 600);
 /** Lists that hardly ever change. */
 const genresKept = remembered<Genre[]>(24 * 60, 2, PAUSE);
@@ -207,7 +209,7 @@ const wordsKept = remembered<{ id: number; name: string }[]>(60, 200);
 export const seerrReady = () => connection('seerr') !== null;
 
 export function forgetSeerr() {
-	for (const kept of [accountsKept, detailsKept, seriesKept, quotaKept, episodesKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, companiesKept, qualitiesKept, peopleKept, namesKept, studiosKept, foundKept, genresKept, sliderKept, servicesKept, placesKept, countryKept, wordsKept]) kept.clear();
+	for (const kept of [accountsKept, detailsKept, seriesKept, quotaKept, episodesKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, companiesKept, qualitiesKept, peopleKept, namesKept, studiosKept, foundKept, newKept, genresKept, sliderKept, servicesKept, placesKept, countryKept, wordsKept]) kept.clear();
 	snapshot = { at: 0, from: '', list: [], error: '' };
 	latest = { at: -Infinity, open: '', list: [] };
 	lastAccounts = null;

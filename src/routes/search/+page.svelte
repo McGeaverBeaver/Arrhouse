@@ -49,7 +49,7 @@
 	};
 	const fits = $derived.by(() => {
 		const some = ofKind.filter((r) => has(f.genre, ...facts(r).genres) && has(f.year, facts(r).date.slice(0, 4)) && has(f.language, facts(r).language) && (!f.where.length || f.where[0] === whereOf(r) || (f.where[0] === 'not' && whereOf(r) === 'asked')));
-		return SORT[f.sort] ? some.sort(SORT[f.sort]) : some;
+		return Object.hasOwn(SORT, f.sort) ? some.sort(SORT[f.sort]) : some;
 	});
 	const set = $derived([f.genre, f.year, f.where, f.language].filter((x) => x.length).length);
 	const count = $derived(all.length + (outside?.people.length ?? 0) + (who ? 1 : 0));

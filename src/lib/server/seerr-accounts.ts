@@ -30,7 +30,7 @@ async function make(person: Person): Promise<boolean> {
 		if (!number || (await accountFor(person)) || (await accountHas(number))) return false;
 		const id = await importAccount(mediaServer(), number);
 		if (id === null) return false;
-		db.prepare('UPDATE users SET seerr_made = 1 WHERE id = ?').run(person.id);
+		sawAccount(person.id);
 		audit(person.name, 'Got an account in Seerr');
 		await agreeWithSeerr(id).catch(() => {});
 		return true;
@@ -41,7 +41,7 @@ async function make(person: Person): Promise<boolean> {
 	}
 }
 
-/** Says whether there is one now. It is made once: what an admin deletes in Seerr stays deleted. */
+/** Says whether there is one now. Whoever had one before gets no other: what an admin deletes in Seerr stays deleted. */
 export async function giveAccount(person: Person): Promise<boolean> {
 	if (!seerrReady() || !givingAccounts() || person.kind === 'local' || (rests.get(person.id) ?? 0) > Date.now()) return running.get(person.id) ?? false;
 	const row = db.prepare('SELECT seerr_made, seerr_user FROM users WHERE id = ?').get(person.id) as { seerr_made: number; seerr_user: number } | undefined;
@@ -51,6 +51,19 @@ export async function giveAccount(person: Person): Promise<boolean> {
 	const now = running.get(person.id) ?? make(person).finally(() => running.delete(person.id));
 	running.set(person.id, now);
 	return now;
+}
+/** Somebody who has one isn't given another after an admin deleted it, whoever made the first. */
+const had = new Set<string>();
+export function sawAccount(id: string) {
+	if (had.has(id)) return;
+	had.add(id);
+	db.prepare('UPDATE users SET seerr_made = 1 WHERE id = ? AND seerr_made = 0').run(id);
+}
+/** Also for people who haven't been here for a while. */
+export async function lookForAccounts() {
+	if (!seerrReady()) return;
+	const people = db.prepare('SELECT id, email FROM users WHERE seerr_made = 0').all() as { id: string; email: string }[];
+	for (const p of people) if (await accountFor(p)) sawAccount(p.id);
 }
 /** Nobody waits long for a page. */
 export const soonAccount = (person: Person) => Promise.race([giveAccount(person), new Promise<boolean>((go) => setTimeout(go, 2500, false).unref())]);
