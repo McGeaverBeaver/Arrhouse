@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { chromium } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { App, Visitor, wordsOf } from './app.ts';
-import { control, KEYS, PEOPLE, startStandIns, type Persona } from './stand-ins.ts';
+import { control, KEYS, LIBRARY, PEOPLE, startStandIns, type Persona } from './stand-ins.ts';
 
 /** A whole month of what is coming, and of what was on. */
 const CHROME = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
@@ -77,17 +77,27 @@ it('shows whole weeks, and only what somebody may see', async () => {
 
 it('goes by the other numbers and the name of a movie that Plex has from an old agent', async () => {
 	const friend = await as(PEOPLE.friend);
-	const d = new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
-	const was = d.prepare("SELECT key, guids, title, year FROM items WHERE guids LIKE '%tmdb://9301%'").get() as { key: string; guids: string; title: string; year: number };
-	const own = d.prepare("SELECT key, guids, title, year FROM items WHERE key = '101'").get() as typeof was;
-	const set = d.prepare('UPDATE items SET guids = ? WHERE key = ?');
+	// The way Plex lists what an old agent matched: one number, inside the address.
+	type Listed = { ratingKey: string; title: string; year: number; guid?: string; Guid?: { id: string }[] };
+	const all = Object.values(LIBRARY).flatMap((l) => l.items as unknown as Listed[]);
+	const [was, own] = [all.find((i) => i.Guid?.some((g) => g.id === 'tmdb://9301'))!, all.find((i) => i.ratingKey === '101')!];
+	const before = [was, own].map((i) => ({ ...i }));
+	const old = async (i: Listed, number: string) => {
+		i.guid = `com.plexapp.agents.imdb://${number}?lang=en`;
+		delete i.Guid;
+		await app.stop();
+		await app.start({ LOCAL_LOGIN: 'true' });
+		const d = new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
+		await expect.poll(() => (d.prepare('SELECT guids FROM items WHERE key = ?').get(i.ratingKey) as { guids: string }).guids, { timeout: 10_000 }).toBe(`imdb://${number}`);
+		d.close();
+	};
 	const looks = async (who: Visitor) => {
 		await app.stop();
 		await app.start({ LOCAL_LOGIN: 'true' });
 		return (await who.go(at(1))).html;
 	};
 	try {
-		set.run('imdb://tt9301', was.key);
+		await old(was, 'tt9301');
 		// With that number, and with nothing but the name.
 		for (const film of [{ title: 'Another Name', imdbId: 'tt9301' }, { title: was.title, year: was.year }, { title: was.title }, { title: 'Another Name', originalTitle: was.title }]) {
 			control.films = [{ tmdbId: 77, digitalRelease: mid(1), ...film }];
@@ -98,13 +108,12 @@ it('goes by the other numbers and the name of a movie that Plex has from an old 
 		control.films = [{ tmdbId: 77, digitalRelease: mid(1), title: was.title, year: was.year - 20 }];
 		expect(await looks(friend)).toContain(was.title);
 		// Somebody's own movie leads to its page.
-		set.run('imdb://tt101', own.key);
+		await old(own, 'tt101');
 		control.films = [{ tmdbId: 78, imdbId: 'tt101', digitalRelease: mid(1), title: own.title, year: own.year }];
-		expect(await looks(friend)).toContain(`/title/${own.key}`);
+		expect(await looks(friend)).toContain(`/title/${own.ratingKey}`);
 	} finally {
-		set.run(was.guids, was.key);
-		set.run(own.guids, own.key);
-		d.close();
+		Object.assign(was, before[0]);
+		Object.assign(own, before[1]);
 	}
 }, 60_000);
 
