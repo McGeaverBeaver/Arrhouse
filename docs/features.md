@@ -182,6 +182,9 @@ With **Library posters on the sign-in page**, posters from Radarr and Sonarr mov
 - **Everyone chooses which ones they get**, on the first page of **Settings**. It only lists what that person can get, and counts for all of their devices. At first all of them are on.
 - **For the person who reported a problem:** when it's fixed.
 - It doesn't matter whether a request was approved here or in Seerr. Nobody is told twice, or about what they just did themselves, and a request that is approved right away stays quiet.
+- **Notify me**, the bell on a show, tells you about new episodes once they are in Plex or Jellyfin. Several at once are one message. Episodes that were there already, better copies of them, and gaps that are filled later aren't news. A title that somebody else asked for has the bell too, for when it's ready. You only hear about what you may see yourself. **What I follow** in **Settings** lists them, with Stop.
+- **New this week** comes on Friday afternoon, with the movies and shows that arrived in the last seven days. It's off until you turn it on.
+- **For whoever runs the site:** a download that has been stuck for an hour, for admins and whoever looks after downloads, a recording that failed, for whoever may record, and a disk that is almost full, for admins. The limit for disks is the same as in Activity. Each of them is told once, for as long as it lasts.
 - Everyone turns them on for each device, on the first page of **Settings** or in **Settings > Requests**. They need HTTPS. On an iPhone, the site has to be on the Home Screen first.
 
 ## Activity

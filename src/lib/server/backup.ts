@@ -26,7 +26,7 @@ import { isBare } from './tester.js';
  */
 
 /** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
-export const FORMAT = 22;
+export const FORMAT = 23;
 const MAGIC = Buffer.from('ARRHOUSE');
 const HEAD = MAGIC.length + 1 + 16 + 12;
 const TAG = 16;
@@ -97,13 +97,14 @@ export const TABLES: Record<string, Record<string, Check>> = {
 		paid: whole, series: whole, whole: oneOf([0, 1]), ids: json(listOf(id)), made: whole, changed: whole
 	},
 	tv_requests: { id, user_id: text(500), who: text(), title: text(), series: text(), channel: text(), place: text(), airing: whole, ending: whole, status: oneOf(TV_STATES), made: whole, changed: whole },
+	bells: { user_id: text(500), kind: oneOf(['movie', 'tv']), tmdb: id, title: text(), mark: (v) => Number.isSafeInteger(v) && (v as number) >= -2, made: whole },
 	followed: { series: id, name: text(), since: like(/^\d{4}-\d\d-\d\d$/), checked: whole, problem: text() },
 	followed_movies: { movie: id },
 	seerr_before: { account: id, permissions: whole },
 	audit: { id, at: whole, who: text(), action: text() }
 };
 /** Left out on purpose: who is signed in where, their devices, how their connections were, how full the disks were, and the copy of the library. */
-export const LEFT_OUT = ['sessions', 'pushes', 'items', 'sees', 'settings', 'tests', 'languages', 'storage', 'shows', 'tasks', 'landing'];
+export const LEFT_OUT = ['sessions', 'pushes', 'items', 'sees', 'settings', 'tests', 'languages', 'storage', 'shows', 'tasks', 'landing', 'troubles'];
 /** Pictures the site found by itself are found again. */
 const ONLY: Record<string, string> = { icons: 'WHERE uploaded = 1 AND bytes IS NOT NULL' };
 
@@ -307,6 +308,8 @@ export function putBack(c: Contents, also: () => void) {
 			// What came out since this backup may have been added and removed again, and nobody knows that anymore.
 			db.prepare('UPDATE followed SET since = ?, checked = 0').run(new Date().toLocaleDateString('en-CA'));
 			db.prepare('INSERT OR IGNORE INTO followed_movies (movie) SELECT value FROM json_each(?)').run(JSON.stringify(dealt));
+			// The same for episodes. How far a show goes is looked at once more.
+			db.exec('UPDATE bells SET mark = -2 WHERE mark >= 0');
 			dropGone();
 			// A device that has notifications here goes on with them once the same person has signed in on it again.
 			db.exec(getSetting('push_public') === pushKey ? "UPDATE pushes SET session = ''" : 'DELETE FROM pushes');

@@ -291,9 +291,23 @@ function inOrder({ list, rows }: Everything): { row: Row | null; job: Job | null
 const inQueue = (all: Everything, job: Job) => all.rows.some((r) => r.slot.download === job.first.downloadId);
 const problems = (all: Everything, list = all.list) => list.filter((j) => troubleWith(j) && !inQueue(all, j));
 
+/** For a message: what is stuck now, and which of the two don't answer. */
+export async function stuckNow(): Promise<{ jobs: { key: string; arr: Arr; title: string }[]; silent: Arr[] }> {
+	const all = await everything();
+	return { jobs: problems(all, all.whole).map((j) => ({ key: keyOf(j), arr: j.arr, title: nameOf(j) })), silent: ARRS.filter((arr) => all[arr].error) };
+}
+const limitOf = (d: { totalSpace: number }) => (d.totalSpace ? Math.min(LOW, d.totalSpace / 10) : LOW);
+/** The disks with little room, those that are just above that, and how it is said. Nothing while one of them can't be read. */
+export async function fullDisks(): Promise<{ low: string[]; near: string[]; note: string } | null> {
+	const found = await Promise.all(ARRS.map(async (arr) => ({ arr, ...(await disks[arr].get()) })));
+	if (found.some((f) => f.error)) return null;
+	const all = found.flatMap(({ arr, value }) => (value ?? []).map((d) => ({ key: `${arr} ${d.path}`, room: d.freeSpace / limitOf(d) })));
+	return { low: all.filter((d) => d.room < 1).map((d) => d.key), near: all.filter((d) => d.room >= 1 && d.room < 1.1).map((d) => d.key), note: (await lowSpace())?.note ?? '' };
+}
+
 async function lowSpace(): Promise<{ title: string; note: string } | null> {
 	const found = await Promise.all(ARRS.map(async (arr) => ({ arr, disks: (await disks[arr].get()).value ?? [] })));
-	const low = found.flatMap(({ arr, disks }) => disks.filter((d) => d.freeSpace < (d.totalSpace ? Math.min(LOW, d.totalSpace / 10) : LOW)).map((d) => ({ what: arr === 'sonarr' ? 'Shows' : 'Movies', free: d.freeSpace })));
+	const low = found.flatMap(({ arr, disks }) => disks.filter((d) => d.freeSpace < limitOf(d)).map((d) => ({ what: arr === 'sonarr' ? 'Shows' : 'Movies', free: d.freeSpace })));
 	if (!low.length) return null;
 	// Movies and shows are often on the same disk, and then it is said once.
 	const said = new Map<string, Set<string>>();

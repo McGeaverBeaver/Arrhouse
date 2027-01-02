@@ -73,7 +73,7 @@ export interface Peek extends Omit<Coming, 'time' | 'channel' | 'logo' | 'number
 }
 
 /** What the preview looks up once it's open. */
-export interface Extras { /** Keys of YouTube. */ trailers: string[]; run: Run | ''; /** For looking for a trailer, when there is none. */ year: string; series?: Place | null }
+export interface Extras { /** Keys of YouTube. */ trailers: string[]; run: Run | ''; /** For looking for a trailer, when there is none. */ year: string; series?: Place | null; /** Whether they hear about it. Nothing when there is nothing to hear. */ bell?: boolean | null; /** The same title by its number, for that. */ slug?: string }
 
 /** Apps for phones that can be opened from a link. */
 export const NATIVES = ['plex', 'immich', 'nextcloud', 'homeassistant', 'bitwarden'] as const;
@@ -460,7 +460,9 @@ export interface LastPlays {
 	titles: Map<string, number>;
 }
 
-export type AlertKind = 'decided' | 'ready' | 'recordings' | 'fixed' | 'requests' | 'tv' | 'reports' | 'backups';
+export type AlertKind = 'decided' | 'ready' | 'recordings' | 'fixed' | 'follows' | 'week' | 'requests' | 'tv' | 'reports' | 'stuck' | 'failed' | 'disk' | 'backups';
+/** Something that somebody wants to hear about. */
+export interface BellRow { slug: string; title: string; what: string }
 /** One of the notifications in Settings. */
 export interface AlertRow { kind: AlertKind; name: string; /** For running the site, and not about what they asked for themselves. */ site: boolean; on: boolean }
 

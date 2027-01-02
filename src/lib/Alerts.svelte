@@ -2,9 +2,10 @@
 	import { applyAction, deserialize } from '$app/forms';
 	import { devicePush } from './device-push.svelte.ts';
 	import { install } from './install.svelte.js';
-	import type { AlertKind, AlertRow } from './types.ts';
+	import { keep } from './keep.ts';
+	import type { AlertKind, AlertRow, BellRow } from './types.ts';
 	/** The notifications somebody gets: whether this device shows them, and which ones on all of their devices. */
-	let { key, rows }: { key: string; rows: AlertRow[] } = $props();
+	let { key, rows, bells }: { key: string; rows: AlertRow[]; /** What they follow. */ bells: BellRow[] } = $props();
 	const push = devicePush(() => key);
 	let open = $state(false);
 	/** What was just pressed, until the page has it from the server. */
@@ -52,6 +53,16 @@
 		{/each}
 	</div>
 	{#if problem}<p class="warn" role="alert">{problem}</p>{/if}
+	{#if bells.length}
+		<div class="bells">
+			<h3>What I follow</h3>
+			<ul>
+				{#each bells as b (b.slug)}
+					<li><a href="/title/{b.slug}" data-sveltekit-preload-data="off"><strong>{b.title}</strong><span class="soft">{b.what}</span></a><form method="POST" action="/settings?/stop" {@attach keep}><input type="hidden" name="title" value={b.slug} /><button class="txt" aria-label="Stop following {b.title}">Stop</button></form></li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
 </section>
 
 <style>
@@ -86,6 +97,32 @@
 	}
 	.txt {
 		justify-self: start;
+	}
+	.bells {
+		max-width: 620px;
+		margin-top: 18px;
+	}
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	li {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		border-top: 1px solid var(--line);
+	}
+	li a {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 2px 14px;
+		min-height: 48px;
+		padding: 8px 0;
+		overflow-wrap: anywhere;
 	}
 	@media (max-width: 899px) {
 		.cols:not(.open) {

@@ -39,6 +39,10 @@ function newlyDecided(): { r: Request; news: News }[] {
 const subscribers = () =>
 	db.prepare('SELECT DISTINCT u.id, u.email, u.role, u.plex_role, u.parts FROM users u JOIN pushes p ON p.user_id = u.id JOIN sessions s ON s.id = p.session').all() as { id: string; email: string; role: string; plex_role: string; parts: string }[];
 
+/** When somebody heard that a title is ready, so a bell doesn't say the same again. */
+const told = new Map<string, number>();
+export const justTold = (user: string, kind: string, tmdb: number) => Date.now() - (told.get(`${user} ${kind} ${tmdb}`) ?? 0) < 30 * 60_000;
+
 /** With more at once, such as after Seerr was away, one message says how many. */
 const MOST = 3;
 
@@ -57,7 +61,10 @@ export async function tellAboutRequests() {
 	for (const person of people) {
 		const account = await accountFor(person).catch(() => null);
 		const mine = (r: Request) => account !== null && r.requestedBy.id === account.id;
-		for (const { r, here } of ready.filter(({ r }) => mine(r))) await tell(person.id, { kind: 'ready', ...(await about(r)), body: here ? 'It’s ready to watch.' : `It’s downloaded, but not in ${serverName()} yet.` });
+		for (const { r, here } of ready.filter(({ r }) => mine(r))) {
+			if (here) told.set(`${person.id} ${r.type} ${r.media.tmdbId}`, Date.now());
+			await tell(person.id, { kind: 'ready', ...(await about(r)), body: here ? 'It’s ready to watch.' : `It’s downloaded, but not in ${serverName()} yet.` });
+		}
 		for (const { r, news } of decided) {
 			if (news === 'waiting' || !mine(r) || decidedBy.get(r.id) === person.id) continue;
 			await tell(person.id, { kind: 'decided', ...(await about(r)), body: news === 'approved' ? 'Your request was approved. You’ll hear when it’s ready to watch.' : 'Your request was declined.' });

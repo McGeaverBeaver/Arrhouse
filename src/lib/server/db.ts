@@ -187,6 +187,19 @@ CREATE TABLE IF NOT EXISTS followed (
 );
 CREATE TABLE IF NOT EXISTS followed_movies (movie INTEGER PRIMARY KEY);
 
+-- What somebody wants to hear about, and the last episode that was there.
+CREATE TABLE IF NOT EXISTS bells (
+	user_id TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	tmdb INTEGER NOT NULL,
+	title TEXT NOT NULL,
+	mark INTEGER NOT NULL,
+	made INTEGER NOT NULL,
+	PRIMARY KEY (user_id, kind, tmdb)
+);
+-- What is wrong now, since when, and whether anybody was told.
+CREATE TABLE IF NOT EXISTS troubles (key TEXT PRIMARY KEY, at INTEGER NOT NULL, told INTEGER NOT NULL);
+
 -- How the streaming test went, for admins. The newest few hundred.
 CREATE TABLE IF NOT EXISTS tests (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -4,6 +4,7 @@
 	import Ask from '#lib/Ask.svelte';
 	import AskEpisodes from '#lib/AskEpisodes.svelte';
 	import Back from '#lib/Back.svelte';
+	import Bell from '#lib/Bell.svelte';
 	import { page } from '$app/state';
 	import { keep } from '#lib/keep.ts';
 	import { arrived, live } from '#lib/live.svelte.ts';
@@ -24,6 +25,8 @@
 	import Series from '#lib/Series.svelte';
 	import ToAsk from '#lib/ToAsk.svelte';
 	let { data, form } = $props();
+	/** What came of the bell. */
+	let heard = $state('');
 	const later = arrived(() => data.more, () => data.item.key);
 	const more = $derived(later.value);
 	const rotten = arrived(() => data.rotten, () => data.item.key);
@@ -117,10 +120,12 @@
 			{#if series.value && missing}{#key data.item.key}<Series of={series.value.place} big />{/key}{/if}
 			{#if more?.trailers.length}<Trailer keys={more.trailers} title={t.title} label="Watch the trailer" big />
 			{:else}<a class="btn sec big" href={data.trailer} target="_blank" rel="noreferrer">Find a trailer</a>{/if}
+			{#if data.bell !== null}{#key data.slug}<Bell title={data.slug} name={t.title} on={data.bell} bind:note={heard} />{/key}{/if}
 			{#if may}<a class="btn sec big" href="?manage" aria-label="Manage {data.show ? 'show' : 'movie'}: {t.title}" data-sveltekit-preload-data="off" data-sveltekit-replacestate data-sveltekit-reset="false">{@render sliders()}Manage {data.show ? 'show' : 'movie'}</a>{/if}
 			{#if data.canReport}{#key page.params.key}<Tell title={t.title} show={data.show} seasons={more?.seasons.filter((s) => s.url) ?? []} {form} />{/key}{/if}
 			{/if}
 		</div>
+		{#if heard && !managing}<p class="soft" role="status">{heard}</p>{/if}
 		{#if data.reported && !managing}<p class="soft">You reported a problem. It’s being looked at.</p>{/if}
 	</div>
 	{#if managing}

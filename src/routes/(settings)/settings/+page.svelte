@@ -32,7 +32,7 @@
 		<a class="btn sec" href="/requests?show=mine">Your requests</a>
 	</section>
 {/if}
-{#if data.alerts.length}<Alerts key={data.pushKey} rows={data.alerts} />{/if}
+{#if data.alerts.length}<Alerts key={data.pushKey} rows={data.alerts} bells={data.bells} />{/if}
 {#if data.ownerIs && !data.ownerIs.known}
 	<p class={data.ownerIs.named ? 'warn' : 'soft'}>
 		{#if data.ownerIs.named}The container names {data.ownerIs.named} as the owner, but no admin has signed in with that email address yet. Until then every admin can change the site’s settings.

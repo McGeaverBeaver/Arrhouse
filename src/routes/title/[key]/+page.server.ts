@@ -4,6 +4,7 @@ import { toCard } from '#lib/server/cards.ts';
 import { runOfItem, seasonsOf } from '#lib/server/services/seasons.ts';
 import { askerFor, byImdb, byImdbLater, byRotten, cancellable, imdbId, likeIt, moreAbout, outside, parseSlug, requestActions, seriesRow } from '#lib/server/requests.ts';
 import { report, reportedBy } from '#lib/server/reports.ts';
+import { bellOf } from '#lib/server/bells.ts';
 import { getItem, playUrl, sectionsFor } from '#lib/server/services/media.ts';
 import { ServiceError } from '#lib/server/services/http.ts';
 import { managerOf, placeOf } from '#lib/server/services/manage.ts';
@@ -23,7 +24,7 @@ async function toManage(key: string, locals: App.Locals, search: string) {
 	return {
 		item: { key, title: t.title, note: '', summary: t.summary, poster: `/img/library/${t.kind}/${t.id}`, backdrop: '', meta: [t.kind === 'movie' ? 'Movie' : 'Show', t.year].filter(Boolean).join(' · ') },
 		play: '', trailer: findTrailer(t.title, t.year ?? ''), status: { state: 'none' as const, step: 0, text: 'Not in the library', percent: null }, asked: '', show: t.kind === 'tv', canReport: false, reported: false, request: '', cancel: [], note: '',
-		more: Promise.resolve(null), run: '' as const, imdb: [], rotten: Promise.resolve([]), only: true, series: Promise.resolve(null), like: Promise.resolve([])
+		more: Promise.resolve(null), run: '' as const, imdb: [], rotten: Promise.resolve([]), only: true, bell: null, slug: '', series: Promise.resolve(null), like: Promise.resolve([])
 	};
 }
 
@@ -38,6 +39,7 @@ export const load: PageServerLoad = async ({ params, locals, url, untrack }) => 
 		const [kind, id, imdb] = [item.type === 'movie' ? 'movie' as const : 'tv' as const, tmdbId(item.guids), imdbId(item.guids)];
 		const rotten = byRotten(kind, id);
 		return {
+			bell: await bellOf(user, kind, id, sections), slug: `${kind}-${id}`,
 			leaves: (await leavingFor(locals.rights, sections, item))[0] ?? null,
 			item: toCard(item), play: playUrl(item.key), trailer: findTrailer(item.title, item.year ?? ''), status: ready, asked: '', show: item.type === 'show', canReport: true, reported: reportedBy(user.id, item.key), request: '', cancel: cancellable(kind, id, asker), note: '',
 			// Arrives after the page itself, so a slow Plex doesn't hold it up.
@@ -52,6 +54,7 @@ export const load: PageServerLoad = async ({ params, locals, url, untrack }) => 
 	const status = titleStatus(t, sections);
 	const open = slug.kind === 'movie' ? status.state === 'none' : more.request !== '';
 	return {
+		bell: await bellOf(user, slug.kind, slug.id, sections), slug: params.key,
 		leaves: null,
 		item: {
 			key: params.key, title: t.title, note: '', summary: t.summary, poster: t.poster, backdrop: t.backdrop,

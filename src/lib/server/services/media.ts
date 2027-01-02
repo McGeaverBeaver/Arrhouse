@@ -172,15 +172,25 @@ export function newest(type: 'movie' | 'show', sections: string[], limit: number
 		.all(type, ...args, limit) as unknown as Item[];
 }
 
-export function newEpisodes(sections: string[], limit: number): { item: Item; count: number }[] {
+export function newEpisodes(sections: string[], limit: number, since = 0): { item: Item; count: number }[] {
 	const may = filterFor(sections);
 	return recent
-		.filter((r) => may(r.show, r.section))
+		.filter((r) => r.latest >= since && may(r.show, r.section))
 		.slice(0, limit)
 		.flatMap((r) => {
 			const item = getItem(r.show, sections);
 			return item ? [{ item, count: r.count }] : [];
 		});
+}
+
+/** The episodes of a show that arrived in the last two weeks and this person may see, such as "2x4". Without anybody, all of them. */
+export const arrivedIn = (show: string, sections?: string[]): string[] =>
+	recent.filter((r) => r.show === show).flatMap((r) => [...r.keys].filter(([, key]) => !sections || maySee(key, r.section, sections)).map(([at]) => at));
+/** The names of what is new since then, the newest first. */
+export function arrivedLately(sections: string[], since: number): { movies: string[]; shows: string[] } {
+	const { sql, args } = within(sections);
+	const movies = db.prepare(`SELECT title FROM items WHERE type = 'movie' AND added_at >= ? AND ${sql} ORDER BY added_at DESC`).all(since, ...args) as { title: string }[];
+	return { movies: [...new Set(movies.map((m) => m.title))], shows: [...new Set(newEpisodes(sections, Infinity, since).map((n) => n.item.title))] };
 }
 
 /**

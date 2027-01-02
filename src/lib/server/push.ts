@@ -1,7 +1,8 @@
 import * as webpush from 'web-push';
 import { db, getSecret, getSetting, setSecret, setSetting } from './db.js';
-import type { AlertKind, Right, Role } from '#lib/types.ts';
+import type { AlertKind, Right, Role, SessionUser } from '#lib/types.ts';
 import { accessOf, rightsFor } from './owner.js';
+import { sectionsFor } from './services/media.js';
 import { stillSignedIn } from './sessions.js';
 
 /** Only the browsers' own push services, so a made-up subscription can't make the server call elsewhere. */
@@ -46,8 +47,13 @@ async function send(row: { endpoint: string; keys: string }, message: object) {
 }
 
 type Message = { kind: AlertKind; title: string; body: string; url: string };
+/** These only come once somebody turns them on. */
+export const OFF_AT_FIRST: readonly AlertKind[] = ['week'];
 /** Each kind can be turned off. */
-const wants = (userId: string, kind: AlertKind) => db.prepare("SELECT 1 FROM users WHERE id = ? AND alerts != '' AND json_extract(alerts, '$.' || ?) = 0").get(userId, kind) === undefined;
+function wants(userId: string, kind: AlertKind): boolean {
+	const { on } = (db.prepare("SELECT json_extract(nullif(alerts, ''), '$.' || ?) AS \"on\" FROM users WHERE id = ?").get(kind, userId) as { on: number | null } | undefined) ?? { on: null };
+	return on === null ? !OFF_AT_FIRST.includes(kind) : on === 1;
+}
 /** Only to devices where they are still signed in, and still may be. An account can be switched off without them ever coming back. */
 export async function tell(userId: string, { kind, ...message }: Message, only?: 'admins' | Right) {
 	if (!wants(userId, kind)) return;
@@ -56,6 +62,27 @@ export async function tell(userId: string, { kind, ...message }: Message, only?:
 		const user = await stillSignedIn(row.session);
 		if (user?.id === userId && (!only || (only === 'admins' ? user.role === 'admin' : accessOf(user).rights.includes(only)))) await send(row, message);
 	}));
+}
+/** Who would get a message now, as they are allowed today. Nothing when they have no device that is still signed in. */
+export async function listener(userId: string): Promise<SessionUser | null> {
+	if (!wants(userId, 'follows')) return null;
+	for (const { session } of db.prepare('SELECT session FROM pushes WHERE user_id = ?').all(userId) as { session: string }[]) {
+		const user = await stillSignedIn(session);
+		if (user?.id === userId) return user;
+	}
+	return null;
+}
+interface Hearer { user: SessionUser; rights: readonly Right[]; /** What they may see of the library. */ sections: () => Promise<string[]> }
+/** Asks for each person what there is to say to them, if anything. */
+export async function tellEveryone(kind: AlertKind, say: (who: Hearer) => Omit<Message, 'kind'>[] | Promise<Omit<Message, 'kind'>[]>) {
+	const rows = db.prepare('SELECT user_id, endpoint, keys, session FROM pushes').all() as { user_id: string; endpoint: string; keys: string; session: string }[];
+	const said = new Map<string, Promise<Omit<Message, 'kind'>[]>>();
+	for (const row of rows.filter((r) => wants(r.user_id, kind))) {
+		const user = await stillSignedIn(row.session);
+		if (user?.id !== row.user_id) continue;
+		if (!said.has(user.id)) said.set(user.id, Promise.resolve(say({ user, rights: accessOf(user).rights, sections: async () => (await sectionsFor(user, true)).sections })));
+		for (const message of await said.get(user.id)!) await send(row, message);
+	}
 }
 export async function tellAdmins(message: Message, except: string) {
 	const admins = db.prepare("SELECT id FROM users WHERE role = 'admin' AND id != ?").all(except) as { id: string }[];

@@ -1,5 +1,7 @@
 import { saveStorage } from './analytics.js';
 import { backUpWhenDue } from './backups.js';
+import { tellFollowers } from './bells.js';
+import { tellAboutDisks, tellAboutDownloads, tellAboutRecordings, tellTheWeek } from './troubles.js';
 import { markAddress } from './server-mark.js';
 import { refreshCalendar } from './services/calendar.js';
 import { prepareForYou } from './foryou.js';
@@ -20,7 +22,8 @@ import { refreshPopular } from './services/history.js';
 import { settleTv } from './tv-requests.js';
 import { checkUpdateWhenDue } from './update.js';
 
-const tellNews = () => void tellAboutRequests().catch((error) => console.error('Notifications failed:', error instanceof Error ? error.message : error));
+const failing = (error: unknown) => console.error('Notifications failed:', error instanceof Error ? error.message : error);
+const tellNews = () => void tellAboutRequests().catch(failing);
 let started = false;
 
 /** When someone last opened or refreshed something. While nobody is here, some things are asked less often. */
@@ -52,7 +55,7 @@ export function startJobs() {
 	};
 	every(5, async () => {
 		await syncLibrary();
-		tellNews();
+		await tellAboutRequests().then(tellFollowers).then(() => tellTheWeek()).catch(failing);
 		await prepareForYou().catch((error) => console.error('Suggestions could not be prepared:', error instanceof Error ? error.message : error));
 	}, 15);
 	every(1, () => backUpWhenDue().catch((error) => console.error('Backups could not be checked:', error instanceof Error ? error.message : error)));
@@ -63,7 +66,8 @@ export function startJobs() {
 	every(10, refreshCalendar);
 	every(10, () => checkUpdateWhenDue().catch((error) => console.error('Updates could not be checked:', error instanceof Error ? error.message : error)));
 	every(10, () => refreshSeasons().catch((error) => console.error('The seasons could not be counted:', error instanceof Error ? error.message : error)));
-	every(60, () => saveStorage().catch((error) => console.error('The free space could not be saved:', error instanceof Error ? error.message : error)));
+	every(60, () => saveStorage().catch((error) => console.error('The free space could not be saved:', error instanceof Error ? error.message : error)).then(tellAboutDisks).catch(failing));
+	every(15, () => tellAboutDownloads().catch(failing));
 	every(60, () => lookForAccounts().catch((error) => console.error('Accounts in Seerr could not be read:', error instanceof Error ? error.message : error)));
 	every(60, () => followSeries().catch((error) => console.error('Followed series could not be checked:', error instanceof Error ? error.message : error)));
 	every(60, refreshIcons);
@@ -73,6 +77,7 @@ export function startJobs() {
 	every(2, async () => {
 		await refreshRecordings();
 		settleTv();
+		await tellAboutRecordings().catch(failing);
 	}, 10);
 	every(15, refreshPopular);
 	every(5, async () => void (await agreeWithSeerr().catch((error) => console.error('Permissions in Seerr could not be checked:', error instanceof Error ? error.message : error))));

@@ -5,6 +5,7 @@
 	import { findTrailer } from './trailer.ts';
 	import type { Extras, Peek } from './types.js';
 	import Ask from './Ask.svelte';
+	import Bell from './Bell.svelte';
 	import AskSeasons from './AskSeasons.svelte';
 	import Manage from './Manage.svelte';
 	import Play from './Play.svelte';
@@ -27,11 +28,14 @@
 	let extras = $state.raw(NOTHING);
 	/** Until then nobody knows whether there is a trailer. */
 	let looked = $state(false);
+	/** What came of the bell. */
+	let note = $state('');
 	const trailers = $derived(extras.trailers);
 	const run = $derived(peek?.kind === 'show' && (peek.run || extras.run));
 	$effect(() => {
 		extras = NOTHING;
 		looked = false;
+		note = '';
 		if (!at) return;
 		const stop = new AbortController();
 		fetch(`${at}/extras`, { redirect: 'error', signal: stop.signal }).then((r) => (r.ok ? (r.json() as Promise<Extras>) : NOTHING)).catch(() => NOTHING).then((got) => {
@@ -55,7 +59,8 @@
 			<div class={['words', !peek.backdrop && 'bare']}>
 				{#if peek.poster && !peek.backdrop && broken !== peek.poster}<img class="poster" src={peek.poster} alt="" width="110" height="165" {@attach failed(() => (broken = peek?.poster ?? ''))} />{/if}
 				<h2 id="peek">{#if at}<TitleLink href={at} title={peek.title} />{:else}{peek.title}{/if}</h2>
-				<div class="line"><p class="soft">{peek.line}</p>{#if run}<Running {run} />{/if}</div>
+				<div class="line"><p class="soft">{peek.line}</p>{#if run}<Running {run} />{/if}{#if typeof extras.bell === 'boolean'}{#key at}<Bell title={extras.slug || at.slice(7)} name={peek.title} on={extras.bell} small bind:note />{/key}{/if}</div>
+				{#if note}<p class="soft" role="status">{note}</p>{/if}
 				{#if peek.status}<StatusLine status={peek.status} />{/if}
 				{#if peek.episode}<h3>{peek.episode}</h3>{/if}
 				<p class="text">{peek.text || 'There’s no description yet.'}</p>

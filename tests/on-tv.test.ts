@@ -193,7 +193,7 @@ it('tells what came of it, and never guesses while OpenDVR is away', async () =>
 	} finally { control.down.opendvr = false; }
 	await again();
 	const all = pushed().sort();
-	expect(all).toEqual(['dana: One. It was recorded.', 'dana: Three. It wasn’t recorded.', 'dana: Two. It wasn’t recorded.']);
+	expect(all).toEqual(['alex: Two. The recording failed.', 'dana: One. It was recorded.', 'dana: Three. It wasn’t recorded.', 'dana: Two. It wasn’t recorded.']);
 	writeFileSync(file(), '');
 	// Four ended only just now, so it may still be worked on.
 	expect(await list(dana)).toMatch(/Four.*Finishing up/);
@@ -205,9 +205,9 @@ it('tells what came of it, and never guesses while OpenDVR is away', async () =>
 it('has a switch for every notification somebody can get', async () => {
 	const names = (html: string) => [...html.matchAll(/role="switch"[^>]*>/g)].length;
 	const mine = (await dana.go('/settings')).html;
-	expect(flat(mine)).toMatch(/Notifications On this device .*For you Approved or declined ?Ready to watch ?Recordings ?Reported problem fixed/);
+	expect(flat(mine)).toMatch(/Notifications On this device .*For you Approved or declined ?Ready to watch ?Recordings ?Reported problem fixed ?What I follow ?New this week/);
 	expect(wordsOf(mine)).not.toContain('Running the site');
-	expect(names(mine)).toBe(5);
+	expect(names(mine)).toBe(7);
 	expect(flat((await boss.go('/settings')).html)).toMatch(/Running the site New requests ?New recording requests ?Reported problems/);
 	expect((await boss.post('/settings?/alert', { kind: 'tv' })).status).toBe(200);
 	expect((await boss.post('/settings?/alert', { kind: 'no' })).status).toBe(400);
@@ -219,7 +219,7 @@ it('has a switch for every notification somebody can get', async () => {
 	await heard();
 	// Each person has their own.
 	const on = async (v: Visitor) => [...(await v.go('/settings')).html.matchAll(/<input[^>]*role="switch"[^>]*>/g)].filter(([t]) => /\schecked/.test(t)).length;
-	expect([await on(dana), await on(sam), await on(boss)]).toEqual([3, 4, 6]);
+	expect([await on(dana), await on(sam), await on(boss)]).toEqual([4, 5, 8]);
 });
 
 const soon = (days: number, hour: number) => Math.floor(new Date().setHours(24 * days + hour, 0, 0, 0) / 1000);

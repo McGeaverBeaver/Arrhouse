@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.87
+
+- **Notify me.** A bell on every show tells you about new episodes, and on a title somebody else asked for, when it's ready. **What I follow** in Settings lists them.
+- **More notifications:** stuck downloads, failed recordings and a disk that is almost full, for whoever runs the site, and **New this week** for everyone who turns it on.
+
 ## 1.0.86
 
 - **A page for each movie series**, with all of its movies in order and what is here already. Open it with **Go to the series** in the popup of a movie, or from the series in the search.
