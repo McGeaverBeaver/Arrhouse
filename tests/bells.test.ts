@@ -1,15 +1,17 @@
 import { createECDH, randomBytes } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { Server, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 // @ts-expect-error It has no types.
 import ece from 'http_ece';
+import { chromium } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { App, Visitor, wordsOf } from './app.ts';
 import { control, home, KEYS, LIBRARY, PEOPLE, resetSeerr, resetWork, seerrState, startStandIns, work } from './stand-ins.ts';
 
 /** "Notify me", and the messages for whoever runs the site. */
+const CHROME = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
 let s: Awaited<ReturnType<typeof startStandIns>>;
 let app: App;
 let boss: Visitor;
@@ -273,4 +275,102 @@ it('sends what is new on Fridays, to whoever wants it', async () => {
 	forget();
 	await at(shift, /^dana: New this week\. 9 movies, 1 show with new episodes: The Long Tide, Saltwater Road, Kitchen Rivals and 7 more\.$/);
 	await at(shift);
+}, 60_000);
+it('tells an admin whose first device has a lesser role there', async () => {
+	// Alex signed in twice: as a viewer on the first device, as an admin on the second one.
+	const v = await as(PEOPLE.admin);
+	await v.go('/push', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ endpoint: 'https://fcm.googleapis.com/fcm/send/alex2', keys: { p256dh: phone.getPublicKey('base64url'), auth: auth.toString('base64url') } }) });
+	sql("UPDATE sessions SET role = 'viewer' WHERE id = (SELECT session FROM pushes WHERE endpoint LIKE '%/alex')");
+	try {
+		work.free = 100e9;
+		await then('alex2: Disk almost full. Movies and shows have 100 GB left.');
+	} finally {
+		sql("UPDATE sessions SET role = 'admin' WHERE id = (SELECT session FROM pushes WHERE endpoint LIKE '%/alex')");
+		sql("DELETE FROM pushes WHERE endpoint LIKE '%/alex2'");
+	}
+}, 60_000);
+it('isn’t silenced by a library that isn’t shared, while it was turned off', async () => {
+	const hidden = LIBRARY['3'] as unknown as { type: string; items: object[] };
+	const type = hidden.type;
+	try {
+		hidden.type = 'show';
+		hidden.items = [{ ...was.shows[0], ratingKey: '390' }];
+		await ring(dana, 'tv-9201');
+		await dana.post('/settings?/alert', { kind: 'follows' });
+		episodes['390'] = [[4, 1, 0]];
+		await then();
+		await dana.post('/settings?/alert', { kind: 'follows', on: '1' });
+		episodes['201'].push([2, 2, 0]);
+		await then('dana: Kitchen Rivals. Season 2, episode 2 is ready to watch.');
+	} finally { hidden.type = type; }
+}, 60_000);
+it('stays off after on, on, off', async () => {
+	slow = 900;
+	try {
+		const first = ring(dana, 'tv-9201');
+		await new Promise((r) => setTimeout(r, 200));
+		const second = ring(dana, 'tv-9201');
+		await new Promise((r) => setTimeout(r, 200));
+		await ring(dana, 'tv-9201', false);
+		await Promise.all([first, second]);
+		expect(sql('SELECT * FROM bells')).toEqual([]);
+	} finally { slow = 0; }
+}, 60_000);
+it('doesn’t tell of the same failed recording twice after an empty list', async () => {
+	const now = Math.floor(Date.now() / 1000);
+	const all = [...was.tapes, { ...was.tapes[6], id: 'r95', title: 'Night Market', airing: now - 7200, airingEnd: now - 3600 }] as never;
+	home.recordings = all;
+	await then('alex: Night Market. The recording failed.');
+	home.recordings = [];
+	await then();
+	home.recordings = all;
+	await then();
+}, 60_000);
+it('waits with a trouble until there is a device to tell', async () => {
+	const saved = sql("SELECT user_id, keys, session FROM pushes WHERE endpoint LIKE '%/alex'")[0];
+	sql("DELETE FROM pushes WHERE endpoint LIKE '%/alex'");
+	work.free = 100e9;
+	await then();
+	sql('INSERT INTO pushes (endpoint, user_id, keys, session) VALUES (?, ?, ?, ?)', 'https://fcm.googleapis.com/fcm/send/alex', saved.user_id, saved.keys, saved.session);
+	await then('alex: Disk almost full. Movies and shows have 100 GB left.');
+	await then();
+}, 60_000);
+it('still tells by the bell when “Ready to watch” is turned off', async () => {
+	// Dana asked for it, and has a bell from before.
+	sql("INSERT INTO bells SELECT id, 'movie', 504, 'Harlan’s Crossing', -1, 1 FROM users WHERE name = 'Dana Friend'");
+	await dana.post('/settings?/alert', { kind: 'ready' });
+	request(round + 1, 1);
+	await then();
+	LIBRARY['1'].items = [...was.movies, film];
+	seerrState.requests = seerrState.requests.map((r) => (r.media.tmdbId === 504 ? { ...r, media: { ...r.media, status: 5 } } : r)) as never;
+	await then('dana: Harlan’s Crossing. It’s ready to watch.');
+}, 60_000);
+it('doesn’t tell again after a backup was put back', async () => {
+	// What the backup has as not here yet, and is here by now.
+	sql("INSERT INTO bells SELECT id, 'tv', 9201, 'Kitchen Rivals', -3, 1 FROM users WHERE name = 'Dana Friend'");
+	sql("INSERT INTO bells SELECT id, 'movie', 504, 'Harlan’s Crossing', -3, 1 FROM users WHERE name = 'Dana Friend'");
+	await then();
+	expect(sql('SELECT tmdb, mark FROM bells ORDER BY tmdb')).toEqual([{ tmdb: 504, mark: -1 }, { tmdb: 9201, mark: 20001 }]);
+	LIBRARY['1'].items = [...was.movies, film];
+	await then('dana: Harlan’s Crossing. It’s ready to watch.');
+}, 60_000);
+it('saves the bell while the browser’s question is still open', async () => {
+	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--no-proxy-server'] });
+	try {
+		const context = await browser.newContext({ serviceWorkers: 'block' });
+		await context.addCookies([...dana.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
+		const page = await context.newPage();
+		await page.addInitScript(() => {
+			Object.defineProperty(Notification, 'permission', { value: 'default' });
+			Notification.requestPermission = () => new Promise(() => {});
+		});
+		await page.goto(`${app.url}/title/201`);
+		await page.waitForTimeout(700);
+		const bell = page.getByRole('button', { name: 'Notify me about Kitchen Rivals' });
+		await bell.click();
+		await expect.poll(() => sql('SELECT * FROM bells').length, { timeout: 5000 }).toBe(1);
+		await expect.poll(() => bell.getAttribute('aria-busy')).toBe('false');
+		await bell.click();
+		await expect.poll(() => sql('SELECT * FROM bells').length, { timeout: 5000 }).toBe(0);
+	} finally { await browser.close(); }
 }, 60_000);

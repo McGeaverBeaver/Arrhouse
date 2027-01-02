@@ -41,7 +41,7 @@ export interface Item {
 /** Each name between two bars, so that one can be found without the others. */
 export const studioNames = (names: (string | undefined)[]) => names.map((n) => normalise(n ?? '')).filter(Boolean).map((n) => `|${n}|`).join('');
 /** How many episodes of a show arrived lately, and when the last one did. */
-export interface Arrived { show: string; section: string; count: number; latest: number; /** The key of each one, by season and number: "2x4". */ keys: Map<string, string> }
+export interface Arrived { show: string; section: string; count: number; latest: number; /** Each file, and when it came. */ each: { key: string; at: number }[]; /** The key of each one, by season and number: "2x4". */ keys: Map<string, string> }
 export interface Library { items: Item[]; episodes: Arrived[] }
 /** `photo` is what `fetchImage` takes. */
 export interface Details { cast: { name: string; role: string; photo: string }[]; seasons: { number: number; name: string; episodes: number; url: string }[] }
@@ -173,13 +173,18 @@ export function newest(type: 'movie' | 'show', sections: string[], limit: number
 }
 
 export function newEpisodes(sections: string[], limit: number, since = 0): { item: Item; count: number }[] {
-	const may = filterFor(sections);
+	const views = sections.filter((s) => s.startsWith(VIEW)).map((s) => s.slice(VIEW.length));
+	const seen = new Set(views.flatMap((who) => (db.prepare('SELECT key FROM sees WHERE who = ?').all(who) as { key: string }[]).map((r) => r.key)));
+	// Jellyfin can keep single episodes from someone who may see the show.
 	return recent
-		.filter((r) => r.latest >= since && may(r.show, r.section))
+		.map((r) => ({ show: r.show, at: r.each.filter((e) => e.at >= since && (sections.includes(r.section) || seen.has(e.key))).map((e) => e.at) }))
+		.filter((r) => r.at.length)
+		.map((r) => ({ ...r, latest: r.at.reduce((a, b) => Math.max(a, b)) }))
+		.sort((a, b) => b.latest - a.latest)
 		.slice(0, limit)
 		.flatMap((r) => {
 			const item = getItem(r.show, sections);
-			return item ? [{ item, count: r.count }] : [];
+			return item ? [{ item, count: r.at.length }] : [];
 		});
 }
 
@@ -341,7 +346,11 @@ export function whereabouts(type: 'movie' | 'show', tmdb: number, title: string,
 /** The cast and the seasons, asked from the server itself. */
 export const details = (item: Item): Promise<Details> => server().details(item);
 /** Every episode of a show that is on the server. */
-export const episodesOf = (key: string): Promise<{ season: number; number: number }[]> => server().episodesOf(key);
+export function episodesOf(key: string, sections?: string[]): Promise<{ season: number; number: number }[]> {
+	// With `sections` only those that this person may see. Plex shares whole libraries, so there it's all of them.
+	const section = sections && getItem(key, sections)?.section;
+	return server().episodesOf(key, section && !sections.includes(section) ? sections.find((s) => s.startsWith(VIEW))?.slice(VIEW.length) : undefined);
+}
 /** Where a title plays. */
 export const playUrl = (key: string) => server().playUrl(key);
 

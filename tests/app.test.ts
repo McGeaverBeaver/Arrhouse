@@ -2118,6 +2118,8 @@ it('tells admins that a request waits, and the person who asked what came of it,
 	await app.stop();
 	sql('DELETE FROM news');
 	sql("DELETE FROM settings WHERE name = 'news_from'");
+	// The disk of the pretend Radarr is almost full, and that is told once there is a device.
+	sql(`UPDATE users SET alerts = '{"disk":false}' WHERE alerts = ''`);
 	await app.start({ PUSH_FILE: file, NODE_OPTIONS: `--import=${join(import.meta.dirname, 'push-catcher.mjs')}` });
 	await dana.go('/requests');
 	expect(await news(0)).toEqual([]);

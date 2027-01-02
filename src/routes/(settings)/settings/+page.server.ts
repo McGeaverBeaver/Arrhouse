@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { alertsFor, setAlert } from '#lib/server/alerts.ts';
-import { bellsOf, ring } from '#lib/server/bells.ts';
+import { bellsOf, hearAgain, ring } from '#lib/server/bells.ts';
 import { text } from '#lib/server/form.ts';
 import { publicKey } from '#lib/server/push.ts';
 import { parseSlug, tally } from '#lib/server/requests.ts';
@@ -15,6 +15,7 @@ export const load: PageServerLoad = ({ locals }) => ({
 export const actions: Actions = {
 	alert: async ({ request, locals }) => {
 		const data = await request.formData();
+		if (locals.user!.kind !== 'local' && text(data, 'kind') === 'follows' && data.has('on')) return void (await hearAgain(locals.user!));
 		if (locals.user!.kind === 'local' || !setAlert(locals.user!.id, text(data, 'kind'), data.has('on'))) return fail(400, { ok: false });
 	},
 	stop: async ({ request, locals }) => {

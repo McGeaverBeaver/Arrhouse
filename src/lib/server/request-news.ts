@@ -1,5 +1,5 @@
 import { atomically, db, getSetting, setSetting } from './db.js';
-import { couldHave, tell } from './push.js';
+import { couldHave, tell, wants } from './push.js';
 import { decidedBy, nameOf, partOf } from './requests.js';
 import { newlyReady } from './landing.js';
 import { connection, serverName } from './services/connections.js';
@@ -62,7 +62,7 @@ export async function tellAboutRequests() {
 		const account = await accountFor(person).catch(() => null);
 		const mine = (r: Request) => account !== null && r.requestedBy.id === account.id;
 		for (const { r, here } of ready.filter(({ r }) => mine(r))) {
-			if (here) told.set(`${person.id} ${r.type} ${r.media.tmdbId}`, Date.now());
+			if (here && wants(person.id, 'ready')) told.set(`${person.id} ${r.type} ${r.media.tmdbId}`, Date.now());
 			await tell(person.id, { kind: 'ready', ...(await about(r)), body: here ? 'It’s ready to watch.' : `It’s downloaded, but not in ${serverName()} yet.` });
 		}
 		for (const { r, news } of decided) {

@@ -148,8 +148,9 @@ async function arrivedSince(since: number, items: Map<string, Item>): Promise<Ar
 			if (at < since) return [...shows.values()];
 			const section = items.get(e.SeriesId ?? '')?.section;
 			if (!section) continue;
-			const entry = shows.get(e.SeriesId!) ?? { show: e.SeriesId!, section, count: 0, latest: 0, keys: new Map() };
+			const entry: Arrived = shows.get(e.SeriesId!) ?? { show: e.SeriesId!, section, count: 0, latest: 0, each: [], keys: new Map() };
 			entry.count++;
+			entry.each.push({ key: e.Id, at });
 			for (const n of numbersOf(e)) entry.keys.set(`${e.ParentIndexNumber}x${n}`, e.Id);
 			entry.latest = Math.max(entry.latest, at);
 			shows.set(e.SeriesId!, entry);
@@ -284,7 +285,8 @@ export const numbersOf = (e: Meta): number[] => {
 	const first = e.IndexNumber ?? -1;
 	return Array.from({ length: Math.min(50, Math.max(1, (e.IndexNumberEnd ?? first) - first + 1)) }, (_, i) => first + i);
 };
-const episodesIn = async (show: string) => (await api<List>(`/Shows/${encodeURIComponent(show)}/Episodes`, { isMissing: 'false', enableUserData: 'false', enableImages: 'false' }, 15_000)).Items ?? [];
+/** As the key, or as somebody would see them. */
+const episodesIn = async (show: string, who = '') => (await api<List>(`/Shows/${encodeURIComponent(show)}/Episodes`, { ...(who ? { userId: who } : {}), isMissing: 'false', enableUserData: 'false', enableImages: 'false' }, 15_000)).Items ?? [];
 
 export async function details(item: Item): Promise<Details> {
 	const [meta, seasons, episodes] = await Promise.all([
@@ -299,8 +301,8 @@ export async function details(item: Item): Promise<Details> {
 	};
 }
 
-export const episodesOf = async (key: string): Promise<{ season: number; number: number }[]> =>
-	(await episodesIn(key)).flatMap((e) => numbersOf(e).map((number) => ({ season: e.ParentIndexNumber ?? -1, number })));
+export const episodesOf = async (key: string, who = ''): Promise<{ season: number; number: number }[]> =>
+	(await episodesIn(key, who)).flatMap((e) => numbersOf(e).map((number) => ({ season: e.ParentIndexNumber ?? -1, number })));
 
 /** Jellyfin's own page of a title. People may open it at another address than this app does. */
 export const playUrl = (key: string) =>

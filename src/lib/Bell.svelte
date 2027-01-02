@@ -7,18 +7,24 @@
 	let { title, name, on: was, small = false, note = $bindable('') }: { title: string; name: string; on: boolean; small?: boolean; note?: string } = $props();
 	let on = $state(untrack(() => was));
 	let busy = $state(false);
+	let presses = 0;
 	async function press() {
 		if (busy) return;
 		const next = !on;
+		const mine = ++presses;
 		[busy, note, on] = [true, '', next];
+		// First, because browsers only ask right after a press. Nothing waits for the answer, which may never come.
+		const asking = next && !page.data.demo ? allowHere() : null;
 		try {
-			// First, because browsers only ask right after a press.
-			const here = next && !page.data.demo ? await allowHere() : 'on';
 			const r = await fetch('/bell', { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title, on: next }) });
 			const said = (await r.json()) as { ok: boolean; message: string };
+			note = said.message;
 			if (!said.ok) on = !next;
-			else if (here === 'install') install.asking = true;
-			note = said.ok && here !== 'on' && here !== 'install' ? 'It’s on your list, but this device doesn’t show notifications.' : said.message;
+			else void asking?.then((here) => {
+				if (mine !== presses || here === 'on') return;
+				if (here === 'install') install.asking = true;
+				else note = 'It’s on your list, but this device doesn’t show notifications.';
+			});
 		} catch {
 			on = !next;
 			note = 'That didn’t work. Please try again.';

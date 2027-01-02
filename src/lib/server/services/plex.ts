@@ -103,8 +103,9 @@ export function groupEpisodes(section: string, episodes: Pick<Meta, 'ratingKey' 
 	const shows = new Map<string, Arrived>();
 	for (const e of episodes) {
 		if (!e.grandparentRatingKey || (e.addedAt ?? 0) < since) continue;
-		const entry = shows.get(e.grandparentRatingKey) ?? { show: e.grandparentRatingKey, section, count: 0, latest: 0, keys: new Map() };
+		const entry: Arrived = shows.get(e.grandparentRatingKey) ?? { show: e.grandparentRatingKey, section, count: 0, latest: 0, each: [], keys: new Map() };
 		entry.count++;
+		entry.each.push({ key: e.ratingKey, at: e.addedAt ?? 0 });
 		entry.keys.set(`${e.parentIndex}x${e.index}`, e.ratingKey);
 		entry.latest = Math.max(entry.latest, e.addedAt ?? 0);
 		shows.set(e.grandparentRatingKey, entry);

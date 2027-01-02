@@ -198,7 +198,7 @@ CREATE TABLE IF NOT EXISTS bells (
 	PRIMARY KEY (user_id, kind, tmdb)
 );
 -- What is wrong now, since when, and whether anybody was told.
-CREATE TABLE IF NOT EXISTS troubles (key TEXT PRIMARY KEY, at INTEGER NOT NULL, told INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS troubles (key TEXT PRIMARY KEY, at INTEGER NOT NULL, told INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0);
 
 -- How the streaming test went, for admins. The newest few hundred.
 CREATE TABLE IF NOT EXISTS tests (

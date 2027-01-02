@@ -55,7 +55,7 @@ export function startJobs() {
 	};
 	every(5, async () => {
 		await syncLibrary();
-		await tellAboutRequests().then(tellFollowers).then(() => tellTheWeek()).catch(failing);
+		for (const job of [tellAboutRequests, tellFollowers, () => tellTheWeek()]) await job().catch(failing);
 		await prepareForYou().catch((error) => console.error('Suggestions could not be prepared:', error instanceof Error ? error.message : error));
 	}, 15);
 	every(1, () => backUpWhenDue().catch((error) => console.error('Backups could not be checked:', error instanceof Error ? error.message : error)));

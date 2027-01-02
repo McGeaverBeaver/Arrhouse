@@ -36,7 +36,7 @@ async function isThere(r: Request): Promise<boolean> {
 	const { at } = syncStatus();
 	if (looked.get(r.id) === at) return false;
 	looked.set(r.id, at);
-	const have = (await Promise.all(keys.map(episodesOf))).flat();
+	const have = (await Promise.all(keys.map((key) => episodesOf(key)))).flat();
 	if (r.episodes) return r.seasons.every((s) => r.episodes!.every((n) => have.some((e) => e.season === s.seasonNumber && e.number === n)));
 	const [aim, known] = [aimOf('tv', r.media), await titleDetails('tv', r.media.tmdbId).catch(() => null)];
 	const seasons = r.seasons.map(({ seasonNumber: n }) => ({

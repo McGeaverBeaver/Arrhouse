@@ -297,12 +297,12 @@ export async function stuckNow(): Promise<{ jobs: { key: string; arr: Arr; title
 	return { jobs: problems(all, all.whole).map((j) => ({ key: keyOf(j), arr: j.arr, title: nameOf(j) })), silent: ARRS.filter((arr) => all[arr].error) };
 }
 const limitOf = (d: { totalSpace: number }) => (d.totalSpace ? Math.min(LOW, d.totalSpace / 10) : LOW);
-/** The disks with little room, those that are just above that, and how it is said. Nothing while one of them can't be read. */
-export async function fullDisks(): Promise<{ low: string[]; near: string[]; note: string } | null> {
+/** The disks with little room, those that are just above that, those with enough, and how it is said. Nothing while one of them can't be read. */
+export async function fullDisks(): Promise<{ low: string[]; near: string[]; fine: string[]; note: string } | null> {
 	const found = await Promise.all(ARRS.map(async (arr) => ({ arr, ...(await disks[arr].get()) })));
 	if (found.some((f) => f.error)) return null;
 	const all = found.flatMap(({ arr, value }) => (value ?? []).map((d) => ({ key: `${arr} ${d.path}`, room: d.freeSpace / limitOf(d) })));
-	return { low: all.filter((d) => d.room < 1).map((d) => d.key), near: all.filter((d) => d.room >= 1 && d.room < 1.1).map((d) => d.key), note: (await lowSpace())?.note ?? '' };
+	return { low: all.filter((d) => d.room < 1).map((d) => d.key), near: all.filter((d) => d.room >= 1 && d.room < 1.1).map((d) => d.key), fine: all.filter((d) => d.room >= 1.1).map((d) => d.key), note: (await lowSpace())?.note ?? '' };
 }
 
 async function lowSpace(): Promise<{ title: string; note: string } | null> {

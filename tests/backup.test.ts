@@ -49,7 +49,9 @@ const state = (site: App) => {
 	return {
 		settings: own("SELECT name, value FROM settings WHERE name NOT LIKE 'secret:%' AND name NOT IN ('setup', 'logo_version', 'background_version', 'plex_machine', 'plex_shares', 'owner_id', 'owner_named') AND name NOT LIKE 'backup_%' ORDER BY name"),
 		secrets: own("SELECT name FROM settings WHERE name LIKE 'secret:%' ORDER BY name"),
-		...Object.fromEntries(['tiles', 'choices', 'put_away', 'favorites', 'reports', 'approvals', 'bells', 'followed_movies', 'seerr_before', 'ready', 'news'].map((t) => [t, own(`SELECT * FROM ${t} ORDER BY 1`)])),
+		...Object.fromEntries(['tiles', 'choices', 'put_away', 'favorites', 'reports', 'approvals', 'followed_movies', 'seerr_before', 'ready', 'news'].map((t) => [t, own(`SELECT * FROM ${t} ORDER BY 1`)])),
+		// After it was put back, what wasn't there yet is looked at once more.
+		bells: own('SELECT user_id, kind, tmdb, title, CASE mark WHEN -3 THEN -1 ELSE mark END AS mark, made FROM bells ORDER BY 1'),
 		icons: own('SELECT tile_id, hex(bytes) FROM icons WHERE uploaded = 1'), users: own('SELECT id, name, email, role, rules, home_order, genre_defaults, alerts, app_groups, app_order, parts FROM users ORDER BY id')
 	};
 };

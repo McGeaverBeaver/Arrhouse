@@ -15,28 +15,43 @@ const STUCK_FOR = HOUR;
 /** With more at once, one message says how many. */
 const MOST = 3;
 
-interface Row { key: string; at: number; told: number }
-/** Writes down what is wrong now, forgets what is over, and gives what is wrong for so long and wasn't told yet. `sort` is how their keys begin, and `hold` keeps those of which nobody knows. */
-function lasting(sort: string, now: string[], wait: number, hold: (key: string) => boolean = () => false): Set<string> {
+/** What isn't named anymore may only be missing from one answer, so it's forgotten after this long. */
+const FORGET = DAY;
+
+interface Row { key: string; at: number; told: number; gone: number }
+/** Writes down what is wrong now, forgets what is over, and gives what is wrong for so long and wasn't told yet. `sort` is how their keys begin, `over` are those that are surely solved, and `hold` keeps those of which nobody knows. */
+function lasting(sort: string, now: string[], wait: number, { over = [], hold = () => false }: { over?: string[]; hold?: (key: string) => boolean } = {}): Set<string> {
 	const add = db.prepare('INSERT OR IGNORE INTO troubles (key, at, told) VALUES (?, ?, 0)');
-	for (const key of now) add.run(sort + key, Date.now());
+	const back = db.prepare('UPDATE troubles SET at = CASE told WHEN 0 THEN ? ELSE at END, gone = 0 WHERE key = ? AND gone > 0');
+	for (const key of now) {
+		back.run(Date.now(), sort + key);
+		add.run(sort + key, Date.now());
+	}
 	const fresh = new Set<string>();
 	for (const r of db.prepare('SELECT * FROM troubles WHERE key LIKE ?').all(`${sort}%`) as unknown as Row[]) {
 		const key = r.key.slice(sort.length);
-		if (!now.includes(key)) hold(key) || db.prepare('DELETE FROM troubles WHERE key = ?').run(r.key);
-		else if (!r.told && Date.now() - r.at >= wait && db.prepare('UPDATE troubles SET told = 1 WHERE key = ? AND told = 0').run(r.key).changes) fresh.add(key);
+		if (now.includes(key)) {
+			if (!r.told && Date.now() - r.at >= wait) fresh.add(key);
+		} else if (over.includes(key) || (r.gone && Date.now() - r.gone >= FORGET && !hold(key))) db.prepare('DELETE FROM troubles WHERE key = ?').run(r.key);
+		else if (!r.gone && !hold(key)) db.prepare('UPDATE troubles SET gone = ? WHERE key = ?').run(Date.now(), r.key);
 	}
 	return fresh;
+}
+/** Written down once there is somebody to tell, and before it is sent. False for what was told in the meantime. */
+function telling(sort: string) {
+	const mine = new Set<string>();
+	return (key: string): boolean => mine.has(key) || (db.prepare('UPDATE troubles SET told = 1 WHERE key = ? AND told = 0').run(sort + key).changes > 0 && Boolean(mine.add(key)));
 }
 
 export async function tellAboutDownloads() {
 	if (!connection('sonarr') && !connection('radarr')) return;
 	const { jobs, silent } = await stuckNow();
 	// What is stuck in one that doesn't answer isn't over.
-	const fresh = lasting('stuck ', jobs.map((j) => j.key), STUCK_FOR, (key) => silent.some((arr) => key.startsWith(`${arr}-`)));
+	const fresh = lasting('stuck ', jobs.map((j) => j.key), STUCK_FOR, { hold: (key) => silent.some((arr) => key.startsWith(`${arr}-`)) });
 	const list = jobs.filter((j) => fresh.has(j.key));
+	const tells = telling('stuck ');
 	if (list.length) await tellEveryone('stuck', ({ user, rights }) => {
-		const mine = list.filter((j) => queueOf(user.role === 'admin', rights).includes(j.arr));
+		const mine = list.filter((j) => queueOf(user.role === 'admin', rights).includes(j.arr) && tells(j.key));
 		if (!mine.length) return [];
 		if (mine.length > MOST) return [{ title: plural(mine.length, 'stuck download'), body: 'They need a look in Activity.', url: '/activity' }];
 		return mine.map((j) => ({ title: j.title, body: 'The download is stuck.', url: '/activity' }));
@@ -48,8 +63,9 @@ export async function tellAboutDisks() {
 	if (!full) return;
 	// It counts as solved once there is clearly more room, so a disk around the limit isn't told again and again.
 	const known = new Set((db.prepare("SELECT key FROM troubles WHERE key LIKE 'disk %'").all() as { key: string }[]).map((r) => r.key.slice(5)));
-	const fresh = lasting('disk ', [...full.low, ...full.near.filter((key) => known.has(key))], 0);
-	if (fresh.size && full.note) await tellEveryone('disk', ({ user }) => (user.role === 'admin' ? [{ title: 'Disk almost full', body: `${full.note}.`, url: '/activity' }] : []));
+	const fresh = lasting('disk ', [...full.low, ...full.near.filter((key) => known.has(key))], 0, { over: full.fine });
+	const tells = telling('disk ');
+	if (fresh.size && full.note) await tellEveryone('disk', ({ user }) => (user.role === 'admin' && [...fresh].filter(tells).length ? [{ title: 'Disk almost full', body: `${full.note}.`, url: '/activity' }] : []));
 }
 export async function tellAboutRecordings() {
 	const { list, at } = recordings();
@@ -57,10 +73,18 @@ export async function tellAboutRecordings() {
 	const first = !getSetting('failed_seeded');
 	const failed = list.filter((r) => r.status === 'failed');
 	const fresh = lasting('recording ', failed.map((r) => r.id), 0);
-	if (first) return setSetting('failed_seeded', '1');
+	const tells = telling('recording ');
+	if (first) {
+		for (const key of fresh) tells(key);
+		return setSetting('failed_seeded', '1');
+	}
 	// Anything older was there before, in another OpenDVR for example.
 	const news = failed.filter((r) => fresh.has(r.id) && r.airingEnd * 1000 > Date.now() - DAY);
-	if (news.length) await tellEveryone('failed', ({ rights }) => (!rights.includes('tv') ? [] : news.length > MOST ? [{ title: plural(news.length, 'failed recording'), body: 'You can see them in Activity.', url: '/activity/tv' }] : news.map((r) => ({ title: r.title, body: 'The recording failed.', url: '/activity/tv' }))));
+	if (news.length) await tellEveryone('failed', ({ rights }) => {
+		const mine = rights.includes('tv') ? news.filter((r) => tells(r.id)) : [];
+		if (mine.length > MOST) return [{ title: plural(mine.length, 'failed recording'), body: 'You can see them in Activity.', url: '/activity/tv' }];
+		return mine.map((r) => ({ title: r.title, body: 'The recording failed.', url: '/activity/tv' }));
+	});
 }
 
 /** Fridays at five in the afternoon, for whoever turned it on. When the site was off then, until the next day. */

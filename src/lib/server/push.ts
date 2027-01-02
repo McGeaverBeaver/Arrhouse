@@ -55,7 +55,7 @@ export function wants(userId: string, kind: AlertKind): boolean {
 	return on === null ? !OFF_AT_FIRST.includes(kind) : on === 1;
 }
 /** Only to devices where they are still signed in, and still may be. An account can be switched off without them ever coming back. */
-export async function tell(userId: string, { kind, ...message }: Message, only?: 'admins' | Right) {
+export async function tell(userId: string, { kind, ...message }: Message, only?: 'admins' | Right): Promise<void> {
 	if (!wants(userId, kind)) return;
 	const rows = db.prepare('SELECT endpoint, keys, session FROM pushes WHERE user_id = ?').all(userId) as { endpoint: string; keys: string; session: string }[];
 	await Promise.all(rows.map(async (row) => {
@@ -63,29 +63,31 @@ export async function tell(userId: string, { kind, ...message }: Message, only?:
 		if (user?.id === userId && (!only || (only === 'admins' ? user.role === 'admin' : accessOf(user).rights.includes(only)))) await send(row, message);
 	}));
 }
-/** Who would get a message now, as they are allowed today. Nothing when they have no device that is still signed in. */
+/** Who would get a message now, as they are allowed today. Nothing when they have no device that is still signed in. With more than one role, the one that may see everything counts. */
 export async function listener(userId: string): Promise<SessionUser | null> {
-	if (!wants(userId, 'follows')) return null;
+	let found: SessionUser | null = null;
 	for (const { session } of db.prepare('SELECT session FROM pushes WHERE user_id = ?').all(userId) as { session: string }[]) {
 		const user = await stillSignedIn(session);
-		if (user?.id === userId) return user;
+		if (user?.id === userId && (!found || user.role === 'admin')) found = user;
 	}
-	return null;
+	return found;
 }
 interface Hearer { user: SessionUser; rights: readonly Right[]; /** What they may see of the library. */ sections: () => Promise<string[]> }
-/** Asks for each person what there is to say to them, if anything. */
+/** Asks for each person what there is to say to them, if anything. They can have another role on another device, and then it's asked for both. */
 export async function tellEveryone(kind: AlertKind, say: (who: Hearer) => Omit<Message, 'kind'>[] | Promise<Omit<Message, 'kind'>[]>) {
 	const rows = db.prepare('SELECT user_id, endpoint, keys, session FROM pushes').all() as { user_id: string; endpoint: string; keys: string; session: string }[];
 	const said = new Map<string, Promise<Omit<Message, 'kind'>[]>>();
 	for (const row of rows.filter((r) => wants(r.user_id, kind))) {
 		const user = await stillSignedIn(row.session);
 		if (user?.id !== row.user_id) continue;
-		if (!said.has(user.id)) said.set(user.id, (async () => say({ user, rights: accessOf(user).rights, sections: async () => (await sectionsFor(user, true)).sections }))().catch((error) => {
+		const { rights } = accessOf(user);
+		const who = JSON.stringify([user.id, user.role, rights]);
+		if (!said.has(who)) said.set(who, (async () => say({ user, rights, sections: async () => (await sectionsFor(user, true)).sections }))().catch((error) => {
 			// The others still hear.
 			console.error('A notification could not be made:', error instanceof Error ? error.message : error);
 			return [];
 		}));
-		for (const message of await said.get(user.id)!) await send(row, message);
+		for (const message of await said.get(who)!) await send(row, message);
 	}
 }
 export async function tellAdmins(message: Message, except: string) {

@@ -97,7 +97,7 @@ export const TABLES: Record<string, Record<string, Check>> = {
 		paid: whole, series: whole, whole: oneOf([0, 1]), ids: json(listOf(id)), made: whole, changed: whole
 	},
 	tv_requests: { id, user_id: text(500), who: text(), title: text(), series: text(), channel: text(), place: text(), airing: whole, ending: whole, status: oneOf(TV_STATES), made: whole, changed: whole },
-	bells: { user_id: text(500), kind: oneOf(['movie', 'tv']), tmdb: id, title: text(), mark: (v) => Number.isSafeInteger(v) && (v as number) >= -2, made: whole },
+	bells: { user_id: text(500), kind: oneOf(['movie', 'tv']), tmdb: id, title: text(), mark: (v) => Number.isSafeInteger(v) && (v as number) >= -3, made: whole },
 	followed: { series: id, name: text(), since: like(/^\d{4}-\d\d-\d\d$/), checked: whole, problem: text() },
 	followed_movies: { movie: id },
 	seerr_before: { account: id, permissions: whole },
@@ -308,8 +308,8 @@ export function putBack(c: Contents, also: () => void) {
 			// What came out since this backup may have been added and removed again, and nobody knows that anymore.
 			db.prepare('UPDATE followed SET since = ?, checked = 0').run(new Date().toLocaleDateString('en-CA'));
 			db.prepare('INSERT OR IGNORE INTO followed_movies (movie) SELECT value FROM json_each(?)').run(JSON.stringify(dealt));
-			// The same for episodes. How far a show goes is looked at once more.
-			db.exec('UPDATE bells SET mark = -2 WHERE mark >= 0');
+			// The same for bells. How far a show goes is looked at once more, and what is already there when the library is read isn't news.
+			db.exec('UPDATE bells SET mark = CASE WHEN mark IN (-1, -3) THEN -3 ELSE -2 END');
 			dropGone();
 			// A device that has notifications here goes on with them once the same person has signed in on it again.
 			db.exec(getSetting('push_public') === pushKey ? "UPDATE pushes SET session = ''" : 'DELETE FROM pushes');

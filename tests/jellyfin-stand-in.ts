@@ -16,7 +16,7 @@ interface Title { Id: string; Name: string; Type: 'Movie' | 'Series' | 'Season' 
 const [MOVIES, SHOWS, KIDS] = ['Movies', 'Shows', 'Kids movies'].map(id);
 const hours = (n: number) => Date.now() - n * 3_600_000;
 
-const TITLES: Title[] = [];
+export const TITLES: Title[] = [];
 const movie = (name: string, folder: string, tmdb: number, genre: string, rating: number, age: number) =>
 	TITLES.push({
 		Id: id(name), Name: name, Type: 'Movie', folder, rating, made: hours(age), ProductionYear: 2026, Overview: `About ${name}.`, Genres: [genre], ProviderIds: { Tmdb: String(tmdb) }, RunTimeTicks: 600 * TICKS,
