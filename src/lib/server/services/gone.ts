@@ -106,9 +106,10 @@ interface Full extends Work { monitored: boolean; hasFile?: boolean; seasons?: {
 /**
  * Stops what was approved: it isn't looked for anymore, and its downloads end. Nothing that is there already is deleted.
  * It throws when that isn't possible, and then the request stays, or people could go round their limit. For one title it
- * may only run once at a time, until the request is gone too.
+ * may only run once at a time, until the request is gone too. `forThem` is when somebody who decides about requests does
+ * it, and then the limit of whoever asked doesn't matter.
  */
-export async function stop(r: Request): Promise<void> {
+export async function stop(r: Request, forThem = false): Promise<void> {
 	const arr = arrOf(r.type);
 	const movie = r.type === 'movie';
 	const all = async () => (await told(works(arr))) as Full[];
@@ -128,7 +129,7 @@ export async function stop(r: Request): Promise<void> {
 	const seasons = new Set(own.filter((n) => !theirs.has(n)));
 	const single = new Set(movie ? [] : episodesWaiting(r.media.tmdbId));
 	// Cancelling gives room back in a limit, so then nothing of it may arrive anymore.
-	const limited = !movie && (await hasShowLimit(r.requestedBy.id));
+	const limited = !movie && !forThem && (await hasShowLimit(r.requestedBy.id));
 	const arrived = (w: Full) => {
 		if (!here(w)) return;
 		if (movie) throw new ServiceError('It has already been downloaded, so it can’t be cancelled anymore.');

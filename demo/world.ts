@@ -182,7 +182,10 @@ ask(called('heist'), 5, 1, 1);
 const may = new Map(PEOPLE.map((p, i) => [i + 1, p.may]));
 const account = (id: number) => ({ id, email: PEOPLE[id - 1].email, plexId: PEOPLE[id - 1].plex, plexUsername: PEOPLE[id - 1].name.split(' ')[0].toLowerCase(), displayName: PEOPLE[id - 1].name, permissions: may.get(id)! });
 
+/** Nobody may ask for these. */
+let blocked: { t: Known; by: number; at: number }[] = [{ t: called('candle'), by: 1, at: start - 5 * DAY }];
 function mediaOf(t: Known) {
+	const blockedHere = blocked.some((b) => b.t === t);
 	const k = shelf.get(t.n + 1);
 	const open = requests.filter((r) => r.t === t && (r.status === 1 || r.status === 2));
 	const seasons = t.seasons.flatMap((_, i) => {
@@ -194,8 +197,8 @@ function mediaOf(t: Known) {
 	});
 	const here = t.kind === 'movie' ? k?.files.size : seasons.some((s) => s.status > 3);
 	const status = here ? (t.kind === 'movie' || (seasons.length === t.seasons.length && seasons.every((s) => s.status === 5)) ? 5 : 4) : open.some((r) => r.status === 2) || (k?.monitored && wantedOf(k).length) ? 3 : open.length ? 2 : 0;
-	return status ? {
-		id: t.n + 1, tmdbId: t.tmdb, tvdbId: t.tvdb, mediaType: t.kind, status, seasons,
+	return status || blockedHere ? {
+		id: t.n + 1, tmdbId: t.tmdb, tvdbId: t.tvdb, mediaType: t.kind, status: blockedHere ? 6 : status, seasons,
 		// Seerr knows the number in Sonarr or Radarr from when it sent the request there.
 		...(open.some((r) => r.status === 2) ? { serviceId: 0, externalServiceId: t.n + 1 } : {}),
 		downloadStatus: downloads.filter((d) => d.k.t === t).map((d) => ({ size: d.size, sizeLeft: d.left, status: d.trouble === 'failed' ? 'failed' : 'downloading', estimatedCompletionTime: iso(Date.now() + (upTo(d) / SPEED) * 1000) }))
@@ -645,6 +648,16 @@ const seerr: Service = (a) => {
 	const whose = Number(path.match(/^\/user\/(\d+)\/quota$/)?.[1]);
 	if (whose) return json(whose === 2 ? { movie: { limit: 5, used: 3, remaining: 2, days: 7, restricted: false }, tv: {} } : { movie: {}, tv: {} });
 	if (path === '/settings/jobs/availability-sync/run') return json({});
+	const banned = path.match(/^\/blocklist(?:\/(\d+))?$/);
+	if (banned && method === 'GET') return json({ results: blocked.map((b) => ({ tmdbId: b.t.tmdb, mediaType: b.t.kind, title: b.t.title, user: account(b.by), createdAt: iso(b.at) })) });
+	if (banned) {
+		const sent = method === 'POST' ? (parsed(a) as { tmdbId: number; mediaType: string; user: number }) : { tmdbId: Number(banned[1]), mediaType: q.get('mediaType'), user: 0 };
+		const t = ALL.find((t) => t.kind === sent.mediaType && t.tmdb === sent.tmdbId);
+		if (!t) return json({ message: 'Not found' }, 404);
+		blocked = blocked.filter((b) => b.t !== t);
+		if (method === 'POST') blocked.unshift({ t, by: sent.user, at: Date.now() });
+		return empty(method === 'POST' ? 201 : 204);
+	}
 	const about = path.match(/^\/media\/(\d+)(?:\/unknown)?$/);
 	if (about) return (requests = requests.filter((r) => method !== 'DELETE' || r.t.n + 1 !== Number(about[1]))), json({});
 	const service = path.match(/^\/service\/(?:radarr|sonarr)(\/\d+)?$/);

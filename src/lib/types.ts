@@ -172,6 +172,8 @@ export interface AskEpisode { number: number; title: string; /** Why it can't be
 /** An own request that can be cancelled. `part` is only there when there is more than one. */
 export interface Cancel { id: number; part: string; started: boolean }
 
+/** A title that nobody may ask for. */
+export interface BlockedCard { slug: string; title: string; poster: string; line: string }
 export interface RequestCard {
 	id: number;
 	href: string;
@@ -182,6 +184,10 @@ export interface RequestCard {
 	who: string;
 	status: Status;
 	canCancel: boolean;
+	/** Somebody who decides about requests may cancel it for everyone who asked, by the name of the title. */
+	canStop: string;
+	/** Whether everyone who asked hears about it. */
+	hears: boolean;
 	/** It was approved already, so cancelling stops something. */
 	started: boolean;
 	canDecide: boolean;

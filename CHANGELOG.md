@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.80
+
+- Admins, and roles that approve requests, can now **cancel somebody else's request**. The download stops, files that are here stay, and the person gets a message.
+- **Block a title** while you cancel or decline it, and nobody can request it. The new **Blocked** tab in Requests shows the list, with **Allow again**.
+
 ## 1.0.79
 
 - **Calendar.** "Coming this week" on Home is now called Calendar. Press it for the whole month, with the posters on every day. Go to the next month with one press, or with a swipe on a phone, and back with **Today**. Show everything, only TV shows or only movies.

@@ -1,11 +1,13 @@
 <script lang="ts">
+	import { keep } from '#lib/keep.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import Notify from '#lib/Notify.svelte';
+	import Poster from '#lib/Poster.svelte';
 	import RequestRow from '#lib/RequestRow.svelte';
 	import Toast from '#lib/Toast.svelte';
 	let { data, form } = $props();
 	live(() => true);
-	const nothing = $derived(!data.waiting.length && !data.active.length && !data.done.length && !data.mine.length);
+	const nothing = $derived(!data.waiting.length && !data.active.length && !data.done.length && !data.mine.length && data.show !== 'blocked');
 </script>
 
 <div class="all">
@@ -13,6 +15,7 @@
 		<nav aria-label="Whose requests">
 			<a href="/requests" aria-current={data.show === 'all' ? 'page' : undefined}>Everyone’s</a>
 			<a href="/requests?show=mine" aria-current={data.show === 'mine' ? 'page' : undefined}>Yours</a>
+			{#if data.decides}<a href="/requests?show=blocked" aria-current={data.show === 'blocked' ? 'page' : undefined}>Blocked</a>{/if}
 		</nav>
 	{/if}
 	{#if data.problem === 'off'}
@@ -28,6 +31,21 @@
 			</div>
 		{/if}
 		{#if data.late || data.problem === 'down'}<p class="warn">This may be a little behind.</p>{/if}
+		{#if data.show === 'blocked'}
+			{#if !data.blocked}<p class="warn">The list can’t be shown right now. Please try again in a few minutes.</p>
+			{:else if data.blocked.list.length}
+				<section>
+					{#each data.blocked.list as b (b.slug)}
+						<form class="one" method="POST" action="?/allow" {@attach keep}>
+							<input type="hidden" name="title" value={b.slug} />
+							<a href="/title/{b.slug}"><span><Poster src={b.poster} title={b.title} /></span><span><strong>{b.title}</strong><span class="soft">{b.line}</span></span></a>
+							<button class="btn sec" aria-label="Allow {b.title} again">Allow again</button>
+						</form>
+					{/each}
+				</section>
+				{#if data.blocked.total > data.blocked.list.length}<p class="soft">These are the newest {data.blocked.list.length}.</p>{/if}
+			{:else}<p class="soft big-text">Nothing is blocked.</p>{/if}
+		{/if}
 		{#if data.waiting.length}
 			<section><h2>Waiting for you</h2>{#each data.waiting as r (r.id)}<RequestRow {r} who actions />{/each}</section>
 		{/if}
@@ -84,6 +102,32 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 10px;
+	}
+	.one {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		padding: 4px 0 14px;
+		border-bottom: 1px solid var(--line);
+	}
+	.one a {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+		grid-template-columns: 52px minmax(0, 1fr);
+		gap: 14px;
+		align-items: center;
+		overflow-wrap: anywhere;
+	}
+	.one strong {
+		display: block;
+		font-size: 17px;
+	}
+	.one .soft {
+		font-size: 15px;
+	}
+	.one .btn {
+		flex: none;
 	}
 	.big-text {
 		font-size: 18px;

@@ -184,6 +184,7 @@ const seriesKept = remembered<Series>(10, 200);
 const quotaKept = remembered<{ movie?: Quota; tv?: Quota }>(1);
 const searchesKept = remembered<{ titles: Title[]; people: Hit[]; more: boolean }>(5);
 const companiesKept = remembered<Hit[]>(60);
+const blockedKept = remembered<Blocked[]>(5, 1);
 const qualitiesKept = remembered<Qualities>(5);
 const episodesKept = remembered<{ number: number; title: string; date: string }[]>(10);
 /** Home asks for these on every look, so while TMDB or Seerr is down they wait. */
@@ -210,7 +211,7 @@ const wordsKept = remembered<{ id: number; name: string }[]>(60, 200);
 export const seerrReady = () => connection('seerr') !== null;
 
 export function forgetSeerr() {
-	for (const kept of [accountsKept, detailsKept, seriesKept, quotaKept, episodesKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, companiesKept, qualitiesKept, peopleKept, namesKept, studiosKept, foundKept, newKept, genresKept, sliderKept, servicesKept, placesKept, countryKept, wordsKept]) kept.clear();
+	for (const kept of [accountsKept, blockedKept, detailsKept, seriesKept, quotaKept, episodesKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, companiesKept, qualitiesKept, peopleKept, namesKept, studiosKept, foundKept, newKept, genresKept, sliderKept, servicesKept, placesKept, countryKept, wordsKept]) kept.clear();
 	snapshot = { at: 0, from: '', list: [], error: '' };
 	latest = { at: -Infinity, open: '', list: [] };
 	lastAccounts = null;
@@ -943,6 +944,56 @@ export async function takeBack(account: Account, requestId: number): Promise<Out
 	const r = snapshot.list.find((x) => x.id === requestId);
 	if (!r || r.requestedBy.id !== account.id || !isPending(r)) return { ok: false, message: 'That request can’t be cancelled any more.' };
 	return change(() => call(`/request/${r.id}`, {}, { method: 'DELETE', as: account.id }), 'Request cancelled.');
+}
+
+// ---- Titles that nobody may ask for. Seerr keeps the list, so it counts there too.
+
+export interface Blocked { kind: Kind; id: number; title: string; by: { id: number; name: string } | null; at: number }
+interface BlockedRow { tmdbId: number; mediaType: Kind; title?: string | null; createdAt: string; user?: { id: number; displayName?: string } | null }
+/** Before Seerr 3 it had another name. */
+async function blocklist<T>(rest: string, params: Record<string, string>, options: Parameters<typeof call>[2] = {}): Promise<T> {
+	try {
+		return await call<T>(`/blocklist${rest}`, params, options);
+	} catch (error) {
+		// Nothing found can also mean that the title isn't on the list, and then the other name says the same.
+		if (!(error instanceof ServiceError && error.status === 404)) throw error;
+		return call<T>(`/blacklist${rest}`, params, options);
+	}
+}
+/** What somebody blocked, and not the many that Seerr can block by their keywords. */
+export const blockedTitles = (): Promise<Blocked[]> =>
+	blockedKept.get('', async () =>
+		(await blocklist<{ results: BlockedRow[] }>('', { take: '500', skip: '0', filter: 'manual' })).results.map((b) => ({
+			kind: b.mediaType, id: b.tmdbId, title: b.title ?? '', by: b.user ? { id: b.user.id, name: (b.user.displayName ?? '').split('@')[0] } : null, at: Date.parse(b.createdAt)
+		}))
+	);
+/** A scan of the library can change what Seerr says about a title that is partly here, and the list stays. */
+export const isBlocked = async (kind: Kind, id: number) => (await blockedTitles().catch(() => [])).some((b) => b.kind === kind && b.id === id);
+
+/** Every list may say how this title stands. */
+function forgetLists() {
+	for (const kept of [blockedKept, detailsKept, seriesKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, foundKept, newKept, peopleKept, studiosKept]) kept.clear();
+}
+export async function block(kind: Kind, id: number, title: string, account: number) {
+	try {
+		await blocklist('', {}, { method: 'POST', body: { tmdbId: id, mediaType: kind, title, user: account }, timeout: 20_000 }).catch((error) => {
+			// Somebody did it a moment ago.
+			if (!(error instanceof ServiceError && error.status === 412)) throw error;
+		});
+	} finally {
+		forgetLists();
+		await refreshAfterChange();
+	}
+}
+export async function allowAgain(kind: Kind, id: number) {
+	try {
+		await blocklist(`/${id}`, { mediaType: kind }, { method: 'DELETE', timeout: 20_000 }).catch((error) => {
+			if (!(error instanceof ServiceError && error.status === 404)) throw error;
+		});
+	} finally {
+		forgetLists();
+		await refreshAfterChange();
+	}
 }
 
 /** Takes requests away for good, whoever asked. The caller checks that this is right. */

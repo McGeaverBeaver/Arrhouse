@@ -694,7 +694,7 @@ export const ALIKE: Record<string, number[]> = { 'movie-9101': [602, 9102, 601, 
 /** Titles for tests about languages: those out in the world, and what the library's own were made in. */
 export const world = { /** What TMDB says of a show. The others go on. */ runs: {} as Record<number, string>, /** Where shows are on, by TMDB. */ networks: {} as Record<number, { id: number; name: string; logoPath: string | null }[]>, titles: [] as (typeof OUTSIDE)[number][], library: {} as Record<string, string>, asked: [] as string[], /** What somebody browsed for, with everything it was asked with. */ videos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }] as { site: string; type: string; key: string; name?: string }[], browsed: [] as string[] };
 export const worldTitle = (id: number, mediaType: 'movie' | 'tv', originalLanguage: string) => title(id, mediaType, `Title ${id}`, 'x', { originalLanguage });
-export const seerrState = { /** Whom Seerr can find on the media server, and whom it was asked to take over. */ friends: [] as { id: string; name: string; email: string }[], imports: [] as string[], /** Accounts with a limit of their own there, and how often it was told to look at the library. */ limited: [] as number[], checks: 0, /** Shows that TVDB knows. */ tvdb: {} as Record<number, number>, /** By Rotten Tomatoes, and which ones were asked for. */ scores: {} as Record<string, object>, scored: [] as string[], /** A fifth season of every show that hasn't begun. */ announced: false, jellyfin: null as null | { serverId: string }, sonarr: [] as object[], radarr: [] as object[], session: '', users: [] as SeerrUser[], media: [] as Media[], requests: [] as Ask[], next: 1, alike: [] as string[], searches: [] as string[] };
+export const seerrState = { /** Whom Seerr can find on the media server, and whom it was asked to take over. */ friends: [] as { id: string; name: string; email: string }[], imports: [] as string[], /** Accounts with a limit of their own there, and how often it was told to look at the library. */ limited: [] as number[], checks: 0, /** Shows that TVDB knows. */ tvdb: {} as Record<number, number>, /** By Rotten Tomatoes, and which ones were asked for. */ scores: {} as Record<string, object>, scored: [] as string[], /** A fifth season of every show that hasn't begun. */ announced: false, jellyfin: null as null | { serverId: string }, sonarr: [] as object[], radarr: [] as object[], session: '', users: [] as SeerrUser[], media: [] as Media[], requests: [] as Ask[], /** Nobody may ask for these. Before Seerr 3 the list had another name. */ blocked: [] as { tmdbId: number; mediaType: string; title?: string; user: SeerrUser; createdAt: string }[], old: false, next: 1, alike: [] as string[], searches: [] as string[] };
 export function resetSeerr() {
 	seerrState.users = [
 		{ id: 1, email: 'owner@example.com', plexUsername: 'owner', displayName: 'Owner', permissions: 2, left: 99 },
@@ -705,8 +705,7 @@ export function resetSeerr() {
 		{ id: 1, tmdbId: 9201, mediaType: 'tv', status: 4, seasons: [{ seasonNumber: 1, status: 5 }, { seasonNumber: 2, status: 5 }], downloadStatus: [] },
 		{ id: 2, tmdbId: 9301, mediaType: 'movie', status: 5, seasons: [], downloadStatus: [] }
 	];
-	seerrState.requests = [];
-	seerrState.next = 1;
+	Object.assign(seerrState, { requests: [], blocked: [], old: false, next: 1 });
 }
 resetSeerr();
 const seerr: Handler = (req, res, url, body) => {
@@ -835,6 +834,7 @@ const seerr: Handler = (req, res, url, body) => {
 		const b = JSON.parse(body) as { mediaType: string; mediaId: number; seasons?: number[] };
 		const kind = b.mediaType === 'movie' ? 0 : 1;
 		if (!(me.permissions & (2 | 32 | [262_144, 524_288][kind]))) return void no(403, 'You do not have permission to make requests.');
+		if (info({ id: b.mediaId, mediaType: b.mediaType })?.status === 6) return void no(403, 'This media is blocklisted.');
 		if (me.left < 1) return void no(403, 'Movie Quota exceeded.');
 		if (b.mediaType === 'movie' && s.requests.some((r) => r.type === 'movie' && r.media.tmdbId === b.mediaId && r.status < 3)) return void no(409, 'Request for this media already exists.');
 		me.left--;
@@ -858,6 +858,29 @@ const seerr: Handler = (req, res, url, body) => {
 	}
 	const quota = path.match(/^\/user\/(\d+)\/quota$/);
 	if (quota) return void json(res, { movie: {}, tv: { limit: s.limited.includes(Number(quota[1])) ? 3 : 0, restricted: false } });
+	const list = path.match(/^\/(blocklist|blacklist)(?:\/(\d+))?$/);
+	if (list && list[1] === (s.old ? 'blacklist' : 'blocklist')) {
+		if (!boss) return void no(403, 'You do not have permission to access this endpoint');
+		if (req.method === 'POST') {
+			const b = JSON.parse(body) as { tmdbId: number; mediaType: string; title?: string; user: number };
+			if (s.blocked.some((x) => x.tmdbId === b.tmdbId && x.mediaType === b.mediaType)) return void no(412, 'Item already blocklisted');
+			s.blocked.push({ ...b, user: s.users.find((u) => u.id === b.user)!, createdAt: new Date().toISOString() });
+			const m = s.media.find((x) => x.tmdbId === b.tmdbId && x.mediaType === b.mediaType);
+			if (m) m.status = 6;
+			else s.media.push({ id: 900 + s.media.length, tmdbId: b.tmdbId, mediaType: b.mediaType, status: 6, seasons: [], downloadStatus: [] });
+			return void res.writeHead(201).end();
+		}
+		if (req.method === 'DELETE') {
+			const one = s.blocked.find((x) => x.tmdbId === Number(list[2]) && x.mediaType === url.searchParams.get('mediaType'));
+			if (!one) return void no(404, 'Not found');
+			s.blocked = s.blocked.filter((x) => x !== one);
+			// The real one forgets the title with every request for it.
+			const m = s.media.find((x) => x.tmdbId === one.tmdbId && x.mediaType === one.mediaType);
+			[s.media, s.requests] = [s.media.filter((x) => x !== m), s.requests.filter((r) => r.media !== m)];
+			return void res.writeHead(204).end();
+		}
+		return void json(res, { results: [...s.blocked].reverse() });
+	}
 	if (path === '/settings/jobs/availability-sync/run') return void (s.checks++, json(res, {}));
 	const media = path.match(/^\/media\/(\d+)(\/unknown)?$/);
 	if (media) {

@@ -1,10 +1,13 @@
 <script lang="ts">
 	import type { RequestCard } from './types.js';
+	import EndRequest from './EndRequest.svelte';
 	import { keep } from './keep.ts';
+	import More from './More.svelte';
 	import Poster from './Poster.svelte';
 	import Remove from './Remove.svelte';
 	import StatusLine from './StatusLine.svelte';
 	let { r, who = false, actions = false }: { r: RequestCard; who?: boolean; actions?: boolean } = $props();
+	let ending = $state(false);
 </script>
 
 <article>
@@ -28,10 +31,13 @@
 				{/if}
 				<button class="btn pri" name="choice" value="approve" aria-label="Approve {r.title}">Approve</button>
 				<button class="btn sec" name="choice" value="decline" aria-label="Decline {r.title}">Decline</button>
+				{#if r.canStop}<More label="More for {r.title}" items={[{ name: 'Decline and block', bad: true, press: () => (ending = true) }]} />{/if}
 			{:else}
 				<button class="btn pri" name="choice" value="retry" aria-label="Try {r.title} again">Try again</button>
 			{/if}
 		</form>
+	{:else if actions && r.canStop}
+		<button class="btn sec" aria-label="Cancel the request for {r.title}" onclick={() => (ending = true)}>Cancel request</button>
 	{:else if actions && r.canCancel}
 		<form method="POST" action="/requests?/cancel" {@attach keep}>
 			<input type="hidden" name="id" value={r.id} />
@@ -40,6 +46,7 @@
 		</form>
 	{/if}
 </article>
+{#if ending}<EndRequest {r} onclose={() => (ending = false)} />{/if}
 
 <style>
 	article {
@@ -58,6 +65,11 @@
 		gap: 14px;
 		align-items: center;
 		border-radius: 10px;
+	}
+	@media (max-width: 699px) {
+		select {
+			flex: 1 1 100%;
+		}
 	}
 	select {
 		max-width: 100%;

@@ -43,6 +43,10 @@ function newlyDecided(): { r: Request; news: News }[] {
 	});
 }
 
+/** Whoever turned notifications on. */
+const subscribers = () =>
+	db.prepare('SELECT DISTINCT u.id, u.email, u.role, u.plex_role, u.parts FROM users u JOIN pushes p ON p.user_id = u.id JOIN sessions s ON s.id = p.session').all() as { id: string; email: string; role: string; plex_role: string; parts: string }[];
+
 /** With more at once, such as after Seerr was away, one message says how many. */
 const MOST = 3;
 
@@ -53,7 +57,7 @@ export async function tellAboutRequests() {
 	let decided: { r: Request; news: News }[] = [];
 	atomically(() => ([ready, decided] = [newlyReady(), newlyDecided()]));
 	if (!ready.length && !decided.length) return;
-	const people = db.prepare('SELECT DISTINCT u.id, u.email, u.role, u.plex_role, u.parts FROM users u JOIN pushes p ON p.user_id = u.id JOIN sessions s ON s.id = p.session').all() as { id: string; email: string; role: string; plex_role: string; parts: string }[];
+	const people = subscribers();
 	const about = async (r: Request) => {
 		const d = await titleDetails(r.type, r.media.tmdbId).catch(() => null);
 		return { title: d?.title ?? d?.name ?? (r.type === 'movie' ? 'A movie' : 'A show'), url: `/title/${r.type}-${r.media.tmdbId}` };
@@ -75,4 +79,18 @@ export async function tellAboutRequests() {
 		}
 	}
 	for (const { r } of decided) decidedBy.delete(r.id);
+}
+
+/** The accounts of those who turned notifications on. */
+export async function listeners(): Promise<Set<number>> {
+	const found = await Promise.all(subscribers().map((p) => accountFor(p).catch(() => null)));
+	return new Set(found.flatMap((a) => a?.id ?? []));
+}
+/** Somebody else stopped what was on its way for them. The request is gone by now, so nothing else says so. */
+export async function tellCancelled(list: Request[], title: string, except: string) {
+	const accounts = new Set(list.map((r) => r.requestedBy.id));
+	for (const person of subscribers()) {
+		const account = await accountFor(person).catch(() => null);
+		if (account && accounts.has(account.id) && person.id !== except) await tell(person.id, { title, body: 'Your request was cancelled.', url: `/title/${list[0].type}-${list[0].media.tmdbId}` });
+	}
 }

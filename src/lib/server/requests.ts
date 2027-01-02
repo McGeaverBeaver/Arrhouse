@@ -1,9 +1,10 @@
 import { error, fail, type RequestEvent } from '@sveltejs/kit';
-import type { Cancel, Extras, Found, Left, Place, Rating, RequestCard, Run, SeriesList, SessionUser, Status, Who } from '#lib/types.ts';
+import type { BlockedCard, Cancel, Extras, Found, Left, Place, Rating, RequestCard, Run, SeriesList, SessionUser, Status, Who } from '#lib/types.ts';
 import { toCard } from './cards.js';
-import { audit } from './db.js';
+import { audit, getSetting, setSetting } from './db.js';
 import { agreeWithSeerr, rulesFor, takeRoom, used } from './rules.js';
 import { sawAccount, soonAccount } from './seerr-accounts.js';
+import { listeners, tellCancelled } from './request-news.js';
 import { ruleOf } from './services/permissions.js';
 import { text } from './form.js';
 import { faceAddress } from './images.js';
@@ -11,7 +12,7 @@ import { fameOf, imdbRating } from './known.js';
 import { normalise, plural } from './text.js';
 import { inTurn } from './turns.js';
 import {
-	accountFor, accountName, allRequests, ask, asOne, away, decide, describe, furthest, inLibrary, isGone, isOpen, isPending, isReady, knowSeries, longDate, mayRequest, placeInSeries, quotas, series, titlesLike, qualitiesFor, refreshAfterChange, removeRequests, requestsStatus, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
+	accountFor, accountName, allowAgain, allRequests, ask, asOne, away, block, blockedTitles, isBlocked, decide, describe, furthest, inLibrary, isGone, isOpen, isPending, isReady, knowSeries, longDate, mayRequest, placeInSeries, quotas, series, titlesLike, qualitiesFor, refreshAfterChange, removeRequests, requestsStatus, rottenTomatoes, notOutYet, picture, requestsFor, seasonsRequested, seerrReady, takeBack, titleDetails, titleStatus, tmdbId, toTitle,
 	type Account, type Company, type Details, type Kind, type Outcome, type Request, type Title
 } from './services/seerr.js';
 import { ServiceError } from './services/http.js';
@@ -220,6 +221,8 @@ function madeBy(d: Details | null, kind: Kind): Who[] {
 	];
 }
 
+/** Seerr can also block by keywords. */
+const isBlockedBySeerr = (d: Details) => toTitle(d, 'tv').media?.status === 6;
 /** For a season or an episode that is there, and that this person doesn't see. */
 const missing = (id: number, d: Details, asker: Asker) => away(toTitle(d, 'tv'), asker.sections);
 
@@ -227,9 +230,10 @@ const missing = (id: number, d: Details, asker: Asker) => away(toTitle(d, 'tv'),
 export async function moreAbout(item: Item, asker: Asker): Promise<More> {
 	const kind: Kind = item.type === 'movie' ? 'movie' : 'tv';
 	const id = tmdbId(item.guids);
-	const [own, known] = await Promise.all([
+	const [own, known, no] = await Promise.all([
 		details(item).catch(() => null),
-		id && seerrReady() ? titleDetails(kind, id).catch(() => null) : null
+		id && seerrReady() ? titleDetails(kind, id).catch(() => null) : null,
+		id && kind === 'tv' && seerrReady() ? isBlocked(kind, id) : false
 	]);
 	// TMDB's photos, like the posters, and the server's own for people that Seerr doesn't name.
 	const people = new Map((known?.credits?.cast ?? []).map((c) => [normalise(c.name), c]));
@@ -238,7 +242,7 @@ export async function moreAbout(item: Item, asker: Asker): Promise<More> {
 		return { ...c, photo: picture('face', same?.profilePath) || faceAddress(c.photo), fame: fameOf(same?.id), href: pageOf(same?.id) };
 	});
 	// Without Plex's own list every season would look missing, so nothing is offered then.
-	const seasons = kind === 'tv' && own ? joinSeasons(own.seasons, known, id ? seasonsRequested(id) : new Map(), asker.may.tv, () => missing(id!, known!, asker)) : [];
+	const seasons = kind === 'tv' && own ? joinSeasons(own.seasons, known, id ? seasonsRequested(id) : new Map(), asker.may.tv && !no, () => missing(id!, known!, asker)) : [];
 	if (kind === 'tv' && id && known) learnSeasons(id, known);
 	return { meta: toCard(item).meta, asked: askedBy(kind, id, asker), cast, made: madeBy(known, kind), seasons, trailers: trailersOf(known), run: runOfItem(item), request: seasons.some((s) => s.canRequest) ? `tv-${id}` : '', single: seasons.some((s) => s.pick) ? `tv-${id}` : '' };
 }
@@ -257,7 +261,7 @@ export const byRotten = (kind: Kind, id: number | null): Promise<Rating[]> => (i
 
 export async function outside(kind: Kind, id: number, asker: Asker): Promise<{ title: Title; details: Details; more: More }> {
 	const d = await titleDetails(kind, id).catch(() => error(502, 'We can’t look that title up right now. Please try again in a few minutes.'));
-	const seasons = kind === 'tv' ? joinSeasons([], d, seasonsRequested(id), asker.may.tv, () => missing(id, d, asker)) : [];
+	const seasons = kind === 'tv' ? joinSeasons([], d, seasonsRequested(id), asker.may.tv && !(await isBlocked(kind, id)) && !isBlockedBySeerr(d), () => missing(id, d, asker)) : [];
 	return {
 		title: toTitle(d, kind), details: d,
 		more: {
@@ -299,6 +303,7 @@ export async function cards(list: Request[], asker: Asker, sections: string[], d
 				who: r.requestedBy.id === asker.account?.id ? 'you' : nameOf(r),
 				// It may be in a part of the library that isn't shared with this person.
 				status: isReady(r) && !isGone(r) && !item && r.requestedBy.id !== asker.account?.id ? { ...describe(r), text: 'In the library' } : describe(r, t.date),
+				canStop: deciding ? slugOf(r) : '', hears: false,
 				canCancel: r.requestedBy.id === asker.account?.id && canStop(r), started: !isPending(r),
 				canDecide: deciding, qualities: q?.list ?? [], usual: q?.list.find((x) => x.id === (r.profileId || q.usual))?.name ?? '',
 				canRetry: decides && r.status === 4
@@ -320,12 +325,35 @@ export async function activeCards(asker: Asker, sections: string[], admin: boole
 		.map((all) => all.map((r) => ({ r, status: describe(r) })).sort((a, b) => furthest(a.status, b.status)))
 		.sort((a, b) => furthest(a[0].status, b[0].status) || Date.parse(b[0].r.createdAt) - Date.parse(a[0].r.createdAt) || b[0].r.id - a[0].r.id);
 	const made = await cards(groups.slice(0, most).map((g) => g[0].r), asker, sections, admin);
+	const hear = admin ? await listeners() : new Set<number>();
 	const list = made.map((card) => {
 		const all = groups.find((g) => g[0].r.id === card.id)!.map((g) => g.r);
 		const alone = new Set(all.map((r) => r.requestedBy.id)).size === 1;
-		return { ...card, part: alone ? part(all) : '', who: whoAsked(all, asker), canCancel: false, canDecide: false };
+		return { ...card, part: alone ? part(all) : '', who: whoAsked(all, asker), canCancel: false, canDecide: false, canStop: admin && all.every(canStop) ? slugOf(all[0]) : '', hears: all.every((r) => hear.has(r.requestedBy.id)) };
 	});
 	return { list, total: groups.length };
+}
+
+const slugOf = (r: Request) => `${r.type}-${r.media.tmdbId}`;
+
+/** What was blocked here or in Seerr, the newest first. */
+export async function blockedCards(asker: Asker): Promise<{ list: BlockedCard[]; total: number }> {
+	const all = (await blockedTitles()).toSorted((a, b) => b.at - a.at);
+	const names = blockers();
+	const list = await Promise.all(all.slice(0, 100).map(async (b) => {
+		const d = await titleDetails(b.kind, b.id).catch(() => null);
+		const t = d && toTitle(d, b.kind);
+		const slug = `${b.kind}-${b.id}`;
+		const who = names[slug] ?? (b.by && b.by.id === asker.account?.id ? 'you' : b.by?.name);
+		return { slug, title: t?.title || b.title || 'Untitled', poster: t?.poster ?? '', line: `Blocked${who ? ` by ${who}` : ''}${b.at ? ` on ${longDate(new Date(b.at).toLocaleDateString('en-CA'))}` : ''}` };
+	}));
+	return { list, total: all.length };
+}
+/** Seerr needs an account for it. Without one of their own, this site remembers who it was. */
+const blockers = () => JSON.parse(getSetting('blocked_by') || '{}') as Record<string, string>;
+function setBlocker(slug: string, name: string) {
+	const { [slug]: _, ...others } = blockers();
+	setSetting('blocked_by', JSON.stringify(name ? { ...others, [slug]: name } : others));
 }
 
 export const own = (asker: Asker) => (asker.account ? allRequests().filter((r) => r.requestedBy.id === asker.account!.id) : []);
@@ -453,6 +481,31 @@ export const requestActions = {
 		const result = account ? await cancel(account, id, locals.user!) : { ok: false, message: 'Requests aren’t working right now.' };
 		return result.ok ? { slug: String(id), ...result } : fail(400, { slug: String(id), ...result });
 	},
+	/** For whoever decides about requests: ends it for everyone who asked, and can block the title. */
+	end: async ({ request, locals }: RequestEvent) => {
+		if (!locals.user || !locals.rights.includes('requests')) error(403, 'This is for admins.');
+		const data = await request.formData();
+		const slug = text(data, 'title');
+		const t = readTitle(slug);
+		if (!t) return fail(400, { slug, ok: false, message: 'That didn’t work. Reload the page and try again.' });
+		const result = await end(t.kind, t.id, locals.user, await askerFor(locals.user), data.has('block'));
+		return result.ok ? { slug, ...result } : fail(400, { slug, ...result });
+	},
+	allow: async ({ request, locals }: RequestEvent) => {
+		if (!locals.user || !locals.rights.includes('requests')) error(403, 'This is for admins.');
+		const slug = text(await request.formData(), 'title');
+		const t = readTitle(slug);
+		if (!t) return fail(400, { slug, ok: false, message: 'That didn’t work. Reload the page and try again.' });
+		try {
+			await allowAgain(t.kind, t.id);
+		} catch (e) {
+			console.error('A title could not be allowed again:', e instanceof Error ? e.message : e);
+			return fail(400, { slug, ok: false, message: TRY_LATER });
+		}
+		setBlocker(slug, '');
+		audit(locals.user.name, `Allowed requests for ${await nameFor(t.kind, t.id)} again`);
+		return { slug, ok: true, message: 'It can be requested again.' };
+	},
 	decide: async ({ request, locals }: RequestEvent) => {
 		if (!locals.user || !locals.rights.includes('requests')) error(403, 'This is for admins.');
 		const data = await request.formData();
@@ -513,3 +566,43 @@ async function cancelStarted(r: Request, user: SessionUser): Promise<{ ok: boole
 	return { ok: true, message: 'Request cancelled.' };
 }
 
+const nameFor = (kind: Kind, id: number) => titleDetails(kind, id).then((d) => d.title ?? d.name ?? 'a title', () => 'a title');
+/** One after the other, so what is left when one of them can't be stopped is still a request. */
+function end(kind: Kind, id: number, user: SessionUser, asker: Asker, blocking: boolean): Promise<{ ok: boolean; message: string }> {
+	return inTurn(`cancel ${kind} ${id}`, async () => {
+		await refreshAfterChange();
+		if (requestsStatus().error) return { ok: false, message: TRY_LATER };
+		const title = await nameFor(kind, id);
+		const mine = (r: Request) => r.requestedBy.id === asker.account?.id;
+		const all = requestsFor(kind, id).filter(isActive);
+		const stopped: Request[] = [];
+		try {
+			for (const r of all.toSorted((a, b) => Number(isPending(a)) - Number(isPending(b)))) {
+				if (isPending(r) && !mine(r)) {
+					decidedBy.set(r.id, user.id);
+					const result = r.episodes ? await decideEpisodes(r.id, 'decline') : await decide(r.id, 'decline');
+					if (!result.ok) return (decidedBy.delete(r.id), result);
+				} else if (r.episodes) {
+					const result = await takeBackEpisodes(r.id);
+					if (!result.ok) return result;
+				} else {
+					if (!isPending(r)) await stop(r, !mine(r));
+					await removeRequests([r.id]);
+				}
+				if (!isPending(r) && !mine(r)) stopped.push(r);
+				audit(user.name, `${isPending(r) && !mine(r) ? 'Declined' : 'Cancelled'} the request for ${title} by ${nameOf(r)}`);
+			}
+			if (blocking) {
+				await block(kind, id, title, asker.account?.id ?? 1);
+				setBlocker(`${kind}-${id}`, asker.account ? '' : user.name);
+				audit(user.name, `Blocked ${title}`);
+			}
+		} catch (e) {
+			console.error('A request could not be ended:', e instanceof Error ? e.message : e);
+			return { ok: false, message: e instanceof ServiceError && /^(This (is|was)|It has|A part)/.test(e.message) ? e.message : TRY_LATER };
+		} finally {
+			if (stopped.length) void tellCancelled(stopped, title, user.id).catch((e) => console.error('Nobody could be told about it:', e instanceof Error ? e.message : e));
+		}
+		return { ok: true, message: blocking ? `${title} is blocked.` : 'Request cancelled.' };
+	});
+}
