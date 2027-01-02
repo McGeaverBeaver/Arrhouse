@@ -26,7 +26,7 @@ import { isBare } from './tester.js';
  */
 
 /** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
-export const FORMAT = 19;
+export const FORMAT = 20;
 const MAGIC = Buffer.from('ARRHOUSE');
 const HEAD = MAGIC.length + 1 + 16 + 12;
 const TAG = 16;
@@ -94,7 +94,7 @@ export const TABLES: Record<string, Record<string, Check>> = {
 	approvals: { id, user_id: text(500), kind: text(20), n: whole, at: whole },
 	episode_requests: {
 		id, user_id: text(500), who: text(), tmdb: id, season: id, episodes: json(listOf((e) => typeof e === 'object' && e !== null && id((e as Row).number) && like(/^(\d{4}-\d\d-\d\d.*)?$/)((e as Row).date))), status: oneOf([1, 2, 3, 4, 5]),
-		paid: whole, series: whole, ids: json(listOf(id)), made: whole, changed: whole
+		paid: whole, series: whole, whole: oneOf([0, 1]), ids: json(listOf(id)), made: whole, changed: whole
 	},
 	seerr_before: { account: id, permissions: whole },
 	audit: { id, at: whole, who: text(), action: text() }

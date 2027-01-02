@@ -22,7 +22,7 @@ function only(f: BrowseFilters): string {
 export function genreDefaults(user: SessionUser): GenreDefaults {
 	const { genre_defaults: text = '' } = (db.prepare('SELECT genre_defaults FROM users WHERE id = ?').get(user.id) as { genre_defaults: string } | undefined) ?? {};
 	const saved = (text ? JSON.parse(text) : {}) as Partial<GenreDefaults>;
-	return { movie: only(read(`${saved.movie ?? ''}&kind=movie`)), tv: only(read(`${saved.tv ?? ''}&kind=tv`)) };
+	return { movie: only(read(`kind=movie&${saved.movie ?? ''}`)), tv: only(read(`kind=tv&${saved.tv ?? ''}`)) };
 }
 
 /** From the form: every field begins with the kind it is for. */
@@ -46,7 +46,9 @@ export function withDefaults(f: BrowseFilters, user: SessionUser): string {
 	if (!mine) return '';
 	// A genre that was pressed is wanted, whatever is left out otherwise.
 	const d = read(mine);
-	return written({ ...d, genre: f.genre, mix: f.mix, skip: d.skip.filter((g) => !f.genre.includes(g)) });
+	const wanted = written({ ...d, genre: f.genre, mix: f.mix, skip: d.skip.filter((g) => !f.genre.includes(g)) });
+	// When that was all there is, the page is the same as without defaults, and would lead to itself.
+	return wanted === written({ ...read(`kind=${f.kind}`), genre: f.genre, mix: f.mix }) ? '' : wanted;
 }
 /** A link to one or more genres and nothing else. */
 export const isPlain = (url: URL) => [...url.searchParams.keys()].every((k) => ['kind', 'genre', 'mix'].includes(k)) && url.searchParams.has('genre');

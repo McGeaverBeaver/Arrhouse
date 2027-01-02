@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs';
+import { createServer, request } from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
 import { chromium } from 'playwright-core';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { App, shows, Visitor, visible } from './app.ts';
 import { control, KEYS, PEOPLE, plays, seerrState, startStandIns, world } from './stand-ins.ts';
 
@@ -157,6 +159,8 @@ it('begins a genre with somebody’s own defaults, and with everything when they
 	const plain = `/browse/popular?kind=movie&genre=${COMEDY}`;
 	expect(titles((await friend.go(plain)).html)).toHaveLength(5);
 	expect((await friend.post('/settings/genres?/save', { 'movie.sort': 'new', 'movie.young': '5', 'movie.score': '6-10', 'movie.skip': [String(HORROR)], 'tv.young': '10', 'tv.still': '1', 'movie.who': '801-Nora', 'movie.genre': '80' })).status).toBe(200);
+	// The whole address, for whatever stands in front of this site.
+	expect((await fetch(app.url + plain, { redirect: 'manual', headers: { cookie: [...friend.cookies].map(([k, v]) => `${k}=${v}`).join('; ') } })).headers.get('location')).toMatch(/^\/browse\/popular\?kind=movie&/);
 	const first = await friend.go(plain);
 	expect(titles(first.html)).toEqual(['movie-35', 'movie-31']);
 	expect(new URL(first.url, 'http://x').search).toBe(`?kind=movie&genre=${COMEDY}&skip=${HORROR}&sort=new&young=5&score=6-10`);
@@ -234,4 +238,79 @@ it.skipIf(!CHROME)('sets them up in the popup, on a computer and on a phone', { 
 			await context.close();
 		}
 	} finally { await browser.close(); }
+});
+
+/** Passes everything on to a stand-in, until it hangs. */
+const gate = (to: string, only: RegExp) => {
+	const g = { hangs: false, asked: [] as string[], url: '', close: () => void server.close() };
+	const server = createServer((req, res) => {
+		if (only.test(req.url!)) {
+			g.asked.push(req.url!);
+			if (g.hangs) return;
+		}
+		req.pipe(request(to + req.url, { method: req.method, headers: req.headers }, (r) => (res.writeHead(r.statusCode!, r.headers), r.pipe(res))));
+	});
+	return new Promise<typeof g>((go) => server.listen(0, '127.0.0.1', () => ((g.url = `http://127.0.0.1:${(server.address() as { port: number }).port}`), go(g))));
+};
+const connect = async (id: 'plex' | 'tautulli', url: string) => {
+	const v = new Visitor(app.url);
+	await v.post('/auth/local', { code: app.code() });
+	return v.post('/manage?/save', { id, url, key: KEYS[id] });
+};
+const took = async (work: () => Promise<unknown>) => { const t = Date.now(); await work(); return Date.now() - t; };
+
+describe('when something doesn’t answer', () => {
+	it('opens a genre that is the only thing somebody leaves out', async () => {
+		all = [made(36, 'movie', [HORROR], 1)];
+		await friend.post('/settings/genres?/save', { 'movie.skip': [String(HORROR)] });
+		const page = await friend.go(`/browse/popular?kind=movie&genre=${HORROR}`);
+		expect(page.status).toBe(200);
+		expect(titles(page.html)).toEqual(['movie-36']);
+		// A backup that somebody changed can have the other kind in there.
+		const d = new DatabaseSync(`${app.config}/home.db`, { timeout: 5000 });
+		d.prepare("UPDATE users SET genre_defaults = ? WHERE genre_defaults != ''").run(JSON.stringify({ movie: 'kind=tv&young=5' }));
+		d.close();
+		expect(new URL((await friend.go(`/browse/popular?kind=movie&genre=${COMEDY}`)).url, 'http://x').search).toBe(`?kind=movie&genre=${COMEDY}&young=5`);
+		await friend.post('/settings/genres?/save', { off: '1' });
+	});
+	it('waits for Tautulli once for a page, and then not at all for a while', { timeout: 60_000 }, async () => {
+		all = Array.from({ length: 1200 }, (_, i) => made(1000 + i, 'movie', i % 10 ? [COMEDY, HORROR] : [COMEDY], 1));
+		const g = await gate(s.tautulli, /get_history/);
+		await connect('tautulli', g.url);
+		await fresh();
+		g.hangs = true;
+		const at = `/browse/popular?kind=movie&where=unseen&skip=${HORROR}`;
+		expect(await took(() => friend.go(at))).toBeLessThan(12_000);
+		expect(await took(() => friend.go(at))).toBeLessThan(7000);
+		// The languages they watch in, their movies and their episodes.
+		expect(g.asked.length).toBeLessThanOrEqual(4);
+		await connect('tautulli', s.tautulli);
+		g.close();
+	});
+	it('doesn’t wait for each show when Plex hangs', { timeout: 60_000 }, async () => {
+		const g = await gate(s.plex, /allLeaves/);
+		await connect('plex', g.url);
+		await fresh();
+		await new Promise((r) => setTimeout(r, 4000));
+		const d = new DatabaseSync(`${app.config}/home.db`, { timeout: 5000 });
+		const row = d.prepare("SELECT * FROM items WHERE key = '201'").get() as Record<string, string>;
+		const columns = Object.keys(row);
+		const add = d.prepare(`INSERT INTO items (${columns.join()}) VALUES (${columns.map(() => '?').join()})`);
+		for (let i = 0; i < 60; i++) add.run(...columns.map((c) => ({ ...row, key: String(70_000 + i), guids: `tmdb://${5000 + i}`, title: `Title ${5000 + i}` })[c] ?? null));
+		d.close();
+		all = Array.from({ length: 1200 }, (_, i) => made(5000 + i, 'tv', [COMEDY], 1));
+		plays.history = Array.from({ length: 60 }, (_, i) => ({ user_id: 5, days: 2, percent_complete: 99, watched_status: 1, title: 'x', full_title: 'x', rating_key: 1, media_type: 'episode', grandparent_rating_key: String(70_000 + i), parent_media_index: 1, media_index: 1 })) as never;
+		g.hangs = true;
+		const at = '/browse/popular?kind=tv&where=unseen';
+		let page = { html: '' };
+		expect(await took(async () => (page = await friend.go(at)))).toBeLessThan(12_000);
+		// Nothing is left out then.
+		expect(titles(page.html)).toContain('70000');
+		expect(g.asked.length).toBeGreaterThan(0);
+		const before = g.asked.length;
+		expect(await took(() => friend.go(at))).toBeLessThan(7000);
+		expect(g.asked.length).toBe(before);
+		await connect('plex', s.plex);
+		g.close();
+	});
 });

@@ -128,7 +128,7 @@ it('knows about every table and column, so nothing new is forgotten', async () =
 		if (leftOut.includes(`'${name}'`)) continue;
 		const at = known.match(new RegExp(`\\n\\t${name}: \\{([\\s\\S]*?)\\}(?:,|\\n)`))?.[1];
 		expect(at, `${name} is new. Add it to a backup or to LEFT_OUT, and raise FORMAT`).toBeTruthy();
-		for (const c of read<{ name: string }>(app, `SELECT name FROM pragma_table_info('${name}')`)) expect(at, `${name}.${c.name} is new. Add it, and raise FORMAT`).toMatch(new RegExp(`\\b${c.name}\\b`));
+		for (const c of read<{ name: string }>(app, `SELECT name FROM pragma_table_info('${name}')`)) expect(at, `${name}.${c.name} is new. Add it, and raise FORMAT`).toMatch(new RegExp(`(?<!: )\\b${c.name}\\b`));
 	}
 });
 
@@ -191,7 +191,7 @@ it('says what is wrong with a file, and changes nothing', async () => {
 	const flipped = Buffer.from(made);
 	flipped[flipped.length - 20] ^= 1;
 	const older = Buffer.from(made);
-	older[8] = 20;
+	older[8] = 21;
 	const tries: [Buffer, string, string][] = [
 		[Buffer.from('not a backup at all, but long enough to be one'), PASSWORD, 'This isn’t a backup'],
 		[made, 'the wrong password', 'doesn’t open this file'],
@@ -452,7 +452,7 @@ it('takes any schedule, and only makes a backup when there is something to prove
 	expect(count()).toBe(before);
 	// It comes along in a backup, and one from before this could be picked still opens.
 	const saved = Buffer.from(await (await download(robin)).arrayBuffer());
-	expect(saved[8]).toBe(19);
+	expect(saved[8]).toBe(20);
 	expect((await check(robin, saved)).html).toContain('Replace everything');
 	const old = seal(contents({ settings: { backup_to: 'folder', backup_every: 'month', backup_keep: '7' } }));
 	expect((await check(robin, old)).html).toContain('Backup of Test');

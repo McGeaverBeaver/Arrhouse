@@ -4,7 +4,7 @@ import { SECTIONS, type PagedRow } from '#lib/home.ts';
 import { allForYou, allPopular, spokenBy } from './foryou.js';
 import { fromLibrary, fromTitle, runFor, type Asker } from './requests.js';
 import { popularHere } from './services/history.js';
-import { seenBy } from './services/seen.js';
+import { PATIENCE, seenBy } from './services/seen.js';
 import { allMovies, findNumbers, newEpisodes, type Item } from './services/media.js';
 import { discover, discoverSoon, genresOf, homeCountry, knowRuns, lookingUp, personOf, searchTitles, seerrReady, tmdbId, newKept, type Kind, type Title } from './services/seerr.js';
 import { runOf } from './services/running.js';
@@ -228,9 +228,9 @@ interface Viewer { user: SessionUser; asker: Asker; sections: string[] }
 /** Seerr has no such filter, so what it finds is gone through here. */
 const ownWay = (f: BrowseFilters) => !!(f.where || f.skip.length || f.who.length || f.still);
 /** What is left of these, with how they stand now. */
-async function keep(titles: Title[], f: BrowseFilters, { user, asker, sections }: Viewer): Promise<{ t: Title; c: Found }[]> {
+async function keep(titles: Title[], f: BrowseFilters, { user, asker, sections }: Viewer, until: number): Promise<{ t: Title; c: Found }[]> {
 	const some = titles.filter((t) => !t.genres.some((g) => f.skip.includes(String(g))));
-	const seen = f.where === 'unseen' ? await seenBy(user, sections, some) : new Set<string>();
+	const seen = f.where === 'unseen' ? await seenBy(user, sections, some, until) : new Set<string>();
 	return toFound(some, asker, sections).flatMap((c, i) => ((f.where === 'not' && !isNew(c)) || seen.has(`${some[i].kind}-${some[i].id}`) ? [] : [{ t: some[i], c }]));
 }
 async function gather(kind: Kind, f: BrowseFilters, viewer: Viewer, enough: number, forRow = false): Promise<{ found: { t: Title; c: Found }[]; all: boolean; failed: boolean }> {
@@ -242,6 +242,8 @@ async function gather(kind: Kind, f: BrowseFilters, viewer: Viewer, enough: numb
 		list = f.still && !f.state.length ? together(from(false), from(true), f.sort) : from(false);
 	}
 	const found = new Map<string, { t: Title; c: Found }>();
+	// Seerr's own time doesn't count.
+	let left = PATIENCE;
 	for (let more = true; more && found.size <= enough; ) {
 		const some: Title[] = [];
 		while (some.length < HANDFUL && more) {
@@ -249,7 +251,9 @@ async function gather(kind: Kind, f: BrowseFilters, viewer: Viewer, enough: numb
 			if (t) some.push(t);
 			else more = false;
 		}
-		for (const x of await keep(some, f, viewer)) found.set(`${x.t.kind}-${x.t.id}`, x);
+		const begun = Date.now();
+		for (const x of await keep(some, f, viewer, begun + left)) found.set(`${x.t.kind}-${x.t.id}`, x);
+		left -= Date.now() - begun;
 	}
 	// A page that failed isn't the end of the list.
 	return { found: [...found.values()], all: list.over() && !list.failed(), failed: list.failed() };
@@ -469,7 +473,7 @@ export async function favoriteTitles(row: PagedRow, query: string, shows: { movi
 			});
 			// Some may be missing, so the next look asks again.
 			if (failed) newKept.drop(key);
-			return keep(titles, theirs, viewer);
+			return keep(titles, theirs, viewer, Date.now() + PATIENCE);
 		}));
 		return more.flat().sort((a, b) => (more.length > 1 ? BEST[f.sort](a.t, b.t) : 0)).slice(0, most).map((x) => x.c);
 	}

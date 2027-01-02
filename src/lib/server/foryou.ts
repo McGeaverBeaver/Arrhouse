@@ -63,8 +63,8 @@ const tastes = behindTheScenes<Taste>(tasteOf, (t) => (!t.sure ? SOON : t.watche
 const lists = behindTheScenes(workOut, (list) => (!list.titles.length ? SOON : list.sure ? 6 : 1 / 12), 'Suggestions could not be updated:');
 
 /** Without the history there is still the language of the library. */
-const taste = (user: SessionUser, asker: Asker): Promise<Taste> =>
-	tastes.get(user, asker).catch(async () => ({ watched: [], languages: new Map([[(await mainLanguage((await sectionsFor(user)).sections).catch(() => '')) || 'en', 1]]), sure: false, whole: false }));
+const unknown = async (user: SessionUser): Promise<Taste> => ({ watched: [], languages: new Map([[(await mainLanguage((await sectionsFor(user)).sections).catch(() => '')) || 'en', 1]]), sure: false, whole: false });
+const taste = (user: SessionUser, asker: Asker): Promise<Taste> => tastes.get(user, asker).catch(() => unknown(user));
 
 async function workOut(user: SessionUser, asker: Asker): Promise<{ titles: Title[]; /** False when it had to do without knowing what they watch. */ sure: boolean }> {
 	const { sections } = await sectionsFor(user);
@@ -159,8 +159,14 @@ export async function forYou(user: SessionUser, asker: Asker, most: number): Pro
 	return choose(user, 'forYou', rows);
 }
 
+/** A page with filters doesn't wait long for a history that hangs. */
+function soonKnown(user: SessionUser, asker: Asker): Promise<Taste> {
+	let timer: NodeJS.Timeout | undefined;
+	const late = new Promise<null>((done) => (timer = setTimeout(done, PATIENCE, null)));
+	return Promise.race([taste(user, asker), late]).then((t) => t ?? unknown(user)).finally(() => clearTimeout(timer));
+}
 /** The languages somebody watches, as TMDB writes them. */
-export const spokenBy = async (user: SessionUser, asker: Asker): Promise<string[]> => [...(await taste(user, asker)).languages.keys()].flatMap((l) => (l === 'zh' ? ['zh', 'cn'] : [l]));
+export const spokenBy = async (user: SessionUser, asker: Asker): Promise<string[]> => [...(await soonKnown(user, asker)).languages.keys()].flatMap((l) => (l === 'zh' ? ['zh', 'cn'] : [l]));
 
 /** What is popular in the languages this person watches, each as often as they watch it. */
 export async function allPopular(user: SessionUser, asker: Asker): Promise<Title[]> {

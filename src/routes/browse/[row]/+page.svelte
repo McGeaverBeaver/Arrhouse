@@ -210,7 +210,7 @@
 		{#if set || f.q}
 			<div class="count">
 				{#if data.genreDefaults === 'on' && !active}
-					<p role="status">Your genre defaults are on</p>
+					<p role="status" class="own">Your genre defaults are on</p>
 					<a class="txt" href="?{genreOnly}&own=1" data-sveltekit-preload-data="off" data-sveltekit-replacestate>Show everything</a>
 					<button type="button" class="txt" aria-haspopup="dialog" onclick={() => (setting = true)}>Change</button>
 				{:else}
@@ -341,6 +341,13 @@
 	}
 	.set {
 		border-color: var(--acc);
+	}
+	/* On a phone the two buttons stay together under it. */
+	@media (max-width: 480px) {
+		.own {
+			flex-basis: 100%;
+			padding-top: 8px;
+		}
 	}
 	.count {
 		display: flex;

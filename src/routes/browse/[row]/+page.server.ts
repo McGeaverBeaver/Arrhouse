@@ -20,7 +20,7 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 	// A genre begins the way this person wants it.
 	const genre = row === 'popular' && seerrReady() && !url.searchParams.has('fav') ? readBrowse(url, row) : null;
 	const mine = genre ? withDefaults(genre, user) : '';
-	if (mine && isPlain(url)) redirect(303, `?${mine}`);
+	if (mine && isPlain(url)) redirect(303, `${url.pathname}?${mine}`);
 	const [{ sections }, asker] = await Promise.all([sectionsFor(user), askerFor(user)]);
 	if ((row === 'popular' && !seerrReady()) || (row === 'forYou' && !asker.may.movie && !asker.may.tv)) error(404, NOT_FOUND);
 	const other = (query: string) => forKind(row, query, new URLSearchParams(query).get('kind') === 'tv' ? 'movie' : 'tv');
