@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.82
+
+- **Genre defaults.** Choose what every genre shows you first: newest first, nothing older than ten years, a better score, no horror, or only certain studios. Everyone has their own, under **Genre defaults** on a genre's page or in Settings. **Show everything** is one press away.
+- **Actor or director** is a filter now, also together with a genre. Pick two people and you see what they made together.
+- Pick several genres and choose **All of them**, for movies that are both. Typing "romcom" in the search box does it for you.
+- **Hide what I've watched** in the genres, in Popular right now and in your favorites. It goes by your own history only, and nobody else sees it.
+- Leave out genres, and show only what is **not older than** some years.
+
 ## 1.0.81
 
 - **The real status of a show or movie.** Arrhouse now checks with Sonarr and Radarr. A show that is only waiting for its next season no longer says "requested": you see when that season comes out, and you can request the older ones.

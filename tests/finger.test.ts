@@ -86,7 +86,8 @@ it('leaves the sliders alone when a finger scrolls the popup from their line', a
 		await page.getByRole('button', { name: /^More filters/ }).tap();
 		await page.waitForTimeout(500);
 		const length = popup.getByRole('group', { name: 'Length' });
-		await length.scrollIntoViewIfNeeded();
+		// Not under the button at the bottom.
+		await length.evaluate((e) => e.scrollIntoView({ block: 'center' }));
 		const box = (await length.locator('.line').boundingBox())!;
 		await page.touchscreen.tap(box.x + 2, box.y + 22);
 		await page.waitForTimeout(200);

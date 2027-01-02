@@ -134,7 +134,10 @@ it('hides what somebody watched, and only for them', async () => {
 	for (const v of [boss, friend, boss]) {
 		const id = (await v.go('/browse/popular')).html.match(/fav=(\d+)"[^>]*>Fresh</)![1];
 		expect((await v.post('/settings/home?/order', { order: `fav${id}.m`, for: 'me' })).status).toBe(200);
-		const row = (await v.go('/')).html.match(/\{name:"Fresh",[^]*?\]/)![0];
+		// The titles of a row come after the page, by the number that stands in their place.
+		const { html } = await v.go('/');
+		const at = html.match(/name:"Fresh",[^}]*?cards:[^(}]*\((\d+)\)/)![1];
+		const row = html.slice(html.search(new RegExp(`resolve\\(${at}\\b`))).split('</script>')[0];
 		expect([row.includes('movie-21'), /9101|\/title\/101/.test(row)], row.slice(0, 600)).toEqual([true, v === boss]);
 	}
 	// Without an answer nothing is hidden.
