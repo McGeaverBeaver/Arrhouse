@@ -10,7 +10,7 @@ import { connection, serverName } from './connections.js';
 import { isDownloader } from './downloaders.js';
 import { briefly, forgetAsked } from './gone.js';
 import { ServiceError } from './http.js';
-import { entryOf, leaving, letGo, protectAll, stayAll } from './prunerrxt.js';
+import { entryOf, forgetCleanup, leaving, letGo, protectAll, stayAll } from './prunerrxt.js';
 import { findByGuid, getItem, sectionsFor } from './media.js';
 import { tmdbId } from './seerr.js';
 import { lastWatched } from './history.js';
@@ -545,8 +545,8 @@ export async function placeOf(key: string, user: Manager): Promise<{ at: string 
 
 // ---- PrunerrXT.
 
-const entry = ({ arr, work }: Target, key: string, copy?: string) =>
-	entryOf({ copy, title: work.title, movie: arr === 'radarr', tmdb: work.tmdbId, tvdb: work.tvdbId, ...(/^\d+$/.test(key) && { key }) });
+const entry = ({ arr, work }: Target, key: string, change?: { copy?: string }) =>
+	entryOf({ copy: change?.copy, title: work.title, movie: arr === 'radarr', tmdb: work.tmdbId, tvdb: work.tvdbId, ...(/^\d+$/.test(key) && { key }) }, change !== undefined);
 
 export async function cleanupOf(key: string, user: Manager): Promise<Cleanup | null> {
 	if (!connection('prunerrxt')) return null;
@@ -554,11 +554,12 @@ export async function cleanupOf(key: string, user: Manager): Promise<Cleanup | n
 	const known = all[0];
 	// It has not come across this title yet, so there is nothing to decide.
 	if (!known) return null;
+	// What counts first is only protected when all of it is.
 	if (known.isProtected) {
 		const by = all.find((k) => k.protectedByCollection)?.protectedByCollection?.title;
-		return { state: 'protected', note: by ? `Never removed, because it’s in the protected collection ${by}. That is changed in PrunerrXT.` : 'PrunerrXT never removes this.', fixed: all.every((k) => !k.isProtected || k.protectedByCollection), copy: known.id };
+		return { state: 'protected', note: by ? `Never removed, because it’s in the protected collection ${by}. That is changed in PrunerrXT.` : 'PrunerrXT never removes this.', fixed: all.every((k) => k.protectedByCollection), copy: known.id };
 	}
-	if (known.status !== 'queued') return { state: 'free', note: 'PrunerrXT may remove this when one of its rules picks it.', fixed: false, copy: known.id };
+	if (known.status !== 'queued') return { state: 'free', note: all.some((k) => k.isProtected) ? 'One copy is protected. PrunerrXT may remove another one.' : 'PrunerrXT may remove this when one of its rules picks it.', fixed: false, copy: known.id };
 	leaving.forget();
 	const mine = (await leaving.get()).value?.find((g) => g.kind !== 'episode' && g.mediaItemId === known.id);
 	return { state: 'queued', note: !mine || (mine.daysRemaining === null && !mine.held) ? 'It’s on PrunerrXT’s list to be removed.' : mine.held ? 'It’s on PrunerrXT’s list, on hold.' : mine.daysRemaining! < 1 ? 'PrunerrXT removes it today.' : `PrunerrXT removes it in ${plural(mine.daysRemaining!, 'day')}.`, fixed: false, copy: known.id };
@@ -566,7 +567,7 @@ export async function cleanupOf(key: string, user: Manager): Promise<Cleanup | n
 
 async function clean(target: Target, key: string, c: Extract<Change, { do: 'protect' | 'leave' | 'stay' }>, who: string): Promise<Done> {
 	const { title } = target.work;
-	const all = await told(entry(target, key, c.copy));
+	const all = await told(entry(target, key, c));
 	const known = all[0];
 	if (!known) throw new ServiceError('PrunerrXT doesn’t know this title yet.');
 	try {
@@ -579,11 +580,12 @@ async function clean(target: Target, key: string, c: Extract<Change, { do: 'prot
 			await told(stayAll(all));
 			return { message: `${title} is off the list.`, log: `Took ${title} off the cleanup list` };
 		}
-		if (all.some((k) => k.isProtected)) throw new ServiceError('It’s protected. Stop protecting it first.');
+		// Somebody can put back the very copy that they took off. Otherwise one that is protected keeps the title here.
+		if (known.id === c.copy ? known.isProtected : all.some((k) => k.isProtected)) throw new ServiceError(known.isProtected ? 'It’s protected. Stop protecting it first.' : 'One copy of it is protected, so it can’t be put on the list here.');
 		await told(letGo(known, c.days));
 		return { message: `${title} is removed in ${plural(c.days, 'day')}, unless you change your mind.`, log: `Put ${title} on the cleanup list, to be removed in ${plural(c.days, 'day')}` };
 	} finally {
-		leaving.forget();
+		forgetCleanup();
 	}
 }
 

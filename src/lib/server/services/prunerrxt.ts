@@ -44,33 +44,53 @@ export const leaving = recent(async (): Promise<Goodbye[] | null> => {
 
 interface Wanted { /** Its own number, where that is known. */ copy?: string; title: string; movie: boolean; key?: string; tmdb?: number | null; tvdb?: number | null }
 
-/** With the same title more than once: the one that leaves, or else the one that is protected. */
-const rank = (k: Known) => (k.status === 'queued' ? 0 : k.isProtected ? 1 : 2);
+/** With the same title more than once: the one that leaves, then what can still be removed, and then what is protected. So a title only counts as protected when all of it is. */
+const rank = (k: Known) => (k.status === 'queued' ? 0 : k.isProtected ? 2 : 1);
+const isKind = (movie: boolean) => (k: Known) => (movie ? k.type === 'movie' : k.type === 'tv' || k.type === 'show');
 
-/** PrunerrXT's own entries for a title, the one that counts first. It can have a title more than once, and doesn't know every title. */
-export async function entryOf(w: Wanted): Promise<Known[]> {
+async function read(movie: boolean, query: Record<string, string>, patience: number) {
 	const { url, headers } = at();
-	const type = w.movie ? 'movie' : 'show';
+	return (await getJson<{ data: { items: Known[] } }>(join(url, '/api/library', { type: movie ? 'movie' : 'show', ...query }), headers, patience)).data.items.filter(isKind(movie));
+}
+const everything = (movie: boolean) => read(movie, { limit: '20000' }, 30_000);
+/** Everything it has is a long answer, so while somebody only looks it's asked for now and then. */
+const shelves = { movie: recent(() => everything(true), () => 300), tv: recent(() => everything(false), () => 300) };
+export function forgetCleanup() {
+	leaving.forget();
+	shelves.movie.forget();
+	shelves.tv.forget();
+}
+
+/**
+ * PrunerrXT's own entries for a title, the one that counts first. It can have a title more than once, also under another name,
+ * and doesn't know every title. Before something is changed, all of it is read again.
+ */
+export async function entryOf(w: Wanted, change = false): Promise<Known[]> {
 	// Plex's number can be an old one that another title has now, so it only counts where there is nothing better.
 	const same = (k: Known) => {
-		const [its, wanted] = w.movie ? [k.tmdbId, w.tmdb] : [k.tvdbId, w.tvdb];
+		const [its, wanted] = !w.movie && k.tvdbId && w.tvdb ? [k.tvdbId, w.tvdb] : [k.tmdbId, w.tmdb];
 		return its && wanted ? its === wanted : w.key !== undefined && String(k.plexId ?? '') === w.key;
 	};
-	const look = async (query: Record<string, string>) => (await getJson<{ data: { items: Known[] } }>(join(url, '/api/library', { type, ...query }), headers, 10_000)).data.items.filter((k) => (w.movie ? k.type === 'movie' : k.type === 'tv' || k.type === 'show') && same(k));
-	// By its name first, which is quick. The name can be written differently there, and then all of them are looked through.
-	let found = await look({ search: w.title, limit: '100' });
-	if (!found.length) found = await look({ limit: '20000' });
-	if (found.length < 2) return found;
-	const order = ((await leaving.get()).value ?? []).map((g) => g.mediaItemId);
-	const place = (k: Known) => (order.includes(k.id) ? order.indexOf(k.id) : order.length);
+	if (change) forgetCleanup();
+	const [all, going] = await Promise.all([shelves[w.movie ? 'movie' : 'tv'].get(), leaving.get()]);
+	if (all.value === null) throw new ServiceError(all.error);
+	const found = new Map(all.value.filter(same).map((k) => [k.id, k]));
+	const order = (going.value ?? []).filter((g) => g.kind !== 'episode').map((g) => g.mediaItemId);
+	if (!change) {
+		for (const { known, kind } of going.value ?? []) if (kind !== 'episode' && known && isKind(w.movie)(known) && same(known)) found.set(known.id, known);
+		// By its name is quick, so for those it's always how it is now.
+		const now = await read(w.movie, { search: w.title, limit: '100' }, 10_000);
+		if (now.length < 100) for (const k of found.values()) if (k.title?.toLowerCase().includes(w.title.toLowerCase())) found.delete(k.id);
+		for (const k of now) if (same(k)) found.set(k.id, k);
+	}
 	const wanted = (k: Known) => (k.id === w.copy ? 0 : 1);
-	return found.sort((a, b) => wanted(a) - wanted(b) || rank(a) - rank(b) || place(a) - place(b));
+	const place = (k: Known) => (order.includes(k.id) ? order.indexOf(k.id) : order.length);
+	return [...found.values()].sort((a, b) => wanted(a) - wanted(b) || rank(a) - rank(b) || place(a) - place(b));
 }
 /** The same for several at once, with a single question. */
 export async function entriesOf(movie: boolean): Promise<(w: Pick<Wanted, 'tmdb' | 'tvdb'>) => Known[]> {
-	const { url, headers } = at();
-	const { items } = (await getJson<{ data: { items: Known[] } }>(join(url, '/api/library', { type: movie ? 'movie' : 'show', limit: '20000' }), headers, 30_000)).data;
-	const by = Map.groupBy(items.filter((k) => (k.type === 'movie') === movie).sort((a, b) => rank(a) - rank(b)), (k) => (movie ? k.tmdbId : k.tvdbId));
+	const items = await everything(movie);
+	const by = Map.groupBy(items.sort((a, b) => rank(a) - rank(b)), (k) => (movie ? k.tmdbId : k.tvdbId));
 	return (w) => by.get((movie ? w.tmdb : w.tvdb) || -1) ?? [];
 }
 const write = (path: string, method: string, body?: object) => {
@@ -88,6 +108,14 @@ export async function protectAll(all: Known[], on: boolean, who: string) {
 }
 export async function stayAll(all: Known[]) {
 	for (const k of all) if (k.status === 'queued') await letStay(k);
+}
+
+/** The other entries of a title, when one of them was kept. They would still remove it. */
+export async function keepOthers({ known: k }: Goodbye, who: string) {
+	if (!k) return;
+	const all = await entryOf({ title: k.title ?? '', movie: k.type === 'movie', tmdb: k.tmdbId, tvdb: k.tvdbId }, true);
+	const open = all.filter((o) => o.id !== k.id && !o.isProtected);
+	if (open.length) await protectAll(open, true, who);
 }
 
 /** A whole title is protected, so no rule picks it again. A single episode is only taken off the list. This app never deletes. */

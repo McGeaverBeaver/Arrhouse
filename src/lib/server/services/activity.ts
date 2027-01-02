@@ -7,7 +7,7 @@ import { cameBack, clearHandled, handle, isHandled, refuseHandled, settle } from
 import { ServiceError } from './http.js';
 import { findByGuid, getItem, known, mediaReady, sectionsFor, type Item } from './media.js';
 import { kindsOf, mayManage } from '#lib/rights.ts';
-import { keepIt, leaving, type Goodbye, type Known } from './prunerrxt.js';
+import { forgetCleanup, keepIt, keepOthers, leaving, type Goodbye, type Known } from './prunerrxt.js';
 import { DOWNLOADER_IDS, DOWNLOADERS, isDownloader, SERVICE_OF, type DownloaderId } from './downloaders.js';
 import { isAnothers, likely, plain, type Likely } from './release-names.js';
 import { requestsFor, titleDetails, toTitle, type Kind } from './seerr.js';
@@ -24,7 +24,8 @@ export function forgetServices() {
 	forgetActivity();
 	clearHandled();
 	forgetStreams();
-	[disks.sonarr, disks.radarr, leaving].forEach((s) => s.forget());
+	[disks.sonarr, disks.radarr].forEach((s) => s.forget());
+	forgetCleanup();
 }
 
 const LOW = 250e9;
@@ -645,6 +646,10 @@ export async function keepTitle(id: string, who: string): Promise<Done> {
 	const item = answer.value?.find((g) => g.id === id);
 	if (!item) throw new ServiceError(GONE);
 	await keepIt(item, who);
-	leaving.forget();
+	try {
+		if (item.kind !== 'episode') await keepOthers(item, who);
+	} finally {
+		forgetCleanup();
+	}
 	return { message: `${goodbyeName(item)} stays in the library.`, log: `Kept ${goodbyeName(item)} in the library` };
 }

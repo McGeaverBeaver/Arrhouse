@@ -8,7 +8,7 @@ import { numberOf, read, send, type Arr } from './arr.js';
 import { connection, serverName } from './connections.js';
 import { forgetAsked } from './gone.js';
 import { ServiceError } from './http.js';
-import { entriesOf, leaving, letGo, protectAll, stayAll } from './prunerrxt.js';
+import { entriesOf, forgetCleanup, letGo, protectAll, stayAll } from './prunerrxt.js';
 import { readTags } from './tags.js';
 import { told } from './told.js';
 import { fromTmdb, nearTitles, seerrReady, titleDetails } from './seerr.js';
@@ -265,7 +265,7 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 	let steps: { wish: string; titles: string[] }[] = [];
 	const step = (wish: string, titles: string[]) => void (titles.length && steps.push({ wish, titles }));
 	/** What the cleanup left as it was. */
-	const left = { unknown: 0, held: 0, refused: [] as string[] };
+	const left = { unknown: 0, held: 0, mixed: 0, refused: [] as string[] };
 	let entries: Awaited<ReturnType<typeof entriesOf>> | undefined;
 	/** Whether it was changed. */
 	async function clean(t: Kept): Promise<boolean> {
@@ -273,12 +273,15 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 		if (!all.length) return (left.unknown++, false);
 		if (s.cleanup === 'protected' && all.every((k) => k.isProtected)) return true;
 		// What a protected collection holds can only be let go in PrunerrXT, and what somebody protected isn't put on the list from here.
-		if (s.cleanup !== 'protected' && all.some((k) => k.protectedByCollection || (k.isProtected && s.cleanup !== 'free'))) return (left.held++, false);
+		if (s.cleanup !== 'protected' && all.every((k) => k.protectedByCollection || (k.isProtected && s.cleanup !== 'free'))) return (left.held++, false);
+		// It has this title more than once, and only some of it is protected.
+		if (s.cleanup === 'free' ? all.some((k) => k.protectedByCollection) : s.cleanup !== 'protected' && all.some((k) => k.isProtected)) left.mixed++;
+		if (typeof s.cleanup === 'number' && all.some((k) => k.isProtected)) return false;
 		try {
 			if (s.cleanup === 'protected') await told(protectAll(all, true, user.name));
 			else if (s.cleanup !== 'free') await told(letGo(all[0], s.cleanup as number));
 			else {
-				if (all.some((k) => k.isProtected)) await told(protectAll(all, false, user.name));
+				if (all.some((k) => k.isProtected && !k.protectedByCollection)) await told(protectAll(all, false, user.name));
 				await told(stayAll(all));
 			}
 			return true;
@@ -290,7 +293,7 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 		}
 	}
 
-	const nothing = (some: string[]) => wishes === wish.cleanup && left.refused.length === some.length;
+	const nothing = (some: string[]) => wishes === wish.cleanup && left.refused.length + (typeof s.cleanup === 'number' ? left.mixed : 0) === some.length;
 	// About all of them before it, and about the ones that were still there after it.
 	const words = (some: string[]): { name: string; end: string; log: (which: string) => string } => {
 		const one = some.length === 1;
@@ -300,6 +303,7 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 			case 'set': return { name: `Change ${them}`, end: [
 				!nothing(some) && `${them} ${were} changed.`, s.folder?.move && `${app} is moving ${files}. That can take a while.`,
 				left.unknown && `PrunerrXT doesn’t know ${left.unknown === some.length ? (one ? 'it' : 'them') : left.unknown} yet.`, left.held && `${left.held === some.length ? (one ? 'It' : 'All') : left.held} ${left.held === 1 ? 'is' : 'are'} protected and ${left.held === 1 ? 'stays' : 'stay'}.`,
+				left.mixed && `PrunerrXT protects one copy of ${left.mixed === some.length ? (one ? 'it' : 'each') : left.mixed}${s.cleanup === 'free' ? ', and that one stays' : ', so nothing was changed there'}.`,
 				left.refused.length && `PrunerrXT refused ${names(left.refused)}.`
 			].filter(Boolean).join(' '), log: (w) => nothing(some) ? '' : `Changed ${w}. Now ${wishes}${left.refused.length ? `. PrunerrXT refused ${names(left.refused)}` : ''}` };
 			case 'search': return { name: `Search for ${them}`, end: `${app} looked for ${them}. What it found shows up as a download.`, log: (w) => `Searched for ${w}` };
@@ -388,7 +392,7 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 			if (!reached.length) return `${gone === 1 ? `${titles[0]} wasn’t` : `All ${gone} weren’t`} there anymore, so nothing was done.`;
 			return `${words(reached).end}${gone ? ` ${gone} ${gone === 1 ? 'other wasn’t' : 'others weren’t'} there anymore.` : ''}`;
 		},
-		log: () => (reached.length ? words(reached).log(`${plural(reached.length, movie ? 'movie' : 'show')}: ${names(reached)}`) : ''), after: () => { if (s.cleanup !== undefined) leaving.forget(); readAgain(kind); } });
+		log: () => (reached.length ? words(reached).log(`${plural(reached.length, movie ? 'movie' : 'show')}: ${names(reached)}`) : ''), after: () => { if (s.cleanup !== undefined) forgetCleanup(); readAgain(kind); } });
 }
 
 // ---- Adding a title.

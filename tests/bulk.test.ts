@@ -82,6 +82,16 @@ it('keeps every copy that PrunerrXT has of a title', async () => {
 	await done('movie', [1], { cleanup: 'free' });
 	expect(all().map((k) => k.status)).toEqual(['active', 'active', 'active']);
 });
+it('doesn’t call a title safe when only one copy of it is protected', async () => {
+	const [one] = work.library.splice(0, 1);
+	work.library.push({ ...one, id: '90', status: 'protected', isProtected: true, protectedByCollection: { title: 'Keepers' } } as never, { ...one, id: '91', status: 'queued' } as never);
+	expect(await done('movie', [1], { cleanup: 30 })).toBe('PrunerrXT protects one copy of it, so nothing was changed there.');
+	expect(work.kept).toEqual([]);
+	expect(await done('movie', [1], { cleanup: 'free' })).toBe('The Long Tide was changed. PrunerrXT protects one copy of it, and that one stays.');
+	expect(work.kept).toEqual(['DELETE /api/queue/91']);
+	await done('movie', [1], { cleanup: 'protected' });
+	expect(work.library.filter((k) => k.tmdbId === 9101).map((k) => k.isProtected)).toEqual([true, true]);
+});
 it('sets the library cleanup, and says what it left as it was', async () => {
 	expect(await done('movie', [1, 4], { cleanup: 30 })).toBe('2 movies were changed. PrunerrXT doesn’t know 1 yet.');
 	expect(work.kept).toEqual(['POST /api/library/80/mark-deletion {"gracePeriodDays":30}']);
