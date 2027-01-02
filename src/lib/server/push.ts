@@ -50,7 +50,7 @@ type Message = { kind: AlertKind; title: string; body: string; url: string };
 /** These only come once somebody turns them on. */
 export const OFF_AT_FIRST: readonly AlertKind[] = ['week'];
 /** Each kind can be turned off. */
-function wants(userId: string, kind: AlertKind): boolean {
+export function wants(userId: string, kind: AlertKind): boolean {
 	const { on } = (db.prepare("SELECT json_extract(nullif(alerts, ''), '$.' || ?) AS \"on\" FROM users WHERE id = ?").get(kind, userId) as { on: number | null } | undefined) ?? { on: null };
 	return on === null ? !OFF_AT_FIRST.includes(kind) : on === 1;
 }
@@ -80,7 +80,11 @@ export async function tellEveryone(kind: AlertKind, say: (who: Hearer) => Omit<M
 	for (const row of rows.filter((r) => wants(r.user_id, kind))) {
 		const user = await stillSignedIn(row.session);
 		if (user?.id !== row.user_id) continue;
-		if (!said.has(user.id)) said.set(user.id, Promise.resolve(say({ user, rights: accessOf(user).rights, sections: async () => (await sectionsFor(user, true)).sections })));
+		if (!said.has(user.id)) said.set(user.id, (async () => say({ user, rights: accessOf(user).rights, sections: async () => (await sectionsFor(user, true)).sections }))().catch((error) => {
+			// The others still hear.
+			console.error('A notification could not be made:', error instanceof Error ? error.message : error);
+			return [];
+		}));
 		for (const message of await said.get(user.id)!) await send(row, message);
 	}
 }

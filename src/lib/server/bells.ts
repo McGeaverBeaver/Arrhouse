@@ -1,7 +1,7 @@
 import type { BellRow, SessionUser } from '#lib/types.ts';
 import { chosen, setAlert } from './alerts.js';
 import { db } from './db.js';
-import { listener, tell } from './push.js';
+import { listener, tell, wants } from './push.js';
 import { justTold } from './request-news.js';
 import { arrivedIn, episodesOf, getItem, mediaReady, onShelf, sectionsFor, syncStatus } from './services/media.js';
 import { accountFor, isOpen, requestsFor, seerrReady, titleDetails, type Kind } from './services/seerr.js';
@@ -42,11 +42,29 @@ export async function bellOf(user: SessionUser, kind: Kind, tmdb: number | null,
 	return open.some((r) => r.requestedBy.id === me?.id) ? null : false;
 }
 
+/** The bells that are being turned on right now. That can take a while, and the last press counts. */
+const starting = new Map<string, { off: boolean }>();
+
 export async function ring(user: SessionUser, kind: Kind, tmdb: number, on: boolean): Promise<{ ok: boolean; message: string }> {
-	if (!on) {
+	const key = `${user.id} ${kind} ${tmdb}`;
+	if (on) {
+		const mine = { off: false };
+		starting.set(key, mine);
+		try {
+			return await start(user, kind, tmdb, mine);
+		} finally {
+			if (starting.get(key) === mine) starting.delete(key);
+		}
+	} else {
+		const other = starting.get(key);
+		if (other) other.off = true;
 		db.prepare('DELETE FROM bells WHERE user_id = ? AND kind = ? AND tmdb = ?').run(user.id, kind, tmdb);
-		return { ok: true, message: 'You won’t hear about it anymore.' };
+		return STOPPED;
 	}
+}
+const STOPPED = { ok: true, message: 'You won’t hear about it anymore.' };
+
+async function start(user: SessionUser, kind: Kind, tmdb: number, press: { off: boolean }): Promise<{ ok: boolean; message: string }> {
 	const { sections } = await sectionsFor(user);
 	const now = await bellOf(user, kind, tmdb, sections);
 	if (now === null) return { ok: false, message: 'There’s nothing to wait for with this one.' };
@@ -60,6 +78,7 @@ export async function ring(user: SessionUser, kind: Kind, tmdb: number, on: bool
 	const title = keys.length ? getItem(keys[0], sections)!.title : (about?.title ?? about?.name ?? '');
 	if (!title) return { ok: false, message: 'We can’t look that up right now. Please try again.' };
 	const mark = keys.length ? await lastOf(keys).catch(() => UNKNOWN) : NOT_HERE;
+	if (press.off) return STOPPED;
 	db.prepare('INSERT OR IGNORE INTO bells (user_id, kind, tmdb, title, mark, made) VALUES (?, ?, ?, ?, ?, ?)').run(user.id, kind, tmdb, title, mark, Date.now());
 	return { ok: true, message: keys.length || kind === 'movie' ? message : 'You’ll hear when it’s ready.' };
 }
@@ -75,11 +94,20 @@ export async function tellFollowers() {
 	done = at;
 	const people = new Map<string, Promise<string[]>>();
 	// An account may be switched off, or see less than before, so it is looked up again. Without a device nobody is told.
-	const mayOf = (id: string) => people.get(id) ?? people.set(id, listener(id).then(async (user) => (user ? (await sectionsFor(user, true)).sections : []))).get(id)!;
+	const mayOf = (id: string) => people.get(id) ?? people.set(id, listener(id).then(async (user) => (user ? (await sectionsFor(user, true)).sections : [])).catch((error) => {
+		// It's tried again with the next reading, and the others still hear.
+		console.error('What somebody may see could not be read:', error instanceof Error ? error.message : error);
+		return [];
+	})).get(id)!;
 	for (const r of db.prepare('SELECT * FROM bells').all() as unknown as Row[]) {
 		const all = onShelf(typeOf(r.kind), r.tmdb);
 		// Most of the time there is nothing to do, and then nobody is looked up.
 		if (!all.length || (r.mark >= 0 && !all.some((k) => placesIn(k).some((p) => p > r.mark)))) continue;
+		if (!wants(r.user_id, 'follows')) {
+			// What comes while it's turned off isn't news anymore once it's turned on again.
+			if (r.mark >= 0) save(r, Math.max(...all.flatMap((k) => placesIn(k))));
+			continue;
+		}
 		const sections = await mayOf(r.user_id);
 		const keys = all.filter((key) => getItem(key, sections));
 		if (!keys.length) continue;

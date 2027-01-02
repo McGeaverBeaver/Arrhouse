@@ -119,7 +119,7 @@ it('stays off when it’s turned off again while Radarr’s list is still being 
 	expect({ followed: run('SELECT series FROM followed'), added: added() }).toEqual({ followed: [], added: [] });
 });
 it('says so when Radarr answers with something else than a list', T, async () => {
-	for (const odd of [{}, [null]]) {
+	for (const odd of [{}, [null], [{}]]) {
 		radarr.nonsense = odd;
 		const said = await turn(boss, true);
 		expect(said.status, JSON.stringify(odd)).toBe(503);

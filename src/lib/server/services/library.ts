@@ -501,7 +501,7 @@ export async function add(kind: Kind, id: number, wish: { profile: number; folde
 /** TMDB's numbers of every movie in Radarr, read now. */
 export async function moviesThere(): Promise<Set<number>> {
 	const list = await told(read<(Raw | null)[]>('radarr', '/movie', {}, 60_000));
-	if (!Array.isArray(list) || list.some((m) => !m || typeof m !== 'object')) throw new ServiceError('Radarr answered in a way we did not expect.');
+	if (!Array.isArray(list) || list.some((m) => !m || !m.title)) throw new ServiceError('Radarr answered in a way we did not expect.');
 	return new Set(list.map((m) => m!.tmdbId ?? 0));
 }
 

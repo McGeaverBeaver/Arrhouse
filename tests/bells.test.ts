@@ -60,7 +60,7 @@ beforeAll(async () => {
 			const say = (all: object[]) => void res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ MediaContainer: { totalSize: all.length, Metadata: all } })) as never;
 			const of = (key: string) => (episodes[key] ?? []).map(([season, n, hours]) => ({ ratingKey: `${key}s${season}e${n}`, type: 'episode', title: 'x', grandparentRatingKey: key, parentIndex: season, index: n, addedAt: Math.floor(Date.now() / 1000) - hours * 3600 }));
 			const leaves = url.pathname.match(/^\/library\/metadata\/(\w+)\/allLeaves$/)?.[1];
-			if (leaves) return asked.push(leaves), say(of(leaves));
+			if (leaves) return asked.push(leaves), slow ? (setTimeout(() => say(of(leaves)), slow) as never) : say(of(leaves));
 			const section = url.pathname.match(/^\/library\/sections\/(\w+)\/all$/)?.[1];
 			if (section && url.searchParams.get('type') === '4') return say(LIBRARY[section].items.flatMap((i) => of(i.ratingKey)));
 		}
@@ -84,6 +84,7 @@ beforeAll(async () => {
 		expect((await who.go('/push', { method: 'POST', headers: { 'content-type': 'application/json' }, body })).status).toBe(200);
 	}
 }, 60_000);
+let slow = 0;
 let round = 5000;
 beforeEach(async () => {
 	resetSeerr();
@@ -184,6 +185,22 @@ it('can be turned off, and a bell turns it on again', async () => {
 	await then();
 	await ring(dana, 'tv-9202');
 	expect(sql("SELECT json_extract(alerts, '$.follows') AS \"on\" FROM users WHERE name = 'Dana Friend'")[0].on).toBe(1);
+	// What came in the meantime isn't news anymore.
+	await then();
+	episodes['201'].push([2, 3, 0]);
+	await then('dana: Kitchen Rivals. Season 2, episode 3 is ready to watch.');
+}, 30_000);
+it('stays off when it’s turned off while it’s still being turned on', async () => {
+	slow = 800;
+	try {
+		const on = ring(dana, 'tv-9201');
+		await new Promise((r) => setTimeout(r, 300));
+		await ring(dana, 'tv-9201', false);
+		expect((await on).html).toContain('You won’t hear about it anymore.');
+		expect(sql('SELECT * FROM bells')).toEqual([]);
+	} finally { slow = 0; }
+	await ring(dana, 'tv-9201');
+	expect(sql('SELECT * FROM bells').length).toBe(1);
 }, 30_000);
 
 it('tells whoever runs the site of downloads that stay stuck, once', async () => {
