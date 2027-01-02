@@ -7,10 +7,12 @@
 	import Choose from '#lib/Choose.svelte';
 	import Favorites from '#lib/Favorites.svelte';
 	import FilterSheet from '#lib/FilterSheet.svelte';
+	import { SECTIONS } from '#lib/home.ts';
 	import { fromFound } from '#lib/found.ts';
 	import { arrived, live } from '#lib/live.svelte.ts';
 	import MoreFilters from '#lib/MoreFilters.svelte';
 	import { plain } from '#lib/plain.ts';
+	import KindMark from '#lib/KindMark.svelte';
 	import Poster from '#lib/Poster.svelte';
 	import Running from '#lib/Running.svelte';
 	import Preview from '#lib/Preview.svelte';
@@ -27,7 +29,7 @@
 	/** Seerr can look for a name or use filters, not both. */
 	const filters = $derived(!(popular && (f.q || data.problem)));
 	const behind = $derived(setBehind(f));
-	const set = $derived(behind + [f.genre, f.year, f.service, f.state].filter((x) => x.length).length);
+	const set = $derived(behind + (f.where ? 1 : 0) + [f.genre, f.year, f.service, f.state].filter((x) => x.length).length);
 	live(() => data.looking, 4);
 	const word = $derived(f.kind === 'all' || (popular && f.q) ? 'title' : f.kind === 'tv' ? 'show' : 'movie');
 	const others = arrived(() => data.others ?? Promise.resolve<Found[]>([]), () => `${page.url.pathname} ${f.q}`);
@@ -40,8 +42,13 @@
 	const query = $derived(written(f));
 	const began = $derived(data.favorites.find((x) => String(x.id) === page.url.searchParams.get('fav')));
 	const bare = $derived(query === `kind=${f.kind}`);
-	const active = $derived(bare ? undefined : began?.query === query ? began : (data.favorites.find((x) => x.query === query) ?? began));
-	const unsaved = $derived(!bare && active?.query !== query);
+	/** The other tab shows the same favorite. */
+	const same = (x?: Favorite) => x?.query === query || x?.also?.query === query;
+	const active = $derived(bare && !same(began) ? undefined : same(began) ? began : (data.favorites.find(same) ?? began));
+	const unsaved = $derived(!bare && !same(active));
+	const why = $derived(active?.also && active.query !== query && active.also.query === query ? active.also.why : '');
+	/** A favorite goes by its own name. */
+	const title = $derived(active ? active.name : popular && data.title === SECTIONS.popular && set && !f.q ? 'Custom search' : data.title);
 	let saving = $state.raw<{ edit?: Favorite } | null>(null);
 
 	let form = $state<HTMLFormElement>();
@@ -81,7 +88,7 @@
 		return `?${q}`;
 	};
 	/** What movies and shows both have stays. */
-	const kindAt = (kind: string) => `?${clean(new URLSearchParams([['kind', kind], ...[...page.url.searchParams].filter(([k]) => ['q', 'year', 'sort', 'service', 'country', 'language', 'score'].includes(k))]))}`;
+	const kindAt = (kind: string) => popular && !f.q ? `?${kind === f.kind ? query : active && same(active) ? (active.query === query ? active.also!.query : active.query) : data.other}${active ? `&fav=${active.id}` : ''}` : `?${clean(new URLSearchParams([['kind', kind], ...[...page.url.searchParams].filter(([k]) => ['q', 'year', 'sort', 'service', 'country', 'language', 'score'].includes(k))]))}`;
 
 	// ---- What is behind a button.
 	let sheet = $state<'' | 'services' | 'more'>('');
@@ -123,14 +130,14 @@
 	const picked = $derived([...data.items, ...(others.value ?? [])].find((c) => c.key === pickedKey));
 </script>
 
-<svelte:head><title>{data.title} – {page.data.site.name}</title></svelte:head>
+<svelte:head><title>{title} – {page.data.site.name}</title></svelte:head>
 
 {#snippet grid(list: Found[], stands: boolean)}
 	<ul class="grid">
 		{#each list as c (c.key)}
 			<li>
 				<a href={c.href} aria-haspopup="dialog" data-sveltekit-preload-data="off" onclick={(e) => plain(e) && (pickedKey = c.key)}>
-					<Poster src={c.poster} title={c.title} />
+					<span class="pic"><Poster src={c.poster} title={c.title} />{#if f.kind === 'all' || f.q}<KindMark of={c} />{/if}</span>
 					<span class="title"><h3>{c.title}</h3>{#if stands}<Mark of={c} />{/if}</span>
 					{const run = $derived(stands ? runOf(c) : undefined)}
 					<span class="soft line"><span>{c.note && !stands ? c.note : c.meta.split(' · ').slice(f.kind === 'all' || f.q ? 0 : 1, 2).join(' · ')}</span>{#if run}<Running {run} small />{/if}</span>
@@ -143,7 +150,7 @@
 <Back />
 <main class="pad">
 	<div class="head">
-		<h1>{data.title}</h1>
+		<h1>{title}</h1>
 		{#if data.kinds.length && !(popular && f.q)}
 			<nav aria-label="Movies or shows">
 				{#each data.kinds as k (k)}<a href={kindAt(k)} data-sveltekit-preload-data="off" data-sveltekit-replacestate aria-current={f.kind === k ? 'page' : undefined}>{KINDS[k]}</a>{/each}
@@ -166,6 +173,7 @@
 					{#if data.genres.length}<Choose name="genre" label="Genre" any="Any genre" many="genres" options={data.genres} picked={f.genre} />{/if}
 					{#if data.years.length}<Choose name="year" label="Year" any="Any year" many="years" options={data.years} picked={popular ? [f.year[0] ?? ''] : f.year} single={popular} />{/if}
 					{#if data.states.length}<Choose name="state" label="Status" any="Any status" options={data.states} picked={f.state} />{/if}
+					{#if popular}<Choose name="where" label="Show" any="Everything" options={[{ value: '', label: 'Everything' }, { value: 'not', label: 'Not in the library' }]} picked={[f.where]} single filters />{/if}
 					{#if popular}<button type="button" class={['says', f.service.length && 'set']} aria-haspopup="dialog" onclick={() => open('services')}>{f.service.length ? `${f.service.length} ${f.service.length === 1 ? 'service' : 'services'}` : 'Streaming on'}</button>{/if}
 					<Choose name="sort" label="Order" any={data.sorts[0].label} options={data.sorts} picked={[f.sort]} single />
 					{#if popular}<button type="button" class={['says', behind && 'set']} aria-haspopup="dialog" onclick={() => open('more')}>More filters{behind ? ` (${behind})` : ''}</button>{/if}
@@ -191,8 +199,9 @@
 	{:else}
 		{#if set || f.q}
 			<div class="count">
-				<p class="soft" role="status">{data.found.toLocaleString('en')} {word}{data.found === 1 ? '' : 's'}{#if data.looking}, still looking…{/if}</p>
+				<p class="soft" role="status">{data.found < 0 ? 'Not in the library' : `${data.found.toLocaleString('en')} ${word}${data.found === 1 ? '' : 's'}`}{#if data.looking}, still looking…{/if}</p>
 				<a class="txt" href="?{data.kinds.length ? `kind=${f.kind}` : ''}" data-sveltekit-preload-data="off" data-sveltekit-replacestate>Clear</a>
+				{#if why}<span class="soft">{why}</span>{/if}
 			</div>
 		{/if}
 		<div class={{ busy: navigating.to?.url.pathname === page.url.pathname }}>
@@ -202,7 +211,7 @@
 			{#if data.pages > 1}
 				<nav class="pages" aria-label="Pages">
 					{#if f.page > 1}<a class="btn sec" href={to(f.page - 1)} data-sveltekit-preload-data="off">Previous</a>{/if}
-					<span class="soft">Page {f.page.toLocaleString('en')} of {data.pages.toLocaleString('en')}</span>
+					<span class="soft">Page {f.page.toLocaleString('en')} {#if data.found >= 0}of {data.pages.toLocaleString('en')}{/if}</span>
 					{#if f.page < data.pages}<a class="btn sec" href={to(f.page + 1)} data-sveltekit-preload-data="off">Next</a>{/if}
 				</nav>
 			{/if}
@@ -216,6 +225,10 @@
 <Toast form={answer} />
 
 <style>
+	.pic {
+		position: relative;
+		display: block;
+	}
 	main {
 		padding-top: 76px;
 		display: grid;

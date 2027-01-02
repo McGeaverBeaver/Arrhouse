@@ -3,6 +3,7 @@ import type { Cancel, Extras, Found, Left, Place, Rating, RequestCard, Run, Seri
 import { toCard } from './cards.js';
 import { audit } from './db.js';
 import { agreeWithSeerr, rulesFor, takeRoom, used } from './rules.js';
+import { soonAccount } from './seerr-accounts.js';
 import { ruleOf } from './services/permissions.js';
 import { text } from './form.js';
 import { faceAddress } from './images.js';
@@ -27,7 +28,7 @@ export async function askerFor(user: SessionUser): Promise<Asker> {
 	const { sections } = await sectionsFor(user);
 	if (!seerrReady()) return { account: null, problem: 'off', may: { movie: false, tv: false }, sections };
 	try {
-		const account = await accountFor(user);
+		const account = (await accountFor(user)) ?? ((await soonAccount(user)) ? await accountFor(user) : null);
 		const rules = rulesFor(user);
 		// Seerr may not have been told yet, or can't be for its own admins, so it is checked here as well.
 		const may = (kind: Kind) => {

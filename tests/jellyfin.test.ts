@@ -355,6 +355,19 @@ it('finds someone’s requests in Seerr by their account, and never by a name', 
 	expect(asks('kid')).toBe('false');
 });
 
+it('has Seerr make an account for who signs in, when it knows them on Jellyfin', async () => {
+	seerrState.imports = [];
+	// Seerr would make one without a name for an account it can't find, so it isn't even asked.
+	const { v } = await enter('kid');
+	await v.go('/browse/popular');
+	expect(seerrState.imports).toEqual([]);
+	seerrState.friends = [{ id: jelly.users.kid.replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-'), name: 'kid', email: 'kid' }];
+	await app.stop();
+	await app.start();
+	await expect.poll(() => seerrState.imports, { timeout: 8000 }).toEqual([jelly.users.kid]);
+	seerrState.friends = [];
+});
+
 it('opens one account here from Jellyfin and from authentik', async () => {
 	await owner.post('/manage/sign-in?/save', { issuer: `${services.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc, 'groups-admin': 'arrhouse-admins', 'groups-family': 'arrhouse-family', 'groups-viewer': 'arrhouse-users' });
 	const v = await viaAuthentik(PEOPLE.friend);

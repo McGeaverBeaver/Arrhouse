@@ -26,7 +26,7 @@ import { isBare } from './tester.js';
  */
 
 /** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
-export const FORMAT = 18;
+export const FORMAT = 19;
 const MAGIC = Buffer.from('ARRHOUSE');
 const HEAD = MAGIC.length + 1 + 16 + 12;
 const TAG = 16;
@@ -77,7 +77,7 @@ const appGroups = listOf((g) => typeof g === 'object' && g !== null && text()((g
 /** The tables, in the order they go back in. A column that is missing in an older backup gets its usual value. */
 export const TABLES: Record<string, Record<string, Check>> = {
 	users: {
-		id: (v) => text(500)(v) && v !== '', name: text(), email: text(), role: like(ROLE_ID), plex_account: text(), last_seen: whole, seerr_user: whole, home_order: text(), rules: orEmpty(json(limits)), signed_in: whole,
+		id: (v) => text(500)(v) && v !== '', name: text(), email: text(), role: like(ROLE_ID), plex_account: text(), last_seen: whole, seerr_user: whole, seerr_made: whole, home_order: text(), rules: orEmpty(json(limits)), signed_in: whole,
 		parts: orEmpty(json(listOf(oneOf([...SITE_PARTS, 'library', '-library'])))), plex_id: like(/^(\d*|[\da-f]{32})$/), plex_role: like(ROLE_ID), app_groups: orEmpty(json(appGroups)), app_order: orEmpty(json(listOf(whole)))
 	},
 	tiles: {
@@ -119,6 +119,7 @@ const SETTINGS: [RegExp, Check][] = [
 	[/^accent$/, like(/^#[0-9a-f]{6}$/)],
 	[/^home_order$/, text(300)],
 	[/^rules$/, json(limits)],
+	[/^seerr_accounts$/, oneOf(['off'])],
 	[/^roles$/, json(listOf(aRole))],
 	[/^oidc_issuer$/, webAddress],
 	[/^oidc_(client_id|(viewer|family|admin)_groups)$/, text()],

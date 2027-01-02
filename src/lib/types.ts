@@ -137,6 +137,8 @@ export interface Suggestion {
 export type Run = 'running' | 'ended' | 'cancelled';
 
 /** A title from the library or from outside it, ready to show in a list. */
+/** What a list of results can be filtered and sorted by. */
+export interface Facts { genres: string[]; date: string; language: string; score: number }
 /** Where a movie is in its series. */
 export interface Place { id: number; name: string; at: number; of: number }
 /** What somebody can still ask for. `null` is without a limit. */

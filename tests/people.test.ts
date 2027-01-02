@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { App, Visitor } from './app.ts';
+import { App, Visitor, wordsOf } from './app.ts';
 import { control, KEYS, LIBRARY, PEOPLE, seerrState, startStandIns } from './stand-ins.ts';
 
 /** The pages of people and studios, and who made a title. */
@@ -130,6 +130,19 @@ it('finds people and studios by name', async () => {
 	for (let i = 0; i < 3; i++) await suggest(v, 'ruth hallam');
 	await suggest(v, 'ti');
 	expect(seerrState.searches).toEqual(['ti']);
+});
+
+it('knows people by the name that is used here, when TMDB lists them in other letters', async () => {
+	const v = await as(PEOPLE.friend);
+	const suggest = async (q: string) => (JSON.parse((await v.go(`/search/suggest?q=${encodeURIComponent(q)}&more`)).html) as { title: string; who?: string; top?: boolean }[]).filter((s) => s.who).map((s) => [s.title, s.top]);
+	expect(await suggest('jade lantern')).toEqual([['Jade Lantern', true]]);
+	// Any of the names will do. The one that somebody typed is the one they see.
+	expect(await suggest('jade')).toEqual([['Jade Lantern', false]]);
+	expect(await suggest('fei jade')).toEqual([['Fei Jade', true]]);
+	// Nobody is shown whose names don't fit.
+	expect(await suggest('stone')).toEqual([]);
+	expect(wordsOf((await v.go('/person/91')).html)).toContain('Jade Lantern');
+	expect((await v.go('/search?q=jade+lantern')).html).toMatch(/exact:\{who:\{name:"Jade Lantern"/);
 });
 
 it('says so when there is nobody, or no answer', async () => {

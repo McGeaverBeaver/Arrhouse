@@ -279,6 +279,9 @@ if (!db.prepare("SELECT 1 FROM settings WHERE name = 'old_hidden_cleared'").get(
 		OR NOT EXISTS (SELECT 1 FROM users u WHERE u.id = put_away.user_id AND u.app_groups != '')`);
 	db.exec("INSERT INTO settings (name, value) VALUES ('old_hidden_cleared', '1')");
 }
+if (!(db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'seerr_made'").get()))
+	db.exec('ALTER TABLE users ADD COLUMN seerr_made INTEGER NOT NULL DEFAULT 0');
+
 // The genres were off until somebody turned them on, and every saved order said so, whether anyone had chosen that or not.
 // Now they are on, so that goes away once. Whoever turns them off from here on keeps it.
 if (!db.prepare("SELECT 1 FROM settings WHERE name = 'genres_shown'").get()) {

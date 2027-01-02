@@ -5,8 +5,9 @@
 	import type { Card } from './types.js';
 	import { glide, step } from './glide.ts';
 	import { plain } from './plain.ts';
+	import KindMark from './KindMark.svelte';
 	import Poster from './Poster.svelte';
-	let { title, cards, side, pick, beside, wide = false, others = '', href = '', tile }: { title: string; /** The whole list. */ href?: string; /** Next to the name. */ beside?: Snippet; /** Instead of a poster with the title under it. */ tile?: Snippet<[T]>; cards: T[] | null; /** To the right of the title. */ side?: Snippet<[T]>; pick?: (card: T) => void; wide?: boolean; /** Which row to show others in, when there are any. */ others?: string } = $props();
+	let { title, cards, side, pick, beside, wide = false, others = '', href = '', tile, mixed = false }: { title: string; /** The whole list. */ href?: string; /** Whether movies and shows can both be in it. */ mixed?: boolean; /** Next to the name. */ beside?: Snippet; /** Instead of a poster with the title under it. */ tile?: Snippet<[T]>; cards: T[] | null; /** To the right of the title. */ side?: Snippet<[T]>; pick?: (card: T) => void; wide?: boolean; /** Which row to show others in, when there are any. */ others?: string } = $props();
 	let busy = $state(false);
 	const again = () => {
 		busy = true;
@@ -58,7 +59,7 @@
 		<li>
 			<a href={c.href ?? `/title/${c.key}`} onclick={(e) => pick && plain(e) && pick(c)} aria-haspopup={pick ? 'dialog' : undefined} {...c.href?.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {}} data-sveltekit-preload-data={tile || pick ? 'off' : undefined}>
 				{#if tile}<span class="pic">{@render tile(c)}</span>{:else}
-				<span class="pic"><Poster src={wide ? c.backdrop : c.poster} title={c.title} {wide} />{#if c.badge}<span class="badge">{c.badge}</span>{/if}</span>
+				<span class="pic"><Poster src={wide ? c.backdrop : c.poster} title={c.title} {wide} />{#if c.badge}<span class="badge">{c.badge}</span>{/if}{#if mixed}<KindMark of={c} />{/if}</span>
 				<span class="title"><h3>{c.title}</h3>{@render side?.(c)}</span>
 				{#if c.note}<span class="note">{c.note}</span>{/if}
 				{/if}

@@ -1,6 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
+import { written } from '#lib/browse.ts';
 import { PAGES, type PagedRow } from '#lib/home.ts';
-import { browse, readBrowse } from '#lib/server/browse.ts';
+import { browse, forKind, readBrowse } from '#lib/server/browse.ts';
 import { favorites, removeFavorite, renameFavorite, saveFavorite } from '#lib/server/favorites.ts';
 import { askerFor, requestActions } from '#lib/server/requests.ts';
 import { sectionsFor } from '#lib/server/services/media.ts';
@@ -16,7 +17,10 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 	const user = locals.user!;
 	const [{ sections }, asker] = await Promise.all([sectionsFor(user), askerFor(user)]);
 	if ((row === 'popular' && !seerrReady()) || (row === 'forYou' && !asker.may.movie && !asker.may.tv)) error(404, NOT_FOUND);
-	return { ...(await browse(row, readBrowse(url, row), user, asker, sections)), asks: asker.may.movie || asker.may.tv, favorites: favorites(user.id, row) };
+	const other = (query: string) => forKind(row, query, new URLSearchParams(query).get('kind') === 'tv' ? 'movie' : 'tv');
+	const f = readBrowse(url, row);
+	const now = written(f);
+	return { other: row === 'popular' ? other(now).query : '', ...(await browse(row, readBrowse(url, row), user, asker, sections)), asks: asker.may.movie || asker.may.tv, favorites: favorites(user.id, row).map((x) => ({ ...x, also: row === 'popular' ? other(x.query) : undefined })) };
 };
 
 const change = (work: typeof saveFavorite) => async ({ params, request, locals }: RequestEvent) => {

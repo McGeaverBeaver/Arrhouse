@@ -3,9 +3,9 @@
 	import Row from './Row.svelte';
 	import Mark from './Mark.svelte';
 	/** A row of titles that says what is here already, and where the others stand. */
-	let { title, cards, others = '', href = '', pick }: { title: string; cards: Found[] | null; others?: string; href?: string; /** Gets the key of the title. */ pick: (key: string) => void } = $props();
+	let { title, cards, others = '', href = '', mixed = false, pick }: { title: string; cards: Found[] | null; others?: string; href?: string; mixed?: boolean; /** Gets the key of the title. */ pick: (key: string) => void } = $props();
 </script>
 
-<Row {title} {cards} {others} {href} pick={(c) => pick(c.key)}>
+<Row {title} {cards} {others} {href} {mixed} pick={(c) => pick(c.key)}>
 	{#snippet side(c)}<Mark of={c} />{/snippet}
 </Row>

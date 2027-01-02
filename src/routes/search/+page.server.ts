@@ -1,3 +1,6 @@
+import { fail } from '@sveltejs/kit';
+import { text } from '#lib/server/form.ts';
+import { VIEWS, type LibraryView } from '#lib/types.ts';
 import { find, genreTitle } from '#lib/server/find.ts';
 import { fromLibrary, requestActions } from '#lib/server/requests.ts';
 import { connection } from '#lib/server/services/connections.ts';
@@ -5,10 +8,14 @@ import { newest, sharesKnown } from '#lib/server/services/media.ts';
 import { seerrReady } from '#lib/server/services/seerr.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ url, locals }) => {
+export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 	const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
-	const { sections, matched, results, near, outside, genres } = await find(locals.user!, q);
+	const { sections, matched, results, near, outside, genres, facts } = await find(locals.user!, q);
+	const said = cookies.get('search') ?? '';
+	const all = (name: string) => url.searchParams.getAll(name).filter(Boolean).slice(0, 30);
 	return {
+		facts, view: Object.hasOwn(VIEWS, said) ? (said as LibraryView) : 'grid',
+		f: { kind: all('kind')[0] ?? 'all', genre: all('genre'), year: all('year'), where: all('where'), language: all('language'), sort: all('sort')[0] ?? '' },
 		genres: genres.filter((g) => g.exact).map((g) => ({ title: genreTitle(g), href: g.href, tone: g.href.split('=').at(-1)! })),
 		q, matched, results, near,
 		connected: connection('plex') !== null, known: sharesKnown(),
@@ -18,4 +25,12 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	};
 };
 
-export const actions: Actions = { request: requestActions.request };
+export const actions: Actions = {
+	request: requestActions.request,
+	/** Each browser remembers its own, as in the Library. */
+	view: async ({ request, cookies, url }) => {
+		const view = text(await request.formData(), 'view');
+		if (!Object.hasOwn(VIEWS, view)) return fail(400, { slug: '', ok: false, message: 'That didn’t work. Reload the page and try again.' });
+		cookies.set('search', view, { path: '/search', httpOnly: true, secure: url.protocol === 'https:', sameSite: 'lax', maxAge: 400 * 86_400 });
+	}
+};

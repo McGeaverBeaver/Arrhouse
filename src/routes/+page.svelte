@@ -56,7 +56,7 @@
 
 {#snippet toAsk(id: 'forYou' | 'popular', row: { cards: Found[]; more: boolean } | null)}
 	<section>
-		<ToAsk title={SECTIONS[id]} cards={row?.cards ?? null} href="/browse/{PAGES[id]}" others={row?.more ? id : ''} pick={(key) => (pickedKey = key)} />
+		<ToAsk title={SECTIONS[id]} cards={row?.cards ?? null} href="/browse/{PAGES[id]}" others={row?.more ? id : ''} mixed pick={(key) => (pickedKey = key)} />
 	</section>
 {/snippet}
 
@@ -99,7 +99,7 @@
 		{:else if id === 'episodes' && data.episodes.length}
 			<section><Row title="New episodes" href="/browse/{PAGES.episodes}" cards={data.episodes} {pick} /></section>
 		{:else if id === 'watched' && data.watched.length > 2}
-			<section><Row title="Popular here" href="/browse/{PAGES.watched}" cards={data.watched} {pick} /></section>
+			<section><Row title="Popular here" href="/browse/{PAGES.watched}" cards={data.watched} mixed {pick} /></section>
 		{:else if id === 'tv' && data.tv.length}
 			<section>
 				<Row title="Recorded from TV" cards={data.tv} wide />

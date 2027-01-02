@@ -121,7 +121,7 @@
 	<Drawer title="Limits for everyone" about="For everyone without their own limits" onleave={start}>
 		<form method="POST" class="in" {@attach keep}>
 			<input type="hidden" name="id" value="everyone" />
-			<div class="part"><RuleFields rules={data.everyone} seerr={data.seerr !== null} /></div>
+			<div class="part"><RuleFields rules={data.everyone} seerr={data.seerr !== null} />{#if data.seerr}<input type="hidden" name="accounts" value="0" /><label class="switch"><span>Make a Seerr account for new people</span><input type="checkbox" name="accounts" value="1" checked={data.givingAccounts} /></label>{/if}</div>
 			<div class="foot">
 				{#if data.seerr}<p class="soft">Saving also changes these people’s permissions in Seerr. “As set in Seerr” gives them back what they had.</p>{/if}
 				{@render said()}

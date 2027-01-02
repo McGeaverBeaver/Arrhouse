@@ -1,6 +1,6 @@
 import type { Found, Peek } from './types.ts';
 
-const kindOf = (c: Found) => (c.meta.startsWith('Show') ? 'show' : 'movie');
+export const kindOf = (c: Pick<Found, 'meta'>) => (c.meta.startsWith('Show') ? 'show' : 'movie');
 export const goTo = (kind: string) => (kind === 'show' ? 'Go to the show' : 'Go to the movie');
 /** What the preview shows of a title in a row. */
 export const fromFound = (c: Found): Peek => ({

@@ -60,6 +60,7 @@ export function readBrowse(url: URL, row: PagedRow): BrowseFilters {
 	return {
 		kind, q: one('q'), genre: theirs ? all('genre').filter((g) => /^\d{1,6}$/.test(g)) : all('genre'), year: all('year').filter((y) => /^(19|20)\d\ds?$/.test(y)),
 		sort: Object.hasOwn(ORDER[row], one('sort')) ? one('sort') : '', page: Math.min(LAST, Math.max(1, Math.trunc(Number(one('page'))) || 1)),
+		where: theirs && one('where') === 'not' ? 'not' : '',
 		from: theirs ? day('from') : '', to: theirs ? day('to') : '',
 		service: theirs ? all('service').filter((s) => /^[1-9]\d{0,5}$/.test(s)).map(Number) : [], country: theirs && /^[A-Z]{2}$/.test(one('country')) ? one('country') : '',
 		studio: theirs && movie ? (named(one('studio'))[0] ?? null) : null, with: theirs ? words('with') : [], without: theirs ? words('without') : [],
@@ -116,7 +117,23 @@ function toFound(titles: Title[], asker: Asker, sections: string[]): Found[] {
 	return titles.map((t) => fromTitle(t, asker, sections, own.get(t.kind)!.get(t.id) ?? null));
 }
 
-const filtered = (f: BrowseFilters) => setBehind(f) + [f.genre, f.year, f.service, f.state].filter((x) => x.length).length;
+const filtered = (f: BrowseFilters) => setBehind(f) + (f.where ? 1 : 0) + [f.genre, f.year, f.service, f.state].filter((x) => x.length).length;
+
+/** Whoever can't watch it all sees that there is something, so it counts as in the library. What was only asked for doesn't. */
+const isNew = (c: Found) => !['ready', 'partial', 'elsewhere'].includes(c.status.state) && !c.play;
+/** Seerr can't leave out what is here, so its lists are gone through until there are enough. */
+const DEEP = 40;
+async function notHere(get: (page: number) => Promise<{ titles: Title[]; total: number }>, enough: number, asker: Asker, sections: string[]): Promise<{ found: { t: Title; c: Found }[]; all: boolean }> {
+	const found = new Map<string, { t: Title; c: Found }>();
+	for (let at = 1; at <= DEEP; at += 3) {
+		const got = await Promise.all([at, at + 1, at + 2].map((page) => (page === at ? get(page) : get(page).catch(() => ({ titles: [], total: 0 })))));
+		const titles = got.flatMap((g) => g.titles);
+		toFound(titles, asker, sections).forEach((c, i) => isNew(c) && found.set(`${titles[i].kind}-${titles[i].id}`, { t: titles[i], c }));
+		if (titles.length < 3 * THEIRS) return { found: [...found.values()], all: true };
+		if (found.size > enough) break;
+	}
+	return { found: [...found.values()], all: false };
+}
 
 async function popular(user: SessionUser, asker: Asker, f: BrowseFilters): Promise<{ titles: Title[]; total: number; page: number }> {
 	const kind: Kind = f.kind === 'tv' ? 'tv' : 'movie';
@@ -205,6 +222,16 @@ export async function browse(row: PagedRow, f: BrowseFilters, user: SessionUser,
 				page.items = toFound(titles, asker, sections);
 				return { ...page, found: page.items.length, runs: marked(titles, page.items) };
 			}
+			if (f.where) {
+				const kind: Kind = f.kind === 'tv' ? 'tv' : 'movie';
+				const [genres, languages, country] = await Promise.all([genresOf(kind).catch(() => []), f.language ? [] : spokenBy(user, asker), f.country || (f.service.length ? homeCountry() : '')]);
+				const query = toSeerr(kind, f, languages, country);
+				const { found, all } = await notHere((n) => discover(kind, query, n), f.page * PAGE, asker, sections);
+				const last = Math.max(1, Math.ceil(found.length / PAGE));
+				const at = Math.min(f.page, last);
+				const some = found.slice((at - 1) * PAGE, at * PAGE);
+				return { ...page, filters: { ...f, page: at }, items: some.map((s) => s.c), runs: marked(some.map((s) => s.t), some.map((s) => s.c)), found: all ? found.length : -1, pages: last, genres: genres.map((g) => ({ value: String(g.id), label: g.name })), years: decades() };
+			}
 			const [genres, { titles, total, page: at }] = await Promise.all([genresOf(f.kind === 'tv' ? 'tv' : 'movie').catch(() => []), popular(user, asker, f)]);
 			const only = f.genre.length === 1 && genres.find((g) => String(g.id) === f.genre[0]);
 			if (only) page.title = f.kind === 'tv' ? `${only.name} shows` : / movie$/i.test(only.name) ? `${only.name}s` : `${only.name} movies`;
@@ -270,6 +297,15 @@ export function kindsFor(row: PagedRow, query: string): { movie: boolean; tv: bo
 	return { movie: true, tv: true, began: f.kind, why: '' };
 }
 
+/** The filters for the other tab, and why some of them don't come along. */
+export function forKind(row: PagedRow, query: string, kind: Kind): { query: string; why: string } {
+	const f = readQuery(query, row);
+	if (row !== 'popular' || f.kind === kind) return { query, why: '' };
+	const genre = genresAs(kind, f.genre);
+	const lost = [f.age.length && 'age rating', f.studio && 'studio', f.state.length && 'status', f.genre.length && !genre.length && 'genre'].filter(Boolean) as string[];
+	const words = lost.length > 1 ? `${lost.slice(0, -1).join(', ')} and ${lost.at(-1)}` : lost[0];
+	return { query: written(readQuery(written({ ...f, kind, genre }), row)), why: lost.length ? `The ${words} in this filter ${lost.length > 1 ? 'are' : 'is'} only for ${f.kind === 'tv' ? 'TV shows' : 'movies'}.` : '' };
+}
 /** The same filters for the other kind. */
 const as = (f: BrowseFilters, kind: Kind): BrowseFilters => (f.kind === kind ? f : { ...f, kind, genre: genresAs(kind, f.genre) });
 /** Its full page, which shows one kind at a time under Popular right now. */
@@ -290,6 +326,10 @@ export async function favoriteTitles(row: PagedRow, query: string, shows: { movi
 	if (row !== 'popular') return (await browse(row, { ...f, kind: kinds.length > 1 ? 'all' : kinds[0] }, user, asker, sections, true)).items.slice(0, most);
 	const [languages, country] = await Promise.all([f.language ? [] : spokenBy(user, asker), f.country || (f.service.length ? homeCountry() : '')]);
 	const lists = await Promise.all(kinds.map(async (kind) => (await discover(kind, toSeerr(kind, as(f, kind), languages, country), 1, true)).titles));
+	if (f.where) {
+		const more = await Promise.all(kinds.map(async (kind) => (await notHere((n) => discover(kind, toSeerr(kind, as(f, kind), languages, country), n, true), most, asker, sections)).found));
+		return more.flat().sort((a, b) => (more.length > 1 ? BEST[f.sort](a.t, b.t) : 0)).slice(0, most).map((x) => x.c);
+	}
 	const titles = lists.length > 1 ? lists.flat().sort(BEST[f.sort]) : lists.flat();
 	return toFound(titles.slice(0, most), asker, sections);
 }

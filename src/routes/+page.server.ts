@@ -38,7 +38,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		favorites: favorites.filter((f) => !off.includes(f.id)).map((f) => {
 			const { page, query } = saved.get(f.id)!;
 			return {
-				id: f.id, name: f.name, href: `/browse/${PAGES[page]}?${favoritePage(page, query, f.shows)}&fav=${f.id.slice(3)}`,
+				id: f.id, name: f.name, mixed: f.shows.movie && f.shows.tv, href: `/browse/${PAGES[page]}?${favoritePage(page, query, f.shows)}&fav=${f.id.slice(3)}`,
 				cards: page === 'popular' && !seerrReady() ? Promise.resolve([]) : favoriteTitles(page, query, f.shows, ROW, locals.user!, asker, sections).catch(() => [])
 			};
 		}),

@@ -691,7 +691,7 @@ export const ALIKE: Record<string, number[]> = { 'movie-9101': [602, 9102, 601, 
 /** Titles for tests about languages: those out in the world, and what the library's own were made in. */
 export const world = { /** What TMDB says of a show. The others go on. */ runs: {} as Record<number, string>, /** Where shows are on, by TMDB. */ networks: {} as Record<number, { id: number; name: string; logoPath: string | null }[]>, titles: [] as (typeof OUTSIDE)[number][], library: {} as Record<string, string>, asked: [] as string[], /** What somebody browsed for, with everything it was asked with. */ videos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }] as { site: string; type: string; key: string; name?: string }[], browsed: [] as string[] };
 export const worldTitle = (id: number, mediaType: 'movie' | 'tv', originalLanguage: string) => title(id, mediaType, `Title ${id}`, 'x', { originalLanguage });
-export const seerrState = { /** Accounts with a limit of their own there, and how often it was told to look at the library. */ limited: [] as number[], checks: 0, /** Shows that TVDB knows. */ tvdb: {} as Record<number, number>, /** By Rotten Tomatoes, and which ones were asked for. */ scores: {} as Record<string, object>, scored: [] as string[], /** A fifth season of every show that hasn't begun. */ announced: false, jellyfin: null as null | { serverId: string }, sonarr: [] as object[], radarr: [] as object[], session: '', users: [] as SeerrUser[], media: [] as Media[], requests: [] as Ask[], next: 1, alike: [] as string[], searches: [] as string[] };
+export const seerrState = { /** Whom Seerr can find on the media server, and whom it was asked to take over. */ friends: [] as { id: string; name: string; email: string }[], imports: [] as string[], /** Accounts with a limit of their own there, and how often it was told to look at the library. */ limited: [] as number[], checks: 0, /** Shows that TVDB knows. */ tvdb: {} as Record<number, number>, /** By Rotten Tomatoes, and which ones were asked for. */ scores: {} as Record<string, object>, scored: [] as string[], /** A fifth season of every show that hasn't begun. */ announced: false, jellyfin: null as null | { serverId: string }, sonarr: [] as object[], radarr: [] as object[], session: '', users: [] as SeerrUser[], media: [] as Media[], requests: [] as Ask[], next: 1, alike: [] as string[], searches: [] as string[] };
 export function resetSeerr() {
 	seerrState.users = [
 		{ id: 1, email: 'owner@example.com', plexUsername: 'owner', displayName: 'Owner', permissions: 2, left: 99 },
@@ -733,6 +733,15 @@ const seerr: Handler = (req, res, url, body) => {
 	const withInfo = (t: (typeof OUTSIDE)[number]) => ({ ...t, mediaInfo: info(t) && { ...info(t), requests: s.requests.filter((r) => r.media === info(t)).map(({ media: _, ...r }) => r) } });
 	if (path === '/auth/me') return void json(res, me);
 	if (path === '/user') return void json(res, { results: s.users });
+	if (path === '/settings/jellyfin/users') return void json(res, s.friends.map((f) => ({ id: f.id, username: f.name })));
+	const from = path.match(/^\/user\/import-from-(plex|jellyfin)$/)?.[1];
+	if (from) {
+		const ids = (JSON.parse(body) as Record<string, string[]>)[from === 'plex' ? 'plexIds' : 'jellyfinUserIds'];
+		s.imports.push(ids.join());
+		const made = s.friends.filter((f) => ids.includes(f.id.replaceAll('-', ''))).map((f) => ({ id: 20 + s.users.length, email: f.email, displayName: f.name, permissions: 32, left: 5, ...(from === 'plex' ? { plexId: Number(f.id), plexUsername: f.name } : { jellyfinUserId: f.id, jellyfinUsername: f.name }) }));
+		s.users.push(...(made as never[]));
+		return void json(res, from === 'plex' ? { createdUsers: made, refreshedUsers: 2 } : made, 201);
+	}
 	if (path === '/search/company') {
 		s.searches.push(`company:${url.searchParams.get('query')}`);
 		const q = url.searchParams.get('query')!.toLowerCase();
@@ -744,7 +753,9 @@ const seerr: Handler = (req, res, url, body) => {
 		s.searches.push(url.searchParams.get('query')!);
 		const q = url.searchParams.get('query')!.toLowerCase();
 		return void json(res, { results: [...OUTSIDE.filter((t) => ((t as { title?: string }).title ?? (t as { name?: string }).name)!.toLowerCase().includes(q)).map(withInfo), { id: 7, mediaType: 'person', name: 'Harry Person' },
-			...['Ruth Hallam', 'Ruth Harper', 'Ruthless Nobody'].flatMap((name, i) => (name.toLowerCase().includes(q) ? [{ id: 71 + i * 10, mediaType: 'person', name, adult: false, profilePath: i === 2 ? null : '/ruth.jpg', knownFor: [withInfo(OUTSIDE[0]), withInfo(OUTSIDE[2])] }] : []))] });
+			...['Ruth Hallam', 'Ruth Harper', 'Ruthless Nobody'].flatMap((name, i) => (name.toLowerCase().includes(q) ? [{ id: 71 + i * 10, mediaType: 'person', name, adult: false, profilePath: i === 2 ? null : '/ruth.jpg', knownFor: [withInfo(OUTSIDE[0]), withInfo(OUTSIDE[2])] }] : [])),
+			// TMDB finds these by another name, and doesn't say by which.
+			...(/jade|stone/.test(q) ? [[91, '翡翠玉'], [92, '石頭']] : []).map(([id, name]) => ({ id, mediaType: 'person', name, adult: false, profilePath: '/ruth.jpg', knownFor: [withInfo(OUTSIDE[0])] }))] });
 	}
 	if (/^\/(discover|movie|tv)\//.test(path)) world.asked.push(path);
 	const spoken = path.match(/^\/discover\/(movies|tv)\/language\/(\w+)$/);
@@ -758,6 +769,9 @@ const seerr: Handler = (req, res, url, body) => {
 		cast: [{ ...known(602), character: '' }, { ...known(9201), character: 'Self', episodeCount: 1 }, { ...known(9101), character: 'Ada' }, { ...known(9301), character: 'A secret part' }, { ...known(501), character: 'Ivy', voteCount: 900 }, { ...known(505), character: 'x' }, { ...known(605), character: 'Pilot' }, { ...known(610), character: 'Herself', episodeCount: 40, voteCount: 9000 }, { ...known(503), character: 'Diver' }],
 		crew: [{ ...known(602), job: 'Director' }, { ...known(9101), job: 'Producer' }, { ...known(602), job: 'Writer' }]
 	});
+	if (path === '/person/91') return void json(res, { id: 91, name: '翡翠玉', alsoKnownAs: ['翡翠', 'Yu Feicui', 'Jade Lantern', 'Fei Jade'], birthday: '1954-04-07', knownForDepartment: 'Acting', biography: 'Jade Lantern (born Yu Feicui) is an actor.', profilePath: '/ruth.jpg', adult: false });
+	if (path === '/person/91/combined_credits') return void json(res, { cast: [{ ...known(501), character: 'Ivy' }], crew: [] });
+	if (path === '/person/92') return void json(res, { id: 92, name: '石頭', alsoKnownAs: ['Shi Tou'], adult: false });
 	if (path === '/person/79') return void json(res, { id: 79, name: 'Not For Here', adult: true });
 	if (path === '/person/79/combined_credits') return void json(res, { cast: [], crew: [] });
 	if (path === '/discover/movies/studio/420') return void json(res, { studio: { id: 420, name: 'Tidewater Films', headquarters: 'Porto, Portugal', logoPath: '/tidewater.png' }, results: url.searchParams.get('page') === '1' ? [9301, 503, 9101, 501].map(known) : [] });

@@ -135,7 +135,7 @@ it('puts a movie from the library where it belongs among the others', async () =
 	const places = ['Before the Long Tide', 'The Long Tide 2'].map((t) => html.includes(t));
 	expect(places).toEqual([true, true]);
 	if (!browser) return;
-	const rows = await look('/search?q=long+tide', (page) => page.locator('.series').first().locator('h2:has(a)').allTextContents());
+	const rows = await look('/search?q=long+tide', (page) => page.locator('.series').first().locator('h3').allTextContents());
 	expect(rows.map((r) => r.trim())).toEqual(['Before the Long Tide', 'The Long Tide', 'The Long Tide 2']);
 });
 

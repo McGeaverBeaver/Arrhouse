@@ -1,4 +1,18 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
+	import { goto, refreshAll } from '$app/navigation';
+	import { page } from '$app/state';
+	import { fromAction, type Attachment } from 'svelte/attachments';
+	import Choose from '#lib/Choose.svelte';
+	import { fromFound } from '#lib/found.ts';
+	import Mark from '#lib/Mark.svelte';
+	import { plain } from '#lib/plain.ts';
+	import KindMark from '#lib/KindMark.svelte';
+	import Poster from '#lib/Poster.svelte';
+	import Preview from '#lib/Preview.svelte';
+	import Running from '#lib/Running.svelte';
+	import StatusLine from '#lib/StatusLine.svelte';
+	import { VIEWS, type Facts, type Found, type LibraryView } from '#lib/types.ts';
 	import { arrived } from '#lib/live.svelte.ts';
 	import NoLibrary from '#lib/NoLibrary.svelte';
 	import { inGroups } from '#lib/series.ts';
@@ -11,65 +25,141 @@
 	const later = arrived(() => data.outside, () => data.q);
 	const outside = $derived(later.value);
 	const looking = $derived(data.requests && data.q.length > 1 && !outside);
-	const count = $derived(data.results.length + (outside ? outside.titles.length + outside.people.length + (outside.exact ? 1 : 0) : 0));
+	const f = $derived(data.f);
 	const guesses = $derived(outside?.exact ? [] : [...data.near, ...(outside?.near ?? [])]);
-	const theirs = $derived(new Set(outside?.exact?.titles.map((t) => t.key)));
+	const who = $derived(outside?.exact?.who);
+
+	// ---- Everything that was found, and what is left of it with the filters.
+	const all = $derived([...new Map([...(outside?.exact?.titles ?? []), ...data.results, ...(outside?.titles ?? [])].map((r) => [r.key, { ...r, place: outside?.places[r.key] ?? r.place }])).values()]);
+	const NONE: Facts = { genres: [], date: '', language: '', score: 0 };
+	const facts = (r: Found): Facts => outside?.facts[r.key] ?? data.facts[r.key] ?? { ...NONE, date: r.meta.match(/\b(19|20)\d\d\b/)?.[0] ?? '' };
+	const isShow = (r: Found) => r.meta.startsWith('Show');
+	const KINDS = { all: 'All', movie: 'Movies', tv: 'TV shows' };
+	const WHERE = { here: 'In the library', not: 'Not in the library', asked: 'Requested' };
+	const SORTS = [['', 'Best match'], ['new', 'Newest first'], ['old', 'Oldest first'], ['score', 'Highest rated'], ['title', 'By title']].map(([value, label]) => ({ value, label }));
+	const whereOf = (r: Found) => (r.play || ['ready', 'partial', 'elsewhere'].includes(r.status.state) ? 'here' : r.status.step > 0 ? 'asked' : 'not');
+	const ofKind = $derived(all.filter((r) => f.kind === 'all' || isShow(r) === (f.kind === 'tv')));
+	const many = (values: string[]) => [...new Set(values.filter(Boolean))].sort().map((v) => ({ value: v, label: v }));
+	const genres = $derived(many(ofKind.flatMap((r) => facts(r).genres)));
+	const years = $derived(many(ofKind.map((r) => facts(r).date.slice(0, 4))).reverse());
+	const languages = $derived(many(ofKind.map((r) => facts(r).language)));
+	const has = (list: string[], ...values: string[]) => !list.length || values.some((v) => list.includes(v));
+	const SORT: Record<string, (a: Found, b: Found) => number> = {
+		new: (a, b) => facts(b).date.localeCompare(facts(a).date), old: (a, b) => (facts(a).date || '9').localeCompare(facts(b).date || '9'), score: (a, b) => facts(b).score - facts(a).score, title: (a, b) => a.title.localeCompare(b.title)
+	};
+	const fits = $derived.by(() => {
+		const some = ofKind.filter((r) => has(f.genre, ...facts(r).genres) && has(f.year, facts(r).date.slice(0, 4)) && has(f.language, facts(r).language) && (!f.where.length || f.where[0] === whereOf(r) || (f.where[0] === 'not' && whereOf(r) === 'asked')));
+		return SORT[f.sort] ? some.sort(SORT[f.sort]) : some;
+	});
+	const set = $derived([f.genre, f.year, f.where, f.language].filter((x) => x.length).length);
+	const count = $derived(all.length + (outside?.people.length ?? 0) + (who ? 1 : 0));
 	const head = $derived(
 		!data.q ? 'New in the library' : count ? `Results for “${data.q}”` : looking ? `Looking for “${data.q}”…` : guesses.length ? `Nothing is called “${data.q}”` : outside?.failed ? `“${data.q}” isn’t in the library` : `Nothing found for “${data.q}”`
 	);
-	const groups = $derived(inGroups([...data.results.filter((r) => !theirs.has(r.key)), ...(outside?.titles ?? [])].map((r) => ({ ...r, place: outside?.places[r.key] ?? r.place }))));
+	/** A series stays in one piece, unless somebody chose another order. */
+	const groups = $derived(f.sort ? [{ series: null, titles: fits }] : inGroups(fits));
 	const showFresh = $derived(data.fresh.length > 0 && (!data.q || (!looking && !count && !guesses.length)));
+	const LOOKS: Record<LibraryView, string> = {
+		grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', list: 'M4 6h16M4 12h16M4 18h16', overview: 'M4 5h5v6H4zM4 14h5v6H4zM13 6h7M13 10h5M13 15h7M13 19h5'
+	};
+	let bar = $state<HTMLFormElement>();
+	let unfolded = $state(false);
+	const at = (kind: string) => `?${new URLSearchParams([['q', data.q], ...(kind === 'all' ? [] : [['kind', kind]]), ...f.where.map((w) => ['where', w]), ...(f.sort ? [['sort', f.sort]] : [])])}`;
+	const send = () => void goto(`/search?${new URLSearchParams([...new FormData(bar!)].filter(([, v]) => v !== '') as [string, string][])}`, { replace: true, reset: false });
+	const turn: Attachment<HTMLFormElement> = fromAction(enhance, () => () => async ({ result, update }) => void (await (result.type === 'success' ? refreshAll() : update())));
+	let pickedKey = $state('');
+	const picked = $derived([...all, ...guesses, ...data.fresh].find((c) => c.key === pickedKey));
 </script>
 
 <svelte:head><title>Search – {data.site.name}</title></svelte:head>
+
+{#snippet titles(list: Found[])}
+	{#if data.view === 'overview'}
+		<div>{#each list as r (r.key)}<Result {r} partial={outside?.partial.includes(r.key)} />{/each}</div>
+	{:else}
+		<ul class={data.view}>
+			{#each list as r (r.key)}
+				<li>
+					<a href={r.href} aria-haspopup="dialog" data-sveltekit-preload-data="off" onclick={(e) => plain(e) && (pickedKey = r.key)}>
+						{#if data.view === 'list'}
+							<strong>{r.title}</strong><span class="soft">{r.meta.split(' · ').slice(0, 2).join(' · ')}</span><span class="soft wide">{facts(r).genres.slice(0, 2).join(', ')}</span><span class="stand"><StatusLine status={r.status} /></span>
+						{:else}
+							<span class="pic"><Poster src={r.poster} title={r.title} />{#if f.kind === 'all'}<KindMark of={r} />{/if}</span>
+							<span class="title"><h3>{r.title}</h3><Mark of={r} /></span>
+							<span class="soft line"><span>{r.meta.split(' · ').slice(0, 2).join(' · ')}</span>{#if r.run}<Running run={r.run} small />{/if}</span>
+						{/if}
+					</a>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+{/snippet}
 
 <main class="pad">
 	{#if (!data.matched && !data.requests) || (!data.fresh.length && !data.q)}
 		<NoLibrary admin={data.admin} connected={data.connected} known={data.known} email={data.user?.email ?? ''} />
 	{:else}
-		<h1 role="status">{head}</h1>
+		<div class="head">
+			<h1 role="status">{head}</h1>
+			{#if all.length}<nav aria-label="Movies or shows">{#each Object.entries(KINDS) as [k, label] (k)}<a href={at(k)} data-sveltekit-preload-data="off" data-sveltekit-replacestate data-sveltekit-reset="false" aria-current={f.kind === k ? 'page' : undefined}>{label}</a>{/each}</nav>{/if}
+		</div>
 		{#if data.q && !count && !looking && !guesses.length && !outside?.failed}
 			<p class="soft hint">Try fewer words, or just the first few letters.{showFresh ? ' Here is what’s new instead.' : ''}</p>
 		{/if}
 		{#if data.genres.length}<div class="genres">{#each data.genres as g (g.href)}<a href={g.href} style:--tone={toneOf(Number(g.tone))} data-sveltekit-preload-data="off"><span class="soft">Genre</span>{g.title}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></a>{/each}</div>{/if}
-		{#if outside?.exact}
-			<div class="exact">
-				<Who who={outside.exact.who} />
-				{#each outside.exact.titles as r (r.key)}<Result {r} partial={outside.partial.includes(r.key)} />{/each}
-				<p><a class="btn sec" href={outside.exact.who.href} data-sveltekit-preload-data="off">See everything {outside.exact.who.studio ? 'from' : 'with'} {outside.exact.who.name}</a></p>
+		{#if who}<div class="person"><Who {who} /><a class="btn sec" href={who.href} data-sveltekit-preload-data="off">About {who.name}</a></div>{/if}
+		{#if all.length}
+			<form bind:this={bar} class="bar" onchange={send} onsubmit={(e) => e.preventDefault()}>
+				<input type="hidden" name="q" value={data.q} />
+				{#if f.kind !== 'all'}<input type="hidden" name="kind" value={f.kind} />{/if}
+				<button type="button" class="btn sec phone-only small" aria-expanded={unfolded} onclick={() => (unfolded = !unfolded)}>Filters{set ? ` (${set})` : ''}</button>
+				<div class={['menus', unfolded && 'open']}>
+					<Choose name="genre" label="Genre" any="Any genre" many="genres" options={genres} picked={f.genre} />
+					<Choose name="year" label="Year" any="Any year" many="years" options={years} picked={f.year} />
+					<Choose name="where" label="Show" any="Everything" options={[{ value: '', label: 'Everything' }, ...Object.entries(WHERE).map(([value, label]) => ({ value, label }))]} picked={[f.where[0] ?? '']} single filters />
+					{#if languages.length > 1}<Choose name="language" label="Language" any="Any language" many="languages" options={languages} picked={f.language} />{/if}
+					<Choose name="sort" label="Order" any="Best match" options={SORTS} picked={[f.sort]} single />
+				</div>
+			</form>
+			<div class="count">
+				<p class="soft" role="status">{fits.length} {fits.length === 1 ? 'title' : 'titles'}{looking ? ', still looking…' : ''}</p>
+				{#if set}<a class="txt" href={`?q=${encodeURIComponent(data.q)}${f.kind === 'all' ? '' : `&kind=${f.kind}`}`} data-sveltekit-replacestate>Clear</a>{/if}
+				<form class="looks" method="POST" action="?/view{page.url.search.replace(/^\?/, '&')}" aria-label="View" {@attach turn}>
+					{#each Object.entries(VIEWS) as [name, label] (name)}<button name="view" value={name} aria-label={label} title={label} aria-pressed={data.view === name}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={LOOKS[name as LibraryView]} /></svg></button>{/each}
+				</form>
 			</div>
-		{/if}
-		<div>
-			{#each groups as g (g.titles[0].key)}
+			{#each groups as g (g.titles[0]?.key)}
 				{#if g.series}
 					<section class="series" aria-label={g.series.name}>
 						<header><div><h2>{g.series.name}</h2><span class="soft">{g.series.of} movies</span></div>{#if outside?.mayAsk}<Series of={g.series} />{/if}</header>
-						{#each g.titles as r (r.key)}<Result {r} partial={outside?.partial.includes(r.key)} />{/each}
+						{@render titles(g.titles)}
 					</section>
-				{:else}{#each g.titles as r (r.key)}<Result {r} partial={outside?.partial.includes(r.key)} />{/each}{/if}
+				{:else}{@render titles(g.titles)}{/if}
 			{/each}
-			{#if showFresh}{#each data.fresh as r (r.key)}<Result {r} />{/each}{/if}
-		</div>
+			{#if !fits.length}<p class="hint">Nothing matches these filters.</p>{/if}
+		{/if}
+		{#if showFresh}{@render titles(data.fresh)}{/if}
 		{#if outside?.people.length}
 			<h2>People and studios</h2>
-			<ul>{#each outside.people as who (who.href)}<li><Who {who} /></li>{/each}</ul>
+			<ul class="people">{#each outside.people as who (who.href)}<li><Who {who} /></li>{/each}</ul>
 		{/if}
 		{#if guesses.length && !looking}
 			<h2>Did you mean one of these?</h2>
-			<div>{#each guesses as r (r.key)}<Result {r} partial={outside?.partial.includes(r.key)} />{/each}</div>
+			{@render titles(guesses)}
 		{/if}
-		{#if looking && data.results.length}<p class="soft hint">Looking for more…</p>{/if}
 		{#if outside?.failed}<p class="soft hint">We can’t look beyond the library right now. Please try again in a few minutes.</p>{/if}
 	{/if}
 </main>
+<Preview bind:peek={() => (picked ? fromFound(picked) : null), () => (pickedKey = '')} />
 <Toast {form} />
 
 <style>
+	.pic {
+		position: relative;
+		display: block;
+	}
 	main {
 		padding-top: 24px;
-	}
-	main > :global(*) {
-		max-width: 1120px;
 	}
 	h1 {
 		margin-bottom: 12px;
@@ -120,18 +210,168 @@
 		right: 16px;
 		top: calc(50% - 10px);
 	}
-	.exact {
-		margin-bottom: 16px;
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 28px;
+		margin-bottom: 14px;
 	}
-	.exact :global(.who) {
-		margin: 8px 0 18px;
+	.head h1 {
+		margin: 0;
+	}
+	.head nav {
+		display: flex;
+		gap: 22px;
+	}
+	.head nav a {
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+		font-weight: 600;
+		color: var(--soft);
+		border-bottom: 2px solid transparent;
+	}
+	.head nav [aria-current] {
+		color: var(--ink);
+		border-color: var(--acc);
+	}
+	.person {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px 24px;
+		margin-bottom: 18px;
+		padding: 14px 18px;
+		border-radius: 16px;
+		background: var(--card);
 		font-size: 18px;
 	}
-	.exact p {
-		padding: 8px 0 24px;
-		border-bottom: 1px solid var(--line);
+	.small {
+		height: 48px;
+		padding-inline: 14px;
+		font-size: 16px;
 	}
-	ul {
+	.menus {
+		display: none;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 10px;
+		margin-top: 10px;
+	}
+	.open {
+		display: grid;
+	}
+	.count {
+		display: flex;
+		align-items: center;
+		gap: 18px;
+		min-height: 44px;
+		margin: 6px 0 10px;
+	}
+	.looks {
+		margin-left: auto;
+		display: flex;
+	}
+	.looks button {
+		width: 44px;
+		height: 44px;
+		display: grid;
+		place-items: center;
+		border-radius: 8px;
+		color: var(--soft);
+	}
+	.looks [aria-pressed='true'] {
+		background: var(--card2);
+		color: var(--ink);
+	}
+	.grid,
+	.list {
+		margin: 0 0 28px;
+		padding: 0;
+		list-style: none;
+	}
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 18px 12px;
+	}
+	.grid a {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		border-radius: 8px;
+		font-size: 14px;
+		line-height: 1.35;
+	}
+	.line {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 9px;
+	}
+	.title {
+		display: flex;
+		align-items: start;
+		justify-content: space-between;
+		gap: 8px;
+		margin-top: 8px;
+	}
+	h3 {
+		font-size: 15px;
+		line-height: 1.3;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+	}
+	.list li {
+		border-top: 1px solid var(--line);
+	}
+	.list a {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 2px 16px;
+		min-height: 48px;
+		padding: 8px 0;
+	}
+	.list .wide {
+		display: none;
+	}
+	.list .stand {
+		grid-column: 1 / -1;
+	}
+	@media (min-width: 600px) {
+		.grid {
+			grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+			gap: 28px 20px;
+		}
+		.grid a {
+			font-size: 15px;
+		}
+		h3 {
+			font-size: 16px;
+		}
+	}
+	@media (min-width: 900px) {
+		.menus {
+			display: flex;
+			flex-wrap: wrap;
+			margin: 0;
+		}
+		.list a {
+			grid-template-columns: minmax(0, 2fr) 150px minmax(0, 1fr) minmax(0, 1fr);
+			padding: 4px 10px;
+		}
+		.list .wide {
+			display: block;
+		}
+		.list .stand {
+			grid-column: auto;
+		}
+	}
+	.people {
 		list-style: none;
 		margin: 0;
 		padding: 14px 0 20px;

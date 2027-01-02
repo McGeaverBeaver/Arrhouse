@@ -52,9 +52,9 @@
 		{/if}
 	</div>
 	<div class="shelves">
-		{#if a.ready.length}<section><Row title="Ready to watch" cards={a.ready} pick={(c) => (pickedKey = c.key)} /></section>{/if}
-		{#if a.popular.length}<section><ToAsk title="Popular {join} {a.name}" cards={a.popular} pick={(key) => (pickedKey = key)} /></section>{/if}
-		{#if !like.value || like.value.length}<section><ToAsk title="You may also like" cards={like.value} pick={(key) => (pickedKey = key)} /></section>{/if}
+		{#if a.ready.length}<section><Row title="Ready to watch" cards={a.ready} mixed pick={(c) => (pickedKey = c.key)} /></section>{/if}
+		{#if a.popular.length}<section><ToAsk title="Popular {join} {a.name}" cards={a.popular} mixed pick={(key) => (pickedKey = key)} /></section>{/if}
+		{#if !like.value || like.value.length}<section><ToAsk title="You may also like" cards={like.value} mixed pick={(key) => (pickedKey = key)} /></section>{/if}
 	</div>
 </main>
 

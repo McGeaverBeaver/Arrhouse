@@ -6,7 +6,7 @@ import { linkedTo } from './linked.js';
 import { join, request, ServiceError } from './http.js';
 import type { Rating, Rules } from '#lib/types.ts';
 import { givenBack, isAboveRules, permissionsFor } from './permissions.js';
-import { findByGuid, onServer, accountNames, whereabouts } from './media.js';
+import { findByGuid, onServer, accountNames, accountNumber, whereabouts } from './media.js';
 import { normalise } from '../text.js';
 import type { Outside } from '../images.js';
 import { nearest } from '../typos.js';
@@ -181,7 +181,7 @@ const accountsKept = remembered<Account[]>(5);
 const detailsKept = remembered<Details>(10);
 const seriesKept = remembered<Series>(10, 200);
 const quotaKept = remembered<{ movie?: Quota; tv?: Quota }>(1);
-const searchesKept = remembered<{ titles: Title[]; people: Hit[] }>(5);
+const searchesKept = remembered<{ titles: Title[]; people: Hit[]; more: boolean }>(5);
 const companiesKept = remembered<Hit[]>(60);
 const qualitiesKept = remembered<Qualities>(5);
 const episodesKept = remembered<{ number: number; title: string; date: string }[]>(10);
@@ -193,6 +193,7 @@ const knownKept = remembered<Title[]>(24 * 60);
 const alikeKept = remembered<Title[]>(24 * 60, 2000, PAUSE);
 const rottenKept = remembered<Rating[]>(24 * 60, 2000);
 const peopleKept = remembered<Person>(60);
+const namesKept = remembered<string[]>(60);
 const studiosKept = remembered<Studio>(60);
 const foundKept = remembered<{ titles: Title[]; total: number }>(60, 600);
 /** Lists that hardly ever change. */
@@ -206,7 +207,7 @@ const wordsKept = remembered<{ id: number; name: string }[]>(60, 200);
 export const seerrReady = () => connection('seerr') !== null;
 
 export function forgetSeerr() {
-	for (const kept of [accountsKept, detailsKept, seriesKept, quotaKept, episodesKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, companiesKept, qualitiesKept, peopleKept, studiosKept, foundKept, genresKept, sliderKept, servicesKept, placesKept, countryKept, wordsKept]) kept.clear();
+	for (const kept of [accountsKept, detailsKept, seriesKept, quotaKept, episodesKept, searchesKept, trendingKept, popularKept, knownKept, alikeKept, rottenKept, companiesKept, qualitiesKept, peopleKept, namesKept, studiosKept, foundKept, genresKept, sliderKept, servicesKept, placesKept, countryKept, wordsKept]) kept.clear();
 	snapshot = { at: 0, from: '', list: [], error: '' };
 	latest = { at: -Infinity, open: '', list: [] };
 	lastAccounts = null;
@@ -263,6 +264,24 @@ export const forgetAccounts = () => {
 	accountsKept.clear();
 	slow.at = -Infinity;
 };
+/** Accounts are numbered by Plex, or named by Jellyfin. */
+const numberOf = (a: Account) => (mediaServer() === 'jellyfin' ? (a.jellyfinUserId ?? '').replaceAll('-', '').toLowerCase() : String(a.plexId ?? ''));
+export const accountHas = async (number: string) => (await accounts()).some((a) => numberOf(a) === number);
+/** Has Seerr make an account for one person on the media server. Its number, or `null` when Seerr doesn't know them there. */
+export async function importAccount(server: 'plex' | 'jellyfin', number: string): Promise<number | null> {
+	const options = { method: 'POST', timeout: 20_000 };
+	if (server === 'jellyfin') {
+		// It would make a nameless one for somebody it can't find.
+		const there = await call<{ id: string }[]>('/settings/jellyfin/users', {}, { timeout: 15_000 });
+		if (!there.some((u) => u.id.replaceAll('-', '').toLowerCase() === number)) return null;
+	}
+	const made = server === 'jellyfin'
+		? await call<Account[]>('/user/import-from-jellyfin', {}, { ...options, body: { jellyfinUserIds: [number] } })
+		: (await call<{ createdUsers?: Account[] } | Account[]>('/user/import-from-plex', {}, { ...options, body: { plexIds: [number] } }));
+	forgetAccounts();
+	const list = Array.isArray(made) ? made : (made.createdUsers ?? []);
+	return list[0]?.id ?? null;
+}
 export const accountName = (a: Account) => a.displayName || a.username || a.plexUsername || a.jellyfinUsername || a.email;
 
 /** The Seerr account this person's requests go under. Never guesses: without a match there is no account. */
@@ -274,13 +293,16 @@ export async function accountFor(user: Pick<SessionUser, 'id' | 'email'>): Promi
 	const is = (name: string) => (a: Account) => name !== '' && a.email?.toLowerCase() === name;
 	const { own: id, picked } = linkedTo(user.id);
 	const jellyfin = mediaServer() === 'jellyfin';
-	const number = (a: Account) => (jellyfin ? (a.jellyfinUserId ?? '').replaceAll('-', '').toLowerCase() : String(a.plexId ?? ''));
 	// On Jellyfin an admin picks the account itself. On Plex they pick a name, which is looked at below.
 	const account = (jellyfin && picked) || id;
-	const own = (account && list.find((a) => number(a) === account)) || (!isServerOnly(user.id) && list.find(is(user.email.toLowerCase())));
+	const own = (account && list.find((a) => numberOf(a) === account)) || (!isServerOnly(user.id) && list.find(is(user.email.toLowerCase())));
 	if (own) return own;
 	const names = await accountNames(user);
-	return list.find((a) => names.some((n) => is(n)(a) || a.plexUsername?.toLowerCase() === n)) ?? null;
+	const known = list.find((a) => names.some((n) => is(n)(a) || a.plexUsername?.toLowerCase() === n));
+	if (known || !names.length) return known ?? null;
+	// Another name there, and the same account on Plex.
+	const theirs = await accountNumber(user);
+	return (theirs && list.find((a) => numberOf(a) === theirs)) || null;
 }
 
 const MAY = { admin: 2, manage: 16, any: 32, movie: 262_144, tv: 524_288 };
@@ -492,12 +514,40 @@ function isCalled(name: string, q: string): boolean {
 	const words = normalise(name).split(' ');
 	return normalise(q).split(' ').every((w) => w !== '' && words.some((n) => n.startsWith(w)));
 }
+/** TMDB keeps some people under their name in other letters, and lists the one that most people know among their other names. */
+const inLatin = (name: string) => /\p{Script=Latin}/u.test(name);
+interface Called { name: string; alsoKnownAs?: string[] | null; biography?: string | null }
+/** The name to show first, then the others in Latin letters. What a biography begins with is the name that people know. */
+function namesOf(p: Called): string[] {
+	if (inLatin(p.name)) return [p.name];
+	const at = (n: string) => ((i) => (i < 0 ? Infinity : i))((p.biography ?? '').indexOf(n));
+	return [...(p.alsoKnownAs ?? []).filter(inLatin).sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b))), p.name];
+}
+/** So many of them are looked up for one page of a search. */
+const LOOKED_UP = 3;
+async function alsoCalled(id: number, q: string): Promise<string | undefined> {
+	const names = await namesKept.get(String(id), async () => namesOf(await call<Called>(`/person/${id}`))).catch(() => []);
+	return names.find((n) => isCalled(n, q));
+}
 /** Titles, and people by name, best first. Of the people only those that somebody may know. */
-export const searchAll = (q: string) => searchesKept.get(q.toLowerCase(), async () => {
-	const { results } = await call<{ results: (Result & { profilePath?: string | null; knownFor?: Result[] })[] }>('/search', { query: q, page: '1' });
-	const people = results.filter((r) => r.mediaType === 'person' && !r.adult && r.name && r.profilePath && isCalled(r.name, q)).map((r) => ({ id: r.id, name: r.name!, photo: picture('face', r.profilePath), known: toTitles(r.knownFor ?? []).map((t) => t.title) }));
-	return { titles: toTitles(results), people: people.filter((p) => p.known.length) };
+export const searchAll = (q: string, page = 1) => searchesKept.get(`${page} ${q.toLowerCase()}`, async () => {
+	const { results } = await call<{ results: (Result & { profilePath?: string | null; knownFor?: Result[] })[] }>('/search', { query: q, page: String(page) });
+	let left = inLatin(q) ? LOOKED_UP : 0;
+	const people = await Promise.all(results.filter((r) => r.mediaType === 'person' && !r.adult && r.name && r.profilePath).map(async (r) => {
+		const known = toTitles(r.knownFor ?? []).map((t) => t.title);
+		const name = !known.length ? undefined : isCalled(r.name!, q) ? r.name! : !inLatin(r.name!) && left-- > 0 ? await alsoCalled(r.id, q) : undefined;
+		return name ? [{ id: r.id, name, photo: picture('face', r.profilePath), known }] : [];
+	}));
+	return { titles: toTitles(results), people: people.flat(), more: results.length >= 20 };
 });
+/** The first sixty, for a page that filters and sorts them itself. Seerr can't do that for a name. */
+export async function searchMore(q: string) {
+	const first = await searchAll(q);
+	if (!first.more) return first;
+	const rest = await Promise.all([2, 3].map((page) => searchAll(q, page).catch(() => null)));
+	const all = [first, ...rest].filter((r) => r !== null);
+	return { titles: oneOfEach(all.flatMap((r) => r.titles)), people: [...new Map(all.flatMap((r) => r.people).map((p) => [p.id, p])).values()], more: false };
+}
 export const searchTitles = async (q: string) => (await searchAll(q)).titles;
 /** TMDB has many small companies by the same name. The ones with a logo are those that people mean. Seerr passes these on as TMDB wrote them. */
 export const searchStudios = (q: string) => companiesKept.get(q.toLowerCase(), async () =>
@@ -601,7 +651,7 @@ const isGuest = (c: Part) => c.mediaType === 'tv' && ((c.episodeCount ?? 9) < 3 
 
 export const personOf = (id: number) => peopleKept.get(String(id), async () => {
 	const [p, all] = await Promise.all([
-		call<{ name: string; birthday?: string | null; deathday?: string | null; knownForDepartment?: string; biography?: string; profilePath?: string | null; adult?: boolean }>(`/person/${id}`),
+		call<Called & { birthday?: string | null; deathday?: string | null; knownForDepartment?: string; profilePath?: string | null; adult?: boolean }>(`/person/${id}`),
 		call<{ cast?: Part[]; crew?: Part[] }>(`/person/${id}/combined_credits`)
 	]);
 	if (p.adult) throw new ServiceError('Not for here.');
@@ -622,7 +672,7 @@ export const personOf = (id: number) => peopleKept.get(String(id), async () => {
 		if (p.job && !c.jobs.includes(p.job)) c.jobs.push(p.job);
 		c.guest = false;
 	});
-	return { name: p.name, born: p.birthday ?? '', died: p.deathday ?? '', field: p.knownForDepartment ?? '', bio: p.biography ?? '', photo: picture('portrait', p.profilePath), credits: [...credits.values()] };
+	return { name: namesOf(p)[0], born: p.birthday ?? '', died: p.deathday ?? '', field: p.knownForDepartment ?? '', bio: p.biography ?? '', photo: picture('portrait', p.profilePath), credits: [...credits.values()] };
 });
 
 /** A studio makes movies, a network has shows. They are numbered separately. */

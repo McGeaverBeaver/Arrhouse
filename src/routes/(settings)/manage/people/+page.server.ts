@@ -10,6 +10,7 @@ import { isServerOnly, rightsIn, roleName, roles } from '#lib/server/roles.ts';
 import { setServerRole } from '#lib/server/server-login.ts';
 import { isAboveRules } from '#lib/server/services/permissions.ts';
 import { ago, plural } from '#lib/server/text.ts';
+import { giveAccounts, givingAccounts } from '#lib/server/seerr-accounts.ts';
 import { mediaServer, serverName } from '#lib/server/services/connections.ts';
 import { historyReady } from '#lib/server/services/history.ts';
 import { ServiceError } from '#lib/server/services/http.ts';
@@ -39,7 +40,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		mayEveryone: mayRoles(locals),
 		// Until the owner is known every admin manages everything, so there is nothing to give.
 		giving: locals.owner && ownerStatus().known ? PART_NAMES : null,
-		everyone, everyoneWords: rulesInWords(everyone),
+		givingAccounts: givingAccounts(), everyone, everyoneWords: rulesInWords(everyone),
 		strangers: seerr ? (await strangers().catch(() => [])).map(accountName).sort((a, b) => a.localeCompare(b)) : [],
 		accounts: await accountsThere(), byEmail: mediaServer() === 'plex',
 		people: await Promise.all(
@@ -112,6 +113,10 @@ export const actions: Actions = {
 			const rules = readRules(data);
 			if (!rules) return fail(400, { id, ok: false, message: WRONG });
 			saveEveryones(rules);
+			if (data.has('accounts') && (data.getAll('accounts').at(-1) === '1') !== givingAccounts()) {
+				giveAccounts(!givingAccounts());
+				audit(locals.user!.name, `Turned making Seerr accounts for new people ${givingAccounts() ? 'on' : 'off'}`);
+			}
 			audit(locals.user!.name, `Changed what everyone may do. ${rulesInWords(rules)}`);
 			return { id, ok: true, message: await tellSeerr() };
 		}

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.78
+
+- **New search page.** Press Enter and what was found shows as posters, with tabs for movies and TV shows and filters for genre, year, language and order. Switch to a list, or to an overview with the Request buttons.
+- New filter: **Not in the library** shows only what you don't have yet. It works in search, in Popular right now and the genres, and in your favorites and their rows on Home.
+- People who sign in for the first time get their **account in Seerr by themselves**, so they can request right away. This also goes for everyone who was here in the last two weeks and has none yet. Turn it off in **Settings > People > Limits for everyone**.
+- A small icon on the covers says whether it's a **movie or a TV show**, wherever both are mixed.
+- A favorite stays on when you go from Movies to TV shows, and the page has the name of the favorite.
+- Fixed: actors who are listed in Chinese, Korean or other letters weren't found by the name you typed.
+
 ## 1.0.77
 
 - **Request full series**, beside Request on a movie that belongs to a series. You see all of its movies, which ones you have already, and how many requests it takes.

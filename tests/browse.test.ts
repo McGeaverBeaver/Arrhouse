@@ -97,7 +97,7 @@ it('passes every filter on', async () => {
 		sortBy: 'original_title.asc', genre: '28|18', primaryReleaseDateGte: '1994-05-01', primaryReleaseDateLte: '1999-12-31', watchProviders: '8|9', watchRegion: 'CA', studio: '420', keywords: '77', excludeKeywords: '78',
 		language: 'fr', certification: 'PG|R', certificationCountry: 'US', withRuntimeGte: '90', voteAverageLte: '7', voteCountGte: '100'
 	});
-	expect(shows(html, 'Popular right now')).toBe(true);
+	expect(shows(html, 'Custom search')).toBe(true);
 	await friend.go('/browse/popular?kind=tv&state=0&state=3&country=US&service=8&age=PG&studio=420-Tidewater&to=2020-01-31');
 	// Ages and studios are for movies, so they are not even sent.
 	expect(query('tv')).toEqual({ sortBy: 'popularity.desc', firstAirDateLte: '2020-01-31', watchProviders: '8', watchRegion: 'US', language: 'en', status: '0|2|3' });
@@ -220,7 +220,7 @@ it.skipIf(!CHROME)('survives the same keyword twice in the address', async () =>
 	await page.waitForTimeout(1500);
 	const words = await page.locator('body').innerText();
 	await browser.close();
-	expect(words).toContain('Popular right now');
+	expect(words).toContain('Custom search');
 }, 30_000);
 
 it('says so when Seerr is down', async () => {
@@ -346,3 +346,59 @@ it.skipIf(!CHROME)('reacts to a press on the words of a choice and on the line o
 		await browser.close();
 	}
 }, 45_000);
+
+it('leaves out what is in the library, and keeps what was only asked for', async () => {
+	const all = async (at: string) => titles((await friend.go(at)).html);
+	// One is here, one is here but not shared with Dana, and one was asked for.
+	const [here, hidden, asked] = [9101, 9301, 20_004];
+	world.titles.unshift(...[here, hidden].map((id) => ({ ...worldTitle(id, 'movie', 'en'), genreIds: [28] })));
+	const whole = (await friend.go('/browse/popular?kind=movie&score=1-9')).html;
+	expect(shows(whole, 'The Long Tide')).toBe(true);
+	expect(whole).toContain('Not shared with you');
+	seerrState.media.push({ id: 302, tmdbId: asked, mediaType: 'movie', status: 3, seasons: [], downloadStatus: [] });
+	const { html } = await friend.go('/browse/popular?kind=movie&where=not&score=1-9');
+	const left = titles(html);
+	expect(left).toHaveLength(40);
+	expect(shows(html, 'The Long Tide')).toBe(false);
+	expect(html).not.toContain('Not shared with you');
+	expect(left).toContain(`movie-${asked}`);
+	expect(html).toContain('found:-1');
+	// It goes on until a page is full, and not through everything there is.
+	expect(world.browsed.filter((b) => b.startsWith('/discover/movies?')).length).toBeLessThanOrEqual(6);
+	const second = await all('/browse/popular?kind=movie&where=not&score=1-9&page=2');
+	expect(second.filter((t) => left.includes(t))).toEqual([]);
+	world.titles.splice(0, 2);
+	expect(shows(html, 'Custom search')).toBe(true);
+	// Our own lists have nothing else.
+	expect((await friend.go('/browse/new-movies?where=not')).html).not.toContain('where:"not"');
+});
+
+it('keeps a favorite on for the other tab, and says what doesn’t come along', async () => {
+	const save = (name: string, query: string) => friend.post('/browse/popular?/save', { name, query });
+	await save('Plain English', 'kind=movie&language=en&sort=new');
+	await save('For children', 'kind=movie&language=en&age=PG');
+	const { html } = await friend.go('/browse/popular');
+	const id = (name: string) => Number(html.match(new RegExp(`fav=(\\d+)"[^>]*>${name}<`))![1]);
+	const tab = async (at: string, name: string) => {
+		const page = (await friend.go(at)).html;
+		return { page, to: page.match(new RegExp(`href="(\\?[^"]*)"[^>]*>${name}<`))![1].replaceAll('&amp;', '&') };
+	};
+	const plain = id('Plain English');
+	const first = await tab(`/browse/popular?kind=movie&language=en&sort=new&fav=${plain}`, 'TV shows');
+	expect(first.to).toBe(`?kind=tv&language=en&sort=new&fav=${plain}`);
+	expect(shows(first.page, 'Plain English')).toBe(true);
+	const other = await tab(`/browse/popular${first.to}`, 'Movies');
+	expect(shows(other.page, 'Save favorite')).toBe(false);
+	expect(visible(other.page)).toMatch(/<h1[^>]*>Plain English<\/h1>/);
+	expect(other.to).toBe(`?kind=movie&language=en&sort=new&fav=${plain}`);
+	// An age rating is for movies only, and is there again on the way back.
+	const age = id('For children');
+	const ages = await tab(`/browse/popular?kind=movie&language=en&age=PG&fav=${age}`, 'TV shows');
+	expect(ages.to).toBe(`?kind=tv&language=en&fav=${age}`);
+	const without = await tab(`/browse/popular${ages.to}`, 'Movies');
+	expect(shows(without.page, 'The age rating in this filter is only for movies.')).toBe(true);
+	expect(shows(without.page, 'Save favorite')).toBe(false);
+	expect(without.to).toBe(`?kind=movie&language=en&age=PG&fav=${age}`);
+	// A real change can be saved.
+	expect(shows((await friend.go(`/browse/popular?kind=tv&language=en&sort=title&fav=${plain}`)).html, 'Save favorite')).toBe(true);
+});

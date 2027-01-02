@@ -14,7 +14,7 @@ export interface Named { id: number; name: string }
 
 /** `null` stands for no filter, and an empty list too. */
 export interface BrowseFilters {
-	kind: BrowseKind; q: string; genre: string[]; year: string[]; sort: string; page: number;
+	kind: BrowseKind; q: string; genre: string[]; year: string[]; sort: string; page: number; /** Only what isn't in the library. */ where: '' | 'not';
 	from: string; to: string; service: number[]; country: string; studio: Named | null; with: Named[]; without: Named[]; language: string; age: string[]; state: string[];
 	length: [number, number]; score: [number, number]; votes: [number, number];
 }
@@ -23,7 +23,7 @@ export interface Option { value: string; label: string }
 export interface Choices { country: string; countries: Option[]; services: { id: number; name: string; logo: string }[]; languages: Option[] }
 
 /** Filters somebody saved for themselves, for one of the pages. `query` is what `written` made of them. */
-export interface Favorite { id: number; name: string; query: string }
+export interface Favorite { id: number; name: string; query: string; /** The same for the other tab, and what doesn't come along. */ also?: { query: string; why: string } }
 export const MAX_FAVORITE = 40;
 
 /** The filters as in the address, always in the same order, so two sets can be compared. What is searched for and the page don't belong to them. */
@@ -35,7 +35,7 @@ export function written(f: BrowseFilters): string {
 	add('year', f.year);
 	add('service', f.service);
 	if (f.service.length) add('country', [f.country]);
-	for (const name of ['from', 'to', 'language', 'sort'] as const) add(name, [f[name]]);
+	for (const name of ['from', 'to', 'language', 'where', 'sort'] as const) add(name, [f[name]]);
 	add('studio', names(f.studio ? [f.studio] : []));
 	add('with', names(f.with));
 	add('without', names(f.without));

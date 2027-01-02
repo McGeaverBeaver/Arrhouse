@@ -302,3 +302,26 @@ it('opens its full page with both kinds, and is not offered where it can not be 
 	expect((await local.post('/browse/popular?/save', { name: 'Nowhere', query: 'kind=movie&genre=35' })).status).toBe(200);
 	expect((await local.go('/settings/home')).html).not.toContain('Show Nowhere');
 });
+
+it.skipIf(!CHROME)('says on the cover whether it is a movie or a show, but only where both can be', async () => {
+	const id = await save(friend, 'Both kinds', 'kind=movie&language=en&sort=new');
+	const look = async (at: string) => {
+		const context = await browser!.newContext({ viewport: { width: 1400, height: 1000 }, serviceWorkers: 'block' });
+		try {
+			await context.addCookies([...friend.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
+			const page = await context.newPage();
+			await page.goto(app.url + at, { waitUntil: 'networkidle' });
+			return await page.locator('main section, main ul.grid').evaluateAll((all) => Object.fromEntries(all.map((e) => [e.querySelector('h2')?.textContent!.trim() ?? 'grid', [...e.querySelectorAll('.pic')].map((p) => p.querySelector('[role=img]')?.getAttribute('aria-label') ?? '')])));
+		} finally {
+			await context.close();
+		}
+	};
+	await order(friend, `fav${id}.mt,movies,watched`);
+	const rows = await look('/');
+	expect(rows['Both kinds']).toEqual(['TV show', 'Movie', 'TV show', 'Movie', 'TV show', 'Movie']);
+	expect(new Set(rows['New movies'])).toEqual(new Set(['']));
+	await order(friend, `fav${id}.t,movies`);
+	expect(new Set((await look('/'))['Both kinds'])).toEqual(new Set(['']));
+	expect(new Set((await look('/browse/popular?kind=movie')).grid)).toEqual(new Set(['']));
+	await friend.post('/browse/popular?/remove', { id: String(id) });
+}, 30_000);
