@@ -42,7 +42,7 @@ it('shows what comes out next by date, with the date under it', async () => {
 	expect(new Set(asked.map((a) => a.split('?')[0]))).toEqual(new Set(['/discover/movies', '/discover/tv']));
 	expect(html).toContain(`note:"${short(3)}"`);
 	expect(html).toContain(`note:"${short(12)}"`);
-	expect(html.lastIndexOf('title:"Soon One"')).toBeLessThan(html.lastIndexOf('title:"Late One"'));
+	expect(html.indexOf(`note:"${short(3)}"`)).toBeLessThan(html.indexOf(`note:"${short(60)}"`));
 	// The whole list has them too.
 	const page = (await v.go(`/browse/popular?kind=movie&from=${inDays(1)}`)).html;
 	expect(wordsOf(page)).toContain(short(60));
