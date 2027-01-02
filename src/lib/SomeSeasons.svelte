@@ -34,7 +34,7 @@
 			<div><h2 {id}>{r.title}</h2><p class="soft">Asked for by {r.who}</p></div>
 		</div>
 		<div class="grid">
-			{#each r.seasons as n (n)}<label><input type="checkbox" name="season" value={n} bind:group={picked} /><span>Season {n}</span></label>{/each}
+			{#each r.seasons as n (n)}<label><input type="checkbox" name="season" value={n} bind:group={picked} /><span>{n ? `Season ${n}` : 'Specials'}</span></label>{/each}
 		</div>
 		<p class="soft">The others can be asked for later.</p>
 		{#if trouble}<p class="warn" role="alert">{trouble}</p>{/if}
@@ -93,6 +93,9 @@
 		margin: 0;
 		opacity: 0;
 		cursor: pointer;
+	}
+	button:disabled {
+		opacity: 0.5;
 	}
 	@media (min-width: 700px) {
 		dialog {

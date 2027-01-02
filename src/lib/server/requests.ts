@@ -478,7 +478,11 @@ async function requestMovies(user: SessionUser, asker: Asker, slug: string, pick
 export const decidedBy = new Map<number, string>();
 /** When only some seasons of it were approved here: which ones. */
 export const approvedOnly = new Map<number, number[]>();
-export const seasonNames = (n: number[]) => few('Season', n);
+export function seasonNames(n: number[]): string {
+	const real = n.filter(Boolean);
+	if (real.length === n.length) return few('Season', n);
+	return real.length ? `${few('Season', real)} and the specials` : 'The specials';
+}
 
 export const requestActions = {
 	request: async ({ request, locals }: RequestEvent) => {
@@ -583,7 +587,7 @@ export const requestActions = {
 		if (result.ok && some.length) result.message = `${seasonNames(some)} approved.`;
 		if (result.ok) {
 			const d = r && (await titleDetails(r.type, r.media.tmdbId).catch(() => null));
-			audit(locals.user.name, `${{ approve: 'Approved', decline: 'Declined', retry: 'Retried' }[choice]} ${some.length ? `${seasonNames(some).replace(/^S/, 's')} of ` : ''}the request for ${d ? (d.title ?? d.name) : `number ${id}`}${r?.requestedBy.displayName ? ` by ${r.requestedBy.displayName}` : ''}`);
+			audit(locals.user.name, `${{ approve: 'Approved', decline: 'Declined', retry: 'Retried' }[choice]} ${some.length ? `${seasonNames(some).replace(/^[ST]/, (c) => c.toLowerCase())} of ` : ''}the request for ${d ? (d.title ?? d.name) : `number ${id}`}${r?.requestedBy.displayName ? ` by ${r.requestedBy.displayName}` : ''}`);
 		}
 		return result.ok ? { slug: String(id), ...result } : fail(400, { slug: String(id), ...result });
 	}

@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { chromium } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { App, Visitor, wordsOf } from './app.ts';
 import { control, KEYS, PEOPLE, resetSeerr, seerrState, startStandIns, world } from './stand-ins.ts';
@@ -15,6 +17,7 @@ const as = async (who: (typeof PEOPLE)[keyof typeof PEOPLE]) => {
 };
 /** Another of these for every test, because the app remembers what it saw. */
 let next = 7000;
+const CHROME = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
 const request = () => seerrState.requests.find((r) => r.media.tmdbId === 502)!;
 const seasons = () => request().seasons.map((x) => x.seasonNumber);
 const ask = async (...wanted: number[]) => {
@@ -101,6 +104,50 @@ it('approves nothing when something is off', async () => {
 	expect((await decide(boss, only(1))).status).toBe(400);
 	expect(seasons()).toEqual([1, 2, 3]);
 });
+
+it('never approves the others when Seerr did it and answered too late', async () => {
+	await ask(1, 2, 3);
+	world.noApproval = 'late';
+	expect((await decide(boss, only(1))).html).toContain('Season 1 approved.');
+	expect([request().status, seasons(), (request().changed as { seasons: number[] }).seasons]).toEqual([2, [1], [1]]);
+});
+
+it('puts the others back when only the change was answered with a failure', async () => {
+	await ask(1, 2, 3);
+	world.keepsSeasons = 'late';
+	expect((await decide(boss, only(1))).status).toBe(400);
+	expect([request().status, seasons()]).toEqual([1, [1, 2, 3]]);
+});
+
+it('calls the specials by their name', async () => {
+	await ask(1, 2);
+	request().seasons.push({ seasonNumber: 0, status: 1 } as never);
+	await app.stop();
+	await app.start({ LOCAL_LOGIN: 'true' });
+	expect((await decide(boss, only(0, 1))).html).toContain('Season 1 and the specials approved.');
+	expect(wordsOf((await boss.go('/manage/changes')).html)).toContain('Approved season 1 and the specials of the request');
+});
+
+it('works in the popup', async () => {
+	await ask(1, 2, 3);
+	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--no-proxy-server'] });
+	try {
+		const context = await browser.newContext({ viewport: { width: 390, height: 800 }, serviceWorkers: 'block' });
+		await context.addCookies([...boss.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: app.url })));
+		const page = await context.newPage();
+		await page.goto(`${app.url}/requests`);
+		await page.waitForTimeout(700);
+		await page.getByRole('button', { name: /^Choose seasons/ }).click();
+		const popup = page.locator('dialog[open]');
+		await popup.getByLabel('Season 3').click();
+		await popup.getByLabel('Season 1').click();
+		await popup.getByRole('button', { name: 'Approve 2 of 3' }).click();
+		await expect.poll(() => request().status, { timeout: 5000 }).toBe(2);
+		expect(seasons()).toEqual([1, 3]);
+		await expect.poll(() => popup.count()).toBe(0);
+		await expect.poll(() => page.getByText('Seasons 1 and 3 approved.').count()).toBeGreaterThan(0);
+	} finally { await browser.close(); }
+}, 30_000);
 
 it('shows the whole cast and leads to the genres', async () => {
 	world.extras = 9;

@@ -68,7 +68,7 @@ export async function tellAboutRequests() {
 		for (const { r, news } of decided) {
 			if (news === 'waiting' || !mine(r) || decidedBy.get(r.id) === person.id) continue;
 			const some = approvedOnly.get(r.id);
-			await tell(person.id, { kind: 'decided', ...(await about(r)), body: news === 'declined' ? 'Your request was declined.' : some ? `${seasonNames(some)} ${some.length > 1 ? 'were' : 'was'} approved. You can ask for the others later.` : 'Your request was approved. You’ll hear when it’s ready to watch.' });
+			await tell(person.id, { kind: 'decided', ...(await about(r)), body: news === 'declined' ? 'Your request was declined.' : some ? `${seasonNames(some)} ${some.length > 1 || !some[0] ? 'were' : 'was'} approved. You can ask for the others later.` : 'Your request was approved. You’ll hear when it’s ready to watch.' });
 		}
 		if (!couldHave(person, 'requests')) continue;
 		const waiting = decided.filter(({ r, news }) => news === 'waiting' && !mine(r)).map(({ r }) => r);

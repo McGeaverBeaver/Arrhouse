@@ -1133,9 +1133,10 @@ export function qualitiesFor(r: Request): Promise<Qualities> {
 
 /**
  * Changes the quality, and keeps only these seasons. Without either, that stays as it is. Seerr empties whatever is left out, so the
- * rest goes back as it came. Seasons that are taken out are free again, and don't count for anyone's limit. It answers with a way back.
+ * rest goes back as it came. Seasons that are taken out are free again, and don't count for anyone's limit. It answers with a way back,
+ * for when approving fails, and that says true when it was approved after all.
  */
-async function prepare(requestId: number, profile: number, seasons: number[]): Promise<() => Promise<unknown>> {
+async function prepare(requestId: number, profile: number, seasons: number[]): Promise<() => Promise<boolean>> {
 	const read = () => call<Request>(`/request/${requestId}`);
 	const r = await read();
 	const all = (r.seasons ?? []).map((s) => s.seasonNumber);
@@ -1149,10 +1150,27 @@ async function prepare(requestId: number, profile: number, seasons: number[]): P
 			...(r.type === 'tv' ? { seasons: keep } : {})
 		}
 	});
-	const back = async () => seasons.length && write(all).catch((error) => console.error('The seasons of a request could not be put back:', error instanceof Error ? error.message : error));
-	await write(seasons.length ? seasons : all, q?.server, q ? profile : undefined);
-	// Seerr can also say that it went well and change nothing.
-	if (seasons.length && !(await read()).seasons?.every((s) => seasons.includes(s.seasonNumber))) throw new ServiceError('Seerr kept the other seasons.');
+	const kept = (now: Request) => Boolean(now.seasons?.length) && now.seasons!.every((s) => seasons.includes(s.seasonNumber));
+	const back = async () => {
+		if (!seasons.length) return false;
+		try {
+			// Seerr may have done it without answering in time. Then the others would be approved with it.
+			const now = await read();
+			if (now.status === REQUEST.pending) await write(all);
+			return now.status === REQUEST.approved && kept(now);
+		} catch (error) {
+			console.error('The seasons of a request could not be put back:', error instanceof Error ? error.message : error);
+			return false;
+		}
+	};
+	try {
+		await write(seasons.length ? seasons : all, q?.server, q ? profile : undefined);
+		// Seerr can also say that it went well and change nothing.
+		if (seasons.length && !kept(await read())) throw new ServiceError('Seerr kept the other seasons.');
+	} catch (error) {
+		await back();
+		throw error;
+	}
 	return back;
 }
 
@@ -1163,8 +1181,7 @@ export const decide = (requestId: number, choice: 'approve' | 'decline' | 'retry
 		try {
 			await call(`/request/${requestId}/${choice}`, {}, { method: 'POST' });
 		} catch (error) {
-			await back?.();
-			throw error;
+			if (!(await back?.())) throw error;
 		}
 	}, { approve: 'Approved.', decline: 'Declined.', retry: 'Trying again.' }[choice]);
 

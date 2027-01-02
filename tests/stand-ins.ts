@@ -707,7 +707,7 @@ export const OUTSIDE = [
 /** What TMDB suggests to people who like a title. 605 is on the server under its name only. */
 export const ALIKE: Record<string, number[]> = { 'movie-9101': [602, 9102, 601, 604, 504, 605, 501, 603], 'tv-9201': [611, 9201, 610] };
 /** Titles for tests about languages: those out in the world, and what the library's own were made in. */
-export const world = { /** What else a search finds, when somebody types exactly this name. */ called: null as null | { name: string; results: object[] }, /** Looks the way TMDB does, for tests about that. */ find: null as null | ((kind: 'movie' | 'tv', query: URLSearchParams) => object[]), /** Somebody's work, by their number. */ credits: {} as Record<number, { name: string; cast: object[]; crew: object[] }>, /** Seerr says it changed the seasons of a request, and didn't. */ keepsSeasons: false, /** Nothing can be approved. */ noApproval: false, /** How many more are in every cast. */ extras: 0, /** Where every title is streaming. */ streams: [] as object[], /** What TMDB says of a show. The others go on. */ runs: {} as Record<number, string>, /** Where shows are on, by TMDB. */ networks: {} as Record<number, { id: number; name: string; logoPath: string | null }[]>, titles: [] as (typeof OUTSIDE)[number][], library: {} as Record<string, string>, asked: [] as string[], /** What somebody browsed for, with everything it was asked with. */ videos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }] as { site: string; type: string; key: string; name?: string }[], browsed: [] as string[] };
+export const world = { /** What else a search finds, when somebody types exactly this name. */ called: null as null | { name: string; results: object[] }, /** Looks the way TMDB does, for tests about that. */ find: null as null | ((kind: 'movie' | 'tv', query: URLSearchParams) => object[]), /** Somebody's work, by their number. */ credits: {} as Record<number, { name: string; cast: object[]; crew: object[] }>, /** Seerr says it changed the seasons of a request, and didn't. */ keepsSeasons: false as boolean | 'late', /** Nothing can be approved. */ noApproval: false as boolean | 'late', /** How many more are in every cast. */ extras: 0, /** Where every title is streaming. */ streams: [] as object[], /** What TMDB says of a show. The others go on. */ runs: {} as Record<number, string>, /** Where shows are on, by TMDB. */ networks: {} as Record<number, { id: number; name: string; logoPath: string | null }[]>, titles: [] as (typeof OUTSIDE)[number][], library: {} as Record<string, string>, asked: [] as string[], /** What somebody browsed for, with everything it was asked with. */ videos: [{ site: 'YouTube', type: 'Trailer', key: 'abc_123-x' }] as { site: string; type: string; key: string; name?: string }[], browsed: [] as string[] };
 export const worldTitle = (id: number, mediaType: 'movie' | 'tv', originalLanguage: string) => title(id, mediaType, `Title ${id}`, 'x', { originalLanguage });
 export const seerrState = { /** Whom Seerr can find on the media server, and whom it was asked to take over. */ friends: [] as { id: string; name: string; email: string }[], imports: [] as string[], /** Accounts with a limit of their own there, and how often it was told to look at the library. */ limited: [] as number[], checks: 0, /** Shows that TVDB knows. */ tvdb: {} as Record<number, number>, /** By Rotten Tomatoes, and which ones were asked for. */ scores: {} as Record<string, object>, scored: [] as string[], /** A fifth season of every show that hasn't begun. */ announced: false, jellyfin: null as null | { serverId: string }, sonarr: [] as object[], radarr: [] as object[], session: '', users: [] as SeerrUser[], media: [] as Media[], requests: [] as Ask[], /** Nobody may ask for these. Before Seerr 3 the list had another name. */ blocked: [] as { tmdbId: number; mediaType: string; title?: string; user: SeerrUser; createdAt: string }[], old: false, /** It can't block anything right now. */ jammed: false, next: 1, alike: [] as string[], searches: [] as string[] };
 export function resetSeerr() {
@@ -944,14 +944,16 @@ const seerr: Handler = (req, res, url, body) => {
 			// The real one leaves out what somebody else asked for, and answers 202 when nothing is left.
 			const taken = s.requests.filter((x) => x !== r && x.media === r.media && x.status !== 3 && x.status !== 5).flatMap((x) => x.seasons.map((q) => q.seasonNumber));
 			const keep = sent.seasons.filter((n) => !taken.includes(n));
-			if (!keep.length || world.keepsSeasons) return void json(res, { message: 'No seasons available to request' }, 202);
+			if (!keep.length || world.keepsSeasons === true) return void json(res, { message: 'No seasons available to request' }, 202);
 			r.seasons = keep.map((seasonNumber) => ({ seasonNumber, status: 1 }));
+			if (world.keepsSeasons) return void no(500, 'Something went wrong');
 		}
 		return void json(res, r);
 	}
 	if (act[2] !== 'retry' && r.status !== 1) return void no(409, 'Only pending requests can be approved or declined.');
-	if (act[2] === 'approve' && world.noApproval) return void no(500, 'Something went wrong');
+	if (act[2] === 'approve' && world.noApproval === true) return void no(500, 'Something went wrong');
 	r.status = act[2] === 'decline' ? 3 : 2;
+	if (act[2] === 'approve' && world.noApproval) return void no(500, 'Something went wrong');
 	json(res, r);
 };
 
