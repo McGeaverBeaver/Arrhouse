@@ -7,7 +7,7 @@ import { forYou, popularNow, showOthers, type Shown } from '#lib/server/foryou.t
 import { homeOrder } from '#lib/server/home.ts';
 import { alertFor, closeReport, putAside } from '#lib/server/reports.ts';
 import { tvFor } from '#lib/server/rows.ts';
-import { calendarProblem, week } from '#lib/server/services/calendar.ts';
+import { calendarProblem, calendarReady, week } from '#lib/server/services/calendar.ts';
 import { mediaReady, newEpisodes, newest, sectionsFor, sharesKnown } from '#lib/server/services/media.ts';
 import { plural } from '#lib/server/text.ts';
 import { askerFor, cards, fromLibrary, fromTitle, own, requestActions } from '#lib/server/requests.ts';
@@ -50,6 +50,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		episodes: newEpisodes(sections, ROW).map((e) => ({ ...fromLibrary(e.item), note: plural(e.count, 'new episode') })),
 		watched: popularHere(sections, ROW).map((i) => fromLibrary(i)),
 		tv: tvFor(locals.user!),
+		calendar: calendarReady() && matched,
 		week: week(sections, movies.length > 0),
 		weekProblem: locals.user!.role === 'admin' ? calendarProblem() : ''
 	};

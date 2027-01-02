@@ -50,7 +50,7 @@ export const LIBRARY: Record<string, { type: 'movie' | 'show'; title: string; it
 export const control = {
 	person: PEOPLE.friend as Persona,
 	/** What Sonarr says is coming, instead of its usual week. */
-	calendar: null as object[] | null, films: null as object[] | null,
+	calendar: null as object[] | null, films: null as object[] | null, /** Doesn't say what is coming, and doesn't fail either. */ calendarHangs: '' as '' | 'sonarr' | 'radarr',
 	/** What authentik does with whoever is at the browser: signed in there, not signed in, or not allowed to open this site. */
 	atAuthentik: 'in' as 'in' | 'out' | 'denied',
 	/** How long authentik takes for each answer, in milliseconds. */
@@ -655,6 +655,7 @@ const sonarr: Handler = (req, res, url, body) => {
 	if (url.pathname === '/api/v3/system/status') return void json(res, { appName: 'Sonarr', version: '4.0' });
 	if (url.pathname === '/api/v3/downloadclient') return void json(res, control.downloadClient ? [{ implementation: 'Sabnzbd', enable: true, fields: [{ name: 'host', value: 'localhost' }, { name: 'port', value: control.downloadClient }, { name: 'useSsl', value: false }, { name: 'urlBase', value: '' }, { name: 'apiKey', value: '********' }] }] : []);
 	if (arrWork('sonarr', req, res, url, body)) return;
+	if (control.calendarHangs === 'sonarr') return;
 	if (control.calendar) return void json(res, control.calendar);
 	const ep = (d: number, title: string, tvdbId: number, extra: object = {}) => ({ title: 'The Long Way Round', seasonNumber: 2, episodeNumber: 4, airDateUtc: inDays(d), overview: `What happens in this episode of ${title}.`, series: { title, tvdbId, network: 'Harbour TV' }, ...extra });
 	json(res, [ep(0, 'Maple Street', 8204), ep(0, 'Maple Street', 8204, { episodeNumber: 5 }), ep(3, 'Kitchen Rivals', 8201, { finaleType: 'season' }), ep(4, 'Hidden Show', 1), ep(5, 'Little Foxes', 8202, { episodeNumber: 1, seasonNumber: 3 })]);
@@ -666,6 +667,7 @@ const radarr: Handler = (req, res, url, body) => {
 	if (url.pathname === '/api/v3/system/status') return void json(res, { appName: 'Radarr', version: '5.0' });
 	if (url.pathname === '/api/v3/downloadclient') return void json(res, control.nzbgetClient ? [{ implementation: 'Nzbget', enable: true, fields: [{ name: 'host', value: 'localhost' }, { name: 'port', value: control.nzbgetClient }, { name: 'useSsl', value: false }, { name: 'urlBase' }, { name: 'username', value: 'boss' }, { name: 'password', value: '********' }] }] : []);
 	if (arrWork('radarr', req, res, url, body)) return;
+	if (control.calendarHangs === 'radarr') return;
 	if (control.films) return void json(res, control.films);
 	json(res, [{ title: 'Deep Field', tmdbId: 503, digitalRelease: `${new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'America/New_York' })}T00:00:00Z`, overview: 'Two astronomers find a light that answers back.', images: [{ coverType: 'poster', remoteUrl: 'https://image.tmdb.org/t/p/original/deep.jpg' }, { coverType: 'fanart', remoteUrl: 'https://image.tmdb.org/t/p/original/deep-wide.jpg' }] }, { title: 'Cinema Only', tmdbId: 6, inCinemas: inDays(2) }]);
 };

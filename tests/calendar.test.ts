@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { chromium } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { App, Visitor, wordsOf } from './app.ts';
-import { control, KEYS, PEOPLE, startStandIns } from './stand-ins.ts';
+import { control, KEYS, PEOPLE, startStandIns, type Persona } from './stand-ins.ts';
 
 /** A whole month of what is coming, and of what was on. */
 const CHROME = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
@@ -13,6 +15,12 @@ const now = new Date();
 /** The middle of a month, so the days around it are never in two of them. */
 const mid = (offset: number, day = 15) => new Date(now.getFullYear(), now.getMonth() + offset, day, 20).toISOString();
 const ep = (at: string, title: string, tvdbId: number, extra: object = {}) => ({ title: 'The Long Way Round', seasonNumber: 2, episodeNumber: 4, airDateUtc: at, overview: 'x', series: { title, tvdbId, network: 'Bay' }, ...extra });
+const as = async (p: Persona) => {
+	control.person = p;
+	const v = new Visitor(app.url);
+	await v.go('/auth/login?with=authentik');
+	return v;
+};
 const name = (offset: number) => new Date(now.getFullYear(), now.getMonth() + offset, 1).toLocaleDateString('en-US', { month: 'long' });
 const at = (offset: number) => { const d = new Date(now.getFullYear(), now.getMonth() + offset, 1); return `/calendar?month=${d.getFullYear()}-${d.getMonth() + 1}`; };
 
@@ -28,6 +36,7 @@ beforeAll(async () => {
 }, 60_000);
 beforeEach(async () => {
 	control.down.sonarr = false;
+	control.calendarHangs = '';
 	control.calendar = [
 		ep(mid(1), 'Kitchen Rivals', 8201), ep(mid(1), 'Hidden Show', 1), ep(mid(1), 'Maple Street', 8204), ep(mid(1), 'Little Foxes', 8202), ep(mid(1), 'Maple Street', 8204, { episodeNumber: 5 }),
 		ep(mid(1, 20), 'Little Foxes', 8202, { episodeNumber: 7 }), ep(mid(-1), 'Maple Street', 8204, { episodeNumber: 1 })
@@ -38,6 +47,7 @@ beforeEach(async () => {
 }, 30_000);
 afterAll(async () => {
 	control.calendar = control.films = null;
+	control.calendarHangs = '';
 	control.down.sonarr = false;
 	await app?.stop();
 	s?.close();
@@ -63,6 +73,66 @@ it('shows whole weeks, and only what somebody may see', async () => {
 	expect(html).toContain('S2 E4–5');
 	expect(html).toContain('>Today</a>');
 	expect((await friend.go('/calendar')).html).not.toContain('>Today</a>');
+});
+
+it('goes by the other numbers and the name of a movie that Plex has from an old agent', async () => {
+	const friend = await as(PEOPLE.friend);
+	const d = new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
+	const was = d.prepare("SELECT key, guids, title, year FROM items WHERE guids LIKE '%tmdb://9301%'").get() as { key: string; guids: string; title: string; year: number };
+	const own = d.prepare("SELECT key, guids, title, year FROM items WHERE key = '101'").get() as typeof was;
+	const set = d.prepare('UPDATE items SET guids = ? WHERE key = ?');
+	const looks = async (who: Visitor) => {
+		await app.stop();
+		await app.start({ LOCAL_LOGIN: 'true' });
+		return (await who.go(at(1))).html;
+	};
+	try {
+		set.run('imdb://tt9301', was.key);
+		// With that number, and with nothing but the name.
+		for (const film of [{ title: 'Another Name', imdbId: 'tt9301' }, { title: was.title, year: was.year }, { title: was.title }, { title: 'Another Name', originalTitle: was.title }]) {
+			control.films = [{ tmdbId: 77, digitalRelease: mid(1), ...film }];
+			const html = await looks(friend);
+			for (const word of [was.title, 'Another Name']) expect(html, JSON.stringify(film)).not.toContain(word);
+		}
+		// One with the same name from another time is another movie.
+		control.films = [{ tmdbId: 77, digitalRelease: mid(1), title: was.title, year: was.year - 20 }];
+		expect(await looks(friend)).toContain(was.title);
+		// Somebody's own movie leads to its page.
+		set.run('imdb://tt101', own.key);
+		control.films = [{ tmdbId: 78, imdbId: 'tt101', digitalRelease: mid(1), title: own.title, year: own.year }];
+		expect(await looks(friend)).toContain(`/title/${own.key}`);
+	} finally {
+		set.run(was.guids, was.key);
+		set.run(own.guids, own.key);
+		d.close();
+	}
+}, 60_000);
+
+it.for(['sonarr', 'radarr'] as const)('waits for nobody while %s hangs', { timeout: 30_000 }, async (who) => {
+	const timed = async (path: string) => { const t = Date.now(); const { html } = await owner.go(path); return { html, took: Date.now() - t }; };
+	control.calendarHangs = who;
+	const first = await timed(at(1));
+	expect(first.took).toBeLessThan(5000);
+	expect(first.html).toContain(who === 'sonarr' ? 'Deep Field' : 'Kitchen Rivals');
+	expect(first.html).not.toContain(who === 'sonarr' ? 'Kitchen Rivals' : 'Deep Field');
+	expect(wordsOf(first.html)).toContain('Still loading');
+});
+
+it.skipIf(!CHROME)('has the calendar in the search box, also for somebody without its row on Home', { timeout: 30_000 }, async () => {
+	await owner.post('/settings/home?/order', { order: '-week', for: 'everyone' });
+	expect((await owner.go('/')).html).not.toContain('href="/calendar"');
+	const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+	try {
+		const page = await browser.newPage({ serviceWorkers: 'block' });
+		await page.context().addCookies([...owner.cookies].map(([name, value]) => ({ name, value, url: app.url })));
+		await page.goto(app.url, { waitUntil: 'networkidle' });
+		await page.locator('.find input').click();
+		await page.locator('.find a[href="/calendar"]').click();
+		await expect.poll(() => page.getByRole('heading', { level: 1 }).innerText()).toContain(name(0));
+	} finally {
+		await browser.close();
+		await owner.post('/settings/home?/order', { order: 'week', for: 'everyone' });
+	}
 });
 
 it('keeps to two years, and takes no nonsense', async () => {
@@ -96,9 +166,9 @@ it.skipIf(!CHROME).for([1440, 390])('goes from month to month and back to today,
 		await page.waitForLoadState('networkidle');
 		const title = page.getByRole('heading', { level: 1 });
 		const link = page.locator('a[href="/calendar"]');
-		// Nothing comes this week, so Home has no row.
-		if (await link.count()) await link.click();
-		else await page.goto(`${app.url}/calendar`);
+		// Nothing comes this week, and the way to the month is there.
+		expect(await page.locator('main').innerText()).toContain('Nothing new this week.');
+		await link.click();
 		await expect.poll(() => title.innerText()).toContain(name(0));
 		await page.waitForLoadState('networkidle');
 		await page.locator('.next').click();

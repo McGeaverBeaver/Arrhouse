@@ -74,7 +74,7 @@
 
 	// ---- One title.
 	let open = $state<LibraryItem | null>(null);
-	let Panel = $state.raw<Component<{ at: string; onclose: () => void }>>();
+	let Panel = $state.raw<Component<{ at: string; cover?: string; onclose: () => void }>>();
 	async function show(t: LibraryItem) {
 		open = t;
 		// Only fails when the site was updated since this page was opened.
@@ -295,7 +295,7 @@
 	</div>
 {/if}
 {#if changing && shown}<BulkPanel kind={f.kind} app={data.app} {picked} profiles={shown.profiles} onbegin={begun} onclose={() => { changing = false; void refreshAll(); }} />{/if}
-{#if open && Panel}<Panel at={open.at} onclose={() => (open = null)} />{/if}
+{#if open && Panel}<Panel at={open.at} cover={open.poster} onclose={() => (open = null)} />{/if}
 <Toast form={said} />
 
 <style>

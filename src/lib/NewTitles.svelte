@@ -100,7 +100,7 @@
 								<p class="soft">{t.summary}</p>
 							</div>
 							<div class="act">
-								{#if t.at}<span class="good">In the library</span><Manage at={t.at} title={t.title} />
+								{#if t.at}<span class="good">In the library</span><Manage at={t.at} title={t.title} cover={t.poster} />
 								{:else}<button class="btn pri" aria-label="Add {t.title}{t.year && `, ${t.year}`}" aria-haspopup="dialog" onclick={() => choose(t, k, p)}>Add</button>{/if}
 							</div>
 						</li>

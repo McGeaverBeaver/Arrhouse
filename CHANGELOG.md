@@ -4,7 +4,8 @@
 
 - **Calendar.** "Coming this week" on Home is now called Calendar. Press it for the whole month, with the posters on every day. Go to the next month with one press, or with a swipe on a phone, and back with **Today**. Show everything, only TV shows or only movies.
 - The **Manage** buttons now say **Manage movie** or **Manage show**, and the popup starts with the poster and the title, so you always see what you are changing.
-- Fixed: a new movie from a library that isn't shared with someone could show up for them in Coming this week.
+- The calendar is also in the search box, before you type anything.
+- Fixed: a new movie from a library that isn't shared with someone could show up for them in Coming this week, also when Plex only knows it by an IMDb number.
 
 ## 1.0.78
 

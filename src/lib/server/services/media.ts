@@ -215,8 +215,21 @@ export function findByGuid(type: 'movie' | 'show', guid: string, sections: strin
 		.get(type, `% ${guid} %`, ...args) as unknown as Item | undefined;
 }
 
-/** Whether it is in any library, also one that isn't shared with the person who asks. */
-export const isHere = (type: 'movie' | 'show', guid: string) => !!db.prepare("SELECT 1 FROM items WHERE type = ? AND (' ' || guids || ' ') LIKE ? LIMIT 1").get(type, `% ${guid} %`);
+/**
+ * A movie in the library, by any of its numbers, or by its name where the library has no number from TMDB. 'hidden' is one
+ * that only a library has that isn't shared with this person. There a name is enough, whatever its number is: a movie too
+ * few is better than one that nobody should know of.
+ */
+export function movieHere(numbers: string[], titles: string[], year: number, sections: string[]): Item | 'hidden' | undefined {
+	const names = [...new Set(titles.map((t) => ' ' + normalise(t)))];
+	const found = db.prepare(`SELECT * FROM items WHERE type = 'movie' AND (${numbers.map(() => "(' ' || guids || ' ') LIKE ?").join(' OR ')}
+		OR (search IN (${names.map(() => '?').join()}) AND (coalesce(year, 0) = 0 OR ? = 0 OR abs(year - ?) < 2)))`)
+		.all(...numbers.map((n) => `% ${n} %`), ...names, year, year) as unknown as Item[];
+	const may = filterFor(sections);
+	const has = (i: Item) => numbers.some((n) => ` ${i.guids} `.includes(` ${n} `));
+	const mine = found.filter((i) => may(i.key, i.section));
+	return mine.find(has) ?? mine.find((i) => !i.guids.includes('tmdb://')) ?? (found.length > mine.length ? 'hidden' : undefined);
+}
 
 /** A show's number at TMDB by another number of it, as the library has it. Nothing says whether this person may see it. */
 export function tmdbOfShow(guid: string): number {

@@ -2,7 +2,7 @@ import type { Coming, Day, MonthDay } from '#lib/types.ts';
 import { toCard } from '../cards.js';
 import { connection } from './connections.js';
 import { getJson, join } from './http.js';
-import { isHere, arrivedAt, findByGuid, playUrl, tmdbOfShow } from './media.js';
+import { arrivedAt, findByGuid, movieHere, playUrl, tmdbOfShow, type Item } from './media.js';
 import { networksOf } from './running.js';
 import { fromTmdb, knowRuns, picture, seerrReady } from './seerr.js';
 
@@ -17,7 +17,7 @@ interface Episode {
 	/** Older versions of Sonarr leave out the number at TMDB. */
 	series?: { title: string; tvdbId?: number; tmdbId?: number; overview?: string; network?: string };
 }
-interface Movie { title: string; tmdbId?: number; digitalRelease?: string; physicalRelease?: string; overview?: string; images?: { coverType: string; remoteUrl?: string }[] }
+interface Movie { title: string; originalTitle?: string; year?: number; tmdbId?: number; imdbId?: string; digitalRelease?: string; physicalRelease?: string; overview?: string; images?: { coverType: string; remoteUrl?: string }[] }
 
 export interface Upcoming extends Omit<Coming, 'href' | 'line' | 'logo' | 'number' | 'play'> {
 	at: number;
@@ -28,6 +28,8 @@ export interface Upcoming extends Omit<Coming, 'href' | 'line' | 'logo' | 'numbe
 	special: string;
 	/** The show's number at TMDB, or 0. */
 	tmdb: number;
+	/** For movies: what else the library may know it by. */
+	known?: { imdb: string; titles: string[]; year: number };
 	/** Sonarr has no file of it. */
 	lacking: boolean;
 }
@@ -101,7 +103,8 @@ async function movies(start: Date, end: Date): Promise<Upcoming[]> {
 		const picture = (type: string) => m.images?.find((i) => i.coverType === type)?.remoteUrl;
 		return [{
 			at, kind: 'movie' as const, title: m.title, time, channel: '', season: 0, first: 0, special: '', tmdb: 0, lacking: false, episode: '', text: m.overview ?? '',
-			poster: fromTmdb('poster', picture('poster')), backdrop: fromTmdb('backdrop', picture('fanart')), guid: `tmdb://${m.tmdbId}`
+			poster: fromTmdb('poster', picture('poster')), backdrop: fromTmdb('backdrop', picture('fanart')), guid: `tmdb://${m.tmdbId}`,
+			known: { imdb: m.imdbId ?? '', titles: [m.title, m.originalTitle ?? ''].filter(Boolean), year: m.year ?? 0 }
 		}];
 	});
 }
@@ -150,11 +153,13 @@ export async function refreshCalendar() {
 /** How far somebody can go, in months from now. */
 export const FAR = 24;
 const KEPT = 10 * 60_000;
+/** Nobody waits longer than this for a month. What takes longer comes in when the page looks again. */
+const WAIT = 2500;
 /** Everybody gets the same answers, so the services are asked once for each month and not for each person. */
-const months = new Map<string, { at: number; lists: Record<'show' | 'movie', Upcoming[]>; missing: boolean; busy: Promise<void> | null }>();
+const months = new Map<string, { at: number; lists: Record<'show' | 'movie', Upcoming[]>; missing: boolean; busy: Promise<unknown> | null }>();
 
 /** Whole weeks with the month in them, the first one from now being 0. */
-export async function month(offset: number, sections: string[], hasMovies: boolean): Promise<{ days: MonthDay[]; missing: boolean }> {
+export async function month(offset: number, sections: string[], hasMovies: boolean): Promise<{ days: MonthDay[]; missing: boolean; busy: '' | 'new' | 'again' }> {
 	const now = new Date();
 	const first = new Date(now.getFullYear(), now.getMonth() + offset, 1);
 	const at = (day: number) => new Date(first.getFullYear(), first.getMonth(), day);
@@ -167,17 +172,18 @@ export async function month(offset: number, sections: string[], hasMovies: boole
 	for (const old of months.keys()) if (months.size > 30) months.delete(old);
 	if (Date.now() - kept.at > (kept.missing ? 60_000 : KEPT)) {
 		kept.busy ??= (async () => {
-			const [shows, films] = await Promise.allSettled([episodes(at(1 - before), at(1 - before + length)), movies(at(1 - before), at(1 - before + length))]);
-			if (shows.status === 'fulfilled') kept.lists.show = shows.value;
-			if (films.status === 'fulfilled') kept.lists.movie = films.value;
+			const [from, to] = [at(1 - before), at(1 - before + length)];
+			// Each as soon as it is there, so one that hangs doesn't keep the other back.
+			const [shows, films] = await Promise.allSettled([episodes(from, to).then((l) => (kept.lists.show = l)), movies(from, to).then((l) => (kept.lists.movie = l))]);
 			Object.assign(kept, { at: Date.now(), missing: shows.status === 'rejected' || films.status === 'rejected' });
 			void knowRuns([...new Set(kept.lists.show.flatMap((u) => u.tmdb || []))], 0, true);
 		})().finally(() => (kept.busy = null));
-		await kept.busy;
+		// Older answers show right away.
+		if (!kept.at) await Promise.race([kept.busy, new Promise((r) => setTimeout(r, WAIT))]);
 	}
 	const days = Array.from({ length }, (_, i) => at(1 - before + i));
 	return {
-		missing: kept.missing,
+		missing: kept.missing, busy: !kept.busy ? '' : kept.at ? 'again' : 'new',
 		days: fill([...kept.lists.show, ...kept.lists.movie], days, sections, hasMovies).map((d, i) => ({
 			...d, today: days[i].toDateString() === now.toDateString(), past: +days[i] < +startOfDay(), out: days[i].getMonth() !== first.getMonth(),
 			long: days[i].toLocaleDateString('en-US', { weekday: 'long' }), date: days[i].toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
@@ -203,14 +209,15 @@ function fill(list: Upcoming[], dates: Date[], sections: string[], hasMovies: bo
 			short: i === 0 ? 'Today' : date.toLocaleDateString('en-US', { weekday: 'short' }),
 			number: date.getDate(),
 			date: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-			found: [] as { u: Upcoming; last: number; lacking: boolean; item: ReturnType<typeof findByGuid> }[]
+			found: [] as { u: Upcoming; last: number; lacking: boolean; item: Item | undefined }[]
 		};
 	});
 	for (const u of [...list].sort((a, b) => a.at - b.at)) {
 		const day = days.find((d) => u.at >= d.start && u.at < d.end);
 		if (!day) continue;
-		const item = findByGuid(u.kind, u.guid, sections);
-		if (!item && (u.kind === 'show' || !hasMovies || isHere('movie', u.guid))) continue;
+		const here = u.known ? movieHere([u.guid, ...(u.known.imdb ? [`imdb://${u.known.imdb}`] : [])], u.known.titles, u.known.year, sections) : findByGuid(u.kind, u.guid, sections);
+		if (here === 'hidden' || (!here && (u.kind === 'show' || !hasMovies))) continue;
+		const item = here;
 		// A daily show or a double episode is one line, not several.
 		const same = day.found.find((f) => f.u.kind === u.kind && f.u.guid === u.guid);
 		if (same) {

@@ -3,6 +3,7 @@ import { inActivity, mayManage, queueOf } from '#lib/rights.ts';
 import { attentionCount } from '#lib/server/attention.ts';
 import { DEMO, EXAMPLE, LOCAL_LOGIN } from '#lib/server/env.ts';
 import { settingUp } from '#lib/server/first.ts';
+import { calendarReady } from '#lib/server/services/calendar.ts';
 import { connection, mediaServer, serverName } from '#lib/server/services/connections.ts';
 import { historyReady } from '#lib/server/services/history.ts';
 import { mediaReady } from '#lib/server/services/media.ts';
@@ -22,11 +23,13 @@ export const load: LayoutServerLoad = ({ locals }) => {
 	const apps = locals.user !== null && tilesFor(locals.user).length > 0;
 	const on = libraryOn();
 	const shelves = (on.movie && mayManage(locals.rights, 'movie')) || (on.tv && mayManage(locals.rights, 'tv'));
+	const calendar = locals.user !== null && calendarReady();
 	const activity = inActivity(admin, locals.rights);
 	return {
 		site: appearance(), iconVersion: iconVersion(), user: locals.user && { name: locals.user.name, email: locals.user.email }, admin, manages: locals.manages, rights: locals.rights, shelves, requests, apps,
 		/** Activity, and whether they also have the downloads there. */
 		activity, queue: queueOf(admin, locals.rights).length > 0,
+		calendar,
 		tv: locals.rights.includes('tv') && connection('opendvr') !== null,
 		analytics: locals.rights.includes('analytics') && (on.movie || on.tv || historyReady()),
 		attention: activity ? attentionCount(locals) : 0,

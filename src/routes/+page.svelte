@@ -105,10 +105,10 @@
 				<Row title="Recorded from TV" cards={data.tv} wide />
 				{#if data.rights.includes('tv')}<div class="pad"><a class="txt" href="/activity/tv">Record or cancel</a></div>{/if}
 			</section>
-		{:else if id === 'week' && (data.week.length || data.weekProblem)}
+		{:else if id === 'week' && (data.calendar || data.weekProblem)}
 			<section class="pad">
 				<h2 class="line"><a class="cal" href="/calendar">Calendar<span>Whole month</span></a></h2>
-				{#if data.weekProblem}<p class="soft">{data.weekProblem}</p>{/if}
+				{#if data.weekProblem}<p class="soft">{data.weekProblem}</p>{:else if !data.week.length}<p class="soft">Nothing new this week.</p>{/if}
 				{#if data.week.length}<div class="strip phone-only" role="group" aria-label="Days">
 					{#each data.week as d (d.date)}
 						<button class={{ some: d.items.length }} aria-pressed={d.date === shown} aria-label="{d.name}, {d.date}, {d.items.length || 'nothing'} new" onclick={() => { picked = d.date; allOfDay = false; }}>

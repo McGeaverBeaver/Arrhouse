@@ -28,7 +28,8 @@
 	/** Before anything is typed, the genres are there to choose from. */
 	let genres = $state.raw<Record<'movie' | 'tv', { id: number; name: string }[]> | null>(null);
 	let kind = $state<'movie' | 'tv'>('movie');
-	const choosing = $derived(open && text === '' && genres !== null && genres.movie.length + genres.tv.length > 0);
+	const some = $derived(genres !== null && genres.movie.length + genres.tv.length > 0);
+	const choosing = $derived(open && text === '' && genres !== null && (some || page.data.calendar));
 	function offer() {
 		open = true;
 		if (!genres) void fetch('/search/genres', { redirect: 'error' }).then((r) => (r.ok ? r.json() : null)).then((got) => (genres = got), () => {});
@@ -188,8 +189,9 @@
 	{#if choosing && genres}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div id="suggestions" class="pick" style:max-height="{room}px" onmousedown={(e) => e.preventDefault()} onkeydown={(e) => { if (e.key === 'Escape') { e.preventDefault(); input?.focus(); close(); } }}>
-			<div class="switcher">{#each [['movie', 'Movies'], ['tv', 'TV shows']] as const as [k, label] (k)}<button type="button" aria-pressed={kind === k} onclick={() => (kind = k)}>{label}</button>{/each}</div>
-			<div>{#each genres[kind] as g (g.id)}<a href="/browse/popular?kind={kind}&genre={g.id}" style:--tone={toneOf(g.id)} data-sveltekit-preload-data="off" onclick={close}>{g.name}</a>{/each}</div>
+			{#if page.data.calendar}<a class="cal" href="/calendar" onclick={close}>Calendar</a>{/if}
+			{#if some}<div class="switcher">{#each [['movie', 'Movies'], ['tv', 'TV shows']] as const as [k, label] (k)}<button type="button" aria-pressed={kind === k} onclick={() => (kind = k)}>{label}</button>{/each}</div>
+			<div>{#each genres[kind] as g (g.id)}<a href="/browse/popular?kind={kind}&genre={g.id}" style:--tone={toneOf(g.id)} data-sveltekit-preload-data="off" onclick={close}>{g.name}</a>{/each}</div>{/if}
 		</div>
 	{/if}
 	{#if shown}
@@ -300,6 +302,11 @@
 	.switcher [aria-pressed='true'] {
 		background: rgb(255 255 255 / 0.12);
 		color: var(--ink);
+	}
+	.pick .cal {
+		float: right;
+		background: none;
+		color: var(--soft);
 	}
 	.pick div:last-child {
 		display: flex;

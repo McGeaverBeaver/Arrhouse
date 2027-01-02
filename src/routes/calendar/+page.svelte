@@ -16,7 +16,7 @@
 	let picked = $state({ offset: 0, date: '' });
 	let coming = $state.raw<Coming | null>(null);
 	// Somebody may leave it open for days.
-	live(() => !data.offset, 600);
+	live(() => data.busy !== '' || !data.offset, () => (data.busy ? 3 : 600));
 	const days = $derived(data.days.map((d) => ({ ...d, items: d.items.filter((u) => kind === 'all' || u.kind === kind) })));
 	const mine = $derived(days.filter((d) => !d.out));
 	const shown = $derived((picked.offset === data.offset && days.find((d) => d.date === picked.date)) || mine.find((d) => d.today) || mine.find((d) => d.items.length) || mine[0]);
@@ -52,7 +52,7 @@
 		</div>
 		<div class="kinds" role="group" aria-label="What to show">{#each KINDS as [id, name] (id)}<button aria-pressed={kind === id} onclick={() => (kind = id)}>{name}</button>{/each}</div>
 	</div>
-	{#if data.missing}<p class="warn">Something may be missing here. Please try again in a few minutes.</p>{/if}
+	{#if data.missing}<p class="warn">Something may be missing here. Please try again in a few minutes.</p>{:else if data.busy === 'new'}<p class="soft" role="status">Still loading…</p>{/if}
 	<div class={['both', navigating.to?.url.pathname === '/calendar' && 'busy']}>
 		<div class="month" role="group" aria-label="Days" ontouchstart={(e) => (from = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null)} ontouchend={lift}>
 			{#each days.slice(0, 7) as d (d.long)}<div class="w" aria-hidden="true">{d.long.slice(0, 3)}</div>{/each}
