@@ -1,3 +1,4 @@
+import { holdBefore } from './seerr-before.js';
 import { createCipheriv, createDecipheriv, randomBytes, scrypt, type ScryptOptions } from 'node:crypto';
 import { promisify } from 'node:util';
 import { gunzip, gzip } from 'node:zlib';
@@ -100,7 +101,7 @@ export const TABLES: Record<string, Record<string, Check>> = {
 	bells: { user_id: text(500), kind: oneOf(['movie', 'tv']), tmdb: id, title: text(), mark: (v) => Number.isSafeInteger(v) && (v as number) >= -3, made: whole },
 	followed: { series: id, name: text(), since: like(/^\d{4}-\d\d-\d\d$/), checked: whole, problem: text() },
 	followed_movies: { movie: id },
-	seerr_before: { account: id, permissions: whole, given: orNull(whole) },
+	seerr_before: { account: id, who: text(), permissions: whole, given: orNull(whole) },
 	reminders: { request: whole, title: like(/^(movie|tv)-\d+$/), at: whole },
 	audit: { id, at: whole, who: text(), action: text() }
 };
@@ -296,6 +297,7 @@ export function putBack(c: Contents, also: () => void) {
 			const pushKey = getSetting('push_public');
 			// What was removed here since the backup stays away, so these are added to it.
 			const dealt = (db.prepare('SELECT movie FROM followed_movies').all() as { movie: number }[]).map((r) => r.movie);
+			const hold = holdBefore();
 			for (const table of [...Object.keys(TABLES).reverse(), 'sessions', 'items', 'sees', 'tests']) db.exec(`DELETE FROM ${table}`);
 			const names = (db.prepare('SELECT name FROM settings').all() as { name: string }[]).map((s) => s.name);
 			for (const name of names) if (SETTINGS.some(([which]) => which.test(name)) || name.startsWith('secret:')) setSetting(name, '');
@@ -313,8 +315,7 @@ export function putBack(c: Contents, also: () => void) {
 			db.exec('UPDATE bells SET mark = CASE WHEN mark IN (-1, -3) THEN -3 ELSE -2 END');
 			dropGone();
 			// A device that has notifications here goes on with them once the same person has signed in on it again.
-			// Seerr may have been changed since, by this app too.
-			db.exec('UPDATE seerr_before SET given = NULL');
+			hold();
 			db.exec(getSetting('push_public') === pushKey ? "UPDATE pushes SET session = ''" : 'DELETE FROM pushes');
 			also();
 		});

@@ -64,7 +64,7 @@ export interface Request {
 	languageProfileId?: number | null;
 	tags?: number[] | null;
 }
-export interface Account { id: number; email: string; plexId?: number | null; plexUsername?: string | null; jellyfinUserId?: string | null; jellyfinUsername?: string | null; username?: string | null; displayName?: string; permissions: number }
+export interface Account { id: number; email: string; plexId?: number | null; plexUsername?: string | null; jellyfinUserId?: string | null; jellyfinUsername?: string | null; username?: string | null; displayName?: string; createdAt?: string; permissions: number }
 interface Result {
 	id: number;
 	popularity?: number;
@@ -936,24 +936,24 @@ export async function asOne<T>(work: () => Promise<T>): Promise<T> {
 export interface Before { permissions: number; given: number | null }
 /**
  * Makes one account's permissions fit the rules, or gives back what it had when there are none. `keep` stores what was
- * there before the first change. False when nothing had to change.
+ * there before the first change. Nothing can be changed for somebody who is above the rules.
  */
-export async function givePermissions(account: number, rules: Rules | null, kept: Before | undefined, keep: (was: Before) => void): Promise<boolean> {
+export async function givePermissions(account: number, rules: Rules | null, kept: Before | undefined, keep: (was: Before) => void): Promise<'changed' | 'same' | 'above'> {
 	const at = `/user/${account}/settings/permissions`;
 	const { permissions: now } = await call<{ permissions: number }>(at);
-	if (isAboveRules(now)) return false;
+	if (isAboveRules(now)) return 'above';
 	const before = kept ? followed(kept.permissions, kept.given, now) : now;
 	const wanted = rules ? permissionsFor(now, before, rules) : givenBack(now, before);
 	if (wanted === now) {
 		if (kept && (kept.permissions !== before || kept.given !== now)) keep({ permissions: before, given: now });
-		return false;
+		return 'same';
 	}
 	// Seerr may take it and not get to say so.
 	keep({ permissions: before, given: null });
 	await call(at, {}, { method: 'POST', body: { permissions: wanted } });
 	keep({ permissions: before, given: wanted });
 	accountsKept.clear();
-	return true;
+	return 'changed';
 }
 
 /**

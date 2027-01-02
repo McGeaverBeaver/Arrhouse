@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import type { RequestCard } from './types.js';
 	import EndRequest from './EndRequest.svelte';
 	import { keep } from './keep.ts';
@@ -9,6 +10,8 @@
 	import SomeSeasons from './SomeSeasons.svelte';
 	import StatusLine from './StatusLine.svelte';
 	let { r, who = false, actions = false }: { r: RequestCard; who?: boolean; actions?: boolean } = $props();
+	/** The same list shows again after a button. */
+	const at = $derived(page.url.pathname === '/requests' ? [...page.url.searchParams].filter(([k]) => !k.startsWith('/')).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join('') : '');
 	let ending = $state(false);
 	let choosing = $state(false);
 	let quality = $state('');
@@ -25,7 +28,7 @@
 		</span>
 	</a>
 	{#if actions && (r.canDecide || r.canRetry)}
-		<form method="POST" action="/requests?/decide" class="acts" {@attach keep}>
+		<form method="POST" action="/requests?/decide{at}" class="acts" {@attach keep}>
 			<input type="hidden" name="id" value={r.id} />
 			{#if r.canDecide}
 				{#if r.qualities.length > 1}
@@ -45,8 +48,8 @@
 	{:else if actions && r.canStop}
 		<button class="btn sec" aria-label="Cancel the request for {r.title}" onclick={() => (ending = true)}>Cancel request</button>
 	{:else if actions && r.canCancel}
-		{#if r.waits}<Remind id={r.id} title={r.title} waits={r.waits} to="/requests" />{/if}
-		<form method="POST" action="/requests?/cancel" {@attach keep}>
+		{#if r.waits}<Remind id={r.id} title={r.title} waits={r.waits} to="/requests" {at} />{/if}
+		<form method="POST" action="/requests?/cancel{at}" {@attach keep}>
 			<input type="hidden" name="id" value={r.id} />
 			{#if r.started}<Remove title={r.title} what="Cancel request" ask="Stop and cancel" words />
 			{:else}<button class="txt" aria-label="Cancel the request for {r.title}">Cancel request</button>{/if}

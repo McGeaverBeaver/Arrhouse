@@ -39,6 +39,11 @@ const ask = (...seasons: number[]) => {
 	return friend.go('/title/tv-502?/request', { method: 'POST', body: form, headers: { origin: app.url } });
 };
 const dana = () => seerrState.users[1];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const PW = 'a long password here';
+const backup = async (v: Visitor) => { const b = new FormData(); b.set('password', PW); b.set('again', PW); const r = await fetch(`${v.base}/manage/backup/file`, { method: 'POST', body: b, redirect: 'manual', headers: { origin: v.base, cookie: [...v.cookies].map(([k, x]) => `${k}=${x}`).join('; ') } }); return Buffer.from(await r.arrayBuffer()); };
+const restore = async (bytes: Buffer) => { const f = () => new File([new Uint8Array(bytes)], 'x.arrhouse'); const c = await owner.post('/manage/backup?/check', { file: f(), password: PW }); const inputs = Object.fromEntries([...c.html.matchAll(/<input[^>]*type="hidden"[^>]*name="([^"]+)"[^>]*value="([^"]*)"/g)].map((m) => [m[1], m[2]])); const d = await owner.post('/manage/backup?/restore', { ...inputs, file: f(), password: PW }); await sleep(1500); return [c.status, d.status]; };
+const signIn = async () => { owner = new Visitor(app.url); await owner.post('/auth/local', { code: app.code() }); [friend, boss] = [await as(PEOPLE.friend), await as(PEOPLE.admin)]; await reload(); };
 /** Nothing was asked for, and the limits stay. */
 const clear = async () => {
 	Object.assign(seerrState, { requests: [], media: seerrState.media.filter((m) => m.tmdbId !== 502) });
@@ -157,6 +162,73 @@ it('says and keeps the limit in the settings', async () => {
 	expect(wordsOf((await owner.go('/manage/people')).html)).toContain('At most 3 movies, 4 seasons of one show approved automatically in 14 days');
 });
 
+/** A backup without `seerr_before`, as 1.0.90 and older make it: nothing was held back in Seerr then. */
+it('gives back what somebody had, also after a backup from before 1.0.91 was put back', { timeout: 60_000 }, async () => {
+	await everyone({ showMax: '' });
+	const before = await backup(owner);
+	await everyone();
+	expect(dana().permissions & AUTO_TV).toBe(0);
+	await restore(before);
+	await signIn();
+	await everyone();
+	// Dana never needed approval for the first two seasons.
+	const first = said(await ask(1));
+	await everyone({ showMax: '' });
+	expect([first, dana().permissions]).toEqual(['Requested and approved.', 32 | 128]);
+});
+/** A new Seerr counts its accounts from one again. */
+it('gives nobody what another person had in another Seerr', { timeout: 60_000 }, async () => {
+	await everyone();
+	const [o, d, sam] = seerrState.users;
+	seerrState.users.splice(0, 9, o, { ...sam, id: 2, permissions: 32 }, { ...d, id: 3, permissions: 32 | 128 });
+	await owner.post('/manage?/save', { id: 'seerr', url: s.seerr.replace('127.0.0.1', 'localhost'), key: KEYS.seerr });
+	await everyone();
+	await everyone({ showMax: '' });
+	expect(seerrState.users.map((u) => [u.displayName, u.permissions])).toEqual([['Owner', 2], ['Sam', 32], ['Dana', 32 | 128]]);
+});
+it('gives it back to who managed requests in Seerr for a while', async () => {
+	await everyone();
+	dana().permissions |= 16;
+	await reload();
+	await everyone({ showMax: '' });
+	dana().permissions &= ~16;
+	await reload();
+	await everyone({ showMax: '' });
+	expect(dana().permissions).toBe(32 | 128);
+});
+it('knows another Seerr by when its accounts were made, and the same one after it moved', async () => {
+	Object.assign(dana(), { createdAt: '2026-01-02T03:04:05.000Z' });
+	await everyone();
+	await ask(1);
+	// The same number and the same person, who needs approval there.
+	const here = { ...dana() };
+	Object.assign(dana(), { permissions: 32, createdAt: '2026-09-09T09:09:09.000Z' });
+	await owner.post('/manage?/save', { id: 'seerr', url: s.seerr.replace('127.0.0.1', 'localhost'), key: KEYS.seerr });
+	await everyone({ showMax: '' });
+	expect(dana().permissions).toBe(32);
+	// Back again, with another email address.
+	Object.assign(dana(), here, { plexUsername: 'dana' });
+	await reload();
+	await everyone();
+	await everyone({ showMax: '' });
+	expect(dana().permissions).toBe(32 | 128);
+});
+it('keeps what it knows from before this version', async () => {
+	sql(`DROP TABLE seerr_before; CREATE TABLE seerr_before (account INTEGER PRIMARY KEY, permissions INTEGER NOT NULL); INSERT INTO seerr_before VALUES (2, ${32 | 128})`);
+	dana().permissions = 32 | 256;
+	await app.stop();
+	await app.start({ LOCAL_LOGIN: 'true' });
+	await reload();
+	await everyone({ showMax: '' });
+	expect(dana().permissions).toBe(32 | 128);
+});
+it('tells the parts of a show apart in the list for everyone', async () => {
+	await ask();
+	const list = wordsOf((await friend.go('/requests')).html);
+	expect(list).toMatch(/Harbourmouth\s*Seasons 1 and 2 · Asked for by you/);
+	expect(list).toMatch(/Harbourmouth\s*Seasons 3 and 4 · Asked for by you/);
+});
+
 it('reminds the admins after three days, and not again for three more', async () => {
 	const file = join(app.config, 'pushed.txt');
 	writeFileSync(file, '');
@@ -265,6 +337,9 @@ it.skipIf(!CHROME).for([1440, 390, 320])('shows all numbers and the reminder, %i
 		await title.getByRole('button', { name: /^Remind the admins/ }).click();
 		await title.getByText('Reminder sent today').waitFor();
 		const list = await open(friend, '/requests?show=mine');
+		await list.getByRole('button', { name: /^Cancel the request/ }).last().click();
+		await list.getByText('Request cancelled.').waitFor();
+		expect(new URL(list.url()).searchParams.get('show')).toBe('mine');
 		if (process.env.SHOTS) await list.screenshot({ path: `${process.env.SHOTS}/mine-${width}.png` });
 	} finally {
 		await browser.close();

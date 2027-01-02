@@ -177,7 +177,7 @@ CREATE TABLE IF NOT EXISTS tv_requests (
 	changed INTEGER NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS seerr_before (account INTEGER PRIMARY KEY, permissions INTEGER NOT NULL, given INTEGER);
+CREATE TABLE IF NOT EXISTS seerr_before (account INTEGER NOT NULL, who TEXT NOT NULL DEFAULT '', permissions INTEGER NOT NULL, given INTEGER, PRIMARY KEY (account, who));
 
 CREATE TABLE IF NOT EXISTS reminders (request INTEGER PRIMARY KEY, title TEXT NOT NULL, at INTEGER NOT NULL);
 
@@ -384,7 +384,13 @@ if (!(db.prepare("SELECT 1 FROM pragma_table_info('approvals') WHERE name = 'tmd
 	db.exec('ALTER TABLE approvals ADD COLUMN tmdb INTEGER NOT NULL DEFAULT 0');
 	db.exec("ALTER TABLE approvals ADD COLUMN seasons TEXT NOT NULL DEFAULT '[]'");
 }
-if (!(db.prepare("SELECT 1 FROM pragma_table_info('seerr_before') WHERE name = 'given'").get())) db.exec('ALTER TABLE seerr_before ADD COLUMN given INTEGER');
+if (!(db.prepare("SELECT 1 FROM pragma_table_info('seerr_before') WHERE name = 'who'").get()))
+	db.exec(`BEGIN;
+		ALTER TABLE seerr_before RENAME TO seerr_before_old;
+		CREATE TABLE seerr_before (account INTEGER NOT NULL, who TEXT NOT NULL DEFAULT '', permissions INTEGER NOT NULL, given INTEGER, PRIMARY KEY (account, who));
+		INSERT INTO seerr_before (account, permissions) SELECT account, permissions FROM seerr_before_old;
+		DROP TABLE seerr_before_old;
+		COMMIT;`);
 if (!(db.prepare("SELECT 1 FROM pragma_table_info('episode_requests') WHERE name = 'whole'").get())) db.exec('ALTER TABLE episode_requests ADD COLUMN whole INTEGER NOT NULL DEFAULT 0');
 
 const getStmt = db.prepare('SELECT value FROM settings WHERE name = ?');

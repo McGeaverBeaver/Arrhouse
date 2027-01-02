@@ -360,7 +360,11 @@ export const isAwaited = (r: Request) => isActive(r) || isLanding(r);
 /** One card per title that someone is still waiting for, with everyone who asked for it. */
 export async function activeCards(asker: Asker, sections: string[], admin: boolean, most: number): Promise<{ list: RequestCard[]; total: number }> {
 	const titles = new Map<string, Request[]>();
-	for (const r of allRequests().filter(isAwaited)) titles.set(`${r.type}-${r.media.tmdbId}`, [...(titles.get(`${r.type}-${r.media.tmdbId}`) ?? []), r]);
+	for (const r of allRequests().filter(isAwaited)) {
+		// Some seasons can be on their way while the others still wait.
+		const key = `${slugOf(r)}${r.type === 'tv' && isPending(r) ? ' waits' : ''}`;
+		titles.set(key, [...(titles.get(key) ?? []), r]);
+	}
 	const groups = [...titles.values()]
 		// Those are right above, with their buttons.
 		.filter((all) => !admin || !all.every(isPending))
@@ -370,8 +374,10 @@ export async function activeCards(asker: Asker, sections: string[], admin: boole
 	const hear = admin ? await listeners() : new Set<number>();
 	const list = made.map((card) => {
 		const all = groups.find((g) => g[0].r.id === card.id)!.map((g) => g.r);
+		// Cancelling is for the whole title.
+		const whole = allRequests().filter((r) => isAwaited(r) && slugOf(r) === slugOf(all[0]));
 		const alone = new Set(all.map((r) => r.requestedBy.id)).size === 1;
-		return { ...card, part: alone ? part(all) : '', who: whoAsked(all, asker), canCancel: false, canDecide: false, canStop: admin && all.every(canStop) ? slugOf(all[0]) : '', hears: all.every((r) => hear.has(r.requestedBy.id)) };
+		return { ...card, part: alone ? part(all) : '', who: whoAsked(all, asker), canCancel: false, canDecide: false, canStop: admin && whole.every(canStop) ? slugOf(all[0]) : '', hears: whole.every((r) => hear.has(r.requestedBy.id)) };
 	});
 	return { list, total: groups.length };
 }

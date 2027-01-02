@@ -3,8 +3,9 @@ import type { Leave, Role, Room, Rules } from '#lib/types.ts';
 import { LEAVES } from '#lib/types.ts';
 import { db, getSetting, setSetting } from './db.js';
 import { approvesItself, followed, isAboveRules, permissionsFor, ruleOf } from './services/permissions.js';
+import { anyBefore, beforeOf, forgetBefore, keepBefore, nameBefore } from './seerr-before.js';
 import { sharesKnown } from './services/media.js';
-import { accountFor, accounts, givePermissions, seerrReady, type Account, type Before, type Kind } from './services/seerr.js';
+import { accountFor, accounts, givePermissions, seerrReady, type Account, type Kind } from './services/seerr.js';
 import { plural } from './text.js';
 
 /** What an admin lets people do: one set for everyone, and another one for whoever needs it. Admins themselves have no limits. */
@@ -72,7 +73,6 @@ export function used(userId: string, kind: Kind, days: number): number {
 	return row.n;
 }
 
-const before = (account: number) => db.prepare('SELECT permissions, given FROM seerr_before WHERE account = ?').get(account) as Before | undefined;
 /**
  * How a request stands. `itself` is for when it can go through without an admin: by the rules here, or by what Seerr said
  * before this app took that over. `held` is for when not everything does. Then this app decides which part.
@@ -80,7 +80,7 @@ const before = (account: number) => db.prepare('SELECT permissions, given FROM s
 export function standing(user: { role: Role; id: string }, account: Account, kind: Kind): { itself: boolean; held: boolean } {
 	if (user.role === 'admin' || isAboveRules(account.permissions)) return { itself: true, held: false };
 	const { leave, held } = ruleOf(rulesFor(user), kind);
-	const was = before(account.id);
+	const was = beforeOf(account);
 	return { itself: leave === 'auto' || (leave === 'seerr' && approvesItself(was ? followed(was.permissions, was.given, account.permissions) : account.permissions, kind)), held };
 }
 
@@ -131,30 +131,35 @@ const stricter = (a: Rules, b: Rules): Rules => {
 export async function agreeWithSeerr(only?: number): Promise<{ changed: number; failed: number }> {
 	const done = { changed: 0, failed: 0 };
 	if (!seerrReady()) return done;
-	const kept = new Map((db.prepare('SELECT account, permissions, given FROM seerr_before').all() as unknown as (Before & { account: number })[]).map(({ account, ...was }) => [account, was]));
 	const people = (db.prepare("SELECT id, name, email, role, rules FROM users WHERE role != 'admin'").all() as unknown as Person[]).map((p) => ({ p, rules: rulesFor(p) }));
-	if (!kept.size && !people.some((x) => decides(x.rules))) return done;
+	if (!anyBefore() && !people.some((x) => decides(x.rules))) return done;
 	const wanted = new Map<number, Rules>();
 	for (const { p, rules } of people) {
 		const account = await accountFor(p);
 		if (account) wanted.set(account.id, wanted.has(account.id) ? stricter(wanted.get(account.id)!, rules) : rules);
 	}
+	const list = new Map((await accounts()).map((a) => [a.id, a]));
+	const kept = new Map([...list.values()].flatMap((a) => { const was = beforeOf(a); return was ? [[a.id, was] as const] : []; }));
 	const all = only === undefined ? new Set([...kept.keys(), ...[...wanted].filter(([, r]) => decides(r)).map(([id]) => id)]) : [only];
 	for (const id of all) {
 		const rules = wanted.get(id);
 		try {
+			const account = list.get(id);
+			if (!account) throw new Error('This account isn’t in Seerr.');
 			const was = kept.get(id);
+			if (was) nameBefore(account, was);
 			// Whose account it is can't be told right now, so their limits stay.
 			if (!rules && !sharesKnown()) continue;
 			if (!(rules && decides(rules)) && !was) continue;
 			// Most of them are fine as they are, and Seerr needn't be asked about each.
-			const now = only === undefined ? (await accounts()).find((a) => a.id === id)?.permissions : undefined;
+			const now = only === undefined ? account.permissions : undefined;
+			// Seerr approves everything for them anyway. What they had waits for when that ends.
+			if (now !== undefined && isAboveRules(now)) continue;
 			if (rules && decides(rules) && now !== undefined && (!was || was.given === now) && permissionsFor(now, was?.permissions ?? now, rules) === now) continue;
-			const did = await givePermissions(id, rules && decides(rules) ? rules : null, was, ({ permissions, given }) => {
-				db.prepare('INSERT INTO seerr_before (account, permissions, given) VALUES (?, ?, ?) ON CONFLICT (account) DO UPDATE SET permissions = excluded.permissions, given = excluded.given').run(id, permissions, given);
-			});
-			if (!(rules && decides(rules))) db.prepare('DELETE FROM seerr_before WHERE account = ?').run(id);
-			if (did) done.changed++;
+			const did = await givePermissions(id, rules && decides(rules) ? rules : null, was, (it) => keepBefore(account, it));
+			if (did === 'above') continue;
+			if (!(rules && decides(rules))) forgetBefore(account);
+			if (did === 'changed') done.changed++;
 		} catch (error) {
 			done.failed++;
 			console.error('Permissions in Seerr could not be changed:', error instanceof Error ? error.message : error);
