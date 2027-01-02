@@ -190,7 +190,7 @@ it('has a house full of made-up things, for the admin', async () => {
 	const v = await come();
 	const { html, status } = await v.go('/');
 	expect(status).toBe(200);
-	for (const words of ['The Long Tide', 'Your requests', 'Coming this week', 'Popular here', 'Demo']) expect(html).toContain(words);
+	for (const words of ['The Long Tide', 'Your requests', 'Calendar', 'Popular here', 'Demo']) expect(html).toContain(words);
 	expect(html).toMatch(/href="https:\/\/ca\.unraid\.net\/apps\/arrhouse-1qxsz3m0rir9o6"[^>]*>Get it on Unraid</);
 	expect(html).toMatch(/href="https:\/\/github\.com\/McGeaverBeaver\/Arrhouse#install"[^>]*>Other ways to install</);
 	// One episode of today is there already.
@@ -205,7 +205,9 @@ it('starts Home with the order chosen for the demo', async () => {
 	const v = await come();
 	const { html } = await v.go('/settings/home');
 	await leave(v);
-	const at = ['Your requests', 'Coming this week', 'New episodes', 'New movies', 'For you', 'Popular right now', 'Popular here', 'Recorded from TV'].map((name) => html.indexOf(`>${name}<`));
+	// The family's own calendar is an app in the menu.
+	const from = html.indexOf('>Your requests<');
+	const at = ['Your requests', 'Calendar', 'New episodes', 'New movies', 'For you', 'Popular right now', 'Popular here', 'Recorded from TV'].map((name) => html.indexOf(`>${name}<`, from));
 	expect(at.every((n, i) => n > (at[i - 1] ?? 0)), at.join()).toBe(true);
 });
 

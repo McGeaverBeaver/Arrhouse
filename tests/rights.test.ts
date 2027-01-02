@@ -153,8 +153,8 @@ it('shows a media manager their own kind of titles and downloads, and no more', 
 
 	await saveRole(['shows']);
 	expect((await crew.go('/')).html).not.toContain('href="/activity"');
-	expect((await crew.go('/title/201')).html).toMatch(/>\s*Manage\s*</);
-	expect((await crew.go('/title/101')).html).not.toMatch(/>\s*Manage\s*</);
+	expect((await crew.go('/title/201')).html).toMatch(/>\s*Manage show\s*</);
+	expect((await crew.go('/title/101')).html).not.toMatch(/>\s*Manage (movie|show)\s*</);
 	expect(wordsOf((await crew.go('/library')).html)).not.toContain('Radarr');
 	await saveRole([]);
 	expect((await crew.go('/')).html).not.toMatch(/href="\/(activity|library)/);

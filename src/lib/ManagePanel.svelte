@@ -7,7 +7,7 @@
 	import ManageHave from './ManageHave.svelte';
 	import ManageSheet from './ManageSheet.svelte';
 	/** What is needed most often. Everything else is in manage mode, on the page of the title. */
-	let { at, start, onclose }: { at: string; start?: Part; onclose: () => void } = $props();
+	let { at, cover = '', start, onclose }: { at: string; cover?: string; start?: Part; onclose: () => void } = $props();
 	const m = new Managing(untrack(() => at));
 	let view = $state.raw<View | null>(null);
 	let watched = $state('');
@@ -59,13 +59,13 @@
 		<div class="acts last">
 			<button class="btn pri" disabled={off} onclick={() => m.act('search', { do: t.kind === 'show' && t.missing ? 'missing' : 'search' })}>{m.busy === 'search' ? 'Starting…' : t.kind === 'show' && t.missing ? `Search for missing (${t.missing})` : 'Search'}</button>
 			{#if t.kind === 'movie'}<button class="btn sec" disabled={off} onclick={() => (view = { name: 'pick', part: {}, of: t.title })}>Pick a download</button>{/if}
-			<a class="btn sec" href={everything} data-sveltekit-preload-data="off">Manage everything</a>
+			<a class="btn sec" href={everything} data-sveltekit-preload-data="off">Manage {t.kind}</a>
 			<button class="btn danger" disabled={off} onclick={() => (view = { name: 'remove' })}>Remove</button>
 		</div>
 		<ManageHave {m} bind:season />
 	{/if}
 {/snippet}
-<ManageSheet {m} bind:view {home} href="/title/{at}" onclose={closed} />
+<ManageSheet {m} {cover} bind:view {home} href="/title/{at}" onclose={closed} />
 
 <style>
 	.set {

@@ -6,7 +6,7 @@
 	import TitleLink from './TitleLink.svelte';
 	import Toast from './Toast.svelte';
 	/** The popup of a title that is managed: one thing at a time. `home` is what it starts with and goes back to. */
-	let { m, view = $bindable(), home, href = '', onclose }: { m: Managing; view: View | null; home?: Snippet; /** The title's own page. */ href?: string; onclose: () => void } = $props();
+	let { m, view = $bindable(), home, href = '', cover = '', onclose }: { /** Its poster, when there is one. */ cover?: string; m: Managing; view: View | null; home?: Snippet; /** The title's own page. */ href?: string; onclose: () => void } = $props();
 
 	type Found = { list: string; total: number; releases: Release[] };
 	let found = $state.raw<Found | null>(null);
@@ -131,11 +131,13 @@
 					<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
 				</button>
 			{/if}
-			<h2 id="manage" bind:this={heading} tabindex="-1">{#if href && title && !view}<TitleLink {href} title={head} />{:else}{head}{/if}</h2>
+			{#if cover && !view}<img src={cover} alt="" width="74" height="111" />{/if}
+			<h2 id="manage" class={{ big: !view }} bind:this={heading} tabindex="-1">{#if href && title && !view}<TitleLink {href} title={head} />{:else}{head}{/if}</h2>
 			<button class="round" aria-label="Close" onclick={() => dialog?.close()}>
 				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
 			</button>
 		</div>
+		{#if home && title && view && !['gone', 'pick', 'past', 'fix', 'files', 'details'].includes(view.name) && !head.includes(title.title)}<p class="of">{title.title}</p>{/if}
 
 		{#if !view}{@render home?.()}
 		{:else if view.name === 'gone'}
@@ -296,6 +298,21 @@
 	.all > * {
 		max-width: 100%;
 		overflow-wrap: anywhere;
+	}
+	.of {
+		font-weight: 600;
+	}
+	.top img {
+		flex: none;
+		width: 74px;
+		height: auto;
+		margin-right: 6px;
+		border-radius: 8px;
+	}
+	.top .big {
+		align-self: center;
+		font-size: clamp(28px, 4vw, 34px);
+		line-height: 1.1;
 	}
 	.top {
 		width: 100%;

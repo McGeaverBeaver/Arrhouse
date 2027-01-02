@@ -50,7 +50,8 @@ const day = (at: number) => iso(at).slice(0, 10);
 
 /** Shows with new episodes this week, one of them already there today: the next episode of the last season, in how many days, and when. */
 const AIRING: Record<string, [next: number, days: number, hour: number]> = {
-	foxes: [6, 0, 19], maple: [5, 1, 20], signal: [4, 2, 21], kitchen: [7, 3, 20], radio: [5, 4, 22], snail: [9, 5, 18], ferry: [6, 0, 0]
+	foxes: [6, 0, 19], maple: [5, 1, 20], signal: [4, 2, 21], kitchen: [7, 3, 20], radio: [5, 4, 22], snail: [9, 5, 18], ferry: [6, 0, 0],
+	copper: [3, 3, 21], circus: [6, 6, 17], bearup: [8, 1, 19], weather: [5, 3, 18], clock: [3, 4, 21]
 };
 interface Episode { id: number; season: number; number: number; title: string; at: number }
 const episodeId = (t: Known, season: number, number: number) => (t.n + 1) * 10_000 + season * 100 + number;

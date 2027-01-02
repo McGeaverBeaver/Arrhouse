@@ -215,6 +215,9 @@ export function findByGuid(type: 'movie' | 'show', guid: string, sections: strin
 		.get(type, `% ${guid} %`, ...args) as unknown as Item | undefined;
 }
 
+/** Whether it is in any library, also one that isn't shared with the person who asks. */
+export const isHere = (type: 'movie' | 'show', guid: string) => !!db.prepare("SELECT 1 FROM items WHERE type = ? AND (' ' || guids || ' ') LIKE ? LIMIT 1").get(type, `% ${guid} %`);
+
 /** A show's number at TMDB by another number of it, as the library has it. Nothing says whether this person may see it. */
 export function tmdbOfShow(guid: string): number {
 	const show = db.prepare("SELECT guids FROM items WHERE type = 'show' AND (' ' || guids || ' ') LIKE ? LIMIT 1").get(`% ${guid} %`) as { guids: string } | undefined;

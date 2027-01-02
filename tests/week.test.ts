@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { App, Visitor, visible, wordsOf } from './app.ts';
 import { control, KEYS, PEOPLE, startStandIns, world } from './stand-ins.ts';
 
-/** Coming this week: the logos of channels, and what can be watched already. */
+/** The week on Home: the logos of channels, and what can be watched already. */
 const CHROME = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
 let s: Awaited<ReturnType<typeof startStandIns>>;
 let app: App;
@@ -21,10 +21,10 @@ const ep = (channel: string, extra: object = {}, show: object = {}) => ({
 const guide = async (list: object[]) => {
 	control.calendar = list;
 	await connect('sonarr');
-	await expect.poll(async () => (await owner.go('/')).html.includes('Coming this week</h2>')).toBe(true);
+	await expect.poll(async () => (await owner.go('/')).html.includes('href="/calendar"')).toBe(true);
 	await new Promise((r) => setTimeout(r, 400));
 	const { html } = await owner.go('/');
-	return visible(html).slice(visible(html).indexOf('Coming this week</h2>'));
+	return visible(html).slice(visible(html).indexOf('href="/calendar"'));
 };
 const logos = (html: string) => [...html.matchAll(/<img src="(\/img\/new\/channel\/[^"]+)" alt="([^"]+)" title="([^"]+)"/g)].map((m) => m.slice(1).join(' | '));
 const ready = (html: string) => wordsOf(html).includes('Ready to watch');

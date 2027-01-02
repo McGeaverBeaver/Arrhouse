@@ -36,6 +36,9 @@ export interface Day {
 	items: Coming[];
 }
 
+/** One of the days on the page of a month. */
+export interface MonthDay extends Day { /** "Friday". */ long: string; today: boolean; past: boolean; /** In the month before or after. */ out: boolean }
+
 /** Something that arrives this week: a line in the guide, and a preview. */
 export interface Coming {
 	kind: 'movie' | 'show';

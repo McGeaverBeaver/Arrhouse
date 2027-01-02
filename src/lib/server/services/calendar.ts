@@ -1,8 +1,8 @@
-import type { Coming, Day } from '#lib/types.ts';
+import type { Coming, Day, MonthDay } from '#lib/types.ts';
 import { toCard } from '../cards.js';
 import { connection } from './connections.js';
 import { getJson, join } from './http.js';
-import { arrivedAt, findByGuid, playUrl, tmdbOfShow } from './media.js';
+import { isHere, arrivedAt, findByGuid, playUrl, tmdbOfShow } from './media.js';
 import { networksOf } from './running.js';
 import { fromTmdb, knowRuns, picture, seerrReady } from './seerr.js';
 
@@ -135,7 +135,7 @@ export async function refreshCalendar() {
 		if (missing.length) again = setTimeout(() => void refreshCalendar(), 60_000).unref();
 		const list = results.flatMap((r, i) => {
 			if (r.status === 'fulfilled') return r.value;
-			console.error('Coming this week could not be updated:', r.reason instanceof Error ? r.reason.message : r.reason);
+			console.error('The calendar could not be updated:', r.reason instanceof Error ? r.reason.message : r.reason);
 			return cache.list.filter((u) => u.kind === kinds[i]);
 		});
 		cache = { at: Date.now(), list };
@@ -145,13 +145,60 @@ export async function refreshCalendar() {
 	return running;
 }
 
-/** Shows only appear if the person can already see them; new movies if they have any movie library. */
+// ---- A whole month.
+
+/** How far somebody can go, in months from now. */
+export const FAR = 24;
+const KEPT = 10 * 60_000;
+/** Everybody gets the same answers, so the services are asked once for each month and not for each person. */
+const months = new Map<string, { at: number; lists: Record<'show' | 'movie', Upcoming[]>; missing: boolean; busy: Promise<void> | null }>();
+
+/** Whole weeks with the month in them, the first one from now being 0. */
+export async function month(offset: number, sections: string[], hasMovies: boolean): Promise<{ days: MonthDay[]; missing: boolean }> {
+	const now = new Date();
+	const first = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+	const at = (day: number) => new Date(first.getFullYear(), first.getMonth(), day);
+	const before = first.getDay();
+	const length = Math.ceil((before + new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()) / 7) * 7;
+	const key = [first.getFullYear(), first.getMonth(), connection('sonarr')?.url, connection('radarr')?.url].join(' ');
+	const kept = months.get(key) ?? { at: 0, lists: { show: [], movie: [] }, missing: false, busy: null };
+	months.delete(key);
+	months.set(key, kept);
+	for (const old of months.keys()) if (months.size > 30) months.delete(old);
+	if (Date.now() - kept.at > (kept.missing ? 60_000 : KEPT)) {
+		kept.busy ??= (async () => {
+			const [shows, films] = await Promise.allSettled([episodes(at(1 - before), at(1 - before + length)), movies(at(1 - before), at(1 - before + length))]);
+			if (shows.status === 'fulfilled') kept.lists.show = shows.value;
+			if (films.status === 'fulfilled') kept.lists.movie = films.value;
+			Object.assign(kept, { at: Date.now(), missing: shows.status === 'rejected' || films.status === 'rejected' });
+			void knowRuns([...new Set(kept.lists.show.flatMap((u) => u.tmdb || []))], 0, true);
+		})().finally(() => (kept.busy = null));
+		await kept.busy;
+	}
+	const days = Array.from({ length }, (_, i) => at(1 - before + i));
+	return {
+		missing: kept.missing,
+		days: fill([...kept.lists.show, ...kept.lists.movie], days, sections, hasMovies).map((d, i) => ({
+			...d, today: days[i].toDateString() === now.toDateString(), past: +days[i] < +startOfDay(), out: days[i].getMonth() !== first.getMonth(),
+			long: days[i].toLocaleDateString('en-US', { weekday: 'long' }), date: days[i].toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
+		}))
+	};
+}
+/** Whether there is anything that knows what is coming. */
+export const calendarReady = () => !!(connection('sonarr') || connection('radarr'));
+
 export function week(sections: string[], hasMovies: boolean): Day[] {
-	const days = Array.from({ length: DAYS }, (_, i) => {
-		const date = startOfDay(i);
+	// All seven, so a phone can show the whole week, or none at all.
+	const days = fill(cache.list, Array.from({ length: DAYS }, (_, i) => startOfDay(i)), sections, hasMovies);
+	return days.some((d) => d.items.length) ? days : [];
+}
+
+/** Shows only appear if the person can already see them; new movies if they have any movie library, and never one from a library that isn't shared with them. */
+function fill(list: Upcoming[], dates: Date[], sections: string[], hasMovies: boolean): Day[] {
+	const days = dates.map((date, i) => {
 		return {
 			start: +date,
-			end: +startOfDay(i + 1),
+			end: +new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1),
 			name: i === 0 ? 'Today' : date.toLocaleDateString('en-CA', { weekday: 'long' }),
 			short: i === 0 ? 'Today' : date.toLocaleDateString('en-US', { weekday: 'short' }),
 			number: date.getDate(),
@@ -159,11 +206,11 @@ export function week(sections: string[], hasMovies: boolean): Day[] {
 			found: [] as { u: Upcoming; last: number; lacking: boolean; item: ReturnType<typeof findByGuid> }[]
 		};
 	});
-	for (const u of [...cache.list].sort((a, b) => a.at - b.at)) {
+	for (const u of [...list].sort((a, b) => a.at - b.at)) {
 		const day = days.find((d) => u.at >= d.start && u.at < d.end);
 		if (!day) continue;
 		const item = findByGuid(u.kind, u.guid, sections);
-		if (u.kind === 'show' ? !item : !hasMovies) continue;
+		if (!item && (u.kind === 'show' || !hasMovies || isHere('movie', u.guid))) continue;
 		// A daily show or a double episode is one line, not several.
 		const same = day.found.find((f) => f.u.kind === u.kind && f.u.guid === u.guid);
 		if (same) {
@@ -189,6 +236,5 @@ export function week(sections: string[], hasMovies: boolean): Day[] {
 			play: there ? playUrl(there.key) : ''
 		};
 	};
-	// All seven, so a phone can show the whole week, or none at all.
-	return days.some((d) => d.found.length) ? days.map(({ name, short, number, date, found }) => ({ name, short, number, date, items: found.map(entry) })) : [];
+	return days.map(({ name, short, number, date, found }) => ({ name, short, number, date, items: found.map(entry) }));
 }

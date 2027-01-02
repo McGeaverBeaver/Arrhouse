@@ -5,7 +5,7 @@ export const SECTIONS = {
 	episodes: 'New episodes',
 	forYou: 'For you',
 	tv: 'Recorded from TV',
-	week: 'Coming this week',
+	week: 'Calendar',
 	watched: 'Popular here',
 	popular: 'Popular right now',
 	genres: 'Genres'

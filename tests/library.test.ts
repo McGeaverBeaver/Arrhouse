@@ -428,7 +428,7 @@ see('filters, opens a title and adds one, on a phone too', async () => {
 	await page.getByRole('button', { name: 'Done' }).click();
 	expect(await genre.innerText()).toBe('2 genres');
 	await page.getByRole('button', { name: /^The Long Tide/ }).click();
-	await page.getByRole('link', { name: 'Manage everything' }).click();
+	await page.getByRole('link', { name: 'Manage movie' }).click();
 	await page.getByRole('button', { name: 'More for The Long Tide' }).click();
 	await page.getByRole('menuitem', { name: 'Rename files' }).click();
 	await page.getByText('New Name (2024).mkv').waitFor();

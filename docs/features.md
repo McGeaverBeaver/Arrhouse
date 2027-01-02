@@ -129,7 +129,7 @@ They come from the [file of people](https://developer.themoviedb.org/docs/daily-
 - **A small icon on the cover** says whether it's a movie or a TV show, wherever both can be.
 - **Popular here** shows what at least two people watched in the last 30 days, without who or how many.
 - With Plex, these need Tautulli to know what was watched. Jellyfin keeps that itself.
-- **Coming this week** comes from Sonarr and Radarr. **Ready to watch** means that Plex or Jellyfin has it already. It can take a few minutes to show up. An episode that isn't on yet gets it only when Sonarr has the episode too. The logos of channels come from TMDB through Seerr. Without Seerr, or without a logo, the name of the channel is there.
+- The **Calendar** on Home shows a week, from Sonarr and Radarr. Press it for the whole month, and go up to two years back or ahead. Arrhouse keeps each month for ten minutes, so turning pages doesn't ask Sonarr and Radarr every time. **Ready to watch** means that Plex or Jellyfin has it already. It can take a few minutes to show up. An episode that isn't on yet gets it only when Sonarr has the episode too. The logos of channels come from TMDB through Seerr. Without Seerr, or without a logo, the name of the channel is there.
 
 ## Apps and the menu
 
@@ -239,7 +239,7 @@ Changing many titles, searching for them or removing them can take long. That ru
 
 ## Managing a movie or show
 
-For admins, and for roles that manage movies or shows. Press **Manage** on a title's own page, and the page changes into a place to work on it. **Done** brings the normal page back.
+For admins, and for roles that manage movies or shows. Press **Manage movie** or **Manage show** on a title's own page, and the page changes into a place to work on it. **Done** brings the normal page back.
 
 - **Seasons** open to their episodes, with names, dates, and what is there, missing or downloading. The bookmark turns Monitored on or off for a season or an episode. Open an episode for its file and everything else you can do with it.
 - **Monitor** sets what is monitored in one step: all, future or missing episodes, the latest season, or nothing.

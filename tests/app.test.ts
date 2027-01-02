@@ -1721,27 +1721,27 @@ describe('managing a title', () => {
 });
 
 describe('home', () => {
-	const headings = (html: string) => ['New movies', 'New episodes', 'Coming this week'].map((t) => [t, wordsOf(html, '|').indexOf(`|${t}|`)] as const).sort((a, b) => a[1] - b[1]).map(([t]) => t);
+	const headings = (html: string) => ['New movies', 'New episodes', 'Calendar'].map((t) => [t, wordsOf(html, '|').indexOf(`|${t}|`)] as const).sort((a, b) => a[1] - b[1]).map(([t]) => t);
 
 	it('has a default order from the admin, and one of your own on top', async () => {
 		const friend = (await as(PEOPLE.friend)).v;
 		const admin = (await as(PEOPLE.admin)).v;
-		expect(headings((await friend.go('/')).html)).toEqual(['New movies', 'New episodes', 'Coming this week']);
+		expect(headings((await friend.go('/')).html)).toEqual(['New movies', 'New episodes', 'Calendar']);
 		expect((await friend.post('/settings/home?/order', { order: 'week,movies', for: 'everyone' })).status).toBe(403);
 
 		expect((await admin.post('/settings/home?/order', { order: 'week,episodes,nonsense,week', for: 'everyone' })).html).toContain('People who chose their own order keep it');
-		expect(headings((await friend.go('/')).html)).toEqual(['Coming this week', 'New episodes', 'New movies']);
+		expect(headings((await friend.go('/')).html)).toEqual(['Calendar', 'New episodes', 'New movies']);
 		await friend.post('/settings/home?/order', { order: 'episodes,movies,week', for: 'me' });
-		expect(headings((await friend.go('/')).html)).toEqual(['New episodes', 'New movies', 'Coming this week']);
-		expect(headings((await admin.go('/')).html)).toEqual(['Coming this week', 'New episodes', 'New movies']);
+		expect(headings((await friend.go('/')).html)).toEqual(['New episodes', 'New movies', 'Calendar']);
+		expect(headings((await admin.go('/')).html)).toEqual(['Calendar', 'New episodes', 'New movies']);
 		await friend.post('/settings/home?/order', { order: '', for: 'reset' });
-		expect(headings((await friend.go('/')).html)).toEqual(['Coming this week', 'New episodes', 'New movies']);
-		expect((await admin.go('/manage/changes')).html).toContain('Coming this week, New episodes');
+		expect(headings((await friend.go('/')).html)).toEqual(['Calendar', 'New episodes', 'New movies']);
+		expect((await admin.go('/manage/changes')).html).toContain('Calendar, New episodes');
 	});
 
 	it('lists what is coming like a TV guide, and keeps the rest for the preview', async () => {
 		const { page } = await as(PEOPLE.friend);
-		const guide = wordsOf(page.html.slice(page.html.indexOf('Coming this week</h2>')), '|').replace(/\|[\s|]*/g, '|');
+		const guide = wordsOf(page.html.slice(page.html.indexOf('href="/calendar"')), '|').replace(/\|[\s|]*/g, '|');
 		expect(guide).toMatch(/\d+:\d\d [AP]M\|Harbour TV\|Kitchen Rivals\|S2 E4 · The Long Way Round\|/);
 		// Two episodes on one evening are one line.
 		expect(guide).toContain('Maple Street|S2 E4–5|');

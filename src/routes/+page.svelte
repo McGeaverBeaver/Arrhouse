@@ -107,7 +107,7 @@
 			</section>
 		{:else if id === 'week' && (data.week.length || data.weekProblem)}
 			<section class="pad">
-				<h2 class="line">Coming this week</h2>
+				<h2 class="line"><a class="cal" href="/calendar">Calendar<span>Whole month</span></a></h2>
 				{#if data.weekProblem}<p class="soft">{data.weekProblem}</p>{/if}
 				{#if data.week.length}<div class="strip phone-only" role="group" aria-label="Days">
 					{#each data.week as d (d.date)}
@@ -362,7 +362,26 @@
 		text-shadow: 0 1px 10px rgb(0 0 0 / 0.55);
 	}
 	.line {
-		padding-bottom: 18px;
+		padding-bottom: 12px;
+	}
+	.cal {
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+		gap: 14px;
+	}
+	.cal span {
+		padding: 4px 13px;
+		border-radius: 99px;
+		background: var(--card2);
+		font-size: 15px;
+		font-weight: 600;
+		letter-spacing: 0;
+	}
+	@media (hover: hover) {
+		.cal:hover span {
+			background: #3a3a40;
+		}
 	}
 	.days {
 		display: grid;

@@ -66,7 +66,7 @@
 					{#if peek.href}<a class={['btn', peek.play || peek.request || peek.seasons ? 'sec' : 'pri']} href={peek.href}>{peek.more}</a>{/if}
 					{#if trailers.length}<Trailer keys={trailers} title={peek.title} />
 					{:else if looked}<a class="btn sec" href={findTrailer(peek.title, extras.year)} target="_blank" rel="noreferrer">Find a trailer</a>{/if}
-					{#if !missing && mayManage(page.data.rights, peek.kind === 'show' ? 'tv' : 'movie') && peek.href.startsWith('/title/')}<Manage at={peek.href.slice(7)} title={peek.title} />{/if}
+					{#if !missing && mayManage(page.data.rights, peek.kind === 'show' ? 'tv' : 'movie') && peek.href.startsWith('/title/')}<Manage at={peek.href.slice(7)} title={peek.title} cover={peek.poster} />{/if}
 				</div>
 				{#if peek.play && peek.href.startsWith('/title/')}<a class="txt" href="{peek.href}#report">Report a problem</a>{/if}
 			</div>

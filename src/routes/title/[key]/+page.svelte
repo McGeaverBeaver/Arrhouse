@@ -113,7 +113,7 @@
 			{#if series.value && missing}{#key data.item.key}<Series of={series.value.place} big />{/key}{/if}
 			{#if more?.trailers.length}<Trailer keys={more.trailers} title={t.title} label="Watch the trailer" big />
 			{:else}<a class="btn sec big" href={data.trailer} target="_blank" rel="noreferrer">Find a trailer</a>{/if}
-			{#if may}<a class="btn sec big" href="?manage" aria-label="Manage {t.title}" data-sveltekit-preload-data="off" data-sveltekit-replacestate data-sveltekit-reset="false">{@render sliders()}Manage</a>{/if}
+			{#if may}<a class="btn sec big" href="?manage" aria-label="Manage {data.show ? 'show' : 'movie'}: {t.title}" data-sveltekit-preload-data="off" data-sveltekit-replacestate data-sveltekit-reset="false">{@render sliders()}Manage {data.show ? 'show' : 'movie'}</a>{/if}
 			{#if data.canReport}{#key page.params.key}<Tell title={t.title} show={data.show} seasons={more?.seasons.filter((s) => s.url) ?? []} {form} />{/key}{/if}
 			{/if}
 		</div>

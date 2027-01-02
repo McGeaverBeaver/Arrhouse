@@ -512,9 +512,10 @@ it('says which episodes and movies of this week can be watched already', async (
 		expect(all['Signal Station']).toContain(`${PUBLIC}/web/#/details?id=`);
 		expect(all['Night Terror']).toContain(await keyOf('Night Terror'));
 		expect([all['Little Foxes'], all['Deep Field']]).toEqual(['', '']);
-		// Jellyfin keeps this movie from a child, so it isn't ready for them.
+		// Jellyfin keeps this movie from a child, so they don't see that it's here.
 		const kid = plays((await (await enter('kid')).v.go('/')).html);
-		expect(kid['Night Terror']).toBe('');
+		expect(kid['Night Terror']).toBeUndefined();
+		expect(kid['Deep Field']).toBe('');
 		// Nor is an episode that is kept from them, while they may see the rest of the show.
 		expect(kid['Signal Station']).toBe('');
 		expect(plays((await (await enter('dana')).v.go('/')).html)['Signal Station']).toBe(all['Signal Station']);

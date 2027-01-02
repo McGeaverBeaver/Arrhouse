@@ -164,7 +164,7 @@ const open = async (width: number, path: string) => {
 it.skipIf(!CHROME).for([1440, 390])('manages a show on its page, %i wide', async (width) => {
 	await using t = await open(width, '/title/201');
 	const { page, popup, errors } = t;
-	await page.getByRole('link', { name: 'Manage Kitchen Rivals' }).click();
+	await page.getByRole('link', { name: 'Manage show: Kitchen Rivals' }).click();
 	await page.waitForURL('**/title/201?manage');
 	await page.getByRole('button', { name: /^Season 1/ }).click();
 	await page.getByRole('button', { name: 'Salt and Smoke' }).click();
@@ -213,7 +213,7 @@ it.skipIf(!CHROME).for([1440, 390])('manages a show on its page, %i wide', async
 
 	await page.getByRole('link', { name: 'Done' }).click();
 	await page.waitForURL('**/title/201');
-	await page.getByRole('link', { name: 'Manage Kitchen Rivals' }).waitFor();
+	await page.getByRole('link', { name: 'Manage show: Kitchen Rivals' }).waitFor();
 	expect(errors).toEqual([]);
 });
 
@@ -282,8 +282,8 @@ it.skipIf(!CHROME)('keeps the popup short, and leads from there to everything', 
 	await popup.getByRole('button', { name: /^Quick manage/ }).click();
 	const quick = page.getByRole('dialog', { name: 'The Long Tide' }).last();
 	await quick.getByLabel('Monitored').waitFor();
-	expect((await quick.locator('.last').locator('button, a').allInnerTexts()).map((x) => x.trim())).toEqual(['Search', 'Pick a download', 'Manage everything', 'Remove']);
-	await quick.getByRole('link', { name: 'Manage everything' }).click();
+	expect((await quick.locator('.last').locator('button, a').allInnerTexts()).map((x) => x.trim())).toEqual(['Search', 'Pick a download', 'Manage movie', 'Remove']);
+	await quick.getByRole('link', { name: 'Manage movie' }).click();
 	await page.waitForURL(/\/title\/101\?manage/);
 	await page.getByRole('heading', { name: 'Settings' }).waitFor();
 	expect(await popup.count()).toBe(0);
