@@ -17,6 +17,8 @@ export function homeOrder(user: SessionUser) {
 }
 /** The favorites of this person, each with what its row can show and what they chose. */
 function favoriteRows(user: SessionUser, saved: string): FavoriteRow[] {
+	// Local login has no account to keep them for.
+	if (user.kind === 'local') return [];
 	return allFavorites(user.id).map((f) => {
 		const id: FavoriteId = `fav${f.id}`;
 		const { movie, tv, began, why } = kindsFor(f.page, f.query);

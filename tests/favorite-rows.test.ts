@@ -1,4 +1,6 @@
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { Server, type IncomingMessage, type ServerResponse } from 'node:http';
 import { chromium, type Browser } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
@@ -10,6 +12,7 @@ import { control, KEYS, PEOPLE, seerrState, startStandIns } from './stand-ins.ts
 let s: Awaited<ReturnType<typeof startStandIns>>;
 let app: App;
 let friend: Visitor;
+let local: Visitor;
 let boss: Visitor;
 let browser: Browser | undefined;
 const CHROME = ['/usr/bin/google-chrome', '/opt/google/chrome/chrome', '/usr/bin/chromium'].find((p) => existsSync(p));
@@ -73,6 +76,8 @@ beforeAll(async () => {
 	await v.post('/manage/sign-in?/save', { issuer: `${s.oidc}/application/o/home/`, clientId: 'home', secret: KEYS.oidc });
 	await v.post('/manage?/save', { id: 'plex', url: s.plex, key: KEYS.plex });
 	await v.post('/manage?/save', { id: 'seerr', url: s.seerr, key: KEYS.seerr });
+	await v.post('/manage?/save', { id: 'tautulli', url: s.tautulli, key: KEYS.tautulli });
+	local = v;
 	friend = await as(PEOPLE.friend);
 	boss = await as(PEOPLE.admin);
 	if (CHROME) browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--no-proxy-server'] });
@@ -204,6 +209,8 @@ it.skipIf(!CHROME)('is set with a switch and two boxes, where the last box turns
 		expect([await box('Movies').isChecked(), await box('TV shows').isChecked()]).toEqual([true, false]);
 		await box('Movies').click();
 		expect(await on.isChecked()).toBe(false);
+		// The box is gone, so the switch has the focus.
+		expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Show Evenings');
 		await on.check();
 		await box('TV shows').check();
 		await box('Movies').uncheck();
@@ -223,4 +230,75 @@ it.skipIf(!CHROME)('is set with a switch and two boxes, where the last box turns
 	} finally {
 		seerr.empty = false;
 	}
+});
+
+const sql = (q: string, ...v: string[]) => {
+	const db = new DatabaseSync(join(app.config, 'home.db'), { timeout: 5000 });
+	try {
+		db.prepare(q).run(...v);
+	} finally {
+		db.close();
+	}
+};
+
+const PW = 'a long password';
+const download = async (who: Visitor) => {
+	const body = new FormData();
+	for (const name of ['password', 'again']) body.append(name, PW);
+	const r = await fetch(`${who.base}/manage/backup/file`, { method: 'POST', body, redirect: 'manual', headers: { origin: who.base, cookie: [...who.cookies].map(([k, v]) => `${k}=${v}`).join('; ') } });
+	return new Uint8Array(await r.arrayBuffer());
+};
+const restore = async (to: App, bytes: Uint8Array<ArrayBuffer>) => {
+	const me = new Visitor(to.url);
+	await me.post('/auth/local', { code: to.code() });
+	expect((await me.post('/setup?step=restore&/check', { file: new File([bytes], 'x.arrhouse'), password: PW })).status).toBe(200);
+	expect((await me.post('/setup?step=restore&/restore', {})).status).toBe(200);
+};
+
+const rows = async (who: Visitor) => Object.fromEntries((await home(who)).filter((r) => r.href.includes('fav=')).map((r) => [r.name, r.titles]));
+
+it.skipIf(!CHROME)('never shows movies in a row for TV shows when the list behind it has only movies', async () => {
+	const [tv, film, going] = [await save(friend, 'My shows', 'kind=tv&sort=title', 'for-you'), await save(friend, 'My movies', 'kind=movie&sort=title', 'for-you'), await save(friend, 'Going on', 'kind=tv&state=0', 'for-you')];
+	await order(friend, `fav${tv}.t,fav${film}.m,fav${going}.t`);
+	// Somebody who may only request movies has only movies in For you.
+	sql('update users set rules = ? where id = ?', '{"shows":"no"}', 'u-friend');
+	const a = await rows(friend);
+	sql('update users set rules = ? where id = ?', '{"movies":"no"}', 'u-friend');
+	const b = await rows(friend);
+	sql("update users set rules = '' where id = ?", 'u-friend');
+	for (const id of [tv, film, going]) await friend.post('/browse/for-you?/remove', { id: String(id) });
+	expect.soft((a['My shows'] ?? []).filter((t) => t.startsWith('movie-'))).toEqual([]);
+	expect.soft((a['Going on'] ?? []).filter((t) => t.startsWith('movie-'))).toEqual([]);
+	expect.soft((b['My movies'] ?? []).filter((t) => t.startsWith('tv-'))).toEqual([]);
+}, 60_000);
+
+it('does not turn on a new favorite in the place of a removed one after a restore on another install', async () => {
+	await save(friend, 'Stays', 'kind=movie&genre=35');
+	const gone = await save(friend, 'Gone', 'kind=movie&genre=18');
+	await order(friend, `fav${gone}.m,week`);
+	await friend.post('/browse/popular?/remove', { id: String(gone) });
+	expect((await saved(friend)).join()).not.toContain(`fav${gone}.`);
+	// As in a backup from before removing did that.
+	sql("UPDATE users SET home_order = ? || home_order WHERE id = 'u-friend'", `fav${gone}.m,`);
+	const bytes = await download(local);
+	const fresh = await new App({ PLEX_TV_URL: s.tv, TMDB_IMAGE_URL: s.seerr }).start({ LOCAL_LOGIN: 'true' });
+	try {
+		await restore(fresh, bytes);
+		control.person = PEOPLE.friend;
+		const dana = new Visitor(fresh.url);
+		await dana.go('/auth/login?with=authentik');
+		await save(dana, 'Brand new', 'kind=movie&genre=27');
+		expect((await saved(dana))[0]).toBe('week');
+	} finally {
+		await fresh.stop();
+	}
+}, 60_000);
+
+it('opens its full page with both kinds, and is not offered where it can not be saved', async () => {
+	const id = await save(friend, 'Both', 'kind=movie&sort=title', 'for-you');
+	await order(friend, `fav${id}.mt`);
+	expect((await friend.go('/')).html).toContain(`/browse/for-you?kind=all&sort=title&fav=${id}`);
+	await friend.post('/browse/for-you?/remove', { id: String(id) });
+	expect((await local.post('/browse/popular?/save', { name: 'Nowhere', query: 'kind=movie&genre=35' })).status).toBe(200);
+	expect((await local.go('/settings/home')).html).not.toContain('Show Nowhere');
 });

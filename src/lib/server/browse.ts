@@ -217,9 +217,10 @@ export async function browse(row: PagedRow, f: BrowseFilters, user: SessionUser,
 	}
 	const all = await ours(row, user, asker, sections);
 	const mixed = (row === 'watched' || row === 'forYou') && new Set(all.map((e) => e.kind)).size > 1;
-	const some = all.filter((e) => !mixed || f.kind === 'all' || e.kind === f.kind);
+	const some = all.filter((e) => (!mixed && !forRow) || f.kind === 'all' || e.kind === f.kind);
 	const shows = some.length > 0 && some.every((e) => e.kind === 'tv');
-	if (!shows) f.state = [];
+	// The page has no such filters then. A row of a favorite has nothing to show.
+	if (!shows && !forRow) f.state = [];
 	const numbers = some.flatMap((e) => e.id ?? []);
 	// Which ones were cancelled, only TMDB knows.
 	if (f.state.length) await knowRuns(numbers, 8000);
@@ -274,9 +275,9 @@ const as = (f: BrowseFilters, kind: Kind): BrowseFilters => (f.kind === kind ? f
 /** Its full page, which shows one kind at a time under Popular right now. */
 export function favoritePage(row: PagedRow, query: string, shows: { movie: boolean; tv: boolean }): string {
 	const f = readQuery(query, row);
-	const kind = shows.movie && shows.tv ? null : shows.tv ? 'tv' : 'movie';
-	if (!kind || f.kind === kind) return query;
-	return written(row === 'popular' ? as(f, kind) : { ...f, kind });
+	const both = shows.movie && shows.tv;
+	if (row === 'popular') return both ? query : written(as(f, shows.tv ? 'tv' : 'movie'));
+	return written({ ...f, kind: both ? 'all' : shows.tv ? 'tv' : 'movie' });
 }
 
 const BEST: Record<string, (a: Title, b: Title) => number> = {

@@ -15,9 +15,14 @@
 	const nameOf = (id: RowId) => byId.get(id)?.name ?? SECTIONS[id as SectionId];
 	const turn = (id: RowId, on: boolean) => (hidden = on ? hidden.filter((h) => h !== id) : [...hidden, id]);
 	/** Without either of the two there is nothing to show, so that turns it off. The last one stays chosen for the next time. */
-	function choose(f: FavoriteRow, kind: keyof Shows, on: boolean) {
+	function choose(f: FavoriteRow, kind: keyof Shows, box: HTMLInputElement) {
+		const on = box.checked;
 		const next = { ...shows[f.id]!, [kind]: on };
-		if (!next.movie && !next.tv) return turn(f.id, false);
+		if (!next.movie && !next.tv) {
+			// The boxes go away, so the switch takes the focus.
+			box.closest('li')?.querySelector<HTMLInputElement>('.switch input')?.focus();
+			return turn(f.id, false);
+		}
 		shows = { ...shows, [f.id]: next };
 	}
 </script>
@@ -33,7 +38,7 @@
 			{#if f && !hidden.includes(id)}
 				<span class="kinds">
 					{#each [['movie', 'Movies'], ['tv', 'TV shows']] as const as [kind, label] (kind)}
-						<label class={['check', !f.may[kind] && 'no']} title={f.may[kind] ? undefined : f.why}><input type="checkbox" aria-label="{label} in {f.name}" disabled={!f.may[kind]} checked={shows[id]?.[kind]} onchange={(e) => choose(f, kind, e.currentTarget.checked)} />{label}</label>
+						<label class={['check', !f.may[kind] && 'no']} title={f.may[kind] ? undefined : f.why}><input type="checkbox" aria-label="{label} in {f.name}" disabled={!f.may[kind]} checked={shows[id]?.[kind]} onchange={(e) => choose(f, kind, e.currentTarget)} />{label}</label>
 					{/each}
 				</span>
 			{/if}

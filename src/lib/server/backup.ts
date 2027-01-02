@@ -8,6 +8,7 @@ import { isDay } from '#lib/schedule.ts';
 import { areRights } from '#lib/rights.ts';
 import { LEAVES, NATIVES, RIGHTS, SITE_PARTS, TROUBLES } from '#lib/types.ts';
 import { atomically, db, getSecret, getSetting, setSecret, setSetting } from './db.js';
+import { dropGone } from './favorites.js';
 import { iconType, MAX_ICON } from './icons.js';
 import { background, imageType, logo, MAX_BACKGROUND, MAX_LOGO } from './logo.js';
 import { cleanUrl, SERVICES } from './services/connections.js';
@@ -297,6 +298,7 @@ export function putBack(c: Contents, also: () => void) {
 					const columns = Object.keys(row);
 					db.prepare(`INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`).run(...columns.map((name) => (name === 'bytes' ? Buffer.from(row[name] as string, 'base64') : (row[name] as string | number | null))));
 				}
+			dropGone();
 			// A device that has notifications here goes on with them once the same person has signed in on it again.
 			db.exec(getSetting('push_public') === pushKey ? "UPDATE pushes SET session = ''" : 'DELETE FROM pushes');
 			also();

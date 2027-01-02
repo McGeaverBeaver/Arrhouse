@@ -204,7 +204,7 @@ const GENRE_IDS: Record<string, number> = { Action: 28, Adventure: 12, Animation
 const GENRES = [...new Set(TITLES.flatMap((t) => t.genres))].sort();
 const genreId = (name: string) => GENRE_IDS[name] ?? 90_000 + GENRES.indexOf(name);
 const result = (t: Known) => ({
-	id: t.tmdb, mediaType: t.kind, overview: t.text, posterPath: `/${t.art}.jpg`, backdropPath: `/${t.art}-wide.jpg`, adult: false, genreIds: t.genres.map(genreId), originalLanguage: 'en', voteAverage: t.rating, voteCount: 200 + t.n * 31, mediaInfo: mediaOf(t),
+	id: t.tmdb, mediaType: t.kind, overview: t.text, posterPath: `/${t.art}.jpg`, backdropPath: `/${t.art}-wide.jpg`, adult: false, genreIds: t.genres.map(genreId), originalLanguage: 'en', voteAverage: t.rating, voteCount: 200 + t.n * 31, popularity: 900 - 10 * ALL.filter((o) => o.kind === t.kind).indexOf(t), mediaInfo: mediaOf(t),
 	...(t.kind === 'movie' ? { title: t.title, releaseDate: day(t.date) } : { name: t.title, firstAirDate: day(t.date) })
 });
 const asked = (r: Ask) => {

@@ -49,7 +49,17 @@ export function renameFavorite(data: FormData, user: string, row: PagedRow): Ans
 	return changes ? { ok: true, message: 'Saved.' } : no('That one is gone.');
 }
 
+/** Takes favorites that are gone off Home. Otherwise a new one could get the number of an old one, after a restore, and its place. */
+export function dropGone() {
+	const has = db.prepare('SELECT 1 FROM favorites WHERE id = ? AND user_id = ?');
+	for (const { id, home_order } of db.prepare("SELECT id, home_order FROM users WHERE home_order LIKE '%fav%'").all() as { id: string; home_order: string }[]) {
+		const kept = home_order.split(',').filter((row) => { const number = row.match(/^-?fav(\d+)/)?.[1]; return !number || has.get(Number(number), id); }).join(',');
+		if (kept !== home_order) db.prepare('UPDATE users SET home_order = ? WHERE id = ?').run(kept, id);
+	}
+}
+
 export function removeFavorite(data: FormData, user: string, row: PagedRow): Answer {
 	db.prepare('DELETE FROM favorites WHERE id = ? AND user_id = ? AND page = ?').run(Number(text(data, 'id')) || 0, user, row);
+	dropGone();
 	return { ok: true, message: 'Removed.' };
 }
