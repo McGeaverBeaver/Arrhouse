@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.84
+
+- **Leaving soon** on Home, for admins and whoever manages movies or shows, when PrunerrXT is connected. It shows what is about to be removed and when. Press a title to keep it, always keep it, or delete it now. Its own page says it too. Nobody else sees any of this.
+- **Search results in a clearer order.** First the title that is called exactly what you typed, then each movie series together, and then everything else under **Other titles**.
+
 ## 1.0.83
 
 - **Ready to watch** now only shows once a title really is in Plex or Jellyfin, and the notification waits for that too. Until then your requests say "Downloaded, but not in Plex yet", the same as the page of the title.

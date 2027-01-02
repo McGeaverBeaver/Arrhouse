@@ -1,4 +1,4 @@
-import type { Capacity, Download, LeavingSoon, Line, Problem, SessionUser, Step, Watching } from '#lib/types.ts';
+import type { Capacity, Download, LeavingSoon, Line, Problem, Right, SessionUser, Step, Watching } from '#lib/types.ts';
 import { toCard } from '../cards.js';
 import { about, gigabytes, plural } from '../text.js';
 import { addFiles, ARRS, disks, drop, filesOf, isArr, lookAgain, queues, read, type Arr, type File, type Pick as Choice, type Queued, type Work } from './arr.js';
@@ -6,6 +6,7 @@ import { connection, SERVICES, mediaServer, type ServiceId } from './connections
 import { cameBack, clearHandled, handle, isHandled, refuseHandled, settle } from './handled.js';
 import { ServiceError } from './http.js';
 import { findByGuid, getItem, mediaReady, sectionsFor, type Item } from './media.js';
+import { kindsOf, mayManage } from '#lib/rights.ts';
 import { keepIt, leaving, type Goodbye } from './prunerrxt.js';
 import { DOWNLOADER_IDS, DOWNLOADERS, isDownloader, SERVICE_OF, type DownloaderId } from './downloaders.js';
 import { isAnothers, likely, plain, type Likely } from './release-names.js';
@@ -430,6 +431,24 @@ export async function activity(user: Pick<SessionUser, 'id' | 'email' | 'role'>)
 		})),
 		moreLeaving: Math.max(0, (goodbyes.value?.length ?? 0) - HOLD_MOST)
 	};
+}
+
+/** Whether somebody has a row of what is about to leave. */
+export const seesLeaving = (rights: readonly Right[]) => connection('prunerrxt') !== null && kindsOf(rights).length > 0;
+let lastLeaving: Goodbye[] = [];
+/** Whole titles that are about to leave, only for whoever manages them. A page doesn't wait long for it. */
+export async function leavingFor(rights: readonly Right[], sections: string[]) {
+	if (!seesLeaving(rights)) return [];
+	const answer = leaving.get().then(({ value }) => (lastLeaving = value ?? []));
+	const list = await Promise.race([answer, new Promise<Goodbye[]>((r) => setTimeout(() => r(lastLeaving), 800))]);
+	return list.flatMap((g) => {
+		if (g.kind === 'episode' || g.held || !g.known) return [];
+		const { plexId, tmdbId, tvdbId, type } = g.known;
+		const kind = type === 'movie' ? 'movie' as const : 'show' as const;
+		const item = (plexId ? getItem(String(plexId), sections) : undefined) ?? (tmdbId ? findByGuid(kind, `tmdb://${tmdbId}`, sections) : undefined) ?? (tvdbId && kind === 'show' ? findByGuid(kind, `tvdb://${tvdbId}`, sections) : undefined);
+		if (!item || !mayManage(rights, item.type === 'movie' ? 'movie' : 'tv')) return [];
+		return [{ key: item.key, title: item.title, poster: fromItem(item).poster, days: g.daysRemaining, when: g.daysRemaining < 1 ? 'Leaves today' : `Leaves in ${plural(g.daysRemaining, 'day')}`, line: goodbyeNote(g) }];
+	});
 }
 
 // ---- What can be done. `whose` is what someone may touch, and an admin may touch everything. Every action looks the download up again first, so a page that was left open can't hit the wrong one.

@@ -13,6 +13,7 @@
 	import Remove from '#lib/Remove.svelte';
 	import Running from '#lib/Running.svelte';
 	import StatusLine from '#lib/StatusLine.svelte';
+	import Leaving from '#lib/Leaving.svelte';
 	import Steps from '#lib/Steps.svelte';
 	import Tell from '#lib/Tell.svelte';
 	import Trailer from '#lib/Trailer.svelte';
@@ -32,6 +33,7 @@
 	const missing = $derived(series.value?.cards.some((c) => c.request) ?? false);
 	/** The movies of the series are in a row of their own. */
 	const others = $derived(like.value?.filter((c) => !series.value?.cards.some((s) => s.key === c.key)) ?? null);
+	let going = $state(false);
 	let pickedKey = $state('');
 	const picked = $derived([...(series.value?.cards ?? []), ...(others ?? [])].find((c) => c.key === pickedKey));
 	const moving = (step: number) => step > 0 && step < 4;
@@ -101,7 +103,8 @@
 		{/if}
 		{#if t.summary}<p class="long">{t.summary}</p>{/if}
 		{#if more?.streams.length}<div class="streams"><span class="soft">Streaming on</span>{#each more.streams as s (s.name)}{#if s.logo}<img src={s.logo} alt={s.name} title={s.name} width="42" height="42" />{:else}<b>{s.name}</b>{/if}{/each}<small>JustWatch</small></div>{/if}
-		{#if data.play || data.status.step === 0}<StatusLine status={data.status} />{/if}
+		{#if data.play || data.status.step === 0}<div class="stands"><StatusLine status={data.status} />{#if data.leaves}<button class="leaves" aria-haspopup="dialog" onclick={() => (going = true)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v5l3.500 2M21 12a9 9 0 1 1-18 0a9 9 0 0 1 18 0" /></svg>{data.leaves.when}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></button>{/if}</div>{/if}
+		{#if going && data.leaves}<Leaving at={data.item.key} cover={t.poster} line={data.leaves.line.split(' · ').slice(1).join(' · ')} days={data.leaves.days} onclose={() => (going = false)} />{/if}
 		{#if data.note}<p class="warn">{data.note}</p>{/if}
 		{/if}
 		<div class="acts">
@@ -179,6 +182,27 @@
 <Toast {form} />
 
 <style>
+	.stands {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 18px;
+	}
+	.leaves {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		min-height: 44px;
+		padding: 0 14px;
+		border: 0;
+		border-radius: 22px;
+		background: color-mix(in srgb, var(--acc) 18%, transparent);
+		color: var(--acc);
+		font: inherit;
+		font-size: 15px;
+		font-weight: 600;
+		cursor: pointer;
+	}
 	/* Above the picture behind the title. */
 	.stuck {
 		position: relative;

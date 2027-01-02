@@ -10,6 +10,7 @@ import { managerOf, placeOf } from '#lib/server/services/manage.ts';
 import { inLibrary, seerrReady, titleStatus, tmdbId } from '#lib/server/services/seerr.ts';
 import { plural, runtime } from '#lib/server/text.ts';
 import { findTrailer } from '#lib/trailer.ts';
+import { leavingFor } from '#lib/server/services/activity.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const ready = { state: 'ready' as const, step: 0, text: 'Ready to watch', percent: null };
@@ -37,6 +38,7 @@ export const load: PageServerLoad = async ({ params, locals, url, untrack }) => 
 		const [kind, id, imdb] = [item.type === 'movie' ? 'movie' as const : 'tv' as const, tmdbId(item.guids), imdbId(item.guids)];
 		const rotten = byRotten(kind, id);
 		return {
+			leaves: (await leavingFor(locals.rights, sections)).find((l) => l.key === item.key) ?? null,
 			item: toCard(item), play: playUrl(item.key), trailer: findTrailer(item.title, item.year ?? ''), status: ready, asked: '', show: item.type === 'show', canReport: true, reported: reportedBy(user.id, item.key), request: '', cancel: cancellable(kind, id, asker), note: '',
 			// Arrives after the page itself, so a slow Plex doesn't hold it up.
 			series: kind === 'movie' ? seriesRow(id, asker).catch(() => null) : Promise.resolve(null), like: likeIt(kind, id, asker).catch(() => []),
@@ -50,6 +52,7 @@ export const load: PageServerLoad = async ({ params, locals, url, untrack }) => 
 	const status = titleStatus(t, sections);
 	const open = slug.kind === 'movie' ? status.state === 'none' : more.request !== '';
 	return {
+		leaves: null,
 		item: {
 			key: params.key, title: t.title, note: '', summary: t.summary, poster: t.poster, backdrop: t.backdrop,
 			meta: [slug.kind === 'movie' ? 'Movie' : 'Show', t.year, d.genres?.[0]?.name, slug.kind === 'movie' ? runtime((d.runtime ?? 0) * 60_000) : seasonsOf(d) ? plural(seasonsOf(d), 'season') : ''].filter(Boolean).join(' · ')

@@ -1,6 +1,7 @@
 /** The parts of Home that can be put in another order, or turned off. The big picture always stays on top. */
 export const SECTIONS = {
 	requests: 'Your requests',
+	leaving: 'Leaving soon',
 	movies: 'New movies',
 	episodes: 'New episodes',
 	forYou: 'For you',
@@ -33,7 +34,10 @@ export function arrange(saved: string, favorites: FavoriteId[]): RowId[];
 export function arrange(saved: string, favorites: FavoriteId[] = []): RowId[] {
 	const all: RowId[] = [...(Object.keys(SECTIONS) as SectionId[]), ...favorites];
 	const known = [...new Set(saved.split(',').map((id) => id.replace('-', '').replace(/\..*$/, '')))].filter((id): id is RowId => all.includes(id as RowId));
-	return [...known, ...all.filter((id) => !known.includes(id))];
+	const order = [...known, ...all.filter((id) => !known.includes(id))];
+	// This one counts in days, so it isn't at the bottom for those who saved an order before it was there.
+	if (known.length && !known.includes('leaving')) order.splice(order.indexOf('requests') + 1, 0, ...order.splice(order.indexOf('leaving'), 1));
+	return order;
 }
 
 /** The parts somebody turned off. They are saved with a minus in front, and keep their place. */

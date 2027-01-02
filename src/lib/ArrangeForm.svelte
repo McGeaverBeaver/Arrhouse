@@ -31,7 +31,7 @@
 	<input type="hidden" name="order" value={toSave(ids, hidden, shows)} />
 	<Sortable bind:ids {nameOf}>
 		{#snippet row(id)}
-			<span class={['name', hidden.includes(id) && 'soft']}>{nameOf(id)}{#if byId.has(id)}<small>Favorite</small>{/if}</span>
+			<span class={['name', hidden.includes(id) && 'soft']}>{nameOf(id)}{#if byId.has(id)}<small>Favorite</small>{:else if id === 'leaving'}<small>Only for who manages titles</small>{/if}</span>
 		{/snippet}
 		{#snippet extra(id)}
 			{const f = $derived(byId.get(id))}

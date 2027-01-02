@@ -13,6 +13,7 @@ import { plural } from '#lib/server/text.ts';
 import { askerFor, cards, fromLibrary, fromTitle, own, requestActions } from '#lib/server/requests.ts';
 import { popularHere } from '#lib/server/services/history.ts';
 import { genrePictures, seerrReady } from '#lib/server/services/seerr.ts';
+import { leavingFor } from '#lib/server/services/activity.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const ROW = 16;
@@ -34,6 +35,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	// The big picture at the top needs a wide one from the library.
 	const top = movies.find((m) => m.art);
 	return {
+		leaving: await leavingFor(locals.rights, sections),
 		matched, order: order.filter((id) => !off.includes(id)), alert: alertFor(locals.user!, locals.rights, sections),
 		asked: await cards(own(asker).slice(0, 3), asker, sections, false),
 		popular: toAsk('popular', popularNow),

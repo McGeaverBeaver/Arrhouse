@@ -12,11 +12,13 @@
 	import Preview from '#lib/Preview.svelte';
 	import RequestRow from '#lib/RequestRow.svelte';
 	import Reported from '#lib/Reported.svelte';
+	import Leaving from '#lib/Leaving.svelte';
 	import Row from '#lib/Row.svelte';
 	import { SHORT } from '#lib/short.ts';
 	import Toast from '#lib/Toast.svelte';
 	import ToAsk from '#lib/ToAsk.svelte';
 	let { data, form } = $props();
+	let going = $state.raw<(typeof data.leaving)[number] | null>(null);
 	const popular = arrived(() => data.popular, () => 'popular');
 	const forYou = arrived(() => data.forYou, () => 'forYou');
 	const genres = arrived(() => data.genres, () => 'genres');
@@ -94,6 +96,8 @@
 				<h2 class="top"><a href="/requests">Your requests <span class="see">See all<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></span></a></h2>
 				<div class="asked">{#each data.asked as r (r.id)}<RequestRow {r} />{/each}</div>
 			</section>
+		{:else if id === 'leaving' && data.leaving.length}
+			<section><Row title="Leaving soon" cards={data.leaving.map((l) => ({ ...l, meta: l.when, note: l.when, summary: '', backdrop: '' }))} pick={(c) => (going = data.leaving.find((l) => l.key === c.key) ?? null)} /></section>
 		{:else if id === 'movies' && data.movies.length}
 			<section><Row title="New movies" href="/browse/{PAGES.movies}" cards={data.movies} {pick} /></section>
 		{:else if id === 'episodes' && data.episodes.length}
@@ -164,6 +168,7 @@
 </main>
 
 <Preview bind:peek={() => (coming ? fromComing(coming) : found ? fromFound(found) : null), () => { coming = null; pickedKey = ''; }} />
+{#if going}<Leaving at={going.key} cover={going.poster} line={going.line.split(' · ').slice(1).join(' · ')} days={going.days} onclose={() => (going = null)} />{/if}
 <Toast {form} />
 
 <style>

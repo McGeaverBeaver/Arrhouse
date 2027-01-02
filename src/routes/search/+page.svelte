@@ -15,7 +15,7 @@
 	import { VIEWS, type Facts, type Found, type LibraryView } from '#lib/types.ts';
 	import { arrived } from '#lib/live.svelte.ts';
 	import NoLibrary from '#lib/NoLibrary.svelte';
-	import { datedFirst, inGroups } from '#lib/series.ts';
+	import { arranged, datedFirst } from '#lib/series.ts';
 	import { toneOf } from '#lib/genres.ts';
 	import Series from '#lib/Series.svelte';
 	import Result from '#lib/Result.svelte';
@@ -60,7 +60,7 @@
 		data.person && who ? `Everything with ${who.name}` : !data.q ? 'New in the library' : count ? `Results for “${data.q}”` : looking ? `Looking for “${data.q}”…` : guesses.length ? `Nothing is called “${data.q}”` : outside?.failed ? `“${data.q}” isn’t in the library` : `Nothing found for “${data.q}”`
 	);
 	/** A series stays in one piece, unless somebody chose another order. */
-	const groups = $derived(f.sort ? [{ series: null, titles: fits }] : inGroups(fits));
+	const shown = $derived(f.sort ? { first: [], series: [], others: fits } : arranged(fits, data.q));
 	/** The series with a movie that can still be asked for, also when a filter hides it. */
 	const open = $derived(new Set(all.flatMap((r) => (r.place && r.request ? [r.place.id] : []))));
 	const showFresh = $derived(data.fresh.length > 0 && (!data.q || (!looking && !count && !guesses.length)));
@@ -136,14 +136,17 @@
 					{#each Object.entries(VIEWS) as [name, label] (name)}<button name="view" value={name} aria-label={label} title={label} aria-pressed={data.view === name}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={LOOKS[name as LibraryView]} /></svg></button>{/each}
 				</form>
 			</div>
-			{#each groups as g (g.titles[0]?.key)}
-				{#if g.series}
-					<section class="series" aria-label={g.series.name}>
-						<header><div><h2>{g.series.name}</h2><span class="soft">{g.series.of} movies</span></div>{#if outside?.mayAsk && open.has(g.series.id)}<Series of={g.series} />{/if}</header>
-						{@render titles(g.titles)}
-					</section>
-				{:else}{@render titles(g.titles)}{/if}
+			{#if shown.first.length}{@render titles(shown.first)}{/if}
+			{#each shown.series as g (g.place.id)}
+				<section class="series" aria-label={g.place.name}>
+					<header><div><h2>{g.place.name}</h2><span class="soft">{g.place.of} movies</span></div>{#if outside?.mayAsk && open.has(g.place.id)}<Series of={g.place} />{/if}</header>
+					{@render titles(g.titles)}
+				</section>
 			{/each}
+			{#if shown.others.length}
+				{#if shown.series.length}<h2 class="others">Other titles</h2>{/if}
+				{@render titles(shown.others)}
+			{/if}
 			{#if !fits.length}<p class="hint">Nothing matches these filters.</p>{/if}
 		{/if}
 		{#if showFresh}{@render titles(data.fresh)}{/if}
@@ -189,6 +192,9 @@
 		justify-content: space-between;
 		gap: 10px 20px;
 		padding-bottom: 14px;
+	}
+	.others {
+		margin: 26px 0 14px;
 	}
 	.series h2 {
 		margin: 0;
