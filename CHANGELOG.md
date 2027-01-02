@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.90
+
+- The **README, the guides and all pictures** show the newest version, with the features that came since.
+- With a mouse, an app in **My apps** also moves when you take it by its picture.
+
 ## 1.0.89
 
 - **Press and hold to move a row** on a phone or tablet, wherever a list can be put in order: Home, the menu and the apps. A swipe over the list only scrolls the page now. While you hold a row at the edge of the screen, the page comes along.

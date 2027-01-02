@@ -7,11 +7,15 @@ How things behave, for when you want to know exactly.
 - [Plex or Jellyfin](#plex-or-jellyfin)
 - [Inviting people](#inviting-people)
 - [Requests](#requests)
+- [People and studios](#people-and-studios)
+- [Trailers](#trailers)
+- [Ratings, and stars in the cast](#ratings-and-stars-in-the-cast)
 - [Suggestions and what's popular](#suggestions-and-whats-popular)
 - [Apps and the menu](#apps-and-the-menu)
 - [On a phone](#on-a-phone)
 - [Notifications](#notifications)
 - [Activity](#activity)
+- [Analytics](#analytics)
 - [Capacity](#capacity)
 - [The Library](#the-library)
 - [Tasks](#tasks)
@@ -70,6 +74,8 @@ To change someone's libraries later, or to remove them, use Plex or Jellyfin its
 - **Search** keeps the movies of a series together, in the order they came out, with no other title in between, unless you choose another order. On the search page, a series with more than one movie among the results shows all of its movies, also the ones the search didn't find. First comes a title that is called exactly what was typed, then each series in a box, and then the rest under **Other titles**. Another order than the usual one has no such groups. Seerr's search doesn't say which series a movie is in, so Arrhouse asks about each movie it hasn't seen since it started, four at a time at most, and remembers it for everyone. Titles that nobody knows the year of come last. **Did you mean** only shows when nothing is called what you typed.
 - **More like this** is at the bottom of every title's page.
 - Everyone can see the full list in **Settings > Requests**. Only admins approve, decline or retry.
+![Requests that wait for approval](images/requests.webp)
+
 - **Only some seasons:** when somebody asks for several seasons, **Choose seasons** approves just the ones you pick. Whoever asked hears which. The others aren't declined: they are free again, can be asked for later, and don't count for a limit.
 - You can **cancel your own request**, on the title's page or in **Settings > Requests > Yours**. One that was approved already is stopped first: Sonarr or Radarr no longer looks for it, and its download ends. The title stays there, not monitored. Files that are there already are never deleted, and seasons that somebody else also asked for go on. Something you get approved automatically still counts against your limit after you cancel it. What is there already, or is being added right now, can't be cancelled anymore. With a limit in Seerr that goes for a show as soon as a part of it is there.
 - **Admins, and roles that approve requests, can cancel one of somebody else** in **Settings > Requests**. It's cancelled for everyone who asked for that title: what was approved is stopped as above, and what still waits is declined. Files that are there already stay. Whoever asked hears about it when they turned notifications on. If the download can't be stopped, the request stays.
@@ -84,7 +90,7 @@ With Seerr connected, the page of a title also says who made it: the director an
 - **About them:** what they do, when they were born, and their story, from TMDB. Studios have a name, a logo and a place, but rarely a story, so none is shown.
 - **Ready to watch:** everything on your server with or by them, newest first. For a studio, that goes by the studio that Plex or Jellyfin names, and by TMDB's list of its 60 most popular titles.
 - **See all movies and shows:** everything they were in or worked on, on one page with filters. Choose what they did there under **Role**, such as actor, voice, director, producer, writer or stunts. It offers only what TMDB lists for that person, and when they weren't in a title, their job is under it. Small guest parts come last. Talk shows and shows they were in as themselves are only there when your server has them. TMDB doesn't tell Arrhouse who had a leading part, so that's no filter. For a studio, the button shows its movies, and for a network its shows.
-- **Popular with them:** what the server doesn't have yet, to ask for. Talk shows and single guest appearances are left out.
+- **Popular with** them: what the server doesn't have yet, to ask for. Talk shows and single guest appearances are left out.
 - **You may also like:** what TMDB suggests to people who like their best known titles, in the languages you watch.
 
 **Search** finds them by name as well. Half a name shows everyone who fits, below the titles. With a whole name, that person or studio comes first, with their titles: everything they were in or worked on, and then what only has the name in it. People whom TMDB lists in other letters, such as Chinese or Korean ones, are found by their other names too, up to three for each page of a search. TMDB has many people and small companies that nobody looks for, so only those with a photo or a logo are shown. The network of a show can't be searched, only opened from the show.
@@ -129,6 +135,8 @@ They come from the [file of people](https://developer.themoviedb.org/docs/daily-
   - Some filters only work for one kind: age ratings, studios and a few genres for movies, a status and a few genres for shows. The other box can't be ticked then.
   - Favorites belong to one person, so they are never in the default home page.
   - Each row under Popular right now takes one question to Seerr for movies and one for shows. Answers are kept for an hour for everyone, and at most four are asked for at the same time.
+![Popular right now, with its filters](images/genre.webp)
+
 - **Press the name of a row**, such as New movies or Popular right now, for its full page. There you can find a title, filter and sort, and request what isn't there yet:
   - **Popular right now** and the genres start with the row on Home and go on with everything Seerr can find, for movies and for TV shows. The filters are Seerr's: genre, year, streaming service, release date, age rating (movies), status (shows, in a menu of its own), length, score, votes, original language, studio (movies) and keywords. Seerr finds a title by name or by filters, not both at once.
   - It shows the languages that person watches, until they choose another one.
@@ -145,6 +153,8 @@ They come from the [file of people](https://developer.themoviedb.org/docs/daily-
 - With Plex, these need Tautulli to know what was watched. Jellyfin keeps that itself.
 - **Upcoming movies** and **Upcoming TV shows** on Home are what most people are waiting for and isn't out yet, in the order it comes out, with the date under the title. They go by the languages of each person, like the other suggestions. Shows are only new ones, because TMDB knows the first date of a show. A new season of a show you have is in the Calendar. Turn them off or move them in **Settings > Home page**.
 - **Streaming on** is on a title's page when it's in the subscription of a service in your country, which is the streaming region set in Seerr. The data is from JustWatch, through TMDB and Seerr. Renting and buying are left out.
+![A month in the calendar](images/calendar.webp)
+
 - The **Calendar** on Home shows a week, from Sonarr and Radarr. Press it for the whole month, and go up to two years back or ahead. Arrhouse keeps each month for ten minutes, so turning pages doesn't ask Sonarr and Radarr every time. **Ready to watch** means that Plex or Jellyfin has it already. It can take a few minutes to show up. An episode that isn't on yet gets it only when Sonarr has the episode too. The logos of channels come from TMDB through Seerr. Arrhouse draws them in white once and keeps them, and letters on a coloured tile are cut out of it, so they can be read. Without Seerr, without a logo, or when nothing could be recognized in white, the name of the channel is there.
 
 ## Apps and the menu
@@ -153,6 +163,7 @@ They come from the [file of people](https://developer.themoviedb.org/docs/daily-
 
 - **Apps** shows every app someone may open, in groups. With **Arrange**, they make their own groups and order. It is in the menu once there is an app for them.
 - **Settings > My apps** decides the menu. It shows as many apps as fit on the screen.
+- **To change an order,** drag a row or use the arrows. On a phone, hold the row for a moment first. The rows of Home and the Apps page work the same way.
 - You choose what everyone starts with, and who may see which app, in **Settings > App list**. That can be everyone, or any mix of roles, sign-in groups and single people. When only some may see an app, an admin who isn't one of them doesn't get it in their menu, but still finds it in the App list.
 
 ## Your own look
@@ -206,6 +217,8 @@ With **Library posters on the sign-in page**, posters from Radarr and Sonarr mov
 ## Analytics
 
 A tab in **Activity**, for admins and for roles with that right (see [What a role may manage](sign-in.md#what-a-role-may-manage)). It gives an overview; Tautulli, Sonarr and Radarr have the details. A part whose app isn't connected isn't there.
+
+![How full each disk is](images/analytics.webp)
 
 - **Storage** comes from Sonarr and Radarr, so it works on Unraid and anywhere else, and Arrhouse needs no access to your media folders. A disk they share counts once, and disks without movies or shows are left out. **Other** is everything else on that disk.
 - **How fast it fills up** comes from one reading a day that Arrhouse saves itself. It starts after a week, and looks back up to three months.
@@ -264,6 +277,8 @@ Changing many titles, searching for them or removing them can take long. That ru
 ## Managing a movie or show
 
 For admins, and for roles that manage movies or shows. Press **Manage movie** or **Manage show** on a title's own page, and the page changes into a place to work on it. **Done** brings the normal page back.
+
+![A show in manage mode](images/manage.webp)
 
 - **Seasons** open to their episodes, with names, dates, and what is there, missing or downloading. The bookmark turns Monitored on or off for a season or an episode. Open an episode for its file and everything else you can do with it.
 - **Monitor** sets what is monitored in one step: all, future or missing episodes, the latest season, or nothing.

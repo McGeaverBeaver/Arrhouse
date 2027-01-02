@@ -14,7 +14,7 @@
 		]
 	};
 	const parts = [
-		{ picture: 'home', alt: 'Home in Arrhouse, with a request that is downloading and a TV guide for the week', name: 'What’s new and what’s next', text: 'New movies and episodes, and a TV guide for the week from Sonarr and Radarr.' },
+		{ picture: 'home', alt: 'Home in Arrhouse, with a calendar of the coming week’s episodes and movies', name: 'What’s new and what’s next', text: 'New movies and episodes, and a calendar from Sonarr and Radarr.' },
 		{ picture: 'search', alt: 'Search results, some ready to play in Plex and some with a button to request them', name: 'Request movies and shows', text: 'One search for all of it. Requests go to Seerr, and nobody has to learn it.' },
 		{ picture: 'activity', alt: 'Two Plex streams, with their quality, device and connection', name: 'Everything on your media server', text: 'Streams, downloads and problems, without opening five other apps.' }
 	];

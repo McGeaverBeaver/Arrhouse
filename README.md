@@ -15,35 +15,42 @@ Arrhouse gives your family and friends one simple place for everything on your s
 
 It feels like a streaming app, not a dashboard. You run it yourself, in one container.
 
-- **For the people you share with:** new movies and episodes, search that forgives typing mistakes, and requests with their progress. Nobody has to learn Seerr.
-- **For you:** downloads, problems, approvals and who's watching, without opening five other apps.
+- **For the people you share with:** new movies and episodes, a calendar, search that forgives typing mistakes, and requests with their progress. Nobody has to learn Seerr.
+- **For you:** approvals, downloads, problems, who's watching, and everything you do with a title in Sonarr and Radarr, in one place.
+- **Notifications** on phones and computers: a request that's ready, a new episode of a show you follow, or a download that's stuck. Everyone chooses their own.
 - **Easy to start:** connect Plex or Jellyfin, and Arrhouse finds most of your other apps by itself.
 - **Easy to keep:** one locked [backup](docs/backup.md) file brings everything back, also on another server. It can go to Nextcloud by itself.
-- **Will it play well?** Anyone who is signed in can run the [streaming test](docs/features.md#streaming-test) on their own device. It measures the connection straight from Plex, and says whether Plex itself is healthy.
 - **Private by design:** keys stay on your server, and people only see the libraries you share with them.
 
 ## A look around
+
+Or try the [demo](https://arrhouse.app).
 
 ### At home
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/images/home-week.webp" alt="A TV guide for the coming week"><br><b>Home</b><br>What's new, what's on this week and what's popular. Everyone can arrange it their own way.</td>
-    <td width="50%" valign="top"><img src="docs/images/search-results.webp" alt="Search results, some ready to watch and some with a button to request them"><br><b>Search and request</b><br>One search for what you have and what you don't. Missing something? Request it right there.</td>
+    <td width="50%" valign="top"><img src="docs/images/home-week.webp" alt="The calendar on Home, with the episodes and movies of the coming week"><br><b>Home</b><br>What's new, what's on this week, what's popular and what's coming up. Everyone can arrange it their own way.</td>
+    <td width="50%" valign="top"><img src="docs/images/search-results.webp" alt="Search results, some ready to watch and some with a plus to request them"><br><b>Search and request</b><br>One search for what you have, what you don't and what's on TV. Missing something? Request it right there, also just a few seasons or episodes.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/images/title.webp" alt="The page of a show, with its seasons and cast"><br><b>Every title</b><br>Play it, watch the trailer, ask for more seasons or report a problem.</td>
+    <td width="50%" valign="top"><img src="docs/images/title.webp" alt="The page of a show, with its ratings, where it streams, and buttons to play it and to be notified"><br><b>Every title</b><br>Play it, watch the trailer, see its ratings and who made it. <b>Notify me</b> tells you when a new episode is there.</td>
+    <td width="50%" valign="top"><img src="docs/images/calendar.webp" alt="A month of episodes and movies"><br><b>Calendar</b><br>The whole month at a glance, for your shows and movies.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/genre.webp" alt="Popular movies, with filters for genre, year, streaming service and more"><br><b>Find something new</b><br>Filter by genre, actor, streaming service, score and more. Save your favorite filters, and put them on Home as rows.</td>
+    <td width="50%" valign="top"><img src="docs/images/series.webp" alt="The page of a movie series, with a button to request all of it"><br><b>Movie series</b><br>All movies of a series in order, and one button to request the ones that are missing.</td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><img src="docs/images/apps.webp" alt="The Apps page, with apps in groups"><br><b>Apps</b><br>Photos, recipes, files: links to everything else you host, for the people who may see them.</td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center"><img width="80%" src="docs/images/streaming-test.webp" alt="The result of a streaming test: Good, with what should play and that Plex is healthy"><br><b>Streaming test</b><br>Twenty seconds, and you know how well movies play on this device.</td>
+    <td width="50%" valign="top"><img src="docs/images/streaming-test.webp" alt="The result of a streaming test: what should play, what can be reached, and that Plex is healthy"><br><b>Streaming test</b><br>Twenty seconds, and you know how well movies play on this device.</td>
   </tr>
 </table>
 
 ### On a phone
 
 <p align="center">
-  <img src="docs/images/phones.webp" alt="Three phones showing the sign-in page, Home and the Apps page">
+  <img src="docs/images/phones.webp" alt="Three phones showing Home, a show that can be requested, and the calendar">
 </p>
 
 Arrhouse installs like an app on Android and iPhone, and can send notifications, such as when a request is approved or ready.
@@ -52,14 +59,24 @@ Arrhouse installs like an app on Android and iPhone, and can send notifications,
 
 <table>
   <tr>
+    <td width="50%" valign="top"><img src="docs/images/requests.webp" alt="Requests that wait, with buttons to approve, choose seasons and decline"><br><b>Requests</b><br>Approve, decline, or approve only some of the seasons. Set how much each person can request.</td>
     <td width="50%" valign="top"><img src="docs/images/activity.webp" alt="Two streams, with their quality, device and connection"><br><b>Activity</b><br>Who's watching and how it plays, downloads, and what needs your attention.</td>
-    <td width="50%" valign="top"><img src="docs/images/library.webp" alt="A grid of movies with search, filters and sorting"><br><b>Library</b><br>Everything in Radarr and Sonarr. Search, filter, add, and change many titles at once.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/images/settings-people.webp" alt="A list of people with their roles"><br><b>People</b><br>Who has access, what they see, and how much they can request.</td>
-    <td width="50%" valign="top"><img src="docs/images/settings-appearance.webp" alt="Settings for the logo, colour and sign-in page, with a preview"><br><b>Make it yours</b><br>Your own name, logo, colour and sign-in page. Almost every setting is in the app itself.</td>
+    <td width="50%" valign="top"><img src="docs/images/library.webp" alt="A grid of movies with search, filters and sorting"><br><b>Library</b><br>Everything in Radarr and Sonarr. Search, filter, add, and change many titles at once.</td>
+    <td width="50%" valign="top"><img src="docs/images/manage.webp" alt="The page of a show in manage mode, with its seasons, files and settings"><br><b>Manage a title</b><br>Episodes, files, quality and searches, without opening Sonarr or Radarr.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/analytics.webp" alt="How full each disk is, and when it will be full"><br><b>Analytics</b><br>Free space and when it runs out, what's watched, and big titles nobody watches.</td>
+    <td width="50%" valign="top"><img src="docs/images/settings-people.webp" alt="A list of people with their roles"><br><b>People</b><br>Who has access, what they see and what they may manage, with roles of your own. Invite someone to Plex or Jellyfin from here.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/settings-appearance.webp" alt="Settings for the sign-in page, with a preview"><br><b>Make it yours</b><br>Your own name, logo, colour and sign-in page. Almost every setting is in the app itself.</td>
+    <td width="50%" valign="top"><img src="docs/images/settings-connections.webp" alt="The list of connected apps"><br><b>Connections</b><br>Arrhouse finds most of your apps by itself, and says when one stops answering.</td>
   </tr>
 </table>
+
+There's more in [Features in detail](docs/features.md).
 
 <sub>The titles, people and addresses in these pictures are made up, and the artwork was made for this project, most of it with Google Gemini.</sub>
 
@@ -71,13 +88,13 @@ You need Plex or Jellyfin, one of the two. Connect what else you have, and skip 
 | :-- | :-- |
 | **Plex** | Your library, who may see which part of it, and a way to sign in |
 | **Jellyfin** 10.10 or later | The same, and also what's popular and better suggestions |
-| **Seerr** or Jellyseerr 2.7 | Finding and requesting new titles |
-| **Sonarr** and **Radarr** | The coming week, downloads, and the Library page |
+| **Seerr** or Jellyseerr 2.7 | Finding and requesting new titles, ratings, trailers, and pages for people and series |
+| **Sonarr** and **Radarr** | The calendar, downloads, the Library, and managing a title |
 | **Tautulli** 2.18 or later | With Plex: what's popular, better suggestions, and Analytics |
 | **SABnzbd** or **NZBGet** | Pausing, moving and removing downloads |
 | **authentik**, or another OpenID Connect provider | Signing in with your own accounts and groups |
-| **PrunerrXT** | What leaves the library soon |
-| **OpenDVR** | TV recordings |
+| **PrunerrXT** | What leaves the library soon, and keeping it |
+| **OpenDVR** | What's on TV in the search, recording it, and asking for a recording |
 | **OPNsense** | Counts all traffic at home in the [capacity gauge](docs/features.md#capacity) |
 
 ## Install

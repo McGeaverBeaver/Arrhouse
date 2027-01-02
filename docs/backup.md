@@ -17,9 +17,9 @@
 | :-- | :-- |
 | All settings, with your name, logo, colour and sign-in background | Movies, shows and posters. They come from Plex or Jellyfin again. |
 | Connections and their keys | Who is signed in where. Everyone signs in again. |
-| People, their roles and limits, and what they chose | Which devices get notifications. On a new server, people turn them on again. |
+| People, their roles and limits, and what they chose, such as their Home page, favorites and the shows they follow | Which devices get notifications. On a new server, people turn them on again. |
 | Apps, with the icons you added | Icons Arrhouse found by itself. It finds them again. |
-| Problem reports, and the list of recent changes | Requests. They are in Seerr. |
+| Problem reports, the movie series you follow, and the list of recent changes | Requests in Seerr. What Seerr can't keep is in the backup: single episodes and TV recordings. |
 
 The file holds the keys to your other apps. That's why it's always locked, with a password of at least 10 characters. Nobody can open it without that password, and nobody can look the password up. Keep it somewhere safe.
 
