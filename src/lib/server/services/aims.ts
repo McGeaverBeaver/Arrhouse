@@ -22,6 +22,7 @@ export interface Aim {
 	/** The first season that is still to come and will be downloaded then. */ next: { n: number; date: string } | null;
 	/** Whether something older is there to ask for. */ older: boolean;
 	have: number; season: (n: number) => 'looking' | 'coming' | 'here' | 'off'; dateOf: (n: number) => string;
+	/** How many episodes a season has in Sonarr. */ size: (n: number) => number;
 }
 interface Known { tmdbId: number; tvdbId?: number | null; externalServiceId?: number | null }
 
@@ -40,7 +41,7 @@ export function aimOf(kind: Kind, media: Known | undefined): Aim | null {
 	// With another number it was sent to a second Radarr or Sonarr, which isn't connected here.
 	const t = media.externalServiceId ? now.list.get(media.externalServiceId) : [...now.list.values()].find(fits);
 	if (!t || !fits(t)) return null;
-	if (kind === 'movie') return { looking: t.monitored && !t.have, next: null, older: false, have: t.have, season: () => 'off', dateOf: () => '' };
+	if (kind === 'movie') return { looking: t.monitored && !t.have, next: null, older: false, have: t.have, season: () => 'off', dateOf: () => '', size: () => 0 };
 	const real = t.seasons.filter((s) => s.n > 0);
 	const last = Math.max(...real.map((s) => s.n));
 	const stands = (s: SeasonAim | undefined) => {
@@ -54,6 +55,6 @@ export function aimOf(kind: Kind, media: Known | undefined): Aim | null {
 	return {
 		looking: real.some((s) => stands(s) === 'looking'), next: coming ? { n: coming.n, date: coming.next } : null,
 		older: real.some((s) => s.total > 0 && stands(s) === 'off'), have: t.have,
-		season: (n) => stands(t.seasons.find((s) => s.n === n)), dateOf: (n) => t.seasons.find((s) => s.n === n)?.next ?? ''
+		season: (n) => stands(t.seasons.find((s) => s.n === n)), dateOf: (n) => t.seasons.find((s) => s.n === n)?.next ?? '', size: (n) => t.seasons.find((s) => s.n === n)?.total ?? 0
 	};
 }

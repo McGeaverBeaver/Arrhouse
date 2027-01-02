@@ -3,6 +3,23 @@
 	/** A poster, or the title on a plain one when there is no picture of it. */
 	let { src, title = '', eager = false, wide = false }: { src: string; title?: string; eager?: boolean; wide?: boolean } = $props();
 	let broken = $state('');
+	/** A cover may still be looked up. The title stands there meanwhile. */
+	const LATER = [3000, 8000, 20_000, 45_000];
+	$effect(() => {
+		const at = broken;
+		if (!at || at !== src || !at.startsWith('/img/cover/')) return;
+		const probe = new Image();
+		let turn = 0;
+		let wait: ReturnType<typeof setTimeout>;
+		const next = () => turn < LATER.length && (wait = setTimeout(() => (probe.src = at), LATER[turn++]));
+		probe.onerror = next;
+		probe.onload = () => (broken = '');
+		next();
+		return () => {
+			clearTimeout(wait);
+			probe.onerror = probe.onload = null;
+		};
+	});
 </script>
 
 {#if src && broken !== src}

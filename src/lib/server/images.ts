@@ -59,7 +59,7 @@ export const isOutside = (kind: string): kind is Outside => Object.hasOwn(TMDB_S
 /** Pictures of titles that aren't in the library, and of people. They come through here so browsers only talk to this site. */
 export const outsideImage = (file: string, kind: Outside) =>
 	cached(`tmdb:${kind}:${file}`, async () => {
-		if (unclear.has(file)) throw new Error('That logo says nothing in white');
+		if (kind === 'station' && unclear.has(file)) throw new Error('That logo says nothing in white');
 		const got = await request(new URL(`${TMDB}/t/p/${TMDB_SIZES[kind]}/${file}`), {}, 15_000);
 		if (kind !== 'station' || !got.headers.get('content-type')?.startsWith('image/')) return got;
 		if (Number(got.headers.get('content-length')) > BIGGEST) throw new Error('That picture is too big');
@@ -70,15 +70,29 @@ export const outsideImage = (file: string, kind: Outside) =>
 /** Logos that can't be recognized in white, so the name of the channel stands there. */
 const unclear = new Set<string>();
 
-/** The poster of a show that TMDB has none of. Looked up one at a time, and only once a page shows it. */
-export const coverImage = (tmdb: number) =>
+/** How long a page waits for a cover, and how many may do that at once. A browser has few connections, and whoever wants to go on needs one. */
+const [WAIT, WAITING] = [400, 4];
+/**
+ * The poster of a show that TMDB has none of. Looked up one at a time, and only once a page shows it. That goes on when it takes
+ * longer, and then it says `soon`: the page asks again a little later.
+ */
+export async function coverImage(tmdb: number): Promise<{ image: Buffer | null; soon: boolean }> {
+	const work = findCover(tmdb).catch(() => null);
+	let over: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<'late'>((go) => (over = setTimeout(go, looks > WAITING ? 50 : WAIT, 'late')));
+	const image = await Promise.race([work, late]).finally(() => clearTimeout(over));
+	return image === 'late' ? { image: null, soon: true } : { image, soon: !image && (noCover.get(tmdb) ?? 0) < Date.now() };
+}
+const findCover = (tmdb: number) =>
 	cached(`cover:${tmdb}`, async () => {
 		const none = () => new Error('There is no poster of that show');
 		if ((noCover.get(tmdb) ?? 0) > Date.now() || looks >= 40) throw none();
 		looks++;
 		const path = await inTurn('covers', () => gently('covers', () => coverOf(tmdb))).finally(() => looks--);
 		if (!path) {
-			noCover.set(tmdb, Date.now() + 7 * 86_400_000);
+			// Seerr may only have had trouble with a number that it doesn't know.
+			noCover.set(tmdb, Date.now() + (path === null ? 3600_000 : 7 * 86_400_000));
+			if (noCover.size > 5000) noCover.delete(noCover.keys().next().value!);
 			throw none();
 		}
 		return request(new URL(`${TVDB}/${path}`), {}, 15_000);

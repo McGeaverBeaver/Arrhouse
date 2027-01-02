@@ -399,12 +399,18 @@ const poster = (r: Raw) => {
 	const url = r.remotePoster || r.images?.find((i) => i.coverType === 'poster')?.remoteUrl;
 	return fromTmdb('poster', url) || fromTvdb(url);
 };
-/** Where TheTVDB has the poster of a show, by its number at TMDB. Empty when there is none. */
-export async function coverOf(tmdb: number): Promise<string> {
-	const tvdb = (await titleDetails('tv', tmdb)).externalIds?.tvdbId;
+/** Where TheTVDB has the poster of a show, by its number at TMDB. Empty when there is none, and null when Seerr doesn't know the show. */
+export async function coverOf(tmdb: number): Promise<string | null> {
+	// That is an answer about this one show, which says nothing about the others.
+	const show = await titleDetails('tv', tmdb).catch((e) => {
+		if (e instanceof ServiceError && (e.status === 404 || e.status === 500)) return null;
+		throw e;
+	});
+	if (!show) return null;
+	const tvdb = show.externalIds?.tvdbId;
 	if (!tvdb) return '';
-	const [show] = (await lookup('tv', `tvdb:${tvdb}`)).filter((r) => r.tvdbId === tvdb);
-	return show ? poster(show).replace(/^\/img\/tvdb\/|^\/img\/new\/.*/, '') : '';
+	const [found] = (await lookup('tv', `tvdb:${tvdb}`)).filter((r) => r.tvdbId === tvdb);
+	return found ? poster(found).replace(/^\/img\/tvdb\/|^\/img\/new\/.*/, '') : '';
 }
 const lookup = (kind: Kind, term: string) => told(read<Raw[]>(ARR[kind], kind === 'movie' ? '/movie/lookup' : '/series/lookup', { term }, 30_000));
 

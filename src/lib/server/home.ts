@@ -1,4 +1,4 @@
-import type { RequestEvent } from '@sveltejs/kit';
+import { fail, type RequestEvent } from '@sveltejs/kit';
 import type { SessionUser } from '#lib/types.ts';
 import { arrange, SECTIONS, showsIn, toSave, turnedOff, type FavoriteId, type FavoriteRow } from '#lib/home.ts';
 import { allFavorites } from './favorites.js';
@@ -37,6 +37,7 @@ const saveOwnOrder = (user: SessionUser, order: string) => void db.prepare('UPDA
 /** Saves the order someone made for themselves. */
 export async function saveOrder({ request, locals }: RequestEvent) {
 	const user = locals.user!;
+	if (user.kind === 'local') return fail(400, { ok: false, message: 'Sign in as yourself to arrange your Home.' });
 	const data = await request.formData();
 	if (data.get('for') === 'reset') {
 		saveOwnOrder(user, '');

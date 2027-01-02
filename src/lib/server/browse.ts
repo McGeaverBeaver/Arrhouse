@@ -203,7 +203,6 @@ function together(a: List, b: List, sort: string): List {
 	};
 }
 
-/** What somebody did for a title that makes it one of theirs: a part in it, or directing it. */
 /** What they all were in or worked on. Seerr has that as a list for each of them, so the filters are applied here. */
 async function byPeople(kind: Kind, f: BrowseFilters, jobs: Map<number, string>): Promise<List> {
 	const lists = await Promise.all(f.who.map(async (w) => new Map((await personOf(w.id)).credits.filter((c) => c.title.kind === kind && !c.guest).map((c) => {

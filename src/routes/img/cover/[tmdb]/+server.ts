@@ -5,7 +5,7 @@ import type { RequestHandler } from './$types';
 /** The poster of a show that TMDB has none of. Without one the page shows the title instead. */
 export const GET: RequestHandler = async ({ params }) => {
 	if (!/^[1-9]\d{0,8}$/.test(params.tmdb)) error(404, 'Not found');
-	const image = await coverImage(Number(params.tmdb)).catch(() => null);
+	const { image, soon } = await coverImage(Number(params.tmdb));
 	// Remembered by the browser for a while too, so it isn't asked for with every page.
-	return image ? pictureResponse(image) : new Response(null, { status: 404, headers: { 'cache-control': 'private, max-age=3600' } });
+	return image ? pictureResponse(image) : new Response(null, { status: 404, headers: { 'cache-control': soon ? 'no-store' : 'private, max-age=3600' } });
 };

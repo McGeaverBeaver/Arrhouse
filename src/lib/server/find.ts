@@ -144,6 +144,9 @@ export async function find(user: SessionUser, q: string, few = false, wait = 600
 					}
 				}
 			}
+			// Only of what shows. The others may be in a library that isn't shared.
+			const shows = new Set([...found, ...near, ...titles, ...exact.titles, ...rest].map((t) => t.key));
+			for (const key of Object.keys(facts)) if (!shows.has(key)) delete facts[key];
 			return { titles, near: guesses.slice(0, GUESSES), partial, failed: false, exact: exact.who ? { who: exact.who, titles: exact.titles } : null, namesakes: called.filter((w) => w !== first), people: who.filter((w) => w !== first && !called.includes(w)), places, rest, fits, facts, mayAsk: asker.may.movie };
 		} catch {
 			return { ...NOTHING, failed: true };

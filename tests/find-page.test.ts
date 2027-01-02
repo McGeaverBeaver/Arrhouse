@@ -132,3 +132,10 @@ see('asks what somebody meant only when nothing is called that', async () => {
 	for (const q of ['Hard Water', 'har', 'ruth hall']) expect(await meant(q), q).toBe(0);
 	expect(await meant('hrad watre')).toBe(1);
 });
+it('says nothing about somebody’s titles that aren’t shared', async () => {
+	// She is in it, and it's in a library of somebody else. Her own page leaves it out too.
+	const { html } = await friend.go('/search/__data.json?q=ruth%20hallam');
+	expect(html).toContain('"Ruth Hallam"');
+	expect(html).not.toContain('Private Home Video');
+	expect(html).not.toContain('movie-9301');
+});

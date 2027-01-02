@@ -894,6 +894,7 @@ describe('requests', () => {
 		const here = LIBRARY['1'].items;
 		LIBRARY['1'].items = [...here, { ...here[0], ratingKey: '150', title: 'Harlan’s Crossing', Guid: [{ id: 'tmdb://504' }] }];
 		await restart();
+		await expect.poll(() => pushed().length, { timeout: 5000 }).toBe(1);
 		await restart();
 		LIBRARY['1'].items = here;
 		expect(pushed().map((p) => p.path)).toEqual(['/fcm/send/dana']);
