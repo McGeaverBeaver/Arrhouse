@@ -95,8 +95,9 @@ it('has a clock for what was asked for, a plus for the rest, and says what reall
 	expect(marks(card((await friend.go('/browse/popular?kind=movie')).html, 602))).toEqual(['Can be requested']);
 	for (const id of [501, 503, 602]) expect(wordsOf(card(html, id))).not.toMatch(/On its way|Added|In cinemas|Choose seasons|Request/);
 	expect(wordsOf((await owner.go('/title/movie-501')).html)).toContain('only in cinemas so far');
-	// Looking often doesn't ask Radarr often.
-	expect(lists).toBe(1);
+	// Looking often doesn't ask Radarr often: once for the cinemas, and once for what it looks for.
+	for (let i = 0; i < 3; i++) await look();
+	expect(lists).toBeLessThanOrEqual(2);
 });
 
 it.for(['queued', 'paused', 'delay', 'downloadClientUnavailable'])('doesn’t say Downloading while Radarr’s queue says %s', async (status) => {
