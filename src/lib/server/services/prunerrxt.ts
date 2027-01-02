@@ -39,8 +39,8 @@ export const leaving = recent(async (): Promise<Goodbye[] | null> => {
 		.filter((q) => q.deletionAction !== 'unmonitor_only')
 		.map((q) => ({ ...q, daysRemaining: Number.isFinite(q.daysRemaining) ? Math.max(0, Math.floor(q.daysRemaining!)) : null, known: known.get(q.mediaItemId) }))
 		.sort((a, b) => (a.daysRemaining ?? 1e6) - (b.daysRemaining ?? 1e6));
-	// It counts in days. Without what it knows of the titles, Home has nothing to show, so that's asked again sooner.
-}, (list) => (list?.length && !list.some((g) => g.known) ? 30 : 300));
+	// It counts in days. Without what it knows of the titles, Home has nothing to show, so that's asked again sooner. Single episodes never have that.
+}, (list) => (list?.some((g) => g.kind !== 'episode') && !list.some((g) => g.known) ? 30 : 300));
 
 interface Wanted { /** Its own number, where that is known. */ copy?: string; title: string; movie: boolean; key?: string; tmdb?: number | null; tvdb?: number | null }
 
