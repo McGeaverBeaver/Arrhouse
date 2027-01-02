@@ -251,6 +251,18 @@ export function findNumbers(type: 'movie' | 'show', numbers: Set<number>, sectio
 	return found;
 }
 
+/** Every copy of each of these, by its key. For many at once, like `findNumbers`. */
+export function copiesOf(type: 'movie' | 'show', numbers: Set<number>, sections: string[]): Map<number, string[]> {
+	const found = new Map<number, string[]>();
+	if (!numbers.size) return found;
+	const { sql, args } = within(sections);
+	for (const { key, guids } of db.prepare(`SELECT key, guids FROM items WHERE type = ? AND ${sql}`).all(type, ...args) as { key: string; guids: string }[]) {
+		const id = Number(guids.match(/(?:^| )tmdb:\/\/(\d+)/)?.[1]);
+		if (numbers.has(id)) found.set(id, [...(found.get(id) ?? []), key]);
+	}
+	return found;
+}
+
 /** Every movie, the latest first. */
 export const allMovies = (sections: string[]): Item[] => newest('movie', sections, -1);
 

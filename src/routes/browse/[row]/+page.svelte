@@ -5,6 +5,7 @@
 	import Back from '#lib/Back.svelte';
 	import { KINDS, setBehind, written, type Choices, type Favorite } from '#lib/browse.ts';
 	import Choose from '#lib/Choose.svelte';
+	import GenreSheet from '#lib/GenreSheet.svelte';
 	import Favorites from '#lib/Favorites.svelte';
 	import FilterSheet from '#lib/FilterSheet.svelte';
 	import { SECTIONS } from '#lib/home.ts';
@@ -71,11 +72,14 @@
 		const now = clean(new URLSearchParams(page.url.search));
 		now.delete('page');
 		now.delete('fav');
+		now.delete('own');
 		const fav = chosen.get('fav');
 		chosen.delete('fav');
 		const sorted = (q: URLSearchParams) => [...q].map(String).sort().join();
 		if (sorted(chosen) === sorted(now)) return;
 		if (fav) chosen.set('fav', fav);
+		// Without it, somebody's defaults for genres would come back.
+		else if (['on', 'off'].includes(data.genreDefaults) && chosen.has('genre')) chosen.set('own', '1');
 		void goto(`${page.url.pathname}?${chosen}`, { replace: true, reset: false });
 	}
 	const typed = () => {
@@ -120,11 +124,15 @@
 	const done = () => tick().then(send);
 	async function empty() {
 		for (const i of form!.querySelectorAll<HTMLInputElement>('dialog[open] input[name]')) if (i.type === 'checkbox') i.checked = false;
+			else if (i.type === 'radio') i.checked = !i.value;
 			else i.value = '';
-		const language = form!.querySelector<HTMLSelectElement>('dialog[open] select[name=language]');
-		if (language) language.value = '';
+		for (const s of form!.querySelectorAll<HTMLSelectElement>('dialog[open] select')) s.value = '';
 		sheet = '';
 	}
+
+	/** The same genres, as somebody has set them up, or with everything. */
+	const genreOnly = $derived(query.split('&').filter((p) => /^(kind|genre|mix)=/.test(p)).join('&'));
+	let setting = $state(false);
 
 	let pickedKey = $state('');
 	const picked = $derived([...data.items, ...(others.value ?? [])].find((c) => c.key === pickedKey));
@@ -173,7 +181,7 @@
 					{#if data.genres.length}<Choose name="genre" label="Genre" any="Any genre" many="genres" options={data.genres} picked={f.genre} />{/if}
 					{#if data.years.length}<Choose name="year" label="Year" any="Any year" many="years" options={data.years} picked={popular ? [f.year[0] ?? ''] : f.year} single={popular} />{/if}
 					{#if data.states.length}<Choose name="state" label="Status" any="Any status" options={data.states} picked={f.state} />{/if}
-					{#if popular}<Choose name="where" label="Show" any="Everything" options={[{ value: '', label: 'Everything' }, { value: 'not', label: 'Not in the library' }]} picked={[f.where]} single filters />{/if}
+					{#if popular}<Choose name="where" label="Show" any="Everything" options={[{ value: '', label: 'Everything' }, { value: 'not', label: 'Not in the library' }, ...(data.history || f.where === 'unseen' ? [{ value: 'unseen', label: 'Hide what I’ve watched' }] : [])]} picked={[f.where]} single filters />{/if}
 					{#if popular}<button type="button" class={['says', f.service.length && 'set']} aria-haspopup="dialog" onclick={() => open('services')}>{f.service.length ? `${f.service.length} ${f.service.length === 1 ? 'service' : 'services'}` : 'Streaming on'}</button>{/if}
 					<Choose name="sort" label="Order" any={data.sorts[0].label} options={data.sorts} picked={[f.sort]} single />
 					{#if popular}<button type="button" class={['says', behind && 'set']} aria-haspopup="dialog" onclick={() => open('more')}>More filters{behind ? ` (${behind})` : ''}</button>{/if}
@@ -181,6 +189,8 @@
 					{#if unsaved}<button type="button" class="btn sec save" aria-haspopup="dialog" onclick={() => (saving = {})}>Save favorite</button>{/if}
 				</div>
 				{#if popular}
+					<!-- One that Seerr didn't name stays too. -->
+					{#each f.genre.filter((g) => !data.genres.some((o) => o.value === g)) as g (g)}<input type="hidden" name="genre" value={g} />{/each}
 					{#each services as id (id)}<input type="hidden" name="service" value={id} />{/each}
 					{#if services.length && country}<input type="hidden" name="country" value={country} />{/if}
 					<FilterSheet title="Streaming on" bind:open={() => sheet === 'services', (v) => !v && sheet === 'services' && (sheet = '')} clear={services.length ? () => { services = []; sheet = ''; } : undefined} ondone={done}>
@@ -188,7 +198,7 @@
 						{:else}<Services {choices} bind:picked={services} country={(code) => { country = code; void choose(); }} />{/if}
 					</FilterSheet>
 					<FilterSheet title="More filters" bind:open={() => sheet === 'more', (v) => !v && sheet === 'more' && (sheet = '')} clear={behind ? empty : undefined} ondone={done}>
-						<MoreFilters {f} {choices} />
+						<MoreFilters {f} {choices} genres={data.genres} />
 					</FilterSheet>
 				{/if}
 			</div>
@@ -199,8 +209,15 @@
 	{:else}
 		{#if set || f.q}
 			<div class="count">
-				<p class="soft" role="status">{data.found < 0 ? 'Not in the library' : `${data.found.toLocaleString('en')} ${word}${data.found === 1 ? '' : 's'}`}{#if data.looking}, still looking…{/if}</p>
-				<a class="txt" href="?{data.kinds.length ? `kind=${f.kind}` : ''}" data-sveltekit-preload-data="off" data-sveltekit-replacestate>Clear</a>
+				{#if data.genreDefaults === 'on' && !active}
+					<p role="status">Your genre defaults are on</p>
+					<a class="txt" href="?{genreOnly}&own=1" data-sveltekit-preload-data="off" data-sveltekit-replacestate>Show everything</a>
+					<button type="button" class="txt" aria-haspopup="dialog" onclick={() => (setting = true)}>Change</button>
+				{:else}
+					<p class="soft" role="status">{data.found < 0 ? (f.where === 'not' ? 'Not in the library' : f.where ? 'Not watched yet' : data.pages > f.page ? `More than ${(f.page * 40).toLocaleString('en')} ${word}s` : `${data.items.length} ${word}s`) : `${data.found.toLocaleString('en')} ${word}${data.found === 1 ? '' : 's'}`}{#if data.looking}, still looking…{/if}</p>
+					<a class="txt" href="?{data.kinds.length ? `kind=${f.kind}` : ''}" data-sveltekit-preload-data="off" data-sveltekit-replacestate>Clear</a>
+					{#if data.genreDefaults && !active}<button type="button" class="txt" aria-haspopup="dialog" onclick={() => (setting = true)}>Genre defaults</button>{/if}
+				{/if}
 				{#if why}<span class="soft">{why}</span>{/if}
 			</div>
 		{/if}
@@ -222,6 +239,7 @@
 
 <Preview bind:peek={() => (picked ? fromFound({ ...picked, run: runOf(picked) }) : null), () => (pickedKey = '')} />
 {#if saving}<SaveFavorite edit={saving.edit} from={active} {query} onclose={() => (saving = null)} />{/if}
+{#if setting}<GenreSheet kind={f.kind === 'tv' ? 'tv' : 'movie'} onclose={() => (setting = false)} done={() => { setting = false; void goto(`?${genreOnly}`, { replace: true, reset: false, invalidateAll: true }); }} />{/if}
 <Toast form={answer} />
 
 <style>

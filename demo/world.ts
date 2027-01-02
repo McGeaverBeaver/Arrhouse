@@ -588,8 +588,10 @@ function browse(q: URLSearchParams, kind: string): Known[] {
 	const has = (name: string, some: (string | number)[]) => !q.get(name) || q.get(name)!.split(/[|,]/).some((v) => some.map(String).includes(v));
 	const least = (names: string[], value: string | number) => names.every((n) => !q.get(n) || (typeof value === 'number' ? value >= Number(q.get(n)) : value >= q.get(n)!));
 	const most = (names: string[], value: string | number) => names.every((n) => !q.get(n) || (typeof value === 'number' ? value <= Number(q.get(n)) : value <= q.get(n)!));
-	const some = ALL.filter((t) => t.kind === kind && has('genre', t.genres.map(genreId)) && has('watchProviders', [t.n % STREAMERS.length, (t.n * 7) % STREAMERS.length].map((i) => i + 1)) && has('certification', [['G', 'PG', 'PG-13', 'R'][t.n % 4]]) && has('status', [{ 'Returning Series': 0, Ended: 3, Canceled: 4 }[statusOf(t)]])
-		&& (!q.get('studio') || studioOf(t.n).id === Number(q.get('studio'))) && has('keywords', [(t.n % WORDS.length) + 1]) && !(q.get('excludeKeywords') && has('excludeKeywords', [(t.n % WORDS.length) + 1])) && ['', 'all', 'en'].some((l) => (q.get('language') ?? '').split('|').includes(l))
+	const every = (name: string, some: number[]) => !q.get(name)?.includes(',') || q.get(name)!.split(',').every((v) => some.includes(Number(v)));
+	const state = (t: Known) => ({ 'Returning Series': '0', Ended: '3', Canceled: '4' })[statusOf(t)]!;
+	const some = ALL.filter((t) => t.kind === kind && has('genre', t.genres.map(genreId)) && every('genre', t.genres.map(genreId)) && has('status', [state(t)]) && has('watchProviders', [t.n % STREAMERS.length, (t.n * 7) % STREAMERS.length].map((i) => i + 1)) && has('certification', [['G', 'PG', 'PG-13', 'R'][t.n % 4]]) && has('status', [{ 'Returning Series': 0, Ended: 3, Canceled: 4 }[statusOf(t)]])
+		&& has(kind === 'tv' ? 'network' : 'studio', [studioOf(t.n).id]) && has('keywords', [(t.n % WORDS.length) + 1]) && !(q.get('excludeKeywords') && has('excludeKeywords', [(t.n % WORDS.length) + 1])) && ['', 'all', 'en'].some((l) => (q.get('language') ?? '').split('|').includes(l))
 		&& least(['primaryReleaseDateGte', 'firstAirDateGte'], day(t.date)) && most(['primaryReleaseDateLte', 'firstAirDateLte'], day(t.date)) && least(['withRuntimeGte'], t.minutes) && most(['withRuntimeLte'], t.minutes)
 		&& least(['voteAverageGte'], t.rating) && most(['voteAverageLte'], t.rating) && least(['voteCountGte'], 200 + t.n * 31) && most(['voteCountLte'], 200 + t.n * 31));
 	const [by, way] = (q.get('sortBy') ?? '').split('.');

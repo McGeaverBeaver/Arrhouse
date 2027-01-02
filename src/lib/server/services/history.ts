@@ -36,6 +36,10 @@ export function popularHere(sections: string[], limit: number): Item[] {
 
 /** What someone watched, latest first, each title once, with when. Only for choosing what to suggest to that same person. */
 export const watchedBy = (user: Someone): Promise<{ key: string; title: string; at: number }[]> => source().watchedBy(user);
+/** Everything someone watched to the end, by the keys of the media server: movies and whole shows, and for other shows which episodes, as "2x4". */
+export interface Finished { whole: Set<string>; parts: Map<string, Set<string>> }
+/** Only for choosing what to show to that same person. */
+export const finishedOf = (user: Someone): Promise<Finished> => source().finishedOf(user);
 
 // ---- For admins only.
 

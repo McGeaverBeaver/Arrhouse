@@ -221,6 +221,8 @@ if (!(db.prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'genres'
 
 if (!(db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'home_order'").get()))
 	db.exec("ALTER TABLE users ADD COLUMN home_order TEXT NOT NULL DEFAULT ''");
+if (!(db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'genre_defaults'").get()))
+	db.exec("ALTER TABLE users ADD COLUMN genre_defaults TEXT NOT NULL DEFAULT ''");
 
 if (!(db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'rules'").get()))
 	db.exec("ALTER TABLE users ADD COLUMN rules TEXT NOT NULL DEFAULT ''");

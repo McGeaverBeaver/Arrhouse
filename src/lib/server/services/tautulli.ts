@@ -82,6 +82,19 @@ export async function watchedBy(user: Pick<SessionUser, 'id' | 'email'>): Promis
 	return [...seen.values()];
 }
 
+/** Everything someone watched to the end. Only for choosing what to show to that same person. */
+export async function finishedOf(user: Pick<SessionUser, 'id' | 'email'>): Promise<{ whole: Set<string>; parts: Map<string, Set<string>> }> {
+	const id = await accountNumber(user);
+	const [movies, episodes] = id ? await Promise.all((['movie', 'episode'] as const).map((media_type) => history({ user_id: id, media_type, grouping: '0', length: '10000' }))) : [];
+	const done = (h?: History | null) => (h?.data ?? []).filter((p) => Number(p.watched_status) === 1);
+	const parts = new Map<string, Set<string>>();
+	for (const p of done(episodes)) {
+		const key = String(p.grandparent_rating_key || '');
+		parts.set(key, (parts.get(key) ?? new Set()).add(`${p.parent_media_index}x${p.media_index}`));
+	}
+	return { whole: new Set(done(movies).filter((p) => p.media_type === 'movie').map((p) => String(p.rating_key))), parts };
+}
+
 // ---- For admins only.
 
 /** What someone watched last. Null when it isn't known who they are on Plex. */

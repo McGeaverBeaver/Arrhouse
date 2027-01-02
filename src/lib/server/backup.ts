@@ -77,7 +77,7 @@ const appGroups = listOf((g) => typeof g === 'object' && g !== null && text()((g
 /** The tables, in the order they go back in. A column that is missing in an older backup gets its usual value. */
 export const TABLES: Record<string, Record<string, Check>> = {
 	users: {
-		id: (v) => text(500)(v) && v !== '', name: text(), email: text(), role: like(ROLE_ID), plex_account: text(), last_seen: whole, seerr_user: whole, seerr_made: whole, home_order: text(), rules: orEmpty(json(limits)), signed_in: whole,
+		id: (v) => text(500)(v) && v !== '', name: text(), email: text(), role: like(ROLE_ID), plex_account: text(), last_seen: whole, seerr_user: whole, seerr_made: whole, home_order: text(), genre_defaults: orEmpty(json((v) => typeof v === 'object' && v !== null && Object.values(v).every(text()))), rules: orEmpty(json(limits)), signed_in: whole,
 		parts: orEmpty(json(listOf(oneOf([...SITE_PARTS, 'library', '-library'])))), plex_id: like(/^(\d*|[\da-f]{32})$/), plex_role: like(ROLE_ID), app_groups: orEmpty(json(appGroups)), app_order: orEmpty(json(listOf(whole)))
 	},
 	tiles: {

@@ -23,7 +23,7 @@
 		</header>
 	{:else}<h1 class={{ quiet: path === '/settings/test' }}>{name}</h1>{/if}
 	<nav aria-label="Settings">
-		{#each groups(data.manages, data.hasApps, data.hasAccount, data.requests, data.owner, data.server, data.test) as g (g.name)}
+		{#each groups(data.manages, data.hasApps, data.hasAccount, data.requests, data.owner, data.server, data.test, data.personal) as g (g.name)}
 			<div>
 				<h2 class={{ alone: !data.manages.length }}>{g.name}</h2>
 				<ul>

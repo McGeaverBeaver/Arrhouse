@@ -16,7 +16,7 @@ export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 	return {
 		facts, view: Object.hasOwn(VIEWS, said) ? (said as LibraryView) : 'grid',
 		f: { kind: all('kind')[0] ?? 'all', genre: all('genre'), year: all('year'), where: all('where'), language: all('language'), sort: all('sort')[0] ?? '' },
-		genres: genres.filter((g) => g.exact).map((g) => ({ title: genreTitle(g), href: g.href, tone: g.href.split('=').at(-1)! })),
+		genres: genres.filter((g) => g.exact).map((g) => ({ title: genreTitle(g), href: g.href, tone: g.href.match(/genre=(\d+)/)![1] })),
 		q, matched, results, near,
 		connected: connection('plex') !== null, known: sharesKnown(),
 		requests: seerrReady(),

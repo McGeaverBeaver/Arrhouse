@@ -3,10 +3,11 @@ import type { SitePart } from './types.js';
 /** The pages of Settings, in the order of the list. */
 export interface Entry { href: string; name: string; about: string; icon: string; /** The picture on top of the page, in static/settings. */ art?: string; /** One line under the title. */ lead?: string }
 
-const YOU: Record<'menu' | 'requests' | 'home' | 'device' | 'test' | 'account', Entry> = {
+const YOU: Record<'menu' | 'requests' | 'home' | 'genres' | 'device' | 'test' | 'account', Entry> = {
 	menu: { href: '/settings/menu', art: 'menu', name: 'My apps', about: 'Which ones you see, and their order', icon: 'M4 6h16M4 12h16M4 18h10' },
 	requests: { href: '/requests', art: 'requests', name: 'Requests', about: 'Everything that was asked for, by you and others', icon: 'M5 4h14v16l-7-4-7 4z' },
 	home: { href: '/settings/home', art: 'home', name: 'Home page', about: 'What comes first on Home', icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
+	genres: { href: '/settings/genres', lead: 'What every genre shows first. Only for you.', name: 'Genre defaults', about: 'What a genre shows first', icon: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M8 19.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5' },
 	device: { href: '/settings/device', art: 'device', lead: 'Only for this device.', name: 'This device', about: 'Notifications and opening apps', icon: 'M8 3h8a1.500 1.500 0 0 1 1.500 1.500v15A1.500 1.500 0 0 1 16 21H8a1.500 1.500 0 0 1-1.500-1.500v-15A1.500 1.500 0 0 1 8 3zM11 18h2' },
 	test: { href: '/settings/test', name: 'Streaming test', about: 'How well movies should play on this device', icon: 'M3 5h18v12H3zM8 21h8M10 8.500l4.500 2.500-4.500 2.500z' },
 	account: { href: '/settings/account', art: 'account', name: 'My account', about: 'The ways you sign in', icon: 'M12 11.500a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21v-1.500a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5V21' }
@@ -36,8 +37,8 @@ export const PART_NAMES = SITE.map(({ part, name, about }) => ({ part, name, abo
 const named = (e: Entry, server: string): Entry => ({ ...e, about: e.about.replace('Plex', server) });
 
 /** Someone without apps has no menu to choose, one way to sign in leaves nothing to connect, there are no requests without Seerr, and people see only the parts of the site they may manage. */
-export const groups = (manages: readonly SitePart[], apps: boolean, account: boolean, requests: boolean, owner: boolean, server: string, test: boolean) => [
-	{ name: 'You', links: [...(apps ? [YOU.menu] : []), YOU.home, ...(requests ? [YOU.requests] : []), YOU.device, ...(test ? [YOU.test] : []), ...(account ? [YOU.account] : [])] },
+export const groups = (manages: readonly SitePart[], apps: boolean, account: boolean, requests: boolean, owner: boolean, server: string, test: boolean, personal: boolean) => [
+	{ name: 'You', links: [...(apps ? [YOU.menu] : []), YOU.home, ...(requests && personal ? [YOU.genres] : []), ...(requests ? [YOU.requests] : []), YOU.device, ...(test ? [YOU.test] : []), ...(account ? [YOU.account] : [])] },
 	...(manages.length ? [{ name: 'Site', links: [...[...SITE.slice(0, 3), TEST, ...SITE.slice(3), CHANGES].filter((e) => manages.includes(e.part)), ...(owner ? [BACKUP] : [])].map((e) => named(e, server)) }] : [])
 ];
 /** Pages that belong to one in the list. */

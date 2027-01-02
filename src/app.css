@@ -477,3 +477,44 @@ html:has(dialog[open]) {
 		}
 	}
 }
+
+/* Several to choose from, side by side. */
+.picks {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	min-width: 0;
+}
+.picks legend {
+	padding: 0 0 10px;
+	font-weight: 600;
+}
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.chips input {
+	position: absolute;
+	opacity: 0;
+}
+.chips span {
+	min-height: 44px;
+	display: flex;
+	align-items: center;
+	padding: 0 16px;
+	border: 1px solid var(--line);
+	border-radius: 99px;
+	background: var(--card2);
+	font-weight: 550;
+	cursor: pointer;
+}
+.chips :checked + span {
+	border-color: var(--acc);
+	background: var(--acc);
+	color: var(--on-acc);
+}
+.chips :focus-visible + span {
+	outline: 2px solid var(--ink);
+	outline-offset: 2px;
+}

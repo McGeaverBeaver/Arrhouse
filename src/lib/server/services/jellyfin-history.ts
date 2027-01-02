@@ -57,6 +57,13 @@ export async function watchedBy(user: Someone): Promise<{ key: string; title: st
 	return [...new Map(list.toReversed().map((m) => [m.SeriesId ?? m.Id, { key: m.SeriesId ?? m.Id, title: (m.SeriesId ? m.SeriesName : m.Name) ?? '', at: at(m) }])).values()].toReversed();
 }
 
+/** Jellyfin counts a show as watched once every episode that is there was. */
+export async function finishedOf(user: Someone): Promise<{ whole: Set<string>; parts: Map<string, Set<string>> }> {
+	const userId = await accountNumber(user);
+	const lists = userId ? await Promise.all(['Movie', 'Series'].map((includeItemTypes) => api<List>('/Items', { userId, recursive: 'true', includeItemTypes, isPlayed: 'true', enableImages: 'false' }, 15_000).catch(orNone<List>({})))) : [];
+	return { whole: new Set(lists.flatMap((l) => l.Items ?? []).filter((m) => m.UserData?.Played).map((m) => m.Id)), parts: new Map() };
+}
+
 export async function lastWatchedBy(user: Someone): Promise<Watched[] | null> {
 	const id = await accountNumber(user);
 	if (!id) return null;

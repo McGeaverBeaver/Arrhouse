@@ -147,12 +147,13 @@ export async function find(user: SessionUser, q: string, few = false, wait = 600
 
 // ---- Genres by name.
 
-export interface GenreHit { name: string; kind: 'movie' | 'tv'; href: string; exact: boolean }
+export interface GenreHit { name: string; /** What it is called when that isn't its name and the kind. */ title?: string; kind: 'movie' | 'tv'; href: string; exact: boolean }
 /** What people type instead. */
-const ALSO: Record<string, string> = { scifi: 'science fiction', 'sci fi': 'science fiction', romcom: 'romance', cartoon: 'animation', cartoons: 'animation', kids: 'family', scary: 'horror', funny: 'comedy', comedies: 'comedy', documentaries: 'documentary', thrillers: 'thriller', westerns: 'western' };
+const ALSO: Record<string, string> = { scifi: 'science fiction', 'sci fi': 'science fiction', cartoon: 'animation', cartoons: 'animation', kids: 'family', scary: 'horror', funny: 'comedy', comedies: 'comedy', documentaries: 'documentary', thrillers: 'thriller', westerns: 'western' };
 async function genresLike(q: string): Promise<GenreHit[]> {
 	const words = normalise(q).replace(/ (movies|movie|shows|show|series|films)$/, '');
 	if (words.length < 3) return [];
+	if (/^(rom ?coms?|romantic comed(y|ies))$/.test(words)) return [{ name: 'romcom', title: 'Romantic comedies', kind: 'movie', href: '/browse/popular?kind=movie&genre=10749&genre=35&mix=all', exact: true }];
 	const wanted = [words, ...(ALSO[words] ? [ALSO[words]] : [])];
 	const lists = await Promise.all((['movie', 'tv'] as const).map(async (kind) => (await genresOf(kind).catch(() => [])).map((g) => ({ ...g, kind }))));
 	// "Sci-Fi & Fantasy" goes by both of its names.
@@ -162,7 +163,7 @@ async function genresLike(q: string): Promise<GenreHit[]> {
 	});
 	return fits.some((g) => g.exact) ? fits.filter((g) => g.exact) : fits.slice(0, 2);
 }
-export const genreTitle = (g: Pick<GenreHit, 'name' | 'kind'>) => (g.kind === 'tv' ? `${g.name} shows` : / movie$/i.test(g.name) ? `${g.name}s` : `${g.name} movies`);
+export const genreTitle = (g: Pick<GenreHit, 'name' | 'kind' | 'title'>) => g.title ?? (g.kind === 'tv' ? `${g.name} shows` : / movie$/i.test(g.name) ? `${g.name}s` : `${g.name} movies`);
 
 const FEW = 8;
 const brief = (near: boolean) => (f: Found): Suggestion => ({ place: f.place, key: f.key, title: f.title, line: f.meta.split(' · ').slice(0, 2).join(' · '), poster: f.poster, href: f.href, state: f.status.state, status: shortOf(f.status), near });
