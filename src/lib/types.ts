@@ -358,9 +358,20 @@ export interface LibraryItem { id: number; /** For the Manage panel. */ at: stri
 /** How the Library looks. Each browser remembers its own. */
 export const VIEWS = { grid: 'Grid', list: 'List', overview: 'Overview' } as const;
 export type LibraryView = keyof typeof VIEWS;
+export const TAGS = { add: 'Add', remove: 'Take off', replace: 'Replace with' } as const;
+/** What is set for several titles in one step. What isn't in it stays as it is. */
+export interface BulkSet {
+	monitored?: boolean; monitors?: Monitors; profile?: number; options?: Partial<Record<Option, string>>;
+	folder?: { to: string; move: boolean };
+	tags?: { how: keyof typeof TAGS; ids: number[]; /** A new one, by its name. */ add: string };
+	/** In the library cleanup. A number is the days until they are removed. */
+	cleanup?: 'free' | 'protected' | number;
+}
+/** What there is to choose from for several titles. */
+export interface BulkChoices { folders: string[]; tags: Named[]; cleanup: boolean }
 /** A title that is selected in the Library. The name goes along with a change, so the server can see that it is about the same title. */
 export interface Picked { title: string; /** In bytes. */ size: number }
-export type Bulk = { do: 'monitor'; on: boolean } | { do: 'profile'; profile: number } | { do: 'search' } | { do: 'rename' } | { do: 'rescan' } | { do: 'remove'; files: boolean };
+export type Bulk = { do: 'set'; set: BulkSet } | { do: 'search' } | { do: 'rename' } | { do: 'rescan' } | { do: 'remove'; files: boolean };
 /** A long job for Radarr or Sonarr, which goes on without anyone looking. `who` is only there for admins, and when it isn't their own. */
 export interface TaskLine { id: number; name: string; about: string; state: 'waiting' | 'running' | 'done' | 'stopped' | 'failed'; done: number; total: number; note: string; stopping: boolean; who: string }
 /** A search asks every indexer for each title, and those shut people out who ask too much. */

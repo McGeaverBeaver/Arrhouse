@@ -1201,7 +1201,7 @@ describe('what was watched', () => {
 		const html = (await friend.go('/')).html;
 		expect(await own(friend)).toEqual([]);
 		expect(html).toContain('New movies');
-		expect((await friend.go('/settings/home')).html.match(/aria-label="Show [^"]+" checked/g)).toHaveLength(7);
+		expect((await friend.go('/settings/home')).html.match(/aria-label="Show [^"]+" checked/g)).toHaveLength(9);
 		await friend.post('/settings/home?/order', { for: 'reset' });
 	});
 

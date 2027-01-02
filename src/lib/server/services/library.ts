@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { MOST_SEARCHES, type Added, type Bulk, type Folders, type LibraryItem, type LibraryView, type NewTitle, type NewTitles, type Picked, type SessionUser } from '#lib/types.ts';
+import { MONITORS, MOST_SEARCHES, OPTIONS, type Added, type Bulk, type BulkChoices, type Option, type Folders, type LibraryItem, type LibraryView, type NewTitle, type NewTitles, type Picked, type SessionUser } from '#lib/types.ts';
 import { startTask, type Part } from '../tasks.js';
 import { gigabytes, normalise, plural } from '../text.js';
 import { distance } from '../typos.js';
@@ -7,6 +7,8 @@ import { numberOf, read, send, type Arr } from './arr.js';
 import { connection, serverName } from './connections.js';
 import { forgetAsked } from './gone.js';
 import { ServiceError } from './http.js';
+import { entriesOf, leaving, letGo, letStay, protect } from './prunerrxt.js';
+import { readTags } from './tags.js';
 import { told } from './told.js';
 import { fromTmdb, nearTitles, seerrReady } from './seerr.js';
 
@@ -205,7 +207,17 @@ export const idsOf = async (f: Filters) => matching((await shelf(f.kind)).list.v
 const names = (list: string[]) => (list.length < 4 ? list.join(', ') : `${list.slice(0, 3).join(', ')} and ${list.length - 3} more`);
 
 /** How many go in one part. Between two parts it can be stopped. Each title is searched for at every indexer, so those go a few at a time. */
-const PART: Record<Bulk['do'], number> = { monitor: 100, profile: 100, rename: 20, rescan: 20, search: 5, remove: 10 };
+const PART: Record<Bulk['do'], number> = { set: 100, rename: 20, rescan: 20, search: 5, remove: 10 };
+
+/** What is set for a title alone, and what Radarr and Sonarr call it. */
+export const FIELDS: Record<Option, string> = { from: 'minimumAvailability', newSeasons: 'monitorNewItems', type: 'seriesType', seasonFolders: 'seasonFolder' };
+export const NAMES: Record<Option, string> = { from: 'Look for it from', newSeasons: 'New seasons', type: 'Type', seasonFolders: 'Season folders' };
+
+/** For the page that changes several titles. */
+export async function bulkChoices(kind: Kind): Promise<BulkChoices> {
+	const [folders, tags] = await Promise.all([told(read<{ path: string }[]>(ARR[kind], '/rootfolder', {}, 15_000)), told(read<{ id: number; label: string }[]>(ARR[kind], '/tag', {}, 15_000))]);
+	return { folders: folders.map((f) => f.path), tags: tags.map((t) => ({ id: t.id, name: t.label })).sort((a, b) => a.name.localeCompare(b.name)), cleanup: connection('prunerrxt') !== null };
+}
 
 /** Starts changing what was selected, and answers with the number of the task. */
 export async function changeSeveral(kind: Kind, ids: number[], titles: string[], c: Bulk, user: Pick<SessionUser, 'id' | 'name'>): Promise<number> {
@@ -217,19 +229,51 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 	// A movie and a show can have the same number, so the name has to fit too.
 	if (ids.some((id, i) => list.get(id)!.title !== titles[i])) throw new ServiceError('These titles aren’t what they were when you selected them. Reload the page and select them again.');
 	const [arr, app, movie] = [ARR[kind], APP[kind], kind === 'movie'];
-	const profile = c.do === 'profile' ? profiles.find((p) => p.id === c.profile) : undefined;
-	if (c.do === 'profile' && !profile) throw new ServiceError('That quality isn’t there anymore. Reload the page.');
+	const s = c.do === 'set' ? c.set : {};
+	const profile = s.profile ? profiles.find((p) => p.id === s.profile) : undefined;
+	if (s.profile && !profile) throw new ServiceError('That quality isn’t there anymore. Reload the page.');
+
+	if (s.folder && !(await told(read<{ path: string }[]>(arr, '/rootfolder', {}, 15_000))).some((f) => f.path === s.folder!.to)) throw new ServiceError('That folder isn’t there anymore. Close this and open it again.');
+	if (s.cleanup !== undefined && !connection('prunerrxt')) throw new ServiceError('PrunerrXT isn’t connected anymore. Reload the page.');
+	// Last, because this may make a new one.
+	const tags = s.tags && (await readTags(arr, s.tags.ids, s.tags.how === 'remove' ? '' : s.tags.add));
+	const options = Object.entries(s.options ?? {}) as [Option, string][];
+	const set: Record<string, unknown> = {
+		...(s.monitored !== undefined && { monitored: s.monitored }), ...(profile && { qualityProfileId: profile.id }),
+		...Object.fromEntries(options.map(([name, v]) => [FIELDS[name], name === 'seasonFolders' ? v === 'true' : v])),
+		...(s.folder && { rootFolderPath: s.folder.to, moveFiles: s.folder.move }), ...(tags && { tags: tags.ids, applyTags: s.tags!.how })
+	};
+	/** For the record of changes. */
+	const wishes = [
+		s.monitored !== undefined && `monitored ${s.monitored ? 'on' : 'off'}`, s.monitors && `episodes to monitor: ${MONITORS[s.monitors].toLowerCase()}`, profile && `quality ${profile.name}`,
+		...options.map(([name, v]) => `${NAMES[name].toLowerCase()}: ${(OPTIONS[name] as Record<string, string>)[v].toLowerCase()}`),
+		s.folder && `folder ${s.folder.to}${s.folder.move ? '' : ', without moving the files'}`, tags && `tags ${{ add: 'added', remove: 'taken off', replace: 'now' }[s.tags!.how]}: ${tags.names.join(', ')}`,
+		s.cleanup !== undefined && `library cleanup: ${s.cleanup === 'free' ? 'usual rules' : s.cleanup === 'protected' ? 'never remove' : `remove in ${s.cleanup} days`}`
+	].filter(Boolean).join(', ');
+	/** What the cleanup left as it was. */
+	const left = { unknown: 0, held: 0 };
+	let entries: Awaited<ReturnType<typeof entriesOf>> | undefined;
+	async function clean(t: Kept) {
+		const known = (entries ??= await told(entriesOf(movie)))({ tmdb: t.tmdb, tvdb: movie ? 0 : t.ids });
+		if (!known) return void left.unknown++;
+		if (s.cleanup === 'protected') return known.isProtected ? undefined : void (await told(protect(known, true, user.name)));
+		// What a protected collection holds can only be let go in PrunerrXT, and what somebody protected isn't put on the list from here.
+		if (known.protectedByCollection || (known.isProtected && s.cleanup !== 'free')) return void left.held++;
+		if (s.cleanup !== 'free') return void (await told(letGo(known, s.cleanup as number)));
+		if (known.isProtected) await told(protect(known, false, user.name));
+		else if (known.status === 'queued') await told(letStay(known));
+	}
 
 	// About all of them before it, and about the ones that were still there after it.
 	const words = (some: string[]): { name: string; end: string; log: (which: string) => string } => {
 		const one = some.length === 1;
 		const them = one ? some[0] : plural(some.length, movie ? 'movie' : 'show');
-		const [are, have, were, files] = one ? ['is', 'has', 'was', 'its files'] : ['are', 'have', 'were', 'their files'];
+		const [were, files] = one ? ['was', 'its files'] : ['were', 'their files'];
 		switch (c.do) {
-			case 'monitor': return c.on
-				? { name: `Monitor ${them}`, end: `${them} ${are} monitored now.`, log: (w) => `Started monitoring ${w}` }
-				: { name: `Stop monitoring ${them}`, end: `${them} ${are}n’t monitored anymore.`, log: (w) => `Stopped monitoring ${w}` };
-			case 'profile': return { name: `Change the quality of ${them}`, end: `${them} ${have} another quality now.`, log: (w) => `Changed the quality to ${profile!.name} for ${w}` };
+			case 'set': return { name: `Change ${them}`, end: [
+				`${them} ${were} changed.`, s.folder?.move && `${app} is moving ${files}. That can take a while.`,
+				left.unknown && `PrunerrXT doesn’t know ${left.unknown === some.length ? (one ? 'it' : 'them') : left.unknown} yet.`, left.held && `${left.held === some.length ? (one ? 'It' : 'All') : left.held} ${left.held === 1 ? 'is' : 'are'} protected and ${left.held === 1 ? 'stays' : 'stay'}.`
+			].filter(Boolean).join(' '), log: (w) => `Changed ${w}. Now ${wishes}` };
 			case 'search': return { name: `Search for ${them}`, end: `${app} looked for ${them}. What it found shows up as a download.`, log: (w) => `Searched for ${w}` };
 			case 'rescan': return { name: `Look again at ${them}`, end: `${app} looked at ${them} again.`, log: (w) => `Looked at the disk again for ${w}` };
 			case 'rename': return { name: `Rename the files of ${them}`, end: `The files of ${them} have the names that are set in ${app}.`, log: (w) => `Renamed the files of ${w}` };
@@ -250,7 +294,7 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 		// Somebody may have taken one away since this began, and its number may be another title's by now.
 		const fits = part.flatMap((id) => { const t = now.get(id); return t && t.title === titles[at.get(id)!] ? [t] : []; });
 		// The list can be a minute old, which is too old for what can't be undone.
-		const some = c.do === 'remove' ? (await Promise.all(fits.map(async (t) => ((await nameNow(t.id)) === t.title ? [t] : [])))).flat() : fits;
+		const some = c.do === 'remove' || typeof s.cleanup === 'number' ? (await Promise.all(fits.map(async (t) => ((await nameNow(t.id)) === t.title ? [t] : [])))).flat() : fits;
 		if (!some.length) return;
 		sent(some.length);
 		const number = await apply(some);
@@ -258,23 +302,26 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 		return number;
 	};
 	const apply = async (some: Kept[]): Promise<number | void> => {
-		const set = { [movie ? 'movieIds' : 'seriesIds']: some.map((t) => t.id) };
+		const which = { [movie ? 'movieIds' : 'seriesIds']: some.map((t) => t.id) };
 		// The list may have been read again in the meantime.
 		const patch = (work: (t: Kept, now: Map<number, Kept>) => unknown) => {
 			const now = shelves[kind].kept!.list;
 			for (const { id } of some) if (now.has(id)) work(now.get(id)!, now);
 		};
-		const edit = (method: string, what: object, timeout: number) => told(send(arr, method, movie ? '/movie/editor' : '/series/editor', {}, { ...set, ...what }, timeout));
+		const edit = (method: string, what: object, timeout: number) => told(send(arr, method, movie ? '/movie/editor' : '/series/editor', {}, { ...which, ...what }, timeout));
 		switch (c.do) {
-			case 'monitor':
-				await edit('PUT', { monitored: c.on }, 60_000);
-				return patch((t) => (t.monitored = c.on));
-			case 'profile':
-				await edit('PUT', { qualityProfileId: profile!.id }, 60_000);
-				return patch((t) => (t.profile = profile!.id));
-			case 'search': return movie ? command('MoviesSearch', set) : command('SeriesSearch', { seriesId: some[0].id });
-			case 'rescan': return command(movie ? 'RefreshMovie' : 'RefreshSeries', set);
-			case 'rename': return command(movie ? 'RenameMovie' : 'RenameSeries', set);
+			case 'set': {
+				// First, because it turns the whole show on or off too, and what was chosen for that counts.
+				if (s.monitors) await told(send(arr, 'POST', '/seasonpass', {}, { series: some.map((t) => ({ id: t.id, monitored: s.monitors !== 'none' })), monitoringOptions: { monitor: s.monitors } }, 90_000));
+				if (Object.keys(set).length) await edit('PUT', set, 90_000);
+				const on = s.monitored ?? (s.monitors && s.monitors !== 'none');
+				patch((t) => { if (on !== undefined) t.monitored = on; if (profile) t.profile = profile.id; });
+				if (s.cleanup !== undefined) for (const t of some) await clean(t);
+				return;
+			}
+			case 'search': return movie ? command('MoviesSearch', which) : command('SeriesSearch', { seriesId: some[0].id });
+			case 'rescan': return command(movie ? 'RefreshMovie' : 'RefreshSeries', which);
+			case 'rename': return command(movie ? 'RenameMovie' : 'RenameSeries', which);
 			case 'remove':
 				await edit('DELETE', { deleteFiles: c.files, [movie ? 'addImportExclusion' : 'addImportListExclusion']: false }, 90_000);
 				patch((t, now) => now.delete(t.id));
@@ -283,7 +330,8 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 		}
 	};
 	const at = new Map(ids.map((id, i) => [id, i]));
-	const size = c.do === 'search' && !movie ? 1 : PART[c.do];
+	// The cleanup goes title by title, so that can be stopped sooner.
+	const size = c.do === 'search' && !movie ? 1 : s.cleanup !== undefined ? 10 : PART[c.do];
 	const parts: Part[] = [];
 	for (let i = 0; i < ids.length; i += size) {
 		const part = ids.slice(i, i + size);
@@ -295,7 +343,7 @@ export async function changeSeveral(kind: Kind, ids: number[], titles: string[],
 			if (!reached.length) return `${gone === 1 ? `${titles[0]} wasn’t` : `All ${gone} weren’t`} there anymore, so nothing was done.`;
 			return `${words(reached).end}${gone ? ` ${gone} ${gone === 1 ? 'other wasn’t' : 'others weren’t'} there anymore.` : ''}`;
 		},
-		log: () => (reached.length ? words(reached).log(`${plural(reached.length, movie ? 'movie' : 'show')}: ${names(reached)}`) : ''), after: () => readAgain(kind) });
+		log: () => (reached.length ? words(reached).log(`${plural(reached.length, movie ? 'movie' : 'show')}: ${names(reached)}`) : ''), after: () => { if (s.cleanup !== undefined) leaving.forget(); readAgain(kind); } });
 }
 
 // ---- Adding a title.

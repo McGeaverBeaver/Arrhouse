@@ -2,18 +2,14 @@
 	import { onMount, untrack } from 'svelte';
 	import { gigabytes } from './size.js';
 	import { tasks } from './tasks.svelte.ts';
-	import { MOST_SEARCHES, type Bulk, type Picked } from './types.js';
+	import { MONITORS, MOST_SEARCHES, OPTIONS, TAGS, WAITS, type Bulk, type BulkChoices, type BulkSet, type Picked } from './types.js';
 	/** Changes everything that is selected in the Library. Always says how many titles, and asks before it begins. */
 	let { kind, app, picked, profiles, onbegin, onclose }: {
 		kind: 'movie' | 'tv'; app: string; /** By their numbers. */ picked: ReadonlyMap<number, Picked>; profiles: { id: number; name: string }[];
 		/** It has begun. */ onbegin: (removes: boolean) => void; onclose: () => void;
 	} = $props();
 
-	type What = 'on' | 'off' | 'search' | 'profile' | 'rename' | 'rescan' | 'remove';
-	const ICONS: Record<What, string> = {
-		on: 'M5 4h14v16l-7-4-7 4z', off: 'M5 5v15l7-4 7 4V10M9 4h10v2M4 4l16 16', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20 20l-4-4', profile: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M8 19.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5',
-		rename: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', rescan: 'M20 12a8 8 0 1 1-2.500-5.800M20 4v5h-5', remove: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13'
-	};
+	type What = 'search' | 'rename' | 'rescan' | 'remove';
 	// What was selected when this opened. A title leaves the selection once it is done.
 	const all = untrack(() => [...picked]);
 	const word = (n: number) => `${n.toLocaleString('en')} ${kind === 'movie' ? (n === 1 ? 'movie' : 'movies') : n === 1 ? 'show' : 'shows'}`;
@@ -21,9 +17,37 @@
 	const bytes = all.reduce((n, [, t]) => n + t.size, 0);
 
 	let what = $state<What | null>(null);
-	let profile = $state(untrack(() => profiles[0]?.id ?? 0));
-	let files = $state<boolean | null>(null);
+	// ---- What to set. Nothing is chosen at first, and what isn't stays as it is.
+	const yes = { true: 'Yes', false: 'No' };
+	let there = $state.raw<BulkChoices | null>(null);
+	let missing = $state('');
+	const menus = $derived<{ id: string; name: string; options: [value: string, name: string][] }[]>([
+		{ id: 'monitored', name: 'Monitored', options: Object.entries(yes) },
+		...(kind === 'tv' ? [{ id: 'monitors', name: 'Episodes to monitor', options: Object.entries(MONITORS) as [string, string][] }, { id: 'newSeasons', name: 'New seasons', options: Object.entries(OPTIONS.newSeasons) as [string, string][] }] : []),
+		{ id: 'profile', name: 'Quality', options: profiles.map((p) => [String(p.id), p.name]) },
+		...(kind === 'tv' ? [{ id: 'type', name: 'Type', options: Object.entries(OPTIONS.type) as [string, string][] }, { id: 'seasonFolders', name: 'Season folders', options: Object.entries(yes) }] : [{ id: 'from', name: 'Look for it from', options: Object.entries(OPTIONS.from) as [string, string][] }]),
+		...(there ? [{ id: 'folder', name: 'Folder', options: there.folders.map((f): [string, string] => [f, f]) }, { id: 'tags', name: 'Tags', options: (Object.entries(TAGS) as [string, string][]).filter(([how]) => how !== 'remove' || there!.tags.length) }] : []),
+		...(there?.cleanup ? [{ id: 'cleanup', name: 'Library cleanup', options: [['free', 'Usual rules'], ['protected', 'Never remove'], ...WAITS.map((d) => [String(d), `Remove in ${d} days`])] as [string, string][] }] : [])
+	]);
+	let to = $state<Record<string, string>>({});
 	let sure = $state(false);
+	let move = $state(true);
+	let tags = $state<number[]>([]);
+	let naming = $state(false);
+	let tag = $state('');
+	const named = $derived(naming && to.tags !== 'remove' ? tag.trim() : '');
+	const count = $derived(Object.values(to).filter(Boolean).length);
+	const leaves = $derived(Number(to.cleanup) || 0);
+	const complete = $derived(count > 0 && (!to.tags || tags.length > 0 || named !== '') && (!leaves || sure));
+	function wishes(): BulkSet {
+		const options = Object.fromEntries((['newSeasons', 'type', 'seasonFolders', 'from'] as const).filter((o) => to[o]).map((o) => [o, to[o]]));
+		return {
+			...(to.monitored && { monitored: to.monitored === 'true' }), ...(to.monitors && { monitors: to.monitors as keyof typeof MONITORS }), ...(to.profile && { profile: Number(to.profile) }),
+			...(Object.keys(options).length && { options }), ...(to.folder && { folder: { to: to.folder, move } }),
+			...(to.tags && { tags: { how: to.tags as keyof typeof TAGS, ids: tags, add: named } }), ...(to.cleanup && { cleanup: leaves || (to.cleanup as 'free' | 'protected') })
+		};
+	}
+	let files = $state<boolean | null>(null);
 	let busy = $state(false);
 	let problem = $state('');
 	let task = $state<number | null>(null);
@@ -39,30 +63,27 @@
 	let heading = $state<HTMLElement>();
 
 	const choices = $derived<{ what: What; name: string; about: string }[]>([
-		{ what: 'on', name: 'Monitor', about: `${app} keeps looking for them and for better copies.` },
-		{ what: 'off', name: 'Stop monitoring', about: 'What is here stays. Nothing new is looked for.' },
 		{ what: 'search', name: 'Search now', about: all.length > MOST_SEARCHES ? `At most ${MOST_SEARCHES} at once. Select fewer first.` : 'Looks for a copy of what is missing, or a better one.' },
-		{ what: 'profile', name: 'Change the quality', about: 'Counts from the next search.' },
 		{ what: 'rename', name: 'Rename files', about: `Gives files the names that are set in ${app}.` },
-		{ what: 'rescan', name: 'Look at the disk again', about: 'After files were added or removed by hand.' },
+		{ what: 'rescan', name: 'Refresh', about: 'Looks at the disk again, after files were added or removed by hand.' },
 		{ what: 'remove', name: 'Remove', about: 'With or without their files.' }
 	]);
 	const asks: Record<What, string> = $derived({
-		on: `Monitor ${them}`, off: `Stop monitoring ${them}`, search: `Search for ${them}`, profile: `Change the quality of ${them}`, rename: `Rename the files of ${them}`, rescan: `Look again at ${them}`,
+		search: `Search for ${them}`, rename: `Rename the files of ${them}`, rescan: `Refresh ${them}`,
 		remove: files ? `Delete ${them} and their files` : `Take ${them} out of ${app}`
 	});
 	const ready = $derived(!busy && (what !== 'remove' || (files !== null && (!files || sure))));
 
-	function choose(to: What | null) {
-		what = to;
+	function choose(next: What | null) {
+		what = next;
 		files = null;
 		sure = false;
 		heading?.focus();
 	}
 	/** The server does it from here, so this can be closed. */
 	async function begin() {
-		if (!what || !ready) return;
-		const change: Bulk = what === 'on' || what === 'off' ? { do: 'monitor', on: what === 'on' } : what === 'profile' ? { do: 'profile', profile: Number(profile) } : what === 'remove' ? { do: 'remove', files: files! } : { do: what };
+		if (what ? !ready : !complete || busy) return;
+		const change: Bulk = !what ? { do: 'set', set: wishes() } : what === 'remove' ? { do: 'remove', files: files! } : { do: what };
 		busy = true;
 		problem = '';
 		try {
@@ -91,6 +112,11 @@
 	}
 	onMount(() => {
 		dialog?.showModal();
+		void fetch(`/library/change?kind=${kind}`, { redirect: 'error' }).then(async (r) => {
+			const answer = await r.json();
+			if (r.ok) there = answer;
+			else missing = answer.message;
+		}).catch(() => (missing = 'Folders and tags can’t be read now.'));
 		return tasks.watch(() => {});
 	});
 </script>
@@ -121,14 +147,30 @@
 		{:else if busy}
 			<p role="status">One moment…</p>
 		{:else if !what}
-			<ul>
-				{#each choices as c (c.what)}
-					<li><button class={{ bad: c.what === 'remove' }} disabled={c.what === 'search' && all.length > MOST_SEARCHES} onclick={() => choose(c.what)}>
-						<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={ICONS[c.what]} /></svg>
-						<span><strong>{c.name}</strong><small>{c.about}</small></span>
-					</button></li>
+			<form onsubmit={(e) => { e.preventDefault(); void begin(); }}>
+				{#each menus as r (r.id)}
+					<label class={['row', to[r.id] && 'set']}><span>{r.name}</span>
+						<select bind:value={() => to[r.id] ?? '', (v) => { to[r.id] = v; if (r.id === 'cleanup') sure = false; }}><option value="">No change</option>{#each r.options as [value, name] (value)}<option {value}>{name}</option>{/each}</select>
+					</label>
+					{#if r.id === 'folder' && to.folder}<label class="row sub switch"><span>Move the files too{#if !move}<small>Without it, the files have to be there already.</small>{/if}</span><input type="checkbox" bind:checked={move} /></label>{/if}
+					{#if r.id === 'tags' && to.tags}
+						<div class="tags">
+							{#each there?.tags as t (t.id)}<label class={['chip', tags.includes(t.id) && 'on']}><input type="checkbox" value={t.id} bind:group={tags} />{t.name}</label>{/each}
+							{#if to.tags !== 'remove'}
+								{#if naming}<!-- svelte-ignore a11y_autofocus --><input class="new" aria-label="New tag" placeholder="New tag" maxlength="40" autocomplete="off" autofocus bind:value={tag} />
+								{:else}<button type="button" class="chip" onclick={() => (naming = true)}>+ New tag</button>{/if}
+							{/if}
+						</div>
+					{/if}
 				{/each}
-			</ul>
+				{#if !there}<p class={missing ? 'warn' : 'soft'} role={missing ? 'alert' : 'status'}>{missing || 'One moment…'}</p>{/if}
+				{#if leaves}<label class="check sure"><input type="checkbox" bind:checked={sure} /><span>Yes, remove {them}{bytes ? `, ${gigabytes(bytes)}` : ''}, in {leaves} days<small>Until then you can change your mind.</small></span></label>{/if}
+				{#if problem}<p class="warn" role="alert">{problem}</p>{/if}
+				<button class="btn pri whole" disabled={!complete}>{count ? `Save ${count} ${count === 1 ? 'change' : 'changes'} for ${them}` : 'Nothing changed yet'}</button>
+			</form>
+			<div class="now">
+				{#each choices as c (c.what)}<button class={['btn', c.what === 'remove' ? 'danger' : 'sec']} disabled={c.what === 'search' && all.length > MOST_SEARCHES} title={c.what === 'search' && all.length > MOST_SEARCHES ? c.about : undefined} onclick={() => choose(c.what)}>{c.name}</button>{/each}
+			</div>
 		{:else}
 			{#if what === 'remove'}
 				<fieldset>
@@ -137,8 +179,6 @@
 					<label class="check"><input type="radio" name="files" checked={files === true} onchange={() => (files = true)} /><span>Delete the files too<small>{bytes ? `Removes ${gigabytes(bytes)} from the server. Nobody can watch them anymore.` : 'There are no files yet, so nothing is lost.'}</small></span></label>
 				</fieldset>
 				{#if files}<label class="check sure"><input type="checkbox" bind:checked={sure} /><span>Yes, delete {them}{bytes ? `, ${gigabytes(bytes)}` : ''}<small>This can’t be undone.</small></span></label>{/if}
-			{:else if what === 'profile'}
-				<label class="field">Quality for {them}<select bind:value={profile}>{#each profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select></label>
 			{:else if what === 'rename'}<p>The files of <strong>{them}</strong> get the names that are set in {app}. Nothing is deleted, but the old names don’t come back.</p>
 			{:else}<p>{choices.find((c) => c.what === what)?.about}</p>{/if}
 			{#if problem}<p class="warn" role="alert">{problem}</p>{/if}
@@ -184,40 +224,98 @@
 	.round:last-child {
 		margin-right: -10px;
 	}
-	ul {
+	form {
 		width: 100%;
-		margin: 0;
-		padding: 0;
-		list-style: none;
 	}
-	li {
-		border-top: 1px solid var(--line);
-	}
-	li button {
-		width: 100%;
-		min-height: 64px;
-		padding: 10px 0;
+	.row {
 		display: flex;
 		align-items: center;
-		gap: 16px;
-		text-align: left;
+		justify-content: space-between;
+		gap: 14px;
+		min-height: 56px;
+		border-top: 1px solid var(--line);
+		font-weight: 600;
 	}
-	li svg {
-		flex: none;
+	.row select {
+		width: 52%;
+		min-height: 44px;
+		padding: 0 10px;
+		border: 1px solid transparent;
+		border-radius: 8px;
+		background: var(--card2);
 		color: var(--soft);
 	}
-	li strong {
-		font-weight: 600;
-		font-size: 17px;
+	.set select {
+		border-color: var(--acc);
+		color: var(--ink);
 	}
-	li small {
+	.sub {
+		border: 0;
+		padding-left: 16px;
+		font-weight: 500;
+	}
+	.sub small {
 		display: block;
 		font-size: 15px;
+		font-weight: 400;
 		color: var(--soft);
 	}
-	.bad,
-	.bad svg {
-		color: #ffb4a3;
+	.tags {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 8px;
+		padding: 2px 0 14px;
+	}
+	.chip {
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+		padding: 0 16px;
+		border: 1px solid var(--line);
+		border-radius: 99px;
+		font-size: 15px;
+		cursor: pointer;
+	}
+	.chip input {
+		position: absolute;
+		opacity: 0;
+		pointer-events: none;
+	}
+	.chip:has(:focus-visible) {
+		outline: 3px solid var(--ink);
+		outline-offset: 2px;
+	}
+	.chip.on {
+		background: var(--acc);
+		border-color: var(--acc);
+		color: var(--on-acc);
+		font-weight: 600;
+	}
+	.new {
+		width: 160px;
+		min-height: 44px;
+		padding: 0 14px;
+		border-radius: 99px;
+	}
+	.whole {
+		width: 100%;
+		margin-top: 16px;
+	}
+	form .sure,
+	form .warn {
+		margin-top: 12px;
+	}
+	.now {
+		width: 100%;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		padding-top: 16px;
+		border-top: 1px solid var(--line);
+	}
+	.now .danger {
+		margin-left: auto;
 	}
 	button:disabled {
 		opacity: 0.5;
@@ -239,9 +337,6 @@
 		padding: 10px 14px;
 		border-radius: 10px;
 		background: rgb(194 52 28 / 0.22);
-	}
-	.field {
-		width: 100%;
 	}
 	.acts .btn {
 		min-height: 48px;

@@ -52,6 +52,13 @@ export async function entryOf(w: Wanted): Promise<Known | null> {
 	// By its name first, which is quick. The name can be written differently there, and then all of them are looked through.
 	return (await look({ search: w.title, limit: '100' })) ?? (await look({ limit: '20000' })) ?? null;
 }
+/** The same for several at once, with a single question. */
+export async function entriesOf(movie: boolean): Promise<(w: Pick<Wanted, 'tmdb' | 'tvdb'>) => Known | undefined> {
+	const { url, headers } = at();
+	const { items } = (await getJson<{ data: { items: Known[] } }>(join(url, '/api/library', { type: movie ? 'movie' : 'show', limit: '20000' }), headers, 30_000)).data;
+	const by = new Map(items.filter((k) => (k.type === 'movie') === movie).map((k) => [movie ? k.tmdbId : k.tvdbId, k]));
+	return (w) => by.get((movie ? w.tmdb : w.tvdb) || -1);
+}
 const write = (path: string, method: string, body?: object) => {
 	const { url, headers } = at();
 	return request(join(url, path), { ...headers, ...(body && { 'content-type': 'application/json' }) }, 10_000, { method, ...(body && { body: JSON.stringify(body) }) });

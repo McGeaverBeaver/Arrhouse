@@ -94,9 +94,9 @@ it('stops between two parts, says how far it got, and does nothing after that', 
 it('does one after the other in Radarr, but doesn’t let Sonarr wait for that', async () => {
 	movies.slow = 120;
 	const first = await start(owner, 'movie', range(201, 40), { do: 'remove', files: false });
-	const second = await start(owner, 'movie', range(301, 5), { do: 'monitor', on: false });
-	const third = await start(owner, 'movie', range(301, 5), { do: 'monitor', on: true });
-	const other = await start(owner, 'tv', [1, 2], { do: 'monitor', on: false });
+	const second = await start(owner, 'movie', range(301, 5), { do: 'set', set: { monitored: false } });
+	const third = await start(owner, 'movie', range(301, 5), { do: 'set', set: { monitored: true } });
+	const other = await start(owner, 'tv', [1, 2], { do: 'set', set: { monitored: false } });
 	expect(await one(second)).toMatchObject({ state: 'waiting', note: 'Waits for the one before it' });
 	await until(other, 'done');
 	expect((await one(first))!.state).toBe('running');
@@ -152,7 +152,7 @@ it('ends when whoever began it may not do that anymore', async () => {
 it('goes on after signing out, because that takes no right away', async () => {
 	movies.slow = 80;
 	const v = await as(PEOPLE.family);
-	const id = await start(v, 'movie', range(401, 40), { do: 'monitor', on: false });
+	const id = await start(v, 'movie', range(401, 40), { do: 'set', set: { monitored: false } });
 	await helper.post('/auth/logout', {});
 	await v.post('/auth/logout', {});
 	await until(id, 'done');
@@ -161,7 +161,7 @@ it('goes on after signing out, because that takes no right away', async () => {
 
 it('leaves alone what is gone by then, or what has another name now', async () => {
 	movies.slow = 200;
-	const first = await start(owner, 'movie', range(441, 2), { do: 'monitor', on: false });
+	const first = await start(owner, 'movie', range(441, 2), { do: 'set', set: { monitored: false } });
 	const id = await start(owner, 'movie', range(443, 4), { do: 'remove', files: true });
 	movies.titles = movies.titles.filter((t) => t.id !== 443);
 	movies.titles.find((t) => t.id === 444)!.title = 'Something Else';
@@ -187,8 +187,8 @@ it('goes on for somebody authentik can’t be asked about, and doesn’t end the
 	const v = await as(PEOPLE.family);
 	control.offlineAccess = true;
 	movies.slow = 100;
-	await start(v, 'movie', range(56, 44), { do: 'monitor', on: false });
-	const id = await start(v, 'movie', range(56, 44), { do: 'monitor', on: true });
+	await start(v, 'movie', range(56, 44), { do: 'set', set: { monitored: false } });
+	const id = await start(v, 'movie', range(56, 44), { do: 'set', set: { monitored: true } });
 	const db = new DatabaseSync(`${app.config}/home.db`);
 	db.prepare('UPDATE sessions SET checked_at = ? WHERE refresh_token IS NULL AND user_id = ?').run(Date.now() - 16 * 60_000, PEOPLE.family.sub);
 	db.close();

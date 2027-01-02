@@ -441,7 +441,11 @@ const arr = (kind: 'movie' | 'tv'): Service => (a) => {
 				if (typeof sent.monitored === 'boolean') k.monitored = sent.monitored;
 				if (sent.qualityProfileId) k.profile = Number(sent.qualityProfileId);
 				if (sent.rootFolderPath) k.root = String(sent.rootFolderPath);
-				for (const f of SETS) if (sent[f] !== undefined) k.set[f] = sent[f];
+				for (const f of SETS) if (sent[f] !== undefined && f !== 'tags') k.set[f] = sent[f];
+				if (Array.isArray(sent.tags)) {
+					const [has, now] = [(k.set.tags ?? []) as number[], sent.tags as number[]];
+					k.set.tags = sent.applyTags === 'add' ? [...new Set([...has, ...now])] : sent.applyTags === 'remove' ? has.filter((t) => !now.includes(t)) : now;
+				}
 			}
 		}
 		return json([], 202);

@@ -14,7 +14,8 @@ import { entryOf, leaving, letGo, letStay, protect } from './prunerrxt.js';
 import { findByGuid, getItem, sectionsFor } from './media.js';
 import { tmdbId } from './seerr.js';
 import { lastWatched } from './history.js';
-import { readAgain } from './library.js';
+import { FIELDS, NAMES, readAgain } from './library.js';
+import { readTags } from './tags.js';
 import { told } from './told.js';
 import { startTask, startWithFirst, type Part as TaskPart } from '../tasks.js';
 
@@ -407,11 +408,9 @@ function showOnly({ arr }: Target) {
 async function option(target: Target, name: Option, value: string): Promise<Done> {
 	const { arr, work } = target;
 	if ((name === 'from') !== (arr === 'radarr')) throw new ServiceError('That can’t be set for this title.');
-	const field = { from: 'minimumAvailability', newSeasons: 'monitorNewItems', type: 'seriesType', seasonFolders: 'seasonFolder' }[name];
-	await edit(target, { [field]: name === 'seasonFolders' ? value === 'true' : value });
-	const what = { from: 'Look for it from', newSeasons: 'New seasons', type: 'Type', seasonFolders: 'Season folders' }[name];
+	await edit(target, { [FIELDS[name]]: name === 'seasonFolders' ? value === 'true' : value });
 	const now = (OPTIONS[name] as Record<string, string>)[value];
-	return { message: `${what}: ${now}.`, log: `Changed "${what}" of ${work.title} to ${now}` };
+	return { message: `${NAMES[name]}: ${now}.`, log: `Changed "${NAMES[name]}" of ${work.title} to ${now}` };
 }
 
 async function monitors(target: Target, how: Monitors): Promise<Done> {
@@ -442,20 +441,11 @@ async function moveTo(target: Target, to: string, move: boolean): Promise<Done> 
 		: { message: `${app} now looks for ${work.title} in ${to}.`, log: `Changed the folder of ${work.title} to ${to}, without moving its files` };
 }
 
-/** Letters that are not a plain one with an accent. */
-const LETTERS: Record<string, string> = { ł: 'l', ø: 'o', đ: 'd', ð: 'd', ı: 'i', ß: 'ss', æ: 'ae', œ: 'oe', þ: 'th' };
-
 async function tagged(target: Target, ids: number[], add: string): Promise<Done> {
 	const { arr, work } = target;
-	const known = await told(read<{ id: number; label: string }[]>(arr, '/tag'));
-	if (!ids.every((id) => known.some((t) => t.id === id))) throw new ServiceError('One of these tags isn’t there anymore. Close this and open it again.');
-	const label = add.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[łøđðıßæœþ]/g, (c) => LETTERS[c]!).trim().replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '').slice(0, 40);
-	if (add.trim() && !label) throw new ServiceError('Use letters and numbers for a new tag.');
-	const same = known.find((t) => t.label === label);
-	const made = label ? (same ?? ((await (await told(send(arr, 'POST', '/tag', {}, { label }))).json()) as { id: number; label: string })) : null;
-	const all = [...new Set([...ids, ...(made ? [made.id] : [])])];
-	await edit(target, { tags: all, applyTags: 'replace' });
-	const names = all.map((id) => known.find((t) => t.id === id)?.label ?? label).join(', ');
+	const tags = await readTags(arr, ids, add);
+	await edit(target, { tags: tags.ids, applyTags: 'replace' });
+	const names = tags.names.join(', ');
 	return { message: names ? `Tags: ${names}.` : 'It has no tags anymore.', log: `Changed the tags of ${work.title} to ${names || 'none'}` };
 }
 

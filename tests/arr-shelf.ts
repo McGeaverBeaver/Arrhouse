@@ -17,6 +17,7 @@ export async function arrShelf(kind: 'movie' | 'tv', key: string, titles: Title[
 		lasting: false, /** Of every show. */ episodes: [] as { id: number; seasonNumber: number; episodeNumber: number; monitored: boolean; hasFile: boolean; episodeFileId: number; airDateUtc: string }[], commands: 0, over: new Set<number>(), cancelled: [] as number[], started: new Set<number>(),
 		/** Everything that was asked to change, in order. */
 		asked: [] as { what: string; body: Record<string, unknown> }[],
+		tags: [{ id: 1, label: 'family' }, { id: 2, label: 'keep' }],
 		picture: null as null | ((id: number) => Buffer | null),
 		reads: 0,
 		/** Which names were looked up, how long that takes, and how often it was asked for its folders. */
@@ -71,6 +72,9 @@ export async function arrShelf(kind: 'movie' | 'tv', key: string, titles: Title[
 		if (path === '/rootfolder') return shelf.folders++, say(shelf.homeless ? [] : [{ path: shelf.folder || `/data/${kind}`, freeSpace: shelf.disks.at(-1)?.freeSpace ?? 4200 * GB }]);
 		if (path === '/diskspace') return say(shelf.disks);
 		if (path === '/queue') return say({ records: [] });
+		if (path === '/tag' && req.method === 'GET') return say(shelf.tags);
+		if (path === '/tag') return shelf.tags.push({ id: shelf.tags.length + 1, label: String(sent.label) }), say(shelf.tags.at(-1), 201);
+		if (path === '/seasonpass') return say([], 202);
 		if (path === '/rename') return say([{ existingPath: 'old name.mkv', newPath: 'New Name (2024).mkv' }]);
 		if (path === `/history/${name}`) return say([{ id: 1, eventType: 'grabbed', date: '2024-02-01T00:00:00Z', sourceTitle: 'New.Name.2024.1080p' }, { id: 2, eventType: 'downloadFolderImported', date: '2024-02-02T00:00:00Z', sourceTitle: 'New.Name.2024.1080p', quality: { quality: { name: 'Bluray-1080p' } } }]);
 		if (path === '/command') return say(shelf.lasting ? { id: ++shelf.commands, status: 'queued' } : {}, 201);

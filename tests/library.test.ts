@@ -158,9 +158,9 @@ it('changes many at once, and checks each call itself', async () => {
 		expect((await change(owner, { kind: 'movie', ids: some, ...body })).html).toMatch(/^\{"task":\d+\}$/);
 		await settled();
 	};
-	await ok({ do: 'monitor', on: false });
+	await ok({ do: 'set', set: { monitored: false } });
 	expect(await list('show=off')).toEqual(['Reel 0000', 'Reel 0001', 'Reel 0002', 'Saltwater Road']);
-	await ok({ do: 'profile', profile: 6 });
+	await ok({ do: 'set', set: { profile: 6 } });
 	await ok({ do: 'search' });
 	await ok({ do: 'rename' });
 	await ok({ do: 'rescan' });
@@ -183,7 +183,7 @@ it('changes many at once, and checks each call itself', async () => {
 	movies.asked.length = 0;
 	const rest = ids.slice(3).map(([id]) => id);
 	for (const bad of [
-		{ ids: some, do: 'search' }, { ids: [], do: 'search' }, { ids: [1, 1], do: 'search' }, { ids: ['1'], do: 'search' }, { ids: [1], do: 'explode' }, { ids: [1], do: 'remove' }, { ids: [1], do: 'profile', profile: 99 },
+		{ ids: some, do: 'search' }, { ids: [], do: 'search' }, { ids: [1, 1], do: 'search' }, { ids: ['1'], do: 'search' }, { ids: [1], do: 'explode' }, { ids: [1], do: 'remove' }, { ids: [1], do: 'set', set: { profile: 99 } },
 		{ ids: rest.slice(0, 101), do: 'search' }
 	]) expect((await change(owner, { kind: 'movie', ...bad })).status, JSON.stringify(bad).slice(0, 60)).toBe(400);
 	expect((await owner.go('/library/change', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ kind: 'movie', ids: [1], do: 'search' }) })).status).toBeGreaterThanOrEqual(400);

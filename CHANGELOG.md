@@ -6,6 +6,7 @@
 - **Block a title** while you cancel or decline it, and nobody can request it. The new **Blocked** tab in Requests shows the list, with **Allow again**.
 - Two new rows on Home: **Upcoming movies** and **Upcoming TV shows**, with the date under each title. Move them or turn them off in **Settings > Home page**.
 - A title's page says where it's **streaming** in your country.
+- Change several titles at once in the Library, now with every option on one page: which episodes to monitor, new seasons, type, folder, tags, library cleanup and more.
 
 ## 1.0.79
 
