@@ -356,7 +356,7 @@ it('replaces a site that is in use, after saving it', async () => {
 	expect((await robin.post('/manage/backup?/restore', {})).html).toContain('That took too long');
 	await check(robin, made);
 	expect((await robin.post('/manage/backup?/restore', {})).url).toBe('/auth/restored');
-	expect(state(app).followed_movies).toContain('{"movie":424242}');
+	expect(read(app, 'SELECT movie FROM followed_movies')).toContainEqual({ movie: 424242 });
 	write(app, 'DELETE FROM followed_movies WHERE movie = 424242');
 	expect(state(app)).toEqual(then);
 	expect(read<{ n: number }>(app, 'SELECT count(*) AS n FROM audit')[0].n).toBeLessThanOrEqual(log + 1);
