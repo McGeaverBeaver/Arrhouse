@@ -72,8 +72,9 @@ export async function newlyReady(): Promise<{ r: Request; here: boolean }[]> {
 		// Written down before it is sent, so nobody hears it twice.
 		if (add.run(r.id).changes && !first && !isGone(r)) news.push({ r, here });
 	}
-	// Also those that were taken back, or whose file is gone again. If it comes back, the wait starts anew.
-	for (const { request_id: id } of db.prepare('SELECT request_id FROM landing').all() as { request_id: number }[]) if (!waiting.has(id)) db.prepare('DELETE FROM landing WHERE request_id = ?').run(id);
+	// Also of those whose file is gone again. If it comes back, the wait starts anew. One that isn't in the list may only be missing for now, so it stays for a month.
+	const known = new Set(allRequests().map((r) => r.id));
+	for (const { request_id: id, at } of db.prepare('SELECT request_id, at FROM landing').all() as { request_id: number; at: number }[]) if (known.has(id) ? !waiting.has(id) : Date.now() - at > 30 * PATIENCE) db.prepare('DELETE FROM landing WHERE request_id = ?').run(id);
 	for (const kept of [looked, counted]) for (const id of kept.keys()) if (!waiting.has(id)) kept.delete(id);
 	if (first) setSetting('ready_seeded', '1');
 	if (fresh && Date.now() - syncStatus().at > AGAIN) void syncLibrary();

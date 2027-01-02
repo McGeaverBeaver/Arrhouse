@@ -74,14 +74,14 @@ const unclear = new Set<string>();
 const [WAIT, WAITING] = [400, 4];
 /**
  * The poster of a show that TMDB has none of. Looked up one at a time, and only once a page shows it. That goes on when it takes
- * longer, and then it says `soon`: the page asks again a little later.
+ * longer, and then `keep` is 0: the page asks again a little later. Otherwise that is for how many seconds there is none.
  */
-export async function coverImage(tmdb: number): Promise<{ image: Buffer | null; soon: boolean }> {
+export async function coverImage(tmdb: number): Promise<{ image: Buffer | null; keep: number }> {
 	const work = findCover(tmdb).catch(() => null);
 	let over: ReturnType<typeof setTimeout> | undefined;
 	const late = new Promise<'late'>((go) => (over = setTimeout(go, looks > WAITING ? 50 : WAIT, 'late')));
 	const image = await Promise.race([work, late]).finally(() => clearTimeout(over));
-	return image === 'late' ? { image: null, soon: true } : { image, soon: !image && (noCover.get(tmdb) ?? 0) < Date.now() };
+	return image === 'late' ? { image: null, keep: 0 } : { image, keep: Math.max(0, Math.min(3600, Math.floor(((noCover.get(tmdb) ?? 0) - Date.now()) / 1000))) };
 }
 const findCover = (tmdb: number) =>
 	cached(`cover:${tmdb}`, async () => {

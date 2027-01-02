@@ -75,6 +75,13 @@ it('isn’t ready with two episodes of a season in Plex, when Sonarr has all of 
 	await again();
 	await new Promise((r) => setTimeout(r, 2500));
 	expect(pushed()).toEqual([]);
+	// An empty list from Seerr doesn't start the wait anew.
+	const all = seerrState.requests;
+	seerrState.requests = [];
+	await again();
+	await new Promise((r) => setTimeout(r, 1000));
+	expect(sql('SELECT * FROM landing').length).toBe(1);
+	seerrState.requests = all;
 	// Its file is gone again. If it comes back, the wait starts anew.
 	expect(sql('SELECT * FROM landing').length).toBe(1);
 	Object.assign(seerrState.requests.at(-1)!, { status: 2 }).media.status = 3;
