@@ -772,7 +772,7 @@ export const titleDetails = (kind: Kind, id: number) => detailsKept.get(`${kind}
 
 // ---- Movies that belong together.
 
-export interface Series { id: number; name: string; titles: Title[] }
+export interface Series { id: number; name: string; /** What it is about, and a wide picture of it. */ text: string; backdrop: string; titles: Title[] }
 /** Which series a movie is in, and zero for none. That hardly ever changes, so it is kept until a restart. Searches don't say it. */
 const partOfSeries = new Map<number, number>();
 const knownSeries = new Map<number, { name: string; movies: number[] }>();
@@ -783,11 +783,11 @@ export const seriesName = (name: string) => {
 };
 /** A series with its movies in the order they came out. Those without a date come last. */
 export const series = (id: number) => seriesKept.get(String(id), async () => {
-	const { name, parts } = await call<{ name: string; parts: Result[] }>(`/collection/${id}`);
+	const { name, parts, overview, backdropPath } = await call<{ name: string; parts: Result[]; overview?: string; backdropPath?: string | null }>(`/collection/${id}`);
 	const titles = toTitles(parts.map((r) => ({ ...r, mediaType: 'movie' as const }))).sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
 	for (const t of titles) partOfSeries.set(t.id, id);
 	knownSeries.set(id, { name: seriesName(name), movies: titles.map((t) => t.id) });
-	return { id, name: seriesName(name), titles };
+	return { id, name: seriesName(name), text: overview ?? '', backdrop: picture('backdrop', backdropPath), titles };
 });
 /** Where a movie is in its series, as far as that is known. A series of one isn't one. */
 export function placeInSeries(movie: number): Place | undefined {
@@ -1107,6 +1107,8 @@ export const hasShowLimit = async (account: number) => Boolean((await call<{ tv?
 interface Server { id: number; is4k: boolean; isDefault: boolean; activeProfileId: number; activeDirectory?: string; activeAnimeProfileId?: number | null; activeAnimeDirectory?: string | null }
 /** Where Seerr puts shows, and in which quality. */
 export const usualSonarr = async () => (await call<Server[]>('/service/sonarr')).find((s) => s.isDefault && !s.is4k) ?? null;
+/** The same for movies. */
+export const usualRadarr = async () => (await call<Server[]>('/service/radarr')).find((s) => s.isDefault && !s.is4k) ?? null;
 /** How many seasons somebody may ask for in Seerr. Without a limit there is no number. */
 export const showQuota = async (account: number) => (await call<{ tv?: Quota }>(`/user/${account}/quota`)).tv ?? {};
 export interface Quota { limit?: number; used?: number; remaining?: number; days?: number; restricted?: boolean }

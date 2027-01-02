@@ -622,7 +622,7 @@ const seerr: Service = (a) => {
 	if (/^\/genres\/(movie|tv)$/.test(path)) return json(genresIn(path.endsWith('tv') ? 'tv' : 'movie'));
 	const slider = path.match(/^\/discover\/genreslider\/(movie|tv)$/)?.[1];
 	if (slider) return json(genresIn(slider).map((g) => ({ ...g, backdrops: ALL.filter((t) => t.kind === slider && t.genres.includes(g.name)).map((t) => `/${t.art}-wide.jpg`) })));
-	if (path === '/collection/1') return json({ id: 1, name: 'Rusty & June Collection', parts: SERIES.map((art) => result(called(art))) });
+	if (path === '/collection/1') return json({ id: 1, name: 'Rusty & June Collection', overview: 'A retired robot and the girl who found it, across four adventures.', backdropPath: '/robot-wide.jpg', parts: SERIES.map((art) => result(called(art))) });
 	if (path === '/settings/public') return json({ streamingRegion: 'CA', discoverRegion: '', originalLanguage: '' });
 	if (path === '/watchproviders/regions') return json([['CA', 'Canada'], ['NO', 'Norway'], ['PT', 'Portugal'], ['GB', 'United Kingdom'], ['US', 'United States of America']].map(([iso_3166_1, english_name]) => ({ iso_3166_1, english_name })));
 	if (/^\/watchproviders\/(movies|tv)$/.test(path)) return json(STREAMERS.map((name, i) => ({ id: i + 1, name, logoPath: null, displayPriority: i })));
@@ -668,7 +668,7 @@ const seerr: Service = (a) => {
 	const about = path.match(/^\/media\/(\d+)(?:\/unknown)?$/);
 	if (about) return (requests = requests.filter((r) => method !== 'DELETE' || r.t.n + 1 !== Number(about[1]))), json({});
 	const service = path.match(/^\/service\/(?:radarr|sonarr)(\/\d+)?$/);
-	const server = { id: 0, name: 'Main', is4k: false, isDefault: true, activeProfileId: 4 };
+	const server = { id: 0, name: 'Main', is4k: false, isDefault: true, activeProfileId: 4, activeDirectory: path.includes('radarr') ? '/data/movies' : '/data/tv' };
 	if (service) return json(service[1] ? { server, profiles: PROFILES } : [server]);
 	if (path === '/request' && method === 'GET') return json({ results: q.get('filter') === 'unavailable' ? (Number(q.get('skip') ?? 0) ? [] : requests.filter((r) => r.status < 3 && mediaOf(r.t)?.status !== 5).map(asked)) : requests.toSorted((x, y) => y.changed - x.changed).map(asked) });
 	if (path === '/request') {

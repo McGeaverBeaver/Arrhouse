@@ -167,6 +167,12 @@ export async function seriesRow(id: number | null, asker: Asker): Promise<{ plac
 	if (!place) return null;
 	return { place, cards: (await series(place.id)).titles.map((t) => fromTitle(t, asker, asker.sections)) };
 }
+/** The page of a series. */
+export async function wholeSeries(id: number, asker: Asker) {
+	if (!seerrReady()) throw new ServiceError('Seerr isn’t connected.');
+	const { titles, ...s } = await series(id);
+	return { ...s, backdrop: s.backdrop || (titles.find((t) => t.backdrop)?.backdrop ?? ''), cards: titles.map((t) => fromTitle(t, asker, asker.sections)), titles };
+}
 /** What people who like it also like. */
 export async function likeIt(kind: Kind, id: number | null, asker: Asker): Promise<Found[]> {
 	if (!id || !seerrReady()) return [];

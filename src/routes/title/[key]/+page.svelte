@@ -139,7 +139,7 @@
 			</div>
 		</section>
 	{/if}
-	{#if series.value}<section class="shelf"><ToAsk title={series.value.place.name} cards={series.value.cards} dated pick={(key) => (pickedKey = key)} /></section>{/if}
+	{#if series.value}<section class="shelf"><ToAsk title={series.value.place.name} href="/series/{series.value.place.id}" cards={series.value.cards} dated pick={(key) => (pickedKey = key)} /></section>{/if}
 	{#if more && (more.cast.length || more.made.length || more.seasons.length)}
 			<div class={['pad cols', !more.seasons.length && 'one']}>
 				{#if more.seasons.length}

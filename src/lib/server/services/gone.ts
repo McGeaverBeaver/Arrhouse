@@ -1,3 +1,4 @@
+import { dealtWith } from '../follow.js';
 import { audit } from '../db.js';
 import { inTurn } from '../turns.js';
 import { connection } from './connections.js';
@@ -38,6 +39,7 @@ export async function forgetAsked(kind: Kind, work: Numbers, what: { files: bool
 	// An older Sonarr knows a show only by its number at TVDB.
 	const tmdb = work.tmdbId || allRequests().find((r) => r.type === kind && same(kind, r.media, work))?.media.tmdbId || (kind === 'tv' && work.id ? showWith(work.id) : 0);
 	if (!tmdb) return;
+	if (kind === 'movie') dealtWith(tmdb);
 	try {
 		if (kind === 'tv') await forgetEpisodes(tmdb, what);
 		if (!connection('seerr')) return;

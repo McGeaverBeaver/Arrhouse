@@ -49,7 +49,7 @@ const state = (site: App) => {
 	return {
 		settings: own("SELECT name, value FROM settings WHERE name NOT LIKE 'secret:%' AND name NOT IN ('setup', 'logo_version', 'background_version', 'plex_machine', 'plex_shares', 'owner_id', 'owner_named') AND name NOT LIKE 'backup_%' ORDER BY name"),
 		secrets: own("SELECT name FROM settings WHERE name LIKE 'secret:%' ORDER BY name"),
-		...Object.fromEntries(['tiles', 'choices', 'put_away', 'favorites', 'reports', 'approvals', 'seerr_before', 'ready', 'news'].map((t) => [t, own(`SELECT * FROM ${t} ORDER BY 1`)])),
+		...Object.fromEntries(['tiles', 'choices', 'put_away', 'favorites', 'reports', 'approvals', 'followed_movies', 'seerr_before', 'ready', 'news'].map((t) => [t, own(`SELECT * FROM ${t} ORDER BY 1`)])),
 		icons: own('SELECT tile_id, hex(bytes) FROM icons WHERE uploaded = 1'), users: own('SELECT id, name, email, role, rules, home_order, genre_defaults, alerts, app_groups, app_order, parts FROM users ORDER BY id')
 	};
 };
@@ -111,7 +111,7 @@ beforeAll(async () => {
 	await dana.post('/settings/home?/order', { order: 'movies,week', for: 'me' });
 	robin = await signIn(ROBIN);
 	write(app, `INSERT INTO reports (user_id, who, key, title, what, note, season, at) VALUES ('u-dana', 'Dana Reed', '101', 'Low Orbit', 'sound', 'It’s in “French”', 2, 5);
-		INSERT INTO approvals (user_id, kind, n, at) VALUES ('u-dana', 'movie', 1, 5); INSERT INTO seerr_before VALUES (4, 32); INSERT INTO tv_requests VALUES (6, 'u-dana', 'Dana', 'Harbour News', 'S1', '9.1', 'City TV', 5, 6, 'declined', 5, 5); UPDATE users SET alerts = '{"ready":false}' WHERE id = 'u-dana'; INSERT INTO ready VALUES (77); INSERT INTO news VALUES (77, 'waiting'), (77, 'approved');
+		INSERT INTO approvals (user_id, kind, n, at) VALUES ('u-dana', 'movie', 1, 5); INSERT INTO seerr_before VALUES (4, 32); INSERT INTO followed VALUES (70, 'Tin Fox', date('now', 'localtime'), 0, ''); INSERT INTO followed_movies VALUES (7001); INSERT INTO tv_requests VALUES (6, 'u-dana', 'Dana', 'Harbour News', 'S1', '9.1', 'City TV', 5, 6, 'declined', 5, 5); UPDATE users SET alerts = '{"ready":false}' WHERE id = 'u-dana'; INSERT INTO ready VALUES (77); INSERT INTO news VALUES (77, 'waiting'), (77, 'approved');
 		INSERT INTO put_away VALUES ('u-dana', 2); INSERT INTO favorites VALUES (3, 'u-dana', 'popular', 'Friday & co', 'kind=movie&genre=35'); INSERT INTO choices VALUES ('u-dana', 1, 'out', 5); UPDATE users SET genre_defaults = '{"movie":"sort=new&young=5","tv":"still=1"}', rules = '{"apps":true,"movies":"auto","shows":"no","movieMax":2}' WHERE id = 'u-dana';`);
 }, 60_000);
 afterAll(async () => {
@@ -191,7 +191,7 @@ it('says what is wrong with a file, and changes nothing', async () => {
 	const flipped = Buffer.from(made);
 	flipped[flipped.length - 20] ^= 1;
 	const older = Buffer.from(made);
-	older[8] = 22;
+	older[8] = 23;
 	const tries: [Buffer, string, string][] = [
 		[Buffer.from('not a backup at all, but long enough to be one'), PASSWORD, 'This isn’t a backup'],
 		[made, 'the wrong password', 'doesn’t open this file'],
@@ -452,7 +452,7 @@ it('takes any schedule, and only makes a backup when there is something to prove
 	expect(count()).toBe(before);
 	// It comes along in a backup, and one from before this could be picked still opens.
 	const saved = Buffer.from(await (await download(robin)).arrayBuffer());
-	expect(saved[8]).toBe(21);
+	expect(saved[8]).toBe(22);
 	expect((await check(robin, saved)).html).toContain('Replace everything');
 	const old = seal(contents({ settings: { backup_to: 'folder', backup_every: 'month', backup_keep: '7' } }));
 	expect((await check(robin, old)).html).toContain('Backup of Test');

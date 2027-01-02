@@ -11,7 +11,7 @@ import { ServiceError } from './http.js';
 import { entriesOf, forgetCleanup, letGo, protectAll, stayAll } from './prunerrxt.js';
 import { readTags } from './tags.js';
 import { told } from './told.js';
-import { fromTmdb, nearTitles, seerrReady, titleDetails } from './seerr.js';
+import { fromTmdb, nearTitles, seerrReady, titleDetails, usualRadarr } from './seerr.js';
 
 /**
  * Every movie in Radarr and every show in Sonarr, for the Library. hooks.server.ts lets only library managers through.
@@ -496,4 +496,20 @@ export async function add(kind: Kind, id: number, wish: { profile: number; folde
 	await shelves[kind].running?.catch(() => {});
 	await load(kind).catch(() => {});
 	return { message: `${found.title} was added.${wish.search ? ` ${APP[kind]} is looking for it.` : ''}`, log: `Added ${found.title} to ${APP[kind]}, in ${profile.name}` };
+}
+
+/** TMDB's numbers of every movie in Radarr, read now. */
+export const moviesThere = async () => new Set((await told(read<Raw[]>('radarr', '/movie', {}, 60_000))).map((m) => m.tmdbId));
+
+/** Adds a movie without anybody choosing, with the quality and folder that Seerr uses. Tells the quality, or nothing when it was there already. */
+export async function addByItself(tmdb: number): Promise<string> {
+	if ((await told(read<Raw[]>('radarr', '/movie', { tmdbId: String(tmdb) }))).some((m) => m.tmdbId === tmdb)) return '';
+	const [{ profiles, folders }, usual] = await Promise.all([choices('movie'), usualRadarr()]);
+	const bare = (path = '') => path.replace(/[\\/]+$/, '');
+	// Seerr may use another Radarr than this site does. What it says has to be there, unless there is only one.
+	const profile = profiles.find((p) => p.id === usual?.activeProfileId) ?? (profiles.length === 1 ? profiles[0] : undefined);
+	const folder = folders.find((f) => bare(f.path) === bare(usual?.activeDirectory)) ?? (folders.length === 1 ? folders[0] : undefined);
+	if (!profile || !folder) throw new ServiceError('Radarr doesn’t have the quality or folder that Seerr uses.');
+	await add('movie', tmdb, { profile: profile.id, folder: folder.path, episodes: 'none', search: true });
+	return profile.name;
 }

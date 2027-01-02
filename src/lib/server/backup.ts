@@ -26,7 +26,7 @@ import { isBare } from './tester.js';
  */
 
 /** Goes up whenever an older version couldn't read the file: with every new table, column or setting. */
-export const FORMAT = 21;
+export const FORMAT = 22;
 const MAGIC = Buffer.from('ARRHOUSE');
 const HEAD = MAGIC.length + 1 + 16 + 12;
 const TAG = 16;
@@ -97,6 +97,8 @@ export const TABLES: Record<string, Record<string, Check>> = {
 		paid: whole, series: whole, whole: oneOf([0, 1]), ids: json(listOf(id)), made: whole, changed: whole
 	},
 	tv_requests: { id, user_id: text(500), who: text(), title: text(), series: text(), channel: text(), place: text(), airing: whole, ending: whole, status: oneOf(TV_STATES), made: whole, changed: whole },
+	followed: { series: id, name: text(), since: like(/^\d{4}-\d\d-\d\d$/), checked: whole, problem: text() },
+	followed_movies: { movie: id },
 	seerr_before: { account: id, permissions: whole },
 	audit: { id, at: whole, who: text(), action: text() }
 };
@@ -300,6 +302,8 @@ export function putBack(c: Contents, also: () => void) {
 					const columns = Object.keys(row);
 					db.prepare(`INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`).run(...columns.map((name) => (name === 'bytes' ? Buffer.from(row[name] as string, 'base64') : (row[name] as string | number | null))));
 				}
+			// What came out since this backup may have been added and removed again, and nobody knows that anymore.
+			db.prepare('UPDATE followed SET since = ?, checked = 0').run(new Date().toLocaleDateString('en-CA'));
 			dropGone();
 			// A device that has notifications here goes on with them once the same person has signed in on it again.
 			db.exec(getSetting('push_public') === pushKey ? "UPDATE pushes SET session = ''" : 'DELETE FROM pushes');

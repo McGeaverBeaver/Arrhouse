@@ -45,7 +45,7 @@ function answer(path: string, q: URLSearchParams): object | undefined {
 }
 const looks = () => seerr.asked.filter((a) => /^\/(movie\/70|collection\/)\d+$/.test(a));
 const suggest = async (q: string, more = true): Promise<Suggestion[]> => JSON.parse((await friend.go(`/search/suggest?q=${encodeURIComponent(q)}${more ? '&more' : ''}`)).html);
-const list = async (id = 70): Promise<SeriesList> => JSON.parse((await friend.go(`/series/${id}`)).html);
+const list = async (id = 70): Promise<SeriesList> => JSON.parse((await friend.go(`/series/${id}/list`)).html);
 const ask = (movies: (string | number)[], who = friend) => who.post('/title/movie-7001?/request', { title: 'series-70', movie: movies.map((m) => (typeof m === 'number' ? `movie-${m}` : m)) });
 const requested = () => seerrState.requests.map((r) => r.media.tmdbId);
 /** Puts somebody's request away again, also for Arrhouse. */

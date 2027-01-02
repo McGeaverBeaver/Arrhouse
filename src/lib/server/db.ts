@@ -177,6 +177,16 @@ CREATE TABLE IF NOT EXISTS tv_requests (
 
 CREATE TABLE IF NOT EXISTS seerr_before (account INTEGER PRIMARY KEY, permissions INTEGER NOT NULL);
 
+-- Series whose new movies are added by themselves, and the movies that won't be.
+CREATE TABLE IF NOT EXISTS followed (
+	series INTEGER PRIMARY KEY,
+	name TEXT NOT NULL,
+	since TEXT NOT NULL,
+	checked INTEGER NOT NULL DEFAULT 0,
+	problem TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS followed_movies (movie INTEGER PRIMARY KEY);
+
 -- How the streaming test went, for admins. The newest few hundred.
 CREATE TABLE IF NOT EXISTS tests (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -155,7 +155,7 @@
 			{#if shown.first.length}{@render titles(shown.first)}{/if}
 			{#each shown.series as g (g.place.id)}
 				<section class="series" aria-label={g.place.name}>
-					<header><div><h2>{g.place.name}</h2><span class="soft">{g.place.of} movies</span></div>{#if outside?.mayAsk && open.has(g.place.id)}<Series of={g.place} />{/if}</header>
+					<header><div><h2><a class="to" href="/series/{g.place.id}" data-sveltekit-preload-data="off">{g.place.name}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></a></h2><span class="soft">{g.place.of} movies</span></div>{#if outside?.mayAsk && open.has(g.place.id)}<Series of={g.place} />{/if}</header>
 					{@render titles(g.titles)}
 				</section>
 			{/each}
@@ -207,6 +207,15 @@
 		padding: 16px 18px 2px;
 		border-radius: 16px;
 		background: var(--card);
+	}
+	.to {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		min-height: 44px;
+	}
+	.to svg {
+		color: var(--acc);
 	}
 	.series header {
 		display: flex;

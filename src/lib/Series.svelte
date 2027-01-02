@@ -20,7 +20,7 @@
 		if (busy) return;
 		busy = true;
 		problem = '';
-		list = await fetch(`/series/${of.id}`, { redirect: 'error' }).then((r) => (r.ok ? (r.json() as Promise<SeriesList>) : null), () => null);
+		list = await fetch(`/series/${of.id}/list`, { redirect: 'error' }).then((r) => (r.ok ? (r.json() as Promise<SeriesList>) : null), () => null);
 		busy = false;
 		if (!list) problem = 'We can’t look that up right now. Please try again.';
 		// What isn't out yet can be asked for too, but nobody has to think of that first.

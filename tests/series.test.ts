@@ -41,7 +41,7 @@ function answer(path: string, q: URLSearchParams): object | undefined {
 }
 const looks = () => seerr.asked.filter((a) => /^\/(movie\/70|collection\/)\d+$/.test(a));
 const suggest = async (q: string, more = true): Promise<Suggestion[]> => JSON.parse((await friend.go(`/search/suggest?q=${encodeURIComponent(q)}${more ? '&more' : ''}`)).html);
-const list = async (id = 70): Promise<SeriesList> => JSON.parse((await friend.go(`/series/${id}`)).html);
+const list = async (id = 70): Promise<SeriesList> => JSON.parse((await friend.go(`/series/${id}/list`)).html);
 const ask = (movies: (string | number)[], who = friend) => who.post('/title/movie-7001?/request', { title: 'series-70', movie: movies.map((m) => (typeof m === 'number' ? `movie-${m}` : m)) });
 const requested = () => seerrState.requests.map((r) => r.media.tmdbId);
 /** Puts somebody's request away again, also for Arrhouse. */
@@ -146,7 +146,7 @@ it('lists the series in order, and says what is here, what was asked for and wha
 	expect(movies.map((m) => [m.key, m.canRequest, m.soon])).toEqual([['movie-7001', true, false], ['movie-7002', false, false], ['movie-7003', true, false], ['movie-7004', true, true]]);
 	const other = await list(71);
 	expect(other.movies.map((m) => m.canRequest)).toEqual([true, false, true]);
-	for (const id of ['0', 'x', '70/..', '1e3']) expect((await friend.go(`/series/${id}`)).status).toBe(404);
+	for (const id of ['0', 'x', '70/..', '1e3']) expect((await friend.go(`/series/${id}/list`)).status).toBe(404);
 	expect((await fetch(`${app.url}/series/70`, { redirect: 'manual' })).status).toBe(303);
 });
 

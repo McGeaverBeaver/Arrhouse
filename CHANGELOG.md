@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.86
+
+- **A page for each movie series**, with all of its movies in order and what is here already. Open it with **Go to the series** in the popup of a movie, or from the series in the search.
+- **Add new movies by itself**, a switch on that page for admins and whoever manages movies. Movies you removed don't come back.
+
 ## 1.0.85
 
 - **On TV** in the search. With OpenDVR connected, the results also show what is coming up on TV with that name, and you can record it there.
