@@ -435,8 +435,11 @@
 		outline-offset: -3px;
 	}
 	.looks {
+		flex: none;
 		margin-left: auto;
 		display: flex;
+		flex-wrap: nowrap;
+		gap: 0;
 	}
 	.looks button {
 		width: 44px;

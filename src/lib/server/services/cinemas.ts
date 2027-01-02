@@ -34,9 +34,9 @@ export function onlyInCinemas(tmdb: number): boolean {
 	return known.cinemas.has(tmdb);
 }
 
-/** While Radarr is away, this is what it said last. */
-export async function moviesIn(): Promise<Movie[]> {
+/** While Radarr is away, this is what it said last. Nothing when it has said nothing since the start. */
+export async function moviesIn(): Promise<Movie[] | null> {
 	if (!ready()) return [];
 	await list.get();
-	return ready() ? known.movies : [];
+	return !ready() ? [] : known.from ? known.movies : null;
 }
