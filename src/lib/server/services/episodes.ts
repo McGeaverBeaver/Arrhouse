@@ -25,7 +25,7 @@ const LOOK = 5 * 60_000;
 const ANIME = 210_024;
 
 interface Wanted { number: number; date: string }
-interface Row { id: number; user_id: string; who: string; tmdb: number; season: number; episodes: string; status: number; paid: number; series: number; ids: string; made: number; changed: number }
+interface Row { id: number; user_id: string; who: string; tmdb: number; season: number; episodes: string; status: number; paid: number; series: number; ids: string; made: number; changed: number; whole: number }
 interface Show extends Work { monitored?: boolean }
 interface Known extends Episode { monitored: boolean; hasFile: boolean; airDate?: string }
 
@@ -93,18 +93,18 @@ async function allowed(user: SessionUser, account: Account, tmdb: number, season
 	return freely;
 }
 
-export async function askEpisodes(user: SessionUser, account: Account, tmdb: number, season: number, wanted: Wanted[]): Promise<Outcome & { approved: boolean }> {
+export async function askEpisodes(user: SessionUser, account: Account, tmdb: number, season: number, wanted: Wanted[], whole = false): Promise<Outcome & { approved: boolean; none?: boolean }> {
 	const { take } = await allowed(user, account, tmdb, season);
 	// Nothing waits from here on, so two presses at once can't both get through.
 	const asked = new Set(rows(`tmdb = ? AND season = ? AND ${OPEN}`, tmdb, season).flatMap((r) => wantedIn(r).map((w) => w.number)));
 	const left = wanted.filter((w) => !asked.has(w.number));
-	if (!left.length) return { ok: false, approved: false, message: 'Someone has already asked for this one.' };
+	if (!left.length) return { ok: false, approved: false, none: true, message: 'Someone has already asked for this one.' };
 	const paid = take();
 	const approved = paid !== null;
 	const now = Date.now();
 	db.prepare('DELETE FROM episode_requests WHERE changed < ?').run(now - 366 * DAY);
-	db.prepare("INSERT INTO episode_requests (user_id, who, tmdb, season, episodes, status, paid, made, changed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-		.run(user.id, account.displayName || user.name, tmdb, season, JSON.stringify(left.map(({ number, date }) => ({ number, date }))), approved ? REQUEST.approved : REQUEST.pending, paid ?? 0, now, now);
+	db.prepare("INSERT INTO episode_requests (user_id, who, tmdb, season, episodes, status, paid, made, changed, whole) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+		.run(user.id, account.displayName || user.name, tmdb, season, JSON.stringify(left.map(({ number, date }) => ({ number, date }))), approved ? REQUEST.approved : REQUEST.pending, paid ?? 0, now, now, whole ? 1 : 0);
 	await soon();
 	return { ok: true, approved, message: approved ? 'Requested and approved.' : 'Requested. It’s waiting for approval.' };
 }
@@ -381,7 +381,7 @@ withRequests(async () => {
 	return all.map((r): Request => {
 		return {
 			id: -r.id, status: r.status, type: 'tv', createdAt: new Date(r.made).toISOString(), updatedAt: new Date(r.changed).toISOString(),
-			seasons: [{ seasonNumber: r.season, status: r.status }], episodes: wantedIn(r).map((w) => w.number), requestedBy: { id: accounts.get(r.user_id)!, displayName: r.who },
+			seasons: [{ seasonNumber: r.season, status: r.status }], episodes: wantedIn(r).map((w) => w.number), whole: !!r.whole, requestedBy: { id: accounts.get(r.user_id)!, displayName: r.who },
 			media: {
 				tmdbId: r.tmdb, status: 0,
 				downloadStatus: r.status === REQUEST.approved ? comingIn(r, queue) : []

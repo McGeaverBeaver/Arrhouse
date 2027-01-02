@@ -8,6 +8,7 @@
 - **Request full series** only shows while there is a movie left to request.
 - **Did you mean** only shows when nothing is called what you typed, and titles without a year come last.
 - Analytics shows when a title was **released** in "Not watched in six months", instead of a date that was often wrong.
+- When you request several seasons and one of them was already asked for, the others are still requested.
 - Shows without files say "No episodes here" instead of "No episodes yet".
 
 ## 1.0.80

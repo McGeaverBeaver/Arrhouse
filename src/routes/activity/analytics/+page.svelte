@@ -12,7 +12,7 @@
 {#snippet row(t: Shown, size = '', out = '')}
 	<svelte:element this={t.href ? 'a' : 'div'} class="row" href={t.href || undefined}>
 		<span class="poster"><Poster src={t.poster} title={t.title} /></span>
-		<span class="words"><strong>{t.title}</strong><span class="soft">{t.note}</span></span>
+		<span class="words"><strong>{t.title}</strong><span class="soft">{t.note}</span>{#if out}<span class="soft narrow">Released {out}</span>{/if}</span>
 		{#if out}<span class="out soft">{out}</span>{/if}
 		{#if size}<span class="size">{size}</span>{/if}
 	</svelte:element>
@@ -284,6 +284,7 @@
 		font-weight: 400;
 	}
 	.out {
+		display: none;
 		flex: none;
 		width: 124px;
 		font-size: 15px;
@@ -315,6 +316,12 @@
 		}
 	}
 	@media (min-width: 760px) {
+		.out {
+			display: block;
+		}
+		.words .narrow {
+			display: none;
+		}
 		.two {
 			grid-template-columns: 1fr 1fr;
 		}

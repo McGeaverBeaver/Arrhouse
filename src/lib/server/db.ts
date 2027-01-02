@@ -330,6 +330,8 @@ if (!(db.prepare("SELECT 1 FROM pragma_table_info('pushes') WHERE name = 'sessio
 	db.exec("ALTER TABLE pushes ADD COLUMN session TEXT NOT NULL DEFAULT ''");
 	db.exec('UPDATE pushes SET session = (SELECT id FROM sessions s WHERE s.user_id = pushes.user_id) WHERE (SELECT count(*) FROM sessions s WHERE s.user_id = pushes.user_id) = 1');
 }
+// Whether somebody asked for all there was of a season.
+if (!(db.prepare("SELECT 1 FROM pragma_table_info('episode_requests') WHERE name = 'whole'").get())) db.exec('ALTER TABLE episode_requests ADD COLUMN whole INTEGER NOT NULL DEFAULT 0');
 
 const getStmt = db.prepare('SELECT value FROM settings WHERE name = ?');
 const setStmt = db.prepare('INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value');

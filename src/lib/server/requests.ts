@@ -380,29 +380,29 @@ const readTitle = (value: string): { kind: Kind; id: number } | null => {
 };
 export const parseSlug = readTitle;
 
-/** Asks for episodes, by season and number. What may be asked for is worked out again, as for seasons. */
 /** Every episode of a season that is out. */
 const ALL = -1;
-async function requestEpisodes(user: SessionUser, asker: Asker, id: number, picked: [season: number, episode: number][]): Promise<Outcome & { approved?: boolean }> {
+/** Asks for episodes, by season and number. What may be asked for is worked out again, as for seasons. `none` when it was all asked for already. */
+async function requestEpisodes(user: SessionUser, asker: Asker, id: number, picked: [season: number, episode: number][]): Promise<Outcome & { approved?: boolean; none?: boolean }> {
 	const { sections } = await sectionsFor(user);
 	const item = inLibrary('tv', id, sections);
 	const rows = (item ? await moreAbout(item, asker) : (await outside('tv', id, asker)).more).seasons;
-	const done: (Outcome & { approved: boolean })[] = [];
+	const done: (Outcome & { approved: boolean; none?: boolean })[] = [];
 	try {
 		for (const season of new Set(picked.map(([s]) => s))) {
 			if (!rows.find((s) => s.number === season)?.pick) continue;
 			const open = (await episodesToAsk(id, season, sections)).filter((e) => e.canRequest && picked.some(([s, n]) => s === season && (n === ALL || n === e.number)));
 			if (!open.length) continue;
-			const result = await askEpisodes(user, asker.account!, id, season, open);
+			const result = await askEpisodes(user, asker.account!, id, season, open, picked.some(([s, n]) => s === season && n === ALL));
 			if (result.approved) audit(user.name, `Got ${plural(open.length, 'episode')} approved automatically`);
 			done.push(result);
 		}
 	} catch (e) {
 		console.error('A request for episodes failed:', e instanceof Error ? e.message : e);
-		if (!done.length) return { ok: false, message: e instanceof ServiceError && /limit/.test(e.message) ? e.message : 'Requests aren’t working right now. Please try again in a few minutes.' };
+		if (!done.some((r) => r.ok)) return { ok: false, message: e instanceof ServiceError && /limit/.test(e.message) ? e.message : 'Requests aren’t working right now. Please try again in a few minutes.' };
 	}
 	// What waits is what somebody has to know.
-	return done.find((r) => r.ok && !r.approved) ?? done.find((r) => r.ok) ?? done[0] ?? { ok: false, message: 'There’s nothing left to request here.' };
+	return done.find((r) => r.ok && !r.approved) ?? done.find((r) => r.ok) ?? done[0] ?? { ok: false, none: true, message: 'There’s nothing left to request here.' };
 }
 
 /** Several movies of a series, one after the other, until one of them can't be asked for. */
@@ -458,7 +458,10 @@ export const requestActions = {
 		const data = await request.formData();
 		const slug = text(data, 'title');
 		const t = readTitle(slug);
-		const no = (message: string) => fail(400, { slug, ok: false, message });
+		/** Set once a part was asked for, so nobody thinks that nothing was. */
+		let some = '';
+		const no = (message: string) => fail(400, { slug, ok: false, message: some + message });
+		const SOME = 'Only a part of it was requested. ';
 		if (data.has('movie')) return requestMovies(locals.user!, await askerFor(locals.user!), slug, data.getAll('movie').map(String));
 		if (!t) return no('That didn’t work. Reload the page and try again.');
 		const asker = await askerFor(locals.user!);
@@ -470,7 +473,8 @@ export const requestActions = {
 		if (single.length) {
 			if (t.kind !== 'tv' || single.length > 2000 || single.includes(null)) return no('That didn’t work. Reload the page and try again.');
 			const result = await requestEpisodes(locals.user!, asker, t.id, single.map((m) => [Number(m![1]), Number(m![2])]));
-			if (!result.ok || !data.has('season')) return result.ok ? { slug, ...result } : fail(400, { slug, ...result });
+			if (!data.has('season') || (!result.ok && !result.none)) return result.ok ? { slug, ...result } : no(result.message);
+			if (result.ok) some = SOME;
 		}
 		if (t.kind === 'tv') {
 			// Worked out here again, so a stale page can't ask for seasons that are already here.
@@ -485,8 +489,8 @@ export const requestActions = {
 			if (own.length) {
 				const result = await requestEpisodes(locals.user!, asker, t.id, own.map((n) => [n, ALL]));
 				seasons = seasons.filter((n) => !own.includes(n));
-				if (!result.ok || !seasons.length) return result.ok ? { slug, ...result } : fail(400, { slug, ...result });
-				waits = !result.approved;
+				if (!seasons.length || (!result.ok && !result.none)) return result.ok ? { slug, ...result } : no(result.message);
+				if (result.ok) [some, waits] = [SOME, !result.approved];
 			}
 		}
 		const { leave, most } = ruleOf(rulesFor(locals.user!), t.kind);
@@ -498,7 +502,7 @@ export const requestActions = {
 		else if (room) audit(locals.user!.name, `Got ${t.kind === 'tv' ? plural(seasons.length, 'season') : 'a movie'} approved automatically`);
 		if (result.ok && !result.approved && leave === 'auto' && most) result.message = 'Requested. It’s more than can be approved automatically right now, so it’s waiting for approval.';
 		if (result.ok && result.approved && waits) result.message = 'Requested. Some of it is waiting for approval.';
-		return result.ok ? { slug, ...result } : fail(400, { slug, ...result });
+		return result.ok ? { slug, ...result } : no(result.message);
 	},
 	cancel: async ({ request, locals }: RequestEvent) => {
 		const id = Number(text(await request.formData(), 'id'));

@@ -53,6 +53,8 @@ export interface Request {
 	seasons?: { seasonNumber: number; status: number }[];
 	/** Only for single episodes, which are asked for here and not in Seerr. Those requests have a number below zero. */
 	episodes?: number[];
+	/** With `episodes`: everything that was out of the season. */
+	whole?: boolean;
 	requestedBy: { id: number; displayName?: string };
 	/** Only filled in when someone chose something other than usual. */
 	serverId?: number | null;
@@ -509,7 +511,7 @@ export function titleStatus(t: Title, sections: string[]): Status {
 /** Season numbers that are already on their way, from any person's request. */
 export function seasonsRequested(id: number): Map<number, Status> {
 	const map = new Map<number, Status>();
-	for (const r of requestsFor('tv', id).filter((r) => isOpen(r) && !isReady(r) && !r.episodes)) for (const s of r.seasons ?? []) map.set(s.seasonNumber, describe(r, '', s.seasonNumber));
+	for (const r of requestsFor('tv', id).filter((r) => isOpen(r) && !isReady(r) && (!r.episodes || r.whole))) for (const s of r.seasons ?? []) map.set(s.seasonNumber, describe(r, '', s.seasonNumber));
 	return map;
 }
 

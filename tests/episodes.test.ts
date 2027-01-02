@@ -23,6 +23,7 @@ interface Show { id: number; title: string; tvdbId: number; monitored: boolean; 
 /** A Sonarr with nothing in it, which knows one show by its number at TVDB. */
 const fresh = () => ({ shows: [] as Show[], episodes: [] as Ep[], queue: [] as { id: number; seriesId: number; episode: Ep; size: number; sizeleft: number; downloadId: string; trackedDownloadState: string; trackedDownloadStatus: string }[], told: [] as { what: string; body: Record<string, unknown> }[], next: 40, down: false });
 let sonarr = fresh();
+const stat = (x: Show) => ({ ...x, seasons: x.seasons.map((q) => { const e = sonarr.episodes.filter((e) => e.seriesId === x.id && e.seasonNumber === q.seasonNumber); return { ...q, statistics: { episodeFileCount: e.filter((e) => e.hasFile).length, episodeCount: e.filter((e) => e.hasFile || (e.monitored && e.airDate < '2050')).length, totalEpisodeCount: e.length, ...(e.some((e) => e.monitored && e.airDate > '2050') ? { nextAiring: '2099-01-01T12:00:00Z' } : {}) } }; }) });
 const episodesFor = (seriesId: number) => [1, 2, 3, 4].flatMap((season) => [1, 2, 3, 4, 5, 6, 7, 8].map((n): Ep => ({ id: seriesId * 1000 + season * 100 + n, seriesId, seasonNumber: season, episodeNumber: n, monitored: false, hasFile: false, airDate: n === 8 ? '2099-01-01' : `2024-0${season}-0${n}` })));
 const SHOW = 502;
 const TVDB = 7502;
@@ -47,7 +48,7 @@ const startArr = async () => {
 			sonarr.episodes.push(...episodesFor(made.id));
 			return say(made, 201);
 		}
-		if (path === '/series') return say(sonarr.shows.filter((x) => !url.searchParams.has('tvdbId') || x.tvdbId === Number(url.searchParams.get('tvdbId'))));
+		if (path === '/series') return say(sonarr.shows.map(stat).filter((x) => !url.searchParams.has('tvdbId') || x.tvdbId === Number(url.searchParams.get('tvdbId'))));
 		if (one) {
 			const show = sonarr.shows.find((x) => x.id === Number(one[1]));
 			if (!show) return say({ message: 'NotFound' }, 404);
@@ -334,3 +335,40 @@ it('is picked in the preview, and on the page of the show', async () => {
 		}
 	}
 }, 60_000);
+
+/** Sonarr has the show, and Seerr counts these seasons as on their way though nobody looks for them. */
+async function put(marked: number[], monitored = false) {
+	sonarr.shows = [{ id: 40, title: 'Harbourmouth', tvdbId: TVDB, monitored, seasons: [1, 2, 3, 4].map((n) => ({ seasonNumber: n, monitored: marked.includes(n) })) }];
+	sonarr.episodes = episodesFor(40);
+	seerrState.media.push({ id: 50, tmdbId: SHOW, tvdbId: TVDB, externalServiceId: 40, mediaType: 'tv', status: 3, seasons: [1, 2, 3, 4].map((n) => ({ seasonNumber: n, status: marked.includes(n) ? 3 : 1 })), downloadStatus: [] } as never);
+	await app.stop(); await app.start({ LOCAL_LOGIN: 'true' });
+	await new Promise((r) => setTimeout(r, 1500));
+}
+const rows = (html: string) => [...html.matchAll(/number:(\d+),name:"Season \d+"[^}]*status:\{[^}]*text:"([^"]*)"[^}]*\},canRequest:(true|false)/g)].map((m) => `${m[1]} ${m[2]} ${m[3]}`);
+const see = async (who = friend) => rows((await who.go(`/title/tv-${SHOW}`)).html);
+const want = (who: Visitor, ...season: string[]) => who.post(`/title/tv-${SHOW}?/request`, { title: `tv-${SHOW}`, season });
+it('offers a season only once that Seerr counted as asked for, and lets the others through', { timeout: 60_000 }, async () => {
+	await put([1]);
+	expect(said(await want(friend, '1'))).toContain('waiting for approval');
+	// It was asked for, so it can't be picked again.
+	expect((await see())[0]).toBe('1 Waiting for approval false');
+	// "All seasons" has everything that can be picked, also for somebody else.
+	expect(said(await want(family))).not.toContain('nothing left to request');
+	expect(seerrState.requests.flatMap((r) => r.seasons.map((x) => x.seasonNumber))).toEqual([2, 3, 4]);
+});
+it('the same when it was approved by itself', { timeout: 60_000 }, async () => {
+	await put([1]);
+	await rules('auto');
+	expect(said(await want(friend, '1'))).toContain('approved');
+	expect((await see())[0]).toBe('1 Approved. Looking for episodes false');
+	expect((await want(friend, '1', '3')).status).toBe(200);
+	expect(seerrState.requests.flatMap((r) => r.seasons.map((x) => x.seasonNumber))).toEqual([3]);
+});
+it('says what was asked for when Seerr refuses the rest', { timeout: 60_000 }, async () => {
+	await put([1]);
+	seerrState.users[1].permissions = 0;
+	const a = said(await want(friend, '1', '3'));
+	expect(stored()).toHaveLength(1);
+	// Season 1 was requested, so this alone is wrong.
+	expect(a).toBe('Only a part of it was requested. Your account isn’t allowed to request this.');
+});
